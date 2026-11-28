@@ -194,7 +194,10 @@ async function background(bg) {
     });
     const units = new Units({ settings, appRoot: bg.dataDir && path.dirname(bg.dataDir), log });
     // the electric range only while eDrive is installed (it has the battery's numbers)
-    const hv = new HvData({ log, appRoot: bg.dataDir && path.dirname(bg.dataDir) });
+    // the battery's readings chosen for the HUD or the cluster (by hand, or Auto's electric range)
+    const hvAsked = () => ['hudEv', 'hudSoc', 'clusterKw', 'clusterSoc', 'hudAuto', 'clusterAuto'].some((k) => settings.get(k) === true);
+    const hv = new HvData({ log, appRoot: bg.dataDir && path.dirname(bg.dataDir), asked: hvAsked });
+    hv.probe();
     // tyre pressures, gearbox oil, the fuel range, the clock and the drive time (more_data.js)
     // the gearbox unit is asked over the diagnostic link (as M Vitals) only while the gearbox oil is shown and the car's
     // broadcast has none

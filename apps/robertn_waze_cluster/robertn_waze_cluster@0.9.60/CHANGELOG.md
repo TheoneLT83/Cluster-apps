@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.60
+
+eDrive's readings (kW, battery charge, electric range) come back after a head-unit restart: while they are chosen
+for the HUD or the info bar, eDrive is asked for the charge 15 s, 30 s, 1, 2 and 4 minutes after the start, about
+12 s each time, and no more once it answers. (Its shared file is gone after a restart, and eDrive writes it only
+once asked: neither app started it.)
+
 ## 0.9.59
 
 The car locked and left stops the gearbox reads again: the car's VehicleCondition is in the app's signals (0.9.56 asked

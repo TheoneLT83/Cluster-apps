@@ -12,6 +12,10 @@
  * screen open, and the charge too. Only while eDrive is installed (installed(): an app folder beside this one whose
  * staged id is "edrive", or its file seen) is the electric range offered.
  *
+ * After a head-unit start /tmp is empty, and eDrive writes its file only once asked: while the battery's readings
+ * are chosen (asked()), this asks for the charge PROBES after it starts, each time for PROBE_MS (eDrive started
+ * with the car reads it every 10 s while asked), and no more once the file is there.
+ *
  *   const hv = new HvData({ log, appRoot });
  *   hv.start(); hv.stop();
  *   hv.installed()             eDrive is on the unit
@@ -31,6 +35,7 @@ const SHARED = '/tmp/mgu-edrive.json', WANTED = '/tmp/mgu-edrive-wanted.json';
 const WANT_MS = 1000, EASE_MS = 80;
 const READ_MS = 1000, POWER_FRESH_MS = 5000, RANGE_FRESH_MS = 120000, LOOK_MS = 60000;
 const EDRIVE = 'edrive';
+const PROBES = [15000, 30000, 60000, 120000, 240000], PROBE_MS = 12000;
 
 const num = (v) => typeof v === 'number' && isFinite(v);
 
@@ -40,6 +45,10 @@ class HvData extends EventEmitter {
         super();
         this.log = o.log || { info() {}, warn() {} };
         this.appRoot = o.appRoot || null;
+        this.asked = o.asked || (() => false);
+        this.wantedFile = o.wantedFile || WANTED;
+        this.probeTimers = [];
+        this.probes = o.probes || PROBES; this.probeMs = o.probeMs || PROBE_MS;
         this.file = o.file || SHARED;
         this.last = null; this.text = '';
         this.found = null; this.lookedAt = 0;
@@ -67,6 +76,29 @@ class HvData extends EventEmitter {
             this.watcher = fs.watch(path.dirname(this.file), (ev, f) => { if (!f || f === name) read(); });
             this.watcher.on('error', () => { this.watcher = null; });
         } catch (e) { this.watcher = null; }
+    }
+
+    /* Asks a running eDrive for the charge PROBES after now, while its readings are chosen and its file is not there. */
+    probe() {
+        this.probeTimers.forEach(clearTimeout);
+        this.probeTimers = this.probes.map((at) => setTimeout(() => {
+            if (this.last || fs.existsSync(this.file) || !this.asked()) return;
+            const until = Date.now() + this.probeMs;
+            const ask = () => {
+                if (Date.now() > until || fs.existsSync(this.file)) { clearInterval(iv); return; }
+                this._write({ t: Date.now(), power: false, soc: true });
+            };
+            const iv = setInterval(ask, this.probeMs / 12);
+            ask();
+        }, at));
+        this.probeTimers.forEach((x) => { if (x.unref) x.unref(); });
+    }
+
+    _write(w) {
+        try {
+            fs.writeFileSync(this.wantedFile + '.tmp', JSON.stringify(w), { mode: 0o644 });
+            fs.renameSync(this.wantedFile + '.tmp', this.wantedFile);
+        } catch (e) { /* /tmp not writable: eDrive reads at its own pace */ }
     }
 
     stop() {
@@ -107,10 +139,7 @@ class HvData extends EventEmitter {
         const w = this.wanted;
         if (!(w.power || w.soc) || Date.now() - this.wantedAt < WANT_MS) return;
         this.wantedAt = Date.now();
-        try {
-            fs.writeFileSync(WANTED + '.tmp', JSON.stringify({ t: Date.now(), power: w.power, soc: w.soc }), { mode: 0o644 });
-            fs.renameSync(WANTED + '.tmp', WANTED);
-        } catch (e) { /* /tmp not writable: eDrive reads at its own pace */ }
+        this._write({ t: Date.now(), power: w.power, soc: w.soc });
     }
 
     soc() {
