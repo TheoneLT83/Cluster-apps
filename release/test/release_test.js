@@ -31,7 +31,7 @@ const path = require('path');
 const zlib = require('zlib');
 const cp = require('child_process');
 const { buildArtifact } = require('../tool_artifact.js');
-const { components, catalogEntry, catalogTexts, retext, exportHead } = require('../release.js');
+const { components, catalogEntry, catalogTexts, retext, exportHead, unchangedSince } = require('../release.js');
 const catalog = require('../catalog.js');
 
 /* The members of a tgz the packer wrote (ustar), by name. */
@@ -293,6 +293,27 @@ test('this repository\'s release/texts name its components, every language each'
     const codes = fs.readdirSync(path.join(__dirname, '..', 'texts')).filter((n) => /\.json$/.test(n)).map((n) => n.slice(0, -5)).sort();
     assert.ok(codes.length > 0, 'release/texts has languages');
     all.forEach((c) => assert.deepStrictEqual(Object.keys(c.texts || {}).sort(), codes, c.id));
+});
+
+test('publish: a component whose folder is as at its release tag counts as unchanged, its tests and docs aside', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-rel-test-'));
+    const g = (args) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false'].concat(args),
+        { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] });
+    const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
+    const c = { id: 't', version: '1.0.0', dir: 'native/t' };
+    put('native/t/t.c', 'one\n');
+    put('native/t/test/t_test.js', 'a\n');
+    g(['init', '-q']); g(['add', '.']); g(['commit', '-q', '-m', 'one']); g(['tag', 't@1.0.0']);
+    put('native/t/test/t_test.js', 'b\n');
+    put('native/t/README.md', 'docs\n');
+    put('other/x', 'elsewhere\n');
+    g(['add', '.']); g(['commit', '-q', '-m', 'tests, docs, another folder']);
+    assert.strictEqual(unchangedSince(c, root), true, 'tests, docs and other folders changed only');
+    put('native/t/t.c', 'two\n');
+    g(['add', '.']); g(['commit', '-q', '-m', 'the source']);
+    assert.strictEqual(unchangedSince(c, root), false, 'a shipped file changed');
+    assert.strictEqual(unchangedSince({ id: 't', version: '9.9.9', dir: 'native/t' }, root), false, 'no tag');
+    assert.strictEqual(unchangedSince(undefined, root), false);
 });
 
 let failed = 0;

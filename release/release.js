@@ -615,6 +615,22 @@ function cmdBump(id, version) {
     console.log(`next: add a ${version} entry to ${c.dir}/${newToken}/CHANGELOG.md, rebuild (${c.release.build}), commit`);
 }
 
+/* Whether a component's folder (its tests and docs left out) is as at its release tag <id>@<version>: a build of it
+ * that does not give the published bytes is then the build's doing (a native binary that does not come out the same
+ * twice), not a change that needs a new version. No tag: false. */
+function unchangedSince(c, root = REPO) {
+    if (!c) {
+        return false;
+    }
+    try {
+        git(['diff', '--quiet', `refs/tags/${c.id}@${c.version}`, 'HEAD', '--', c.dir,
+            ':(exclude,glob)**/test/**', ':(exclude,glob)**/*.md'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] });
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
 function cmdPublish(ids, dryRun) {
     if (git(['status', '--porcelain', '--untracked-files=no'])) {
         throw new Error('commit first: publish builds HEAD and records its commit in the catalog');
@@ -643,7 +659,9 @@ function cmdPublish(ids, dryRun) {
     const all = components();
     built.forEach((e) => {
         const p = current.get(e.id);
-        if (p && p.version === e.version && p.artifact.sha256 !== e.artifact.sha256) {
+        if (p && p.version === e.version && p.artifact.sha256 !== e.artifact.sha256 && unchangedSince(all.find((c) => c.id === e.id))) {
+            console.log(`kept: ${e.id}@${e.version} as published (its folder is as at its release; this build's bytes differ)`);
+        } else if (p && p.version === e.version && p.artifact.sha256 !== e.artifact.sha256) {
             skipped.push(`${e.id}@${e.version} is published with other content: bump its version to publish it`);
         } else if (p && compareVersions(e.version, p.version) < 0) {
             skipped.push(`${e.id}@${e.version} is older than the published ${p.version}`);
@@ -721,4 +739,4 @@ if (require.main === module) {
     }
 }
 
-module.exports = { components, catalogTexts, retext, compareVersions, catalogEntry, exportHead };
+module.exports = { components, catalogTexts, retext, compareVersions, catalogEntry, exportHead, unchangedSince };
