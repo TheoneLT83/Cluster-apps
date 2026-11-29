@@ -9,9 +9,11 @@
  *     AMPEL_ROT (red), AMPEL_ROT_GELB (red and yellow), AMPEL_GELB (yellow), AMPEL_GRUEN... (green). On cars and
  *     countries where BMW shows traffic lights.
  *   - TrafficLightRecognitionFrontCameraLegacy.RecognitionTrafficLightCamera, the camera's own light objects:
- *     trafficLightColor RAW_GREEN green, RAW_YELLOW yellow, RAW_OFF and RAW_NONE no light, any other code a lit light that is not
- *     green, shown red (the codes are not documented and differ from car to car: each code seen is logged once, so a
- *     car's can be read from the log). A camera light counts only while the car is slow, once the same colour came
+ *     trafficLightColor RAW_GREEN (3) green, RAW_OFF (0) and RAW_NONE (15) no light, any other code a lit light that is
+ *     not green, shown red. The codes are not documented and differ from car to car (one car reports a steady red as 2,
+ *     another as 1), so only green and off are read from them: a lit non-green camera light shows as red, not yellow,
+ *     and a car's true yellow / red+yellow comes from the foresight source above. Each code seen is logged once.
+ *     A camera light counts only while the car is slow, once the same colour came
  *     again CAM_CONFIRM_MS or more after its first report (a glint, a car's lamp far ahead, is gone by then), and for
  *     CAM_KEEP_MS after its last report; none until the car has driven since start (a parked car's camera, just
  *     started, reports lights that are not there).
@@ -34,9 +36,10 @@ const CAMERA = 'de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLega
 const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
 const EVENTS = { AMPEL_ROT: 12, AMPEL_ROT_GELB: 13, AMPEL_GELB: 14, AMPEL_GRUEN: 15, AMPEL_GRUEN_PULSIEREND: 16,
     AMPEL_GRUEN_SCHILD_RECHTS_OBEN: 17, AMPEL_GRUEN_SCHILD_RECHTS_UNTEN: 18 };
-const RAW_OFF = 0, RAW_RED = 1, RAW_YELLOW = 2, RAW_GREEN = 3, RAW_NONE = 15;
+const RAW_OFF = 0, RAW_GREEN = 3, RAW_NONE = 15;
 const CAM_CONFIRM_MS = 300;      // a camera colour counts once reported again this long after its first report
 const CAM_KEEP_MS = 5000;         // and is shown this long after its last report
+const CAM_MIX_MS = 1500;          // a non-green camera object this soon after a green is another light in view (its own ID), not the one ahead
 const SLOW_KMH = 10;
 const RED_KEEP_MS = 120000;
 const GO_MS = 4000;
@@ -89,6 +92,7 @@ class GreenLight extends EventEmitter {
         this.foresight = null;     // the display's watch, available once its provider answers
         this.cameraUp = false;     // the camera's provider answered, or a light came
         this.cam = null;           // the camera's colour being confirmed: { colour, first, last }
+        this.greenAt = -Infinity;  // when the camera last saw a green light object (other lights lose to a fresh green)
         this.gong = null;          // the gong player's proxy
         this.gongHandle = 80;
     }
@@ -120,7 +124,12 @@ class GreenLight extends EventEmitter {
         }
         // far lights (and lamps taken for them) are seen while driving: only a slow car's count
         if (!this._slow()) { this.cam = null; return; }
-        const colour = code === RAW_GREEN ? 'green' : code === RAW_YELLOW ? 'yellow' : 'red', t = this.now();
+        const colour = code === RAW_GREEN ? 'green' : 'red', t = this.now();
+        // the camera reports every light object in view, other lanes' and turn arrows among them, each with its own
+        // trafficLightID. A non-green object seen while a green is still fresh is one of those others, not the light
+        // ahead: keep the green (prefer green within CAM_KEEP_MS), so a green light does not flicker to red.
+        if (colour === 'green') this.greenAt = t;
+        else if (t - this.greenAt <= CAM_MIX_MS) return;
         const c = this.cam && this.cam.colour === colour && t - this.cam.last <= CAM_KEEP_MS ? this.cam : (this.cam = { colour, first: t, last: t });
         c.last = t;
         if (t - c.first >= CAM_CONFIRM_MS) this.light(colour, 'camera');
@@ -197,4 +206,4 @@ class GreenLight extends EventEmitter {
     stop() { clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { GreenLight, foresightColour, num, RAW_RED, RAW_YELLOW, RAW_GREEN, CAM_CONFIRM_MS, CAM_KEEP_MS, SLOW_KMH, GO_MS, QUIET_MS, LOOK_MS, RED_KEEP_MS };
+module.exports = { GreenLight, foresightColour, num, RAW_GREEN, CAM_CONFIRM_MS, CAM_KEEP_MS, CAM_MIX_MS, SLOW_KMH, GO_MS, QUIET_MS, LOOK_MS, RED_KEEP_MS };

@@ -16,7 +16,7 @@ const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-green-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
 ['green_light.js', 'hud_overlay.js', 'cluster_panel.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
-const { GreenLight, foresightColour, QUIET_MS, LOOK_MS, GO_MS, RED_KEEP_MS, CAM_CONFIRM_MS, CAM_KEEP_MS } = require(path.join(STAGE, 'green_light.js'));
+const { GreenLight, foresightColour, QUIET_MS, LOOK_MS, GO_MS, RED_KEEP_MS, CAM_CONFIRM_MS, CAM_KEEP_MS, CAM_MIX_MS } = require(path.join(STAGE, 'green_light.js'));
 const { HudOverlay } = require(path.join(STAGE, 'hud_overlay.js'));
 
 let checks = 0;
@@ -89,9 +89,16 @@ eq([foresightColour('AMPEL_ROT'), foresightColour(13), foresightColour('AMPEL_GE
     steady({ trafficLightID: 12, trafficLightColor: 0 });
     eq(shown[shown.length - 1], 'none', 'code 0 (seen on a car with no light ahead): no light');
     steady({ trafficLightID: 10, trafficLightColor: 2 });
-    eq(shown[shown.length - 1], 'yellow', 'code 2: yellow');
+    eq(shown[shown.length - 1], 'red', 'code 2 (a car that reports red as 2): red, not yellow - the camera codes are not trusted for red vs yellow');
+    // a green light with another light object (another lane, a turn arrow) interleaved: the green stays, no flicker
+    t += QUIET_MS + 1; steady({ trafficLightID: 30, trafficLightColor: 3 });
+    eq(shown[shown.length - 1], 'green GO', 'the light ahead is green');
+    t += 500; camera({ trafficLightID: 31, trafficLightColor: 2 }); t += 500; g.tick();
+    eq(shown[shown.length - 1], 'green GO', 'a non-green object 0.5 s after the green is another light: the green stays, no flicker to red');
+    t += CAM_MIX_MS + 1; steady({ trafficLightID: 31, trafficLightColor: 2 });
+    eq(shown[shown.length - 1], 'red', 'a non-green that outlasts the green (the light turned): red');
     kmh = 40; t += 100; steady({ trafficLightID: 11, trafficLightColor: 1 }); kmh = 0; t += 100; g.tick();
-    eq(shown[shown.length - 1], 'yellow', 'a red the camera saw at 40 km/h (far ahead) does not count');
+    eq(shown[shown.length - 1], 'red', 'a light the camera saw at 40 km/h (far ahead) does not count');
     kmh = null; t += 500; g.tick();
     eq(shown[shown.length - 1], 'none', 'no speed known: nothing');
     kmh = 0; t += RED_KEEP_MS + 1; g.tick();

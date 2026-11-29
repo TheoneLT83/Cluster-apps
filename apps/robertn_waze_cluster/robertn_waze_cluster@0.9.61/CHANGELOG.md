@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.61
+
+Traffic light alert, front camera: a green light no longer flickers to yellow or red, and reds are no longer shown as
+yellow. The camera reports every light in view, each with its own id (other lanes, turn arrows), and its colour numbers
+for red and yellow are not documented and differ from car to car. So the alert now trusts the camera only for green and
+no-light (the same across cars): a lit non-green light shows red, not yellow, and a non-green light seen right after a
+green is taken as another light, leaving the green ahead shown. A car's true yellow and red-and-yellow still come from
+BMW's own traffic-light signal where the car provides it.
+
 ## 0.9.60
 
 eDrive's readings (kW, battery charge, electric range) come back after a head-unit restart: while they are chosen
