@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.14.23
+
+- Less CPU for the same map: pictures are made for 20 of the phone's 30 frames a second (picture_fps 20), not for every
+  frame. The cluster takes 11-14 updates a second within its upload budget (measured on an iDrive 7 with the HUD map on),
+  so it shows as many as before, and the third of the pictures it never took (VPP, the copy to system memory, the
+  packing) is no longer made. Every frame is still decoded; a map that stops moving still shows the phone's last picture.
+
 ## 0.14.22
 
 robertnisipeanu/idrive-apps' 0.14.20 and 0.14.21 with this repository's 0.14.21:
