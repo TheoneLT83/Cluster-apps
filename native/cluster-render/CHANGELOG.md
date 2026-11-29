@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.6.25
+
+robertnisipeanu/idrive-apps' 0.8.16, 0.8.17 and 0.8.18 with this repository's 0.6.24:
+- The cluster keeps every app's layers on screen again on iDrive 7, instead of dropping them about 10 seconds after they appear and showing them again 30 seconds later.
+- Cluster video, text, and scene rendering use less CPU, GPU, and memory while drawing and idling, with smaller installed binaries and fixes for animation cleanup on iDrive 7 and logging/shutdown races.
+- A drive that starts at an upload ceiling remembered from earlier drives writes within that ceiling from the first frame, which keeps the cluster from dropping the map every minute or so.
+
 ## 0.6.24
 
 robertnisipeanu/idrive-apps' 0.8.15 with this repository's 0.6.23:

@@ -303,28 +303,23 @@ static std::vector<const FakeQuad *> atlas_quads(FakeGraph *g)
 
 /* ---- the single video ---------------------------------------------------- */
 
-/* Recorded with video_trace.h from the build before composites (main at
- * 05e38ec), with this fork's HUD feather uniforms (two more calls per quad
- * made, each pass): hash, calls, write bytes, flushes, failed flushes, failed writes.
- * The image case includes first-upload visibility gating: two extra show
- * transitions, with identical writes, flushes and injected failure counts.
- * compositor_test separately verifies no uninitialized pixels become visible. */
+/* Expected video_trace.h tuples: hash, calls, write bytes, flushes, failed
+ * flushes, failed writes. */
 static const uint64_t kMainTrace[2][6] = {
-    {0x958ce2643fe35956ull, 1224, 31669248, 227, 5, 0},
-    {0x138626360b78f198ull, 1333, 33012736, 256, 5, 8},
+    {0xe45cfed206c1b956ull, 1116, 31669248, 227, 5, 0},
+    {0x28d94c75b16ed13cull, 1225, 33012736, 256, 5, 8},
 };
 /* A camera joining a shown map, and sets (video_trace.h join_trace). */
 static const uint64_t kMainJoinTrace[2][6] = {
-    {0x50e5b35e747bd6f8ull, 3412, 21038592, 468, 0, 0},
-    {0x9aadd58375c11503ull, 3422, 21038592, 541, 0, 0},
+    {0xd85da35fa1715f06ull, 2805, 21038592, 468, 0, 0},
+    {0x50708c35ff8eb666ull, 2823, 21038592, 541, 0, 0},
 };
-/* Two videos (video_trace.h two_video_trace), recorded the same way. On the
- * map the camera is opaque over the map, which leaves the 15 tiles wholly
- * under it unwritten (occlusion_test.cpp): that run is recorded from this
- * build. */
+/* Two videos (video_trace.h two_video_trace). On the map the camera is opaque
+ * over the map, which leaves the 15 tiles wholly under it unwritten
+ * (occlusion_test.cpp). */
 static const uint64_t kMainTwoTrace[2][6] = {
-    {0xdaf80d93cc16dfdaull, 3319, 40503808, 396, 4, 21},
-    {0xa5c75383dc647079ull, 3170, 40896000, 507, 5, 0},
+    {0xf0153de8bb0bc416ull, 3093, 40503808, 396, 4, 21},
+    {0x6221f2bab5a331a8ull, 2977, 40896000, 507, 5, 0},
 };
 
 static void single_video()
@@ -571,8 +566,8 @@ static void two_videos()
     ok("with a third video on the panel: the map's two in one composite, each a source, the panel's alone",
        cv && cv->sources() == 2 && m->source() && c->source() && cv->video().w == W && cv->video().h == H &&
            !r.comp->composite(r.panel) && !p->source());
-    ok("the display holds one atlas and two packed buffers, as for one video",
-       buffers(g, TexFormat::R8) == 1 && buffers(g, TexFormat::RGBA8) == 2);
+    ok("the display holds one atlas and no packed buffers until pan-blocks run",
+       buffers(g, TexFormat::R8) == 1 && buffers(g, TexFormat::RGBA8) == 0);
     const std::vector<const FakeQuad *> q = atlas_quads(g);
     ok("each drawn by its own quad over its rect, the camera on top (its z)",
        q.size() == 2 && q[0]->r.w == W && q[0]->r.h == H && q[1]->r.x == 704 && q[1]->r.y == 192 &&
@@ -804,13 +799,13 @@ static void leaving()
             cb = &kv.second;
     ok("one camera gone: two videos, separate again, each its own buffers and its newest frame whole",
        !r.comp->composite(r.map) && !m->source() && !c->source() && buffers(g, TexFormat::R8) == 2 &&
-           buffers(g, TexFormat::RGBA8) == 4 && q.size() == 2 && !q[0]->uniforms.count("u_view") &&
+           buffers(g, TexFormat::RGBA8) == 0 && q.size() == 2 && !q[0]->uniforms.count("u_view") &&
            !q[1]->uniforms.count("u_view") && cb && cb->px == rounded(cam2));
     r.comp->remove_owner(2);
     r.run(100);
     q = atlas_quads(g);
     ok("the other gone: the map alone, its newest frame",
-       !r.comp->composite(r.map) && buffers(g, TexFormat::R8) == 1 && buffers(g, TexFormat::RGBA8) == 2 &&
+       !r.comp->composite(r.map) && buffers(g, TexFormat::R8) == 1 && buffers(g, TexFormat::RGBA8) == 0 &&
            q.size() == 1 && atlas_of(g)->px == rounded(map2));
     /* And it goes on exactly as a single video: a changed tile alone. */
     std::vector<uint8_t> map3 = map2;

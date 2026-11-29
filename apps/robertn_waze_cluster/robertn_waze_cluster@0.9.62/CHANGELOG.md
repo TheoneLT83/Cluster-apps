@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.62
+
+With cluster-render 0.6.25 (robertnisipeanu/idrive-apps' 0.8.16-0.8.18: the cluster keeps the map and the HUD on
+screen on iDrive 7, and a drive starts within the remembered upload limit) and waze-on-cluster 0.14.24 (a picture for
+every frame again).
+
 ## 0.9.61
 
 Traffic light alert, front camera: a green light no longer flickers to yellow or red, and reds are no longer shown as

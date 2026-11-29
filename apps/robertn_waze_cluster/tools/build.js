@@ -9,7 +9,6 @@
  *
  *   node tools/build.js
  */
-const fs = require('fs');
 const path = require('path');
 
 const HERE = path.join(__dirname, '..');

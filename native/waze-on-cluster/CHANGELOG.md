@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.14.24
+
+robertnisipeanu/idrive-apps' 0.14.22 with this repository's 0.14.23:
+- Maps on the cluster and HUD use less CPU, memory, and flash wear while streaming and idling, with faster HUD and hosted-map scaling, smaller installed binaries, and fixes for mismatched-size frames, hosted-map scaling warnings, and Save logs memory spikes.
+- A picture for every frame again (picture_fps 0): 0.14.23's 20 a second left out only 2-3 pictures a second on a car (little CPU), and its map looked less smooth.
+
 ## 0.14.23
 
 - Less CPU for the same map: pictures are made for 20 of the phone's 30 frames a second (picture_fps 20), not for every
