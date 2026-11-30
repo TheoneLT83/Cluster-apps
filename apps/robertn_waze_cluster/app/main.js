@@ -812,7 +812,7 @@ mgu.run({
         /* The Display page: on the left a card for each display (the cluster, the HUD; the one picked lit) over its switches,
          * on the right its readings - their switch, what shows now, its DSLOTS places, Auto, and the readings to put there.
          * Both lists scroll (a finger on them; the controller the readings). */
-        const DRX = 936, DTOP = 44, DBOT = 512, DCARD = 84, DROW = 52, DPAD = 16;
+        const DLX = 24, DRX = 808, DPW = 768, DTOP = 44, DBOT = 512, DCARD = 76, DROW = 52, DPAD = 12;
         // the switches' notes, by setting
         const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', greenLightCluster: 'Tells you when the light turns green',
             sideView: 'Side camera while you signal', hudOn: 'Everything of ours on the HUD', hudTurn: 'Arrows beside the map', hudGear: 'Under the speed',
@@ -860,28 +860,30 @@ mgu.run({
             return { x: x + w - 8, y, w: 8, h: room };
         };
         function drawDisplay(cv, th) {
-            const hasHud = hudOk(), S = th.sel || th.accent, LW2 = DRX - 24 - DPAD;
+            const hasHud = hudOk(), S = th.sel || th.accent;
             if (!hasHud) dispTab = 'cluster';
             const which = dispTab, cl = which === 'cluster', clusterNow = ctl.clusterOn() === true;
 
             // the displays' cards: icon, name, what shows there now
-            const cards = [['cluster', 'cluster', t('Cluster'), (clusterNow ? t('Map on') : t('Map off')) + '  ·  ' + t('Info bar') + ' ' + orderOf('cluster').length + '/' + PANEL_MAX]]
-                .concat(hasHud ? [['hud', 'hud', t('Head-up display'), (settings.get('hudOn') !== false ? t('On') : t('Off')) + '  ·  ' + orderOf('hud').length + '/' + HUD_DATA_MAX]] : []);
-            const cw = (LW2 - (cards.length - 1) * DPAD) / cards.length;
+            // the two panels, as wide as each other
+            [DLX, DRX].forEach((x) => cv.roundRect(x, DTOP, DPW, DBOT - DTOP, 16, withAlpha('#ffffff', 0.035)));
+            const readings = (w) => { const n = orderOf(w).length; return n === 1 ? t('1 reading') : t('{0} readings', n); };
+            const cards = [['cluster', 'cluster', t('Cluster'), (clusterNow ? t('Map on') : t('Map off')) + '  ·  ' + readings('cluster')]]
+                .concat(hasHud ? [['hud', 'hud', t('Head-up display'), (settings.get('hudOn') !== false ? t('On') : t('Off')) + '  ·  ' + readings('hud')]] : []);
+            const cw = (DPW - 2 * DPAD - (cards.length - 1) * DPAD) / cards.length, cy0 = DTOP + DPAD;
             cards.forEach(([id, icon, name, note], i) => {
-                const x = 24 + i * (cw + DPAD), on = id === which;
-                cv.roundRect(x, DTOP, cw, DCARD, 16, on ? withAlpha(S, 0.18) : withAlpha('#ffffff', 0.05));
-                cv.strokeRoundRect(x, DTOP, cw, DCARD, 16, on ? 2 : 1, on ? S : withAlpha('#ffffff', 0.1));
-                cv.circle(x + 44, DTOP + DCARD / 2, 26, on ? withAlpha(S, 0.35) : withAlpha('#ffffff', 0.07));
-                icons.draw(cv, icon, x + 44, DTOP + DCARD / 2, th.text);
-                cv.text(fit(cv, name, 24, cw - 100, 'bold'), x + 86, DTOP + 38, 24, th.text, { font: 'bold' });
-                cv.text(fit(cv, note, 16, cw - 100, 'label'), x + 86, DTOP + 64, 16, th.dim, { font: 'label' });
-                if (cv.own && !on) cv.target(x, DTOP, cw, DCARD, () => { dispTab = id; dispSlot = -1; dScroll.left = dScroll.right = 0; changed(); }, 'card-' + id, 16);
+                const x = DLX + DPAD + i * (cw + DPAD), on = id === which;
+                cv.roundRect(x, cy0, cw, DCARD, 14, on ? withAlpha(S, 0.18) : withAlpha('#ffffff', 0.05));
+                cv.strokeRoundRect(x, cy0, cw, DCARD, 14, on ? 2 : 1, on ? S : withAlpha('#ffffff', 0.1));
+                cv.circle(x + 40, cy0 + DCARD / 2, 24, on ? withAlpha(S, 0.35) : withAlpha('#ffffff', 0.07));
+                icons.draw(cv, icon, x + 40, cy0 + DCARD / 2, th.text);
+                cv.text(fit(cv, name, 22, cw - 90, 'bold'), x + 78, cy0 + 34, 22, th.text, { font: 'bold' });
+                cv.text(fit(cv, note, 16, cw - 90, 'label'), x + 78, cy0 + 58, 16, th.dim, { font: 'label' });
+                if (cv.own && !on) cv.target(x, cy0, cw, DCARD, () => { dispTab = id; dispSlot = -1; dScroll.left = dScroll.right = 0; changed(); }, 'card-' + id, 14);
             });
 
             // the picked display's switches
-            const LY = DTOP + DCARD + 12;
-            cv.roundRect(24, LY, LW2, DBOT - LY, 16, withAlpha('#ffffff', 0.035));
+            const LY = cy0 + DCARD + 8;
             const hudOnNow = settings.get('hudOn') !== false;
             const camera = (key) => {
                 const f = /^greenLight/.test(key) ? green.found() : null;
@@ -901,16 +903,15 @@ mgu.run({
                     !ctl.sideReady() ? t('Update Waze on cluster') : tv.enabled() ? t('Off while Turn View is on') : null],
             ] : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
-            dList(cv, 'left', 24 + 8, LY + 6, LW2 - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
+            dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');
                 // the green light alert's camera codes: a tap on the row's note side picks the car's other set
-                dRow(cv, th, 32, top + i * DROW, LW2 - 32, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
+                dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
                     (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off), clip);
             }));
 
             // the readings: their switch, what shows now, the places, Auto, then the readings to put there
-            const RW = 1576 - DRX, on = cl ? settings.get('clusterPanel') !== false : settings.get('hudReadings') !== false;
-            cv.roundRect(DRX, DTOP, RW, DBOT - DTOP, 16, withAlpha('#ffffff', 0.035));
+            const RW = DPW, on = cl ? settings.get('clusterPanel') !== false : settings.get('hudReadings') !== false;
             icons.draw(cv, cl ? 'bar' : 'hud', DRX + 30, DTOP + 32, th.text);
             cv.text(cl ? t('Info bar') : t('HUD readings'), DRX + 58, DTOP + 40, 24, th.text, { font: 'bold' });
             toggle(cv, th, DRX + RW - 82, DTOP + 17, on, () => settings.set(cl ? 'clusterPanel' : 'hudReadings', !on), 'readings-on', !cl && !hudOnNow);
@@ -937,7 +938,7 @@ mgu.run({
                 cv.roundRect(x, sy, sw2, sh, 12, picked ? withAlpha(S, 0.3) : withAlpha('#ffffff', k ? 0.07 : 0.03));
                 cv.strokeRoundRect(x, sy, sw2, sh, 12, picked ? 2 : 1, picked ? S : withAlpha('#ffffff', k ? 0.14 : 0.1));
                 cv.text(String(i + 1), x + 18, sy + 30, 17, picked ? th.text : th.dim, { font: 'bold', align: 'center' });
-                cv.text(k ? fit(cv, names[k] || k, 17, sw2 - 44, 'label') : '+', x + 34, sy + 30, 17, k ? th.text : th.dim, { font: 'label' });
+                cv.text(k ? fit(cv, names[k] || k, 17, sw2 - 44, 'label') : t('+ Add'), x + 34, sy + 30, 17, k ? th.text : th.dim, { font: 'label' });
                 if (cv.own && on) cv.target(x, sy, sw2, sh, () => { dispSlot = picked ? -1 : i; changed(); }, 'place-' + i, 12);
             }
             // Auto: the readings for what the car is doing in the places of the last chosen
@@ -953,7 +954,14 @@ mgu.run({
                 const data = hasData(which, k), n = order.indexOf(k) + 1, full = !n && order.length >= most && dispSlot < 0;
                 const note = data === false ? t('Not sent by this car') : t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '');
                 dRow(cv, th, DRX + 16, top + i * DROW, RW - 40, READING_ICON[k] || 'speed', asName(t(text)), note, data === false || !on || full,
-                    on && !full ? () => { place(which, dispSlot, k); dispSlot = -1; } : null, 'reading-' + k, (rx, cy) => {
+                    on && !full ? () => {
+                        // a reading put in a place: the next empty place lit for the next one
+                        const was = dispSlot;
+                        place(which, was, k);
+                        const n2 = orderOf(which).length;
+                        dispSlot = was >= 0 && n2 < most && orderOf(which).indexOf(k) >= 0 ? n2 : -1;
+                        changed();
+                    } : null, 'reading-' + k, (rx, cy) => {
                         if (n) { cv.circle(rx - 30, cy, 14, on ? S : withAlpha(S, 0.4)); cv.text(String(n), rx - 30, cy + 6, 16, G.onColour(S), { font: 'bold', align: 'center' }); }
                         else cv.arc(rx - 30, cy, 12.5, 14, 0, 360, withAlpha('#ffffff', full || !on || data === false ? 0.12 : 0.3));
                     }, clip);
