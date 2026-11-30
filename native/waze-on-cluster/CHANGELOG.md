@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.14.27
+
+- With Side view switched off in Cluster functions (0.9.66), Side view's copy leaves the camera's stream and decodes
+  nothing, so it uses no CPU; switched on, it takes the stream in again, ready for a turn signal.
+
 ## 0.14.26
 
 robertnisipeanu/idrive-apps' 0.14.25 with this repository's 0.14.25 (needs the deploy tool 0.8.39):

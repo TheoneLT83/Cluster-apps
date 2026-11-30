@@ -378,6 +378,7 @@ class WazeClusterControl extends EventEmitter {
         this._dayStore = o.dayBright || null;
         this._heldHud = false;      /* the HUD map is off in the render for it, on as chosen */
         this._sideOn = false;       /* Side view's camera on the cluster (showSide) */
+        this._sideListen = true;    /* Side view switched on: the camera's stream taken in (sideListen) */
         this._heldCluster = false;  /* the cluster map is off in the render for it, on as chosen */
 
         this.render = new LineSocket({
@@ -394,7 +395,12 @@ class WazeClusterControl extends EventEmitter {
         });
         // (only a connection made or lost changes what the app shows: not each try while the copy is not there)
         let sideUp = false;
-        this.side.on('connect', () => { sideUp = true; this.side.send({ cmd: 'cluster', on: this._sideOn ? '1' : '0' }); this.emit('change'); });
+        this.side.on('connect', () => {
+            sideUp = true;
+            this.side.send({ cmd: 'listen', on: this._sideListen ? '1' : '0' });
+            this.side.send({ cmd: 'cluster', on: this._sideOn ? '1' : '0' });
+            this.emit('change');
+        });
         this.side.on('close', () => { if (sideUp) { sideUp = false; this.emit('change'); } });
         this.patch = new LineSocket({
             path: o.patchPath || PATCH_PATH,
@@ -567,6 +573,17 @@ class WazeClusterControl extends EventEmitter {
     /* Side view's camera there to show (waze-on-cluster 0.10.15's second copy answers). */
     sideReady() {
         return this.side.connected();
+    }
+
+    /* Side view switched on (true): the copy takes in the camera's stream, ready for a turn signal; off, it leaves
+     * the stream and decodes nothing (waze-on-cluster 0.14.27; an older copy keeps taking it in). */
+    sideListen(on) {
+        on = !!on;
+        if (on === this._sideListen) {
+            return;
+        }
+        this._sideListen = on;
+        this.side.send({ cmd: 'listen', on: on ? '1' : '0' });
     }
 
     /* Side view's camera on the cluster (true) or not: the cluster map leaves the render meanwhile (the display's two

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Side view switched off: the camera's video isn't taken in, so it uses no CPU (needs Waze on cluster 0.14.27;
+  with an older one Side view works as before).
+- The Display page: both panels as wide as each other; tap a place, then a reading, and the next empty place lights
+  up for the next one; readings the car does not send greyed out; a single HUD reading in the middle of its row.
+- The readings' data is looked for less often, and no more once every reading has come.
+
 ## 0.9.65
 
 - The battery's charge (SOC) and its kW show on the HUD and in the cluster's info bar again when eDrive is opened or

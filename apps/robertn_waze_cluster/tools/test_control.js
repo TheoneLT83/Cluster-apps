@@ -1440,13 +1440,19 @@ test('Side view: the cluster map leaves the render while the camera copy shows, 
     const c = new WazeClusterControl({ renderPath: RSOCK, patchPath: PSOCK, sidePath: SSOCK, pendingPath: PENDING, retryMs: 100 });
     c.open();
     await until('render status', () => c.clusterOn() === true && c.sideReady());
-    await until('side told off at connect', () => side.received.length === 1);
+    await until('side told at connect: listening, camera off', () => side.received.length === 2);
+    assert.deepStrictEqual(side.received, [{ cmd: 'listen', on: '1' }, { cmd: 'cluster', on: '0' }]);
     c.showSide(true);
-    await until('map off, camera on', () => render.received.length === 1 && side.received.length === 2);
-    assert.deepStrictEqual([render.received[0], side.received[1]], [{ cmd: 'cluster', on: '0' }, { cmd: 'cluster', on: '1' }]);
+    await until('map off, camera on', () => render.received.length === 1 && side.received.length === 3);
+    assert.deepStrictEqual([render.received[0], side.received[2]], [{ cmd: 'cluster', on: '0' }, { cmd: 'cluster', on: '1' }]);
     c.showSide(false);
-    await until('camera off, map back', () => render.received.length === 2 && side.received.length === 3);
-    assert.deepStrictEqual([side.received[2], render.received[1]], [{ cmd: 'cluster', on: '0' }, { cmd: 'cluster', on: '1' }]);
+    await until('camera off, map back', () => render.received.length === 2 && side.received.length === 4);
+    assert.deepStrictEqual([side.received[3], render.received[1]], [{ cmd: 'cluster', on: '0' }, { cmd: 'cluster', on: '1' }]);
+    // Side view switched off: the copy leaves the camera's stream, once
+    c.sideListen(false);
+    c.sideListen(false);
+    await until('stream left', () => side.received.length === 5);
+    assert.deepStrictEqual(side.received[4], { cmd: 'listen', on: '0' });
     c.close();
     await side.close();
 });

@@ -503,6 +503,7 @@ async function background(bg) {
     let sideTimer = null;
     function sideNow() {
         const st = turns.state(), on = settings.get('sideView') === true && !tv.enabled();
+        ctl.sideListen(on);
         const s = on && st.left && !st.right ? 'left' : on && st.right && !st.left ? 'right' : null;
         // the camera copy shown only while the ECU shows the side asked for (no mosaic or front view in between)
         const shown = () => !!tv.sideNow && (!tv.cam || tv.cam.sideOn());
@@ -513,6 +514,8 @@ async function background(bg) {
     turns.on('change', () => { toHud(); const st = turns.state(); if (typeof tv !== 'undefined' && tv) { tv.signal(!!(st.left || st.right)); sideNow(); } changed(); });
     tv.on('change', sideNow);
     settings.onChange(() => { hvWanted(); claims(); toHud(); toPanel(); dimNow(); sideNow(); changed(); });
+    // Side view off: its copy leaves the camera's stream from the start
+    ctl.sideListen(settings.get('sideView') === true && !tv.enabled());
     // boost, torque, the temperatures and the programme come without a sample of their own: the HUD looks again every
     // HUD_MS (its bars move with the car), the cluster's info bar, numbers only, every PANEL_MS; a layer is drawn and
     // sent only when what it shows changed

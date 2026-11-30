@@ -10,6 +10,7 @@
  *                  {"cmd":"hud","hud_brightness_pct":"10".."100"}  how bright the map is (it alone)
  *                  {"cmd":"hud","hud_keep_shown":"0"|"1"}  kept shown over BMW's pop-ups, or not
  *                  {"cmd":"guide","hide":0|1}  BMW's turn box hidden or not (guide_setting.h)
+ *                  {"cmd":"listen","on":"0"|"1"}  the media-bus stream left or joined (Side view's switch)
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
  *                   "hud_width_pct":...,"hud_brightness_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1}

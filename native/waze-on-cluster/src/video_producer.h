@@ -196,6 +196,10 @@ public:
      * once a second: at boot the AVB bridge can come up after this service,
      * and the stream's keyframes are only at its start. Main thread. */
     void retry_sources(int64_t now_ms);
+    /* The media-bus stream joined (on) or left (off), for the app's switch
+     * (control.h "listen"): left, nothing arrives from it, so nothing is
+     * decoded. Joined at the start. Main thread, as retry_sources. */
+    void set_listening(bool on);
 
     /* The sources' states, the depacketiser and decoder, and what the 2nd
      * stream looks like on the wire, for the diagnostics. */
@@ -285,6 +289,7 @@ private:
      * feed_source_, au_last_us_, sps_log_ and the pace's state below. */
     mutable std::mutex decode_mutex_;
     bool decoder_up_ = false, fifo_up_ = false, udp_up_ = false, avb_up_ = false;
+    bool listening_ = true;          /* set_listening */
     bool decoding_ = false;          /* the decoder held a sequence after the last feed */
     bool rtp_au_open_ = false;       /* decode thread: rtp_.has_open_vcl_au() */
     const PacketQueue::Packet *packet_ = nullptr;   /* the datagram being depacketised */

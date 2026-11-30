@@ -87,6 +87,10 @@ void VideoProducer::join_avb()
         avb_status_ = "avb: disabled (avb_stream empty)";
         return;
     }
+    if (!listening_) {
+        avb_status_ = "avb: left (the app's switch off)";
+        return;
+    }
     std::string aerr;
     char line[256];
     if (avb_source_.start(cfg_.avb_stream, [this](const uint8_t *d, size_t n) { receive(d, n, kAvb); }, &aerr)) {
@@ -125,7 +129,7 @@ void VideoProducer::retry_sources(int64_t now_ms)
     if (now_ms < source_retry_ms_)
         return;
     source_retry_ms_ = now_ms + 1000;
-    if (!avb_up_ && !cfg_.avb_stream.empty())
+    if (!avb_up_ && listening_ && !cfg_.avb_stream.empty())
         join_avb();
     if (!fifo_up_ && !cfg_.fifo_path.empty())
         open_fifo();
@@ -705,6 +709,22 @@ void VideoProducer::set_pictures(bool on)
         log_info("waze: the map shown again: pictures from the next frame");
     } else if (!on && pictures_.exchange(false)) {
         log_info("waze: the map shown nowhere: frames decoded without a picture");
+    }
+}
+
+void VideoProducer::set_listening(bool on)
+{
+    if (on == listening_)
+        return;
+    listening_ = on;
+    if (on) {
+        log_info("avb: the app's switch on: joining %s", cfg_.avb_stream.c_str());
+        join_avb();
+    } else if (avb_up_) {
+        avb_source_.stop();
+        avb_up_ = false;
+        avb_status_ = "avb: left (the app's switch off)";
+        log_info("avb: the app's switch off: left %s, nothing received or decoded", cfg_.avb_stream.c_str());
     }
 }
 
