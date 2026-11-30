@@ -248,7 +248,8 @@ async function background(bg) {
         const d = car.data(), real = d && !d.demo ? d : {}, now = Date.now(), out = [];
         const low = more.lowTyre(), p = more.tyres(), gb = more.gearbox();
         const on = {
-            tyres: low.length ? { label: t('TYRES'), text: Math.min.apply(null, low.map((w) => p[w])).toFixed(1) + ' bar' } : null,
+            // the low tyre(s) by wheel (FL FR RL RR) and the lowest pressure
+            tyres: low.length ? { label: t('TYRES') + ' ' + low.join(' '), text: Math.min.apply(null, low.map((w) => p[w])).toFixed(1) + ' bar' } : null,
             oil: G.isNum(real.oil) && real.oil >= HOT.oil ? { label: t('OIL'), text: Math.round(real.oil) + '°' } : null,
             coolant: G.isNum(real.coolant) && real.coolant >= HOT.coolant ? { label: t('COOLANT'), text: Math.round(real.coolant) + '°' } : null,
             gearbox: G.isNum(gb) && gb >= HOT.gearbox ? { label: t('GEARBOX'), text: Math.round(gb) + '°' } : null,
@@ -256,7 +257,7 @@ async function background(bg) {
         Object.keys(on).forEach((k) => {
             if (!on[k]) { delete warnSeen[k]; return; }
             if (warnSeen[k] === undefined) { warnSeen[k] = now; log.info('HUD warning: ' + k + ' ' + on[k].text); }
-            if (now - warnSeen[k] < WARN_SHOW_MS) out.push(Object.assign({ kind: 'value', warn: true, centre: true }, on[k]));
+            if (now - warnSeen[k] < WARN_SHOW_MS) out.push(Object.assign({ kind: 'value', warn: true, centre: true, key: k }, on[k]));
         });
         return out;
     };
@@ -299,7 +300,14 @@ async function background(bg) {
             return val(q.unit.toUpperCase(), q.value, String(Math.round(q.value)));
         });
     };
-    const toPanel = () => hud.panel(panelOn() ? panelItems() : null);
+    // a warning takes the cluster's info bar over too, as long as the HUD's: a low tyre as the four pressures (the low one red)
+    const panelWarn = () => (settings.get('hudWarn') === false ? [] : warningNow()).map((w) => (w.key === 'tyres'
+        ? { kind: 'tyres', bar: more.tyres() || {}, low: more.lowTyre() } : { kind: 'value', label: w.label, text: w.text, warn: true }));
+    const toPanel = () => {
+        if (!panelOn()) return hud.panel(null);
+        const w = panelWarn();
+        return hud.panel(w.length ? w : panelItems());
+    };
     // the battery unit is read only while its power, charge or range is shown; eDrive is told which (hv_data.js WANTED)
     const hvWanted = () => {
         const hudShows = settings.get('hudOn') !== false && hudOk() ? dataChoices() : [], kinds = settings.get('clusterPanel') !== false ? panelKinds() : [];
@@ -391,7 +399,13 @@ async function background(bg) {
     // times a second: a layer drawn at each was most of this app's processor time)
     car.onSample(changed);
     // a flash, and a warning's end, need the HUD drawn again between the car's samples
-    setInterval(() => { if (revStage() === 'flash' || Object.keys(warnSeen).length) toHud(); }, revs.FLASH_MS);
+    let warnShown = false;
+    setInterval(() => {
+        if (revStage() === 'flash' || Object.keys(warnSeen).length) toHud();
+        const warn = Object.keys(warnSeen).some((k) => Date.now() - warnSeen[k] < WARN_SHOW_MS);
+        if (warn || warnShown) toPanel();   // and once more when it ends: the owner's items back
+        warnShown = warn;
+    }, revs.FLASH_MS);
     // a song's name shown, and gone again SONG_SHOW_MS later
     nowPlaying.on('song', (s) => { s.shown = true; toHud(); setTimeout(toHud, SONG_SHOW_MS + 50); });
     nowPlaying.start().catch((e) => log.warn('song: ' + e.message));

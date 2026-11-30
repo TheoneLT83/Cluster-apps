@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.64
+
+- A low tyre warning names the wheel and its pressure (HUD: TYRES RL 1.9 bar). While a warning shows, the cluster's
+  info bar shows it too (a low tyre: the four pressures, the low one red), then the chosen items come back.
+
 ## 0.9.63
 
 - Road page: the road as the car's cameras and sensors see it (lanes, road users, signs, the traffic light, parking
