@@ -33,7 +33,7 @@ const i18n = require('./i18n.js');
 const { WazeClusterControl, HUD_SIZE_STEPS, ZOOM_STEP } = require('./waze_cluster_control.js');
 const { LogsControl } = require('./logs_control.js');
 const path = require('path');
-const { HudOverlay, drawLight, LIGHT_HUD, anchorRect, mapRect, gearRect, arrowRect, dataRect, drawArrow, drawData, drawGear, HUD_W, HUD_H, ARROW, GREEN, SPEED_RECT } = require('./hud_overlay.js');
+const { HudOverlay, mapRect, gearRect, arrowRect, dataRect, drawArrow, drawData, drawGear, HUD_W, HUD_H, ARROW, GREEN, SPEED_RECT, ROW_H: HUD_ROW_H } = require('./hud_overlay.js');
 const { HvData } = require('./hv_data.js');
 const { MoreData } = require('./more_data.js');
 const { Diag } = require('./kit/diag');
@@ -63,13 +63,8 @@ const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
 const SIDE_HOLD_MS = 1500;
-/* The pictures' traffic light in its loop of GO_DEMO_MS: red, then green with "GO" for the last GO_DEMO_ON. */
-const GO_DEMO_MS = 4000, GO_DEMO_ON = 1500;
-const demoLight = () => (Date.now() % GO_DEMO_MS < GO_DEMO_MS - GO_DEMO_ON ? { colour: 'red', go: false } : { colour: 'green', go: true });
 /* The car's day / night enum (setting hudNight: the HUD map darker at night, waze_cluster_control nightDim). */
 const DAY_NIGHT = { KEINE_AENDERUNG: 0, TAG: 1, NACHT: 2, SIGNAL_UNGUELTIG: 3 };
-/* The part of the HUD's 800 x 480 scene the glass shows, about (a G21's, Redline's hud.js), with BMW's speed row. */
-const HUD_GLASS = { x: 80, y: 100, w: 640, h: 290 };
 /* The HUD's readings in the row under the map, up to HUD_DATA_MAX at once, in this order: the reading, its setting,
  * its words (hudData: the one reading an earlier version chose, taken over once). */
 const HUD_DATA_MAX = 3;
@@ -639,36 +634,14 @@ mgu.run({
 
         /* A picture of the HUD (HUD_W x HUD_H scaled into w): the map where waze-on-cluster puts it, the arrows
          * and the gear where the overlay draws them; lit as they are now. */
-        /* crop: the part of the HUD's scene to show (the Display page: the part the glass shows), else all of it */
-        // the HUD's picture; with crop (the glass, the Display page): cut at the glass's edge, so a big map and our parts
-        // never run out of the picture
-        const hudPicture = (cv, th, x0, y0, w, crop) => {
-            if (!crop || cv.glass) return drawHudPicture(cv, th, x0, y0, w, crop);
-            const ww = Math.round(w), hh = Math.round(crop.h * w / crop.w);
-            // the GPU renderer's canvas clips; the software one draws it on a canvas of its own
-            if (cv.clip) {
-                cv.clip(Math.round(x0), Math.round(y0), ww, hh);
-                cv.glass = true;
-                try { drawHudPicture(cv, th, x0, y0, ww, crop); } finally { cv.glass = false; cv.noclip(); }
-                return hh;
-            }
-            const off = ctx.canvas(ww, hh).clear('#05070a');
-            off.glass = true; off.own = cv.own;
-            drawHudPicture(off, th, 0, 0, ww, crop);
-            cv.blit(off, Math.round(x0), Math.round(y0));
-            return hh;
-        };
-        const drawHudPicture = (cv, th, x0, y0, w, crop) => {
-            const c = crop || { x: 0, y: 0, w: HUD_W, h: HUD_H }, k = w / c.w, h = c.h * k;
-            screen(cv, x0, y0, w, h);
-            const x = x0 - c.x * k, y = y0 - c.y * k;
+        const hudPicture = (cv, th, x, y, w) => {
+            const k = w / HUD_W, h = HUD_H * k;
+            screen(cv, x, y, w, h);
             const m = mapNow(), mx = x + m.x * k, my = y + m.y * k, mw = m.w * k, mh = m.h * k;
             const on = ctl.hudOn() === true, br = (ctl.hudBrightness() || 100) / 100;
             const a = (v) => (on ? v * (0.25 + 0.75 * br) : v * 0.25);
             drawMap(cv, th, mx, my, mw, mh, a);
-            // on the Display page, the arrows blink one side then the other while the car's are off
-            const real = turns.state(), cyc = Date.now() % 3000;
-            const st = demoTurns && !real.left && !real.right ? { left: cyc < 1500, right: cyc >= 1500 } : real;
+            const st = turns.state();
             const ours = settings.get('hudOn') !== false;      // Displays on HUD: our parts at all
             if (ours && settings.get('hudTurn')) {
                 const [aw, ah] = ARROW.medium;
@@ -694,8 +667,7 @@ mgu.run({
 
         /* ---- the pages ---- */
         const pagesNow = () => PAGES;
-        let dispTab = 'cluster';
-        let demoTurns = false;         // hudPicture's arrows blink by themselves (the Display page)           // the Display page's tab: 'hud' or 'cluster' (the HUD's only with one)
+        let dispTab = 'cluster';       // the Display page's tab: 'hud' or 'cluster' (the HUD's only with one)
         function drawMaps(cv, th) {
             const ex = G.pageBottom(cv) - G.BOTTOM, S = th.sel || th.accent;
             G.panel(cv, th, 24, 44, 760, 468, t('Map'));
@@ -792,63 +764,26 @@ mgu.run({
             G.button(cv, th, 1376, 376, 60, 48, 'o', () => ctl.centreHud(), { busy: !ctl.canCentreHud(), key: 'centre', glyph: 'centre', round: true });
         }
 
-        /* A picture of the cluster: its two dials, the map in the middle while it shows there, "GO" over it. */
-        const clusterPicture = (cv, th, x, y, w, go) => {
-            const h = Math.round(w * 720 / 1920), r = Math.min(h * 0.4, w * 0.13);
-            screen(cv, x, y, w, h);
-            [x + w * 0.16, x + w * 0.84].forEach((cx) => {
-                cv.arc(cx, y + h * 0.55, r - 4, r, -130, 130, withAlpha('#ffffff', 0.35));
-                const ang = (blink ? -40 : 25) * Math.PI / 180;      // the needle swings with the blink
-                cv.line(cx, y + h * 0.55, cx + r * 0.6 * Math.sin(ang), y + h * 0.55 - r * 0.6 * Math.cos(ang), 3, th.sel || th.accent);
-            });
-            const mx = x + w * 0.33, my = y + h * 0.18, mw = w * 0.34, mh = h * 0.64;
-            if (ctl.clusterOn() === true) drawMap(cv, th, mx, my, mw, mh, (v) => v);
-            else cv.strokeRoundRect(mx, my, mw, mh, 8, 1, withAlpha('#ffffff', 0.15));
-            // the maker's logo at the top of the middle while it is not hidden
-            if (!ctl.hideGuidance()) {
-                const lr = h * 0.06;
-                cv.circle(x + w / 2, y + h * 0.1, lr, withAlpha('#ffffff', 0.7));
-                cv.circle(x + w / 2, y + h * 0.1, lr * 0.62, '#1f6fd1');
-            }
-            // the info bar, a little low in the middle, at the picture's scale
-            if (settings.get('clusterPanel') !== false) {
-                const items = panelItems(panelKinds()), ps = PANEL.panelSize(items), k = Math.min(mw * 0.96 / ps.w, mh * 0.42 / ps.h);
-                const sc = { roundRect: (a, b, ww, hh, rr, c) => cv.roundRect(a, b, ww, hh, rr, c), fillRect: (a, b, ww, hh, c) => cv.fillRect(a, b, ww, hh, c),
-                    text: (s2, a, b, sz, c, o) => cv.text(s2, a, b, sz, c, o) };
-                const px = x + (w - ps.w * k) / 2, py = my + mh - ps.h * k - 4;
-                const kc = { roundRect: (a, b, ww, hh, rr, c) => sc.roundRect(px + (a - 0) * k, py + b * k, ww * k, hh * k, rr * k, c),
-                    fillRect: (a, b, ww, hh, c) => sc.fillRect(px + a * k, py + b * k, ww * k, hh * k, c),
-                    text: (s2, a, b, sz, c, o) => sc.text(s2, px + a * k, py + b * k, sz * k, c, o) };
-                PANEL.drawPanel(kc, 0, 0, items);
-            }
-            if (go) {
-                // small, at the top of the middle (hud_overlay LIGHT_CLUSTER), "GO" under it
-                const lh = mh * 0.4, lw = lh * 0.375;
-                drawLight(scaled(cv, mx + (mw - lw) / 2, my + mh * 0.04, 1), lw, lh, go);
-            }
-            return h;
-        };
-        /* cv's drawing moved to x, y and scaled by k, for hud_overlay's drawLight. */
-        const scaled = (cv, x, y, k) => ({
-            roundRect: (a, b, w, h, rr, c) => cv.roundRect(x + a * k, y + b * k, w * k, h * k, rr * k, c),
-            strokeRoundRect: (a, b, w, h, rr, lw, c) => cv.strokeRoundRect(x + a * k, y + b * k, w * k, h * k, rr * k, lw, c),
-            circle: (a, b, rr, c) => cv.circle(x + a * k, y + b * k, rr * k, c),
-            text: (s, a, b, sz, c, o) => cv.text(s, x + a * k, y + b * k, sz * k, c, o),
-        });
-        /* The Display page: the switches and the info bar's choices on the left (DL wide), the pictures on the right. */
-        const DL = 1056, DCOL = 524, DCOLS = 4, DBTN = 243, DTOP = 120, DROW = 44, DCHIP = 44, DCHIP_STEP = 52, DCHIP_MIN = 36, DCHIP_MAX = 84;
+        /* The Display page, across the page (DL wide): the switches in three columns, under them the readings to pick,
+         * DCOLS a row, with what the info bar (or the HUD's row) shows now. */
+        const DL = 1552, DCOL = 504, DCOLS = 5, DBTN = 290, DTOP = 120, DROW = 44, DCHIP = 56, DCHIP_STEP = 66, DCHIP_MIN = 44, DCHIP_MAX = 88;
         function drawDisplay(cv, th) {
             const hasHud = hudOk();
             if (!hasHud) dispTab = 'cluster';
-            const goNow = demoLight();
 
-            // the switches on the left: a tab for the HUD, one for the cluster
+            // a tab for the cluster, one for the HUD
             G.panel(cv, th, 24, 44, DL, 468, null);
             G.segment(cv, th, 48, 58, DL - 48, 54, (hasHud ? [['cluster', 'Cluster'], ['hud', 'HUD']] : [['cluster', 'Cluster']])
                 .map(([id, text]) => ({ label: t(text), run: () => { dispTab = id; changed(); }, on: dispTab === id, key: 'tab-' + id })));
-            // two columns of switches, DROW high; note: a smaller second line under the words (the green light alert's camera)
+            // three columns of switches, DROW high; note: a smaller second line under the words (the green light alert's camera)
             const row = (i, key, text, on, run, off, note) =>
-                switchRow(cv, th, 48 + (i % 2) * DCOL, DTOP + Math.floor(i / 2) * DROW, DCOL - 40, DROW, ICON[key], text, on, run, 'disp-' + key, off, note);
+                switchRow(cv, th, 48 + (i % 3) * DCOL, DTOP + Math.floor(i / 3) * DROW, DCOL - 32, DROW, ICON[key], text, on, run, 'disp-' + key, off, note);
+            // what the bar shows now, right-aligned on the heading's line (y its middle); dark: on a pill as dark as the glass
+            const shows = (y, w, h, draw, dark) => {
+                const x = 24 + DL - 24 - w;
+                if (dark) cv.roundRect(x - 16, y - h / 2 - 6, w + 32, h + 12, (h + 12) / 2, '#05070a');
+                draw(x, y - h / 2);
+            };
             const flip = (key) => () => settings.set(key, settings.get(key) === false ? true : !settings.get(key));
             // under the green light alert's label: whether the car's traffic-light camera answers
             const camera = (key) => {
@@ -871,7 +806,7 @@ mgu.run({
                 items.forEach(([v, key, text], i) => {
                     const lit = !!settings.get(key), n = lit ? picked.findIndex(([v2]) => v2 === v) + 1 : 0;
                     G.chip(cv, th, 48 + (i % DCOLS) * (DBTN + 12), y + Math.floor(i / DCOLS) * step, DBTN, step - gap, asName(t(text)), n, () => settings.set(key, !lit),
-                        { key: prefix + v, busy: off || (!lit && picked.length >= max), maxSize: Math.round(Math.min(22, (step - gap) * 0.36)) });
+                        { key: prefix + v, busy: off || (!lit && picked.length >= max), maxSize: Math.round(Math.min(24, (step - gap) * 0.38)) });
                 });
                 return picked.length;
             };
@@ -882,14 +817,16 @@ mgu.run({
                 row(HUD_ITEMS.length, 'hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud());
                 // the readings, as the info bar's: a chip each, lit while on (up to HUD_DATA_MAX)
                 const offered = HUD_DATA.filter(([v]) => (v !== 'ev' && v !== 'soc') || hv.installed());
-                const hy = DTOP + Math.ceil((HUD_ITEMS.length + 1) / 2) * DROW + 32;
+                const hy = DTOP + Math.ceil((HUD_ITEMS.length + 1) / 3) * DROW + 36;
                 const count = offered.filter(([, key]) => settings.get(key)).length;
                 // Auto: the readings for what the car is doing; the ones chosen by hand otherwise
                 const auto = settings.get('hudAuto') === true;
                 let hx = heading(cv, th, t('Info bar'), 48, hy) + 16;
                 hx = countLines(cv, th, hx, hy, Math.min(count, HUD_DATA_MAX), HUD_DATA_MAX) + 18;
                 autoPill(cv, th, hx, hy - 6, auto, () => settings.set('hudAuto', !auto), 'data-auto', !hudOnNow, t('Revving: engine speed, boost | When cold: oil, coolant | Electric: range'));
-                chips(hy + 18, offered, 'data-', HUD_DATA_MAX, !hudOnNow);
+                const items = dataNow(true), dw = 420;
+                if (items.length) shows(hy, dw, HUD_ROW_H, (x, y) => drawData(cv, x, y, dw, items, 1), true);
+                chips(hy + 40, offered, 'data-', HUD_DATA_MAX, !hudOnNow);
             } else {
                 // the map on the cluster: on or off with the HUD's as it is (never on neither)
                 const shown = ctl.shownOn(), clusterNow = ctl.clusterOn() === true, hudMap = ctl.hudOn() === true;
@@ -909,30 +846,22 @@ mgu.run({
                 const barOn = settings.get('clusterPanel') !== false && clusterNow;
                 const offered = PANEL_ITEMS.filter(([k]) => offers(k, hv, settings));
                 const count = offered.filter(([, key]) => settings.get(key)).length;
-                const ly = DTOP + Math.ceil((2 + CLUSTER_ITEMS.length) / 2) * DROW + 32;
+                const ly = DTOP + Math.ceil((2 + CLUSTER_ITEMS.length) / 3) * DROW + 36;
                 // Auto: the items for what the car is doing (as the HUD's); the ones chosen by hand otherwise
                 const cauto = settings.get('clusterAuto') === true;
                 let lx = heading(cv, th, t('Info bar'), 48, ly) + 16;
                 lx = countLines(cv, th, lx, ly, Math.min(count, PANEL_MAX), PANEL_MAX) + 18;
                 autoPill(cv, th, lx, ly - 6, cauto, () => settings.set('clusterAuto', !cauto), 'item-auto', !barOn, t('Revving: engine speed, boost | When cold: oil, coolant | Electric: kW, charge'));
-                chips(ly + 18, offered, 'item-', PANEL_MAX, !barOn);
-            }
-
-            // the pictures on the right: the cluster on top, the HUD under it, each showing what of ours is on there
-            const px = 24 + DL + 20, pw = 1576 - px;
-            G.panel(cv, th, px, 44, pw, 468, t('Display'));
-            const cw = pw - 40, cx = px + 20;
-            const ch = clusterPicture(cv, th, cx, hasHud ? 96 : 150, cw, settings.get('greenLightCluster') !== false ? goNow : null);
-            if (hasHud) {
-                // as wide as the cluster: the part of the HUD's scene the glass shows (HUD_GLASS)
-                const hw = cw, hx = cx, hy = 96 + ch + 12, hudOnNow = settings.get('hudOn') !== false;
-                demoTurns = true;
-                hudPicture(cv, th, hx, hy, hw, HUD_GLASS);
-                demoTurns = false;
-                if (hudOnNow && settings.get('greenLightHud') !== false) {
-                    const k = hw / HUD_GLASS.w, a = anchorRect(mapNow());
-                    drawLight(scaled(cv, hx + (a.x - HUD_GLASS.x + (a.w - LIGHT_HUD.w) / 2) * k, hy + (a.y - HUD_GLASS.y + 4) * k, k), LIGHT_HUD.w, LIGHT_HUD.h, goNow);
+                const items = panelItems(panelKinds());
+                if (items.length) {
+                    const ps = PANEL.panelSize(items), k = 52 / ps.h;
+                    shows(ly, ps.w * k, ps.h * k, (x, y) => PANEL.drawPanel({
+                        roundRect: (a, b, w, h, r, c) => cv.roundRect(x + a * k, y + b * k, w * k, h * k, r * k, c),
+                        fillRect: (a, b, w, h, c) => cv.fillRect(x + a * k, y + b * k, w * k, h * k, c),
+                        text: (s2, a, b, sz, c, o) => cv.text(s2, x + a * k, y + b * k, sz * k, c, o),
+                    }, 0, 0, items));
                 }
+                chips(ly + 40, offered, 'item-', PANEL_MAX, !barOn);
             }
         }
 
