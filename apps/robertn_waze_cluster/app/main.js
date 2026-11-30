@@ -596,12 +596,12 @@ mgu.run({
         };
         /* Auto as a small switch in a pill, its words after it; returns the x after them. */
         const autoPill = (cv, th, x, y, on, run, key, off, words) => {
-            const S = th.sel || th.accent, opt = { font: 'bold', spacing: 1.5 }, label = t('Auto').toUpperCase();
-            const lw = cv.textWidth(label, 14, opt), w = lw + 30 + 46;
+            const S = th.sel || th.accent, opt = { font: 'bold', spacing: 0.3 }, label = t('Auto');
+            const lw = cv.textWidth(label, 16, opt), w = lw + 30 + 46;
             if (cv.own) {
                 cv.roundRect(x, y - 16, w, 32, 16, withAlpha('#ffffff', 0.09));
                 cv.strokeRoundRect(x, y - 16, w, 32, 16, 1.5, on && !off ? S : withAlpha('#ffffff', 0.2));
-                cv.text(label, x + 14, y + 5, 14, off ? th.dim : th.text, opt);
+                cv.text(label, x + 14, y + 6, 16, off ? th.dim : th.text, opt);
                 const sx = x + w - 46;
                 cv.roundRect(sx, y - 11, 40, 22, 11, on ? withAlpha(S, off ? 0.4 : 1) : withAlpha('#ffffff', off ? 0.08 : 0.2));
                 cv.circle(on ? sx + 29 : sx + 11, y, 8, off ? withAlpha('#ffffff', 0.4) : on ? G.onColour(S) : '#d6d7da');
@@ -701,16 +701,16 @@ mgu.run({
                 .map(([v, text]) => ({ label: t(text), run: () => ctl.showOn(v), on: on === v, busy: !can, key: 'show-' + v })));
             // each pill at most half the row (its words cut with an ellipsis), inside the panel
             const statusPill = (s, x, col) => {
-                const opt = { font: 'bold', spacing: 1 }, room = (712 - 10) / 2 - 34;
-                let s2 = String(s).toUpperCase();
-                if (cv.textWidth(s2, 13, opt) > room) {
-                    while (s2.length > 1 && cv.textWidth(s2 + '…', 13, opt) > room) s2 = s2.slice(0, -1);
+                const opt = { font: 'bold', spacing: 0.3 }, room = (712 - 10) / 2 - 34;
+                let s2 = String(s);
+                if (cv.textWidth(s2, 15, opt) > room) {
+                    while (s2.length > 1 && cv.textWidth(s2 + '…', 15, opt) > room) s2 = s2.slice(0, -1);
                     s2 = s2.replace(/\s+$/, '') + '…';
                 }
-                const w = cv.textWidth(s2, 13, opt) + 34;
-                cv.roundRect(x, 190, w, 26, 13, withAlpha(col, 0.16));
+                const w = cv.textWidth(s2, 15, opt) + 34;
+                cv.roundRect(x, 190, w, 26, 6, withAlpha(col, 0.16));
                 cv.circle(x + 13, 203, 4, col);
-                cv.text(s2, x + 24, 208, 13, col, opt);
+                cv.text(s2, x + 24, 208, 15, col, opt);
                 return x + w + 10;
             };
             const shows = (st) => st !== t('Off') && st !== t('Unavailable');
@@ -728,16 +728,13 @@ mgu.run({
             [['carplay', 'CarPlay', ctl._carplayState(), ps && ps.state, ctl.pending()], ['aa', 'Android Auto', ctl._aaState(), aa && aa.state, aa && aa.pending]]
                 .forEach(([v, name, state, st, pending], i) => {
                     const ry = py + 12 + i * 44, picked = phone === v;
-                    if (picked) {
-                        cv.roundRect(48, ry + 2, 712, 40, 8, withAlpha(S, 0.12));
-                        cv.roundRect(48, ry + 8, 3, 28, 1.5, S);
-                    }
+                    if (picked) G.picked(cv, th, 48, ry + 2, 712, 40, 8);
                     const dot = pending ? th.warn : st === 'patched' ? '#25e05a' : withAlpha('#ffffff', 0.3);
-                    cv.circle(66, ry + 22, 5, dot);
-                    cv.text(name, 84, ry + 30, 22, th.text, { font: 'label' });
-                    const sopt = { font: 'bold', spacing: 1 }, stxt = fit(cv, String(state).toUpperCase(), 13, 440, 'bold'), sw = cv.textWidth(stxt, 13, sopt) + 20;
-                    cv.roundRect(752 - sw, ry + 10, sw, 24, 8, withAlpha('#ffffff', 0.08));
-                    cv.text(stxt, 752 - sw / 2, ry + 27, 13, th.text, { font: 'bold', spacing: 1, align: 'center' });
+                    cv.circle(72, ry + 22, 5, dot);
+                    cv.text(name, 90, ry + 30, 22, th.text, { font: 'label' });
+                    const sopt = { font: 'bold', spacing: 0.3 }, stxt = fit(cv, String(state), 15, 440, 'bold'), sw = cv.textWidth(stxt, 15, sopt) + 20;
+                    cv.roundRect(752 - sw, ry + 10, sw, 24, 6, withAlpha('#ffffff', 0.08));
+                    cv.text(stxt, 752 - sw / 2, ry + 28, 15, th.text, { font: 'bold', spacing: 0.3, align: 'center' });
                     if (i === 0) cv.fillRect(48, ry + 43, 712, 1, withAlpha('#ffffff', 0.08));
                     if (cv.own) cv.target(48, ry, 712, 44, () => { phone = v; changed(); }, 'phone-' + v);
                 });
@@ -861,13 +858,15 @@ mgu.run({
             // the readings to pick, DCOLS a row from y: a chip each, numbered in the order they show. Their rows share the
             // room down to the panel's foot: fewer readings (no hybrid battery) taller chips, more of them smaller ones,
             // between DCHIP_MIN and DCHIP_MAX high
+            // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
+            const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
             const chips = (y, items, prefix, max, off) => {
                 const picked = items.filter(([, key]) => settings.get(key)), rows = Math.max(1, Math.ceil(items.length / DCOLS));
                 const gap = DCHIP_STEP - DCHIP;
                 const step = Math.max(DCHIP_MIN + gap, Math.min(DCHIP_MAX + gap, Math.floor((G.pageBottom(cv) - G.MARGIN - y) / rows)));
                 items.forEach(([v, key, text], i) => {
                     const lit = !!settings.get(key), n = lit ? picked.findIndex(([v2]) => v2 === v) + 1 : 0;
-                    G.chip(cv, th, 48 + (i % DCOLS) * (DBTN + 12), y + Math.floor(i / DCOLS) * step, DBTN, step - gap, t(text), n, () => settings.set(key, !lit),
+                    G.chip(cv, th, 48 + (i % DCOLS) * (DBTN + 12), y + Math.floor(i / DCOLS) * step, DBTN, step - gap, asName(t(text)), n, () => settings.set(key, !lit),
                         { key: prefix + v, busy: off || (!lit && picked.length >= max), maxSize: Math.round(Math.min(22, (step - gap) * 0.36)) });
                 });
                 return picked.length;

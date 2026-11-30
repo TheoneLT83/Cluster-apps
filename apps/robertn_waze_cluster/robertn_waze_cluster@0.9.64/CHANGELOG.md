@@ -6,6 +6,9 @@
   red; with three or four, BAR once at the end), on the HUD and in the cluster's info bar, clear of the turn
   signals; then the chosen items come back. Other warnings (oil, coolant, gearbox oil too hot) show
   in the cluster's info bar too while they show on the HUD.
+- A new look: tabs, buttons, choices and status labels in normal case ("Display", "Patch", "Unavailable"); the chosen
+  tab and choice lit from below with a glowing line, buttons with smaller corners and thin edges; a picked reading or
+  phone a sweep of the theme's colour with a glowing mark at its left.
 
 ## 0.9.63
 

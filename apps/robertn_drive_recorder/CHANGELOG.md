@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.14
+
+A new look: tabs and buttons in normal case ("Save clip"), the chosen tab lit from below with a glowing line, buttons
+with smaller corners and thin edges, the chosen one lit in the theme's colour.
+
 ## 1.0.13
 
 The kit no longer looks up a component for each hidden setting (none has one): no warning for them in the log.
