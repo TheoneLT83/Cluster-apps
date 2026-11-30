@@ -2,8 +2,8 @@
 
 ## 0.9.64
 
-- A low tyre warning reads "Low tyre pressure: RL: 2.4 BAR", each low wheel with its pressure in red, on the HUD and
-  in the cluster's info bar; then the chosen items come back. Other warnings (oil, coolant, gearbox oil too hot) show
+- A low tyre warning reads "Low tyre pressure: RL: 2.4 BAR" (the label yellow, each low wheel white, its pressure
+  red), on the HUD and in the cluster's info bar; then the chosen items come back. Other warnings (oil, coolant, gearbox oil too hot) show
   in the cluster's info bar too while they show on the HUD.
 
 ## 0.9.63

@@ -38,11 +38,11 @@ const hv = new HvData({ file });
 // a low tyre's warning: one line, each low wheel's pressure in red, the bar as wide as the line
 {
     const it = { kind: 'tyrewarn', label: 'Low tyre pressure', wheels: [['RL', 2.4]] };
-    eq(P.warnParts(it, 'W', 'R'), [['Low tyre pressure: ', 'W'], ['RL: ', 'W'], ['2.4 BAR', 'R']], 'the message: Low tyre pressure: RL: 2.4 BAR, the pressure red');
-    const two = P.warnParts({ label: 'Low tyre pressure', wheels: [['RL', 2.1], ['RR', null]] }, 'W', 'R').map((x) => x[0]).join('');
+    eq(P.warnParts(it, 'Y', 'W', 'R'), [['Low tyre pressure: ', 'Y'], ['RL: ', 'W'], ['2.4 BAR', 'R']], 'the message: Low tyre pressure: RL: 2.4 BAR, the label yellow, the wheel white, the pressure red');
+    const two = P.warnParts({ label: 'Low tyre pressure', wheels: [['RL', 2.1], ['RR', null]] }, 'Y', 'W', 'R').map((x) => x[0]).join('');
     eq(two, 'Low tyre pressure: RL: 2.1 BAR, RR: -- BAR', 'two wheels, one not read');
     const c = new Canvas(10, 10), w = P.panelSize([it]).w;
-    ok(w > P.partsWidth(c, P.warnParts(it, 'W', 'R'), 30) && w < P.TARGET.w, 'the bar fits the line: ' + w);
+    ok(w > P.partsWidth(c, P.warnParts(it, 'Y', 'W', 'R'), 30) && w < P.TARGET.w, 'the bar fits the line: ' + w);
     const cv = new Canvas(P.TARGET.w, P.TARGET.h), r = P.panelRect([it]);
     P.drawPanel(cv, r.x, r.y, [it]);
 }

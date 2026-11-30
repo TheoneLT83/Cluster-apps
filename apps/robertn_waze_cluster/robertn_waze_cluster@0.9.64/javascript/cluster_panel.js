@@ -20,7 +20,7 @@ const { Canvas, withAlpha } = require('./kit/canvas');
 
 const TARGET = { w: 1088, h: 480 };
 const H = 96, PAD = 12, POWER_W = 200, VALUE_W = 92, TYRES_W = 124;
-const PILL = [8, 10, 16, 165], WHITE = '#f2f5f8', LABEL = '#a9b1c2';
+const PILL = [8, 10, 16, 165], WHITE = '#f2f5f8', YELLOW = '#ffd21f', LABEL = '#a9b1c2';
 const RED = '#ff4d4d', BLUE = '#2f86ff', PURPLE = '#b35cff', GREEN = '#2fd27a', AMBER = '#ffb020', COLD = '#5ab8ff', TRACK = '#22262e';
 const AMBER_KW = 60, MAX_OUT_DEFAULT = 100, MAX_IN_DEFAULT = 60;
 const COLD_C = 70;
@@ -29,9 +29,9 @@ const BOTTOM_GAP = 32;          // clear of the cluster's dimmed edge under the 
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
-/* A low tyre's warning as coloured parts of one line: "<label>: RL: 2.4 BAR, RR: 2.3 BAR" (the pressures in red). */
-function warnParts(it, white, red) {
-    const out = [[it.label + ': ', white]];
+/* A low tyre's warning as coloured parts of one line: "<label>: RL: 2.4 BAR, RR: 2.3 BAR" (the label yellow, the wheels white, the pressures red). */
+function warnParts(it, yellow, white, red) {
+    const out = [[it.label + ': ', yellow]];
     (it.wheels || []).forEach(([w, bar], i) => { out.push([(i ? ', ' : '') + w + ': ', white], [(isNum(bar) ? bar.toFixed(1) : '--') + ' BAR', red]); });
     return out;
 }
@@ -42,7 +42,7 @@ function drawParts(cv, parts, x, y, size) {
 }
 const WARN_SIZE = 30;
 let measure = null;
-const warnW = (it) => partsWidth(measure || (measure = new Canvas(1, 1)), warnParts(it, WHITE, RED), WARN_SIZE) + 40;
+const warnW = (it) => partsWidth(measure || (measure = new Canvas(1, 1)), warnParts(it, YELLOW, WHITE, RED), WARN_SIZE) + 40;
 
 function panelSize(items) {
     const w = items.reduce((a, it) => a + (it.kind === 'power' ? POWER_W : it.kind === 'tyres' ? TYRES_W : it.kind === 'tyrewarn' ? warnW(it) : VALUE_W), 0);
@@ -94,7 +94,7 @@ function drawPanel(cv, x, y, items) {
             });
             cx += TYRES_W;
         } else if (it.kind === 'tyrewarn') {
-            drawParts(cv, warnParts(it, WHITE, RED), cx + 20, mid + WARN_SIZE * 0.36, WARN_SIZE);
+            drawParts(cv, warnParts(it, YELLOW, WHITE, RED), cx + 20, mid + WARN_SIZE * 0.36, WARN_SIZE);
             cx += warnW(it);
         } else {
             cv.text(it.label, cx + VALUE_W / 2, mid - 12, 14, LABEL, { font: 'bold', align: 'center', spacing: 1 });
@@ -105,4 +105,4 @@ function drawPanel(cv, x, y, items) {
     return s;
 }
 
-module.exports = { RED, WHITE, warnParts, partsWidth, drawParts, drawPanel, panelSize, panelRect, drawBar, TARGET, COLD_C, AMBER_KW, MAX_OUT: MAX_OUT_DEFAULT, MAX_IN: MAX_IN_DEFAULT, BLUE, GREEN, AMBER, PURPLE, withAlpha };
+module.exports = { RED, WHITE, YELLOW, warnParts, partsWidth, drawParts, drawPanel, panelSize, panelRect, drawBar, TARGET, COLD_C, AMBER_KW, MAX_OUT: MAX_OUT_DEFAULT, MAX_IN: MAX_IN_DEFAULT, BLUE, GREEN, AMBER, PURPLE, withAlpha };
