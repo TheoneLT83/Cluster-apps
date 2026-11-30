@@ -103,7 +103,7 @@ function dataRect(map, arrowSize) {
 
 /* The data items across x, y (the row's top) to x + w, k the scale, filling it, in their order, their text as large
  * as fits (20 to 28 px): the sliders share the width the values leave (each at least 40 px); values alone are spread, the first at the left edge, the last
- * ending at the right one. What does not fit is left out from the end. An item:
+ * ending at the right one, a single one in the middle. What does not fit is left out from the end. An item:
  * { kind: 'slider', value, min, max, text, green, color } a track from min to max (a mark at 0 when it is inside) and
  * a knob at the value with text in it, green when green is set, the track lit in color from zero; or
  * { kind: 'value', label, text } a small label over its value. */
@@ -134,7 +134,9 @@ function drawData(cv, x, y, w, items, k) {
         });
         return;
     }
-    const free = all.length > 1 ? (w - sum) / (all.length - 1) : 0;
+    // one value alone: in the middle of the row, its label centred over it
+    if (all.length === 1) return drawValue(cv, x + w / 2, y, all[0].it, k, size, 'center');
+    const free = (w - sum) / (all.length - 1);
     let at = x;
     all.forEach((v) => { drawValue(cv, at, y, v.it, k, size); at += v.w + free; });
 }
@@ -186,9 +188,9 @@ function cutTo(cv, s, size, w) {
     return s.trimEnd() + '…';
 }
 
-function drawValue(cv, at, y, it, k, size) {
-    cv.text(it.label, at, y + size[1] * k, size[1] * k, DIM, { font: 'bold' });
-    cv.text(it.text, at, y + (ROW_H - 6) * k, size[0] * k, it.warn ? '#ff4d4d' : it.cold ? '#5ab8ff' : WHITE, { font: 'bold' });
+function drawValue(cv, at, y, it, k, size, align) {
+    cv.text(it.label, at, y + size[1] * k, size[1] * k, DIM, { font: 'bold', align });
+    cv.text(it.text, at, y + (ROW_H - 6) * k, size[0] * k, it.warn ? '#ff4d4d' : it.cold ? '#5ab8ff' : WHITE, { font: 'bold', align });
 }
 
 function drawSlider(cv, x, cy, tw, slider, k) {

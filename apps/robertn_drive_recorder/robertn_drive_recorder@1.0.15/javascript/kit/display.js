@@ -367,10 +367,11 @@ class Display {
             else if (p.bar) this._click(p.bar);
         }
     }
-    /** A scrolling page (ctx.onScroll) moved by dy logical px; false when it was at its end already. */
-    _scrollBy(dy) {
+    /** A scrolling page (ctx.onScroll) moved by dy logical px (at: where the finger went down; none from the controller);
+     *  false when it was at its end already. */
+    _scrollBy(dy, at) {
         let moved = false;
-        try { moved = !!this.onScroll(dy); } catch (e) { this.log.error('scroll', e); }
+        try { moved = !!this.onScroll(dy, at || null); } catch (e) { this.log.error('scroll', e); }
         if (moved) this.tickHandlers.forEach((fn) => fn());
         return moved;
     }
@@ -440,7 +441,7 @@ class Display {
             if (phase === 1) { this.ownDown = key; this.downAt = { x, y }; this.lastY = y; this.dragging = false; } else if (phase === 2) {
                 if (!this.sheet && this.pageScroll && this.onScroll && !bar && !tab && this.downAt) {
                     if (!this.dragging && Math.abs(y - this.downAt.y) > 14) this.dragging = true;
-                    if (this.dragging) this._scrollBy(this.lastY - y);
+                    if (this.dragging) this._scrollBy(this.lastY - y, this.downAt);
                 }
                 if (this.sheet && this.sheet.scroll && !bar && this.downAt) {
                     if (!this.dragging && Math.abs(y - this.downAt.y) > 14) this.dragging = true;

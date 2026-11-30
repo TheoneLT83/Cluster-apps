@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.15
+
+- The kit's page scrolling, as in Cluster functions 0.9.67.
+
 ## 1.0.14
 
 A new look: tabs and buttons in normal case ("Save clip"), the chosen tab lit from below with a glowing line, buttons

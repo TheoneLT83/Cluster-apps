@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.67
+
+- The package holds 0.9.66's changes: 0.9.66 was published with the app as it was in 0.9.65.
+
 ## 0.9.66
 
 - Side view switched off: the camera's video isn't taken in, so it uses no CPU (needs Waze on cluster 0.14.27;
