@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+No runtime change: build checks (robertnisipeanu/idrive-apps' #315) guard against timed-wait clock mismatches on iDrive 7.
+
 ## 0.6.25
 
 robertnisipeanu/idrive-apps' 0.8.16, 0.8.17 and 0.8.18 with this repository's 0.6.24:
