@@ -9,6 +9,8 @@
 - A new look: tabs, buttons, choices and status labels in normal case ("Display", "Patch", "Unavailable"); the chosen
   tab and choice lit from below with a glowing line, buttons with smaller corners and thin edges; a picked reading or
   phone a sweep of the theme's colour with a glowing mark at its left.
+- Section headings in normal case ("Info bar", "Phone maps"); a pressed button lights up with a ring spreading
+  from it.
 
 ## 0.9.63
 

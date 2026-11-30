@@ -548,7 +548,7 @@ mgu.run({
         changed();
 
         /* ---- drawing helpers ---- */
-        const label = (cv, th, s, x, y) => cv.text(String(s).toUpperCase(), x, y, 18, th.dim, { font: 'bold', spacing: 2 });
+        const label = (cv, th, s, x, y) => cv.text(G.nameCase(String(s)), x, y, 18, th.dim, { font: 'bold', spacing: 0.3 });
         const small = (cv, th, s, x, y, w, color) => { if (s) cv.text(fit(cv, s, 21, w, 'label'), x, y, 21, color || th.text, { font: 'label' }); };
         const line = (cv, th, s, x, y, w, color) => { if (s) cv.text(fit(cv, s, 24, w, 'label'), x, y, 24, color || th.text, { font: 'label' }); };
         // a switch slides between off and on in SLIDE_MS (slid: key -> { on, at }), the page drawn again meanwhile
@@ -580,9 +580,9 @@ mgu.run({
             toggle(cv, th, x + w - 56, y + (h - 30) / 2, on, run, key, off);
             cv.fillRect(x, y + h - 1, w, 1, withAlpha('#ffffff', 0.08));
         };
-        /* A section's heading: its words in capitals; returns the x after them. */
+        /* A section's heading; returns the x after it. */
         const heading = (cv, th, s, x, y) => {
-            const s2 = String(s).toUpperCase(), opt = { font: 'bold', spacing: 2.5 };
+            const s2 = G.nameCase(String(s)), opt = { font: 'bold', spacing: 0.3 };
             cv.roundRect(x, y - 14, 4, 16, 2, th.sel || th.accent);
             cv.text(s2, x + 12, y, 17, th.dim, opt);
             return x + 12 + cv.textWidth(s2, 17, opt);

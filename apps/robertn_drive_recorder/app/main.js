@@ -93,13 +93,13 @@ function playerWhy() {
         try { why = fs.readFileSync(START_STATE, 'utf8').trim() || null; } catch (e) { why = null; }
     }
     if (!why) return null;
-    if (/^no clip folder/.test(why)) return ['PLAYER WAITING', 'No clip folder from the car yet: restart the head unit once'];
+    if (/^no clip folder/.test(why)) return ['Player waiting', 'No clip folder from the car yet: restart the head unit once'];
     if (/^the player ended/.test(why)) {
         const said = why.replace(/^the player ended \(exit \d+\):\s*/, '').replace(/^(mgu-drplay:|\[drplay\])\s*/, '');
-        return ['PLAYER RESTARTING', (said && said !== why ? said.slice(0, 60) + ' - ' : '') + 'starts again in 30 s'];
+        return ['Player restarting', (said && said !== why ? said.slice(0, 60) + ' - ' : '') + 'starts again in 30 s'];
     }
-    if (/^no Drive recorder/.test(why)) return ['PLAYER STARTING', 'It starts in a few seconds'];
-    return ['PLAYER WAITING', why];
+    if (/^no Drive recorder/.test(why)) return ['Player starting', 'It starts in a few seconds'];
+    return ['Player waiting', why];
 }
 
 mgu.run({
@@ -118,12 +118,12 @@ mgu.run({
             const s = rec.status(), on = s.vb === 'RECORDING', tool = player.up;
             G.panel(cv, t, 24, 44, 900, 468, null);
             const wait = !tool && playerWhy();
-            const head = wait ? [wait[0], t.warn] : !tool ? ['PLAYER NOT RUNNING', t.crit] : s.vb === null ? ['STARTING', t.dim] : on ? ['RECORDING', REC] : ['NOT RECORDING', t.warn];
+            const head = wait ? [wait[0], t.warn] : !tool ? ['Player not running', t.crit] : s.vb === null ? ['Starting', t.dim] : on ? ['Recording', REC] : ['Not recording', t.warn];
             if (on) cv.circle(64, 96, 12, REC);
-            cv.text(head[0], on ? 88 : 48, 106, 34, head[1], { font: 'bold', spacing: 2 });
+            cv.text(head[0], on ? 88 : 48, 106, 34, head[1], { font: 'bold', spacing: 0.3 });
             const held = Math.round(s.filled || 0);
             cv.text(tool ? 'The last ' + held + ' s kept' : wait ? wait[1] : 'Install "Drive Recorder player" from the Store', 48, 156, 26, t.dim);
-            cv.text('CAMERAS', 48, 222, 22, t.dim, { font: 'bold', spacing: 1.5 });
+            cv.text('Cameras', 48, 222, 22, t.dim, { font: 'bold', spacing: 0.3 });
             (s.views || []).forEach((v, i) => {
                 G.button(cv, t, 48 + i * 212, 240, 200, 52, v.label, go(() => rec.setView(v.req)), { primary: s.view === v.req, key: 'view-' + v.req, busy: s.checking });
             });
@@ -158,7 +158,7 @@ mgu.run({
                 cv.text(clock(c.secs), 420, y + 41, 26, t.dim);
                 cv.text(c.pending ? 'saving…' : (CAMS[c.cams] || CAMS[0]).length === 4 ? 'all cameras' : (CAMS[c.cams] || []).map((n) => CAM_NAMES[n].toLowerCase()).join(' + '), 560, y + 41, 24, t.dim);
                 cv.text(size(c.bytes), 1100, y + 41, 24, t.dim, { align: 'right' });
-                if (c.locked) cv.text('LOCKED', 1356, y + 41, 22, t.warn, { font: 'bold', align: 'right', spacing: 1 });
+                if (c.locked) cv.text('Locked', 1356, y + 41, 22, t.warn, { font: 'bold', align: 'right', spacing: 0.3 });
             });
             if (top > 0) G.button(cv, t, 1396, 60, 160, 64, 'Newer', go(() => { top = Math.max(0, top - ROWS); }), { key: 'up' });
             if (top + ROWS < clips.length) G.button(cv, t, 1396, 420, 160, 64, 'Older', go(() => { top += ROWS; }), { key: 'down' });
@@ -217,17 +217,17 @@ mgu.run({
         function drawSettings(cv, t) {
             const s = rec.status();
             G.panel(cv, t, 24, 44, 760, 418, null);
-            cv.text('CLIP LENGTH', 48, 92, 22, t.dim, { font: 'bold', spacing: 1.5 });
+            cv.text('Clip length', 48, 92, 22, t.dim, { font: 'bold', spacing: 0.3 });
             recorder.LENGTHS.forEach(([b, a], i) => G.button(cv, t, 48 + i * 178, 110, 166, 52, b + ' + ' + a + ' s', go(() => rec.setLength(i)),
                 { primary: settings.length === i, key: 'len-' + i }));
             cv.text('seconds before + after the tap', 48, 196, 20, t.dim);
-            cv.text('START WITH THE CAR', 48, 256, 22, t.dim, { font: 'bold', spacing: 1.5 });
+            cv.text('Start with the car', 48, 256, 22, t.dim, { font: 'bold', spacing: 0.3 });
             G.button(cv, t, 48, 274, 166, 52, s.autoCam ? 'On' : 'Off', go(() => {
                 settings.autoCam = !s.autoCam; if (ctx.background && ctx.background.saveSettings) ctx.background.saveSettings();
                 if (settings.autoCam) rec.setView(settings.view);
             }), { primary: s.autoCam, key: 'auto' });
             cv.text('the cameras record from the car\'s start', 230, 308, 20, t.dim);
-            cv.text('STORAGE', 48, 380, 22, t.dim, { font: 'bold', spacing: 1.5 });
+            cv.text('Storage', 48, 380, 22, t.dim, { font: 'bold', spacing: 0.3 });
             const f = Math.min(1, (player.total || 0) / 4294967296);
             cv.roundRect(48, 396, 700, 12, 6, t.track);
             cv.roundRect(48, 396, Math.max(12, 700 * f), 12, 6, player.full ? t.warn : t.accent);

@@ -4,6 +4,8 @@
 
 A new look: tabs and buttons in normal case ("Save clip"), the chosen tab lit from below with a glowing line, buttons
 with smaller corners and thin edges, the chosen one lit in the theme's colour.
+The Record and Settings pages' headings in normal case too ("Recording", "Clip length"), and a pressed button
+lights up with a ring spreading from it.
 
 ## 1.0.13
 
