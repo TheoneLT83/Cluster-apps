@@ -156,14 +156,22 @@ function drawCentred(cv, x, y, w, items, k, SIZES, GAP) {
 }
 
 /* A low tyre's warning (cluster_panel.js warnParts), centred: on one line as large as fits (28 to 20 px); too long for
- * that (several wheels), its label over the wheels' pressures. */
+ * that (several wheels), its label over the wheels' pressures (BAR once at the end when all of them would not fit). */
 function drawTyreWarn(cv, x, y, w, it, k) {
     const parts = PANEL.warnParts(it, PANEL.YELLOW, WHITE, HOT);
     const size = [28, 26, 24, 22, 20].map((s) => s * k).find((s) => PANEL.partsWidth(cv, parts, s) <= w);
     if (size) return PANEL.drawParts(cv, parts, x + (w - PANEL.partsWidth(cv, parts, size)) / 2, y + ROW_H * k / 2 + size * 0.36, size);
-    const rest = parts.slice(1);
+    let rest = parts.slice(1);
     rest[0] = [rest[0][0].replace(/^, /, ''), rest[0][1]];
-    const s2 = [22, 20, 18, 16].map((s) => s * k).find((s) => PANEL.partsWidth(cv, rest, s) <= w) || 16 * k;
+    const fits = (r) => [22, 20, 18, 16].map((s) => s * k).find((s) => PANEL.partsWidth(cv, r, s) <= w);
+    let s2 = fits(rest);
+    // still too wide (three or four wheels): BAR once, after the last pressure, and never past the right arrow
+    if (!s2) {
+        rest = rest.map((p, i) => [i < rest.length - 1 ? p[0].replace(/ BAR$/, '') : p[0], p[1]]);
+        s2 = fits(rest);
+        for (let s = 16 * k; !s2 && s >= 10 * k; s -= k) if (PANEL.partsWidth(cv, rest, s) <= w) s2 = s;
+        s2 = s2 || 10 * k;
+    }
     cv.text(it.label, x + w / 2, y + 14 * k, 14 * k, PANEL.YELLOW, { font: 'bold', align: 'center' });
     PANEL.drawParts(cv, rest, x + Math.max(0, (w - PANEL.partsWidth(cv, rest, s2)) / 2), y + (ROW_H - 6) * k, s2);
 }

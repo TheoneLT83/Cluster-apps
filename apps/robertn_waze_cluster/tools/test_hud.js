@@ -44,7 +44,7 @@ function tyreWarn() {
     const d = dataRect(mapRect(0, [0, 0]), 'medium');
     const drawn = (wheels) => {
         const cv = new Canvas(800, 480), said = [];
-        const t0 = cv.text.bind(cv); cv.text = (s, x, y, size, c, o) => { said.push([s, Math.round(y), c]); return t0(s, x, y, size, c, o); };
+        const t0 = cv.text.bind(cv); cv.text = (s, x, y, size, c, o) => { said.push([s, Math.round(y), c, x + cv.textWidth(s, size, o)]); return t0(s, x, y, size, c, o); };
         H.drawData(cv, d.x, d.y, d.w, [{ kind: 'value', warn: true, centre: true, key: 'tyres', label: 'Low tyre pressure', wheels, text: '' }], 1);
         return said;
     };
@@ -54,6 +54,9 @@ function tyreWarn() {
     ok(one[2][2] !== one[0][2], 'the pressure in another colour (red)');
     const two = drawn([['RL', 2.1], ['RR', 2.2]]);
     ok(two[0][0] === 'Low tyre pressure' && two.slice(1).map((x) => x[0]).join('') === 'RL: 2.1 BAR, RR: 2.2 BAR' && two[1][1] > two[0][1], 'two wheels: the label over the pressures');
+    const four = drawn([['RL', 2.1], ['RR', 2.2], ['FL', 2.0], ['FR', 2.1]]);
+    eq(four.slice(1).map((x) => x[0]).join(''), 'RL: 2.1, RR: 2.2, FL: 2.0, FR: 2.1 BAR', 'four wheels: BAR once at the end');
+    ok(Math.max(...four.map((x) => x[3])) <= d.x + d.w, 'four wheels: clear of the right arrow');
 }
 tyreWarn();
 
