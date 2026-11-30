@@ -9,6 +9,8 @@
 - The Display page: both panels as wide as each other; tap a place, then a reading, and the next empty place lights
   up for the next one; readings the car does not send greyed out; a single HUD reading in the middle of its row.
 - The readings' data is looked for less often, and no more once every reading has come.
+- Street names on the Road page draw whole in every European Latin alphabet (Lithuanian's ė, ų, ū, Latvian's ķ ...),
+  not with "?" in their place.
 
 ## 0.9.65
 

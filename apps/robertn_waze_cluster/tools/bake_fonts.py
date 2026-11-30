@@ -15,7 +15,7 @@ ar, he and th are drawn in English (they need shaping or right-to-left the kit d
 the tile and the HMI's own screens. Needs Pillow and the fonts (Ubuntu-Regular.ttf, Ubuntu-Bold.ttf from the
 Ubuntu font family, NotoSans[wdth,wght].ttf and NotoSans{SC,TC,JP,KR}[wght].ttf from Google Fonts) in FONTDIR:
 
-  python3 tools/bake_fonts.py <fontdir>
+  python3 tools/bake_fonts.py <fontdir> [script ...]   (only those scripts' atlases, e.g. latin)
 """
 import base64, json, os, sys, zlib
 from PIL import Image, ImageDraw, ImageFont
@@ -23,6 +23,9 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 OUT = os.path.join(HERE, 'fonts')
 ASCII = ''.join(chr(c) for c in range(32, 127)) + '°·–—…×→←’'
+# Latin's too: every letter of Europe's Latin alphabets (Latin-1 and Latin Extended-A, Romanian's comma letters), for
+# what the car names in any language: streets on the Road page (Lithuanian's ė, Latvian's ķ ...)
+EUROPE = ''.join(chr(c) for c in range(0xa0, 0x180)) + 'ȘșȚț'
 SIZES = [24, 32]
 SCRIPTS = {
     'latin': (['cs', 'da', 'de', 'es', 'es-US', 'fi', 'fr', 'fr-CA', 'hu', 'id', 'it', 'nb', 'nl', 'pl', 'pt', 'pt-BR', 'ro', 'sk', 'sl',
@@ -83,9 +86,12 @@ def bake(font, size, charset, narrow):
 
 def main():
     fontdir = sys.argv[1] if len(sys.argv) > 1 else '.'
+    only = sys.argv[2:]
     os.makedirs(OUT, exist_ok=True)
     for script, (codes, regular, bold, narrow) in SCRIPTS.items():
-        text = ASCII
+        if only and script not in only:
+            continue
+        text = ASCII + (EUROPE if script == 'latin' else '')
         for c in codes:
             words = json.load(open(os.path.join(HERE, 'locales', c + '.json'), encoding='utf-8'))['words'].values()
             text += ''.join(words) + ''.join(w.upper() for w in words)
