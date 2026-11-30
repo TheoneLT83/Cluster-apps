@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.14.26
+
+robertnisipeanu/idrive-apps' 0.14.25 with this repository's 0.14.25 (needs the deploy tool 0.8.39):
+- When the car's clock is behind the time the deploy tool last wrote the head unit's restart list (the clock was set back, or reset by a battery disconnect), CarPlay patch changes apply without restarting the head unit, and CarPlay or Android Auto starts again after a crash instead of staying off until the next start.
+
 ## 0.14.25
 
 robertnisipeanu/idrive-apps' 0.14.23 and 0.14.24 with this repository's 0.14.24:
