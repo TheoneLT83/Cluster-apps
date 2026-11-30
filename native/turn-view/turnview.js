@@ -381,11 +381,15 @@ function main() {
         if (!place.target) return;                         // the cluster design up with another widget: nothing to draw
         camTarget = place.target;
         // the design's slot: its hosted rect; iDrive 7's map: the whole target (map:WxH from the hello); iDrive 8: its widget
-        let rect;
-        if (place.target === 'panel') rect = `${place.rect.w}x${place.rect.h}@${place.rect.x},${place.rect.y}`;
+        // (the slot: the camera's middle part filling it, --crop, packed to a third of the slot's pixels: IterioDev 0.11.0)
+        let rect, crop = [];
+        if (place.target === 'panel') {
+            rect = `${place.rect.w}x${place.rect.h}@${place.rect.x},${place.rect.y}`;
+            crop = ['--crop', '--pixels', String(Math.ceil(place.rect.w * place.rect.h / 3))];
+        }
         else if (place.target === 'map') { const m = /(?:^|,)map:(\d+)x(\d+)/.exec(cr.targets || ''); rect = m ? `${m[1]}x${m[2]}@0,0` : '1088x480@0,0'; }
         else rect = CAM_RECT;
-        const c = child(CAMCLUSTER, ['--control', 'stdin', '--target', camTarget, '--rect', rect, '--fps', String(CAM_FPS)], log, (why) => {
+        const c = child(CAMCLUSTER, ['--control', 'stdin', '--target', camTarget, '--rect', rect].concat(crop, ['--fps', String(CAM_FPS)]), log, (why) => {
             log(`mgu-camcluster ended (${why})`);
             if (cam === c) { cam = null; camOut = ''; }
             if (camTarget !== curPlace().target) { camStart(); return; }   // stopped for the other place: on it at once
