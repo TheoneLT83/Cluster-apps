@@ -87,6 +87,50 @@ const ICONS = {
         cv.arc(x, y - 4, 4, 4 + LW, 0, 360, c);
         cv.arc(x, y + 11, 8, 8 + LW, -70, 70, c);
     },
+    // the cluster's two dials
+    cluster(cv, x, y, c) {
+        cv.arc(x - 6, y + 2, 6, 6 + LW, -130, 130, c);
+        cv.arc(x + 6, y + 2, 6, 6 + LW, -130, 130, c);
+    },
+    // a lightning bolt
+    bolt(cv, x, y, c) {
+        cv.polyline([[x + 3, y - 11], [x - 6, y + 2], [x, y + 2], [x - 3, y + 11], [x + 6, y - 2], [x, y - 2], [x + 3, y - 11]], LW, c);
+    },
+    // a battery, part full
+    battery(cv, x, y, c) {
+        cv.strokeRoundRect(x - 11, y - 6, 20, 12, 2, LW, c);
+        cv.fillRect(x + 10, y - 3, 3, 6, c);
+        cv.fillRect(x - 8, y - 3, 9, 6, c);
+    },
+    // a thermometer
+    temp(cv, x, y, c) {
+        cv.strokeRoundRect(x - 3, y - 11, 6, 15, 3, LW, c);
+        cv.circle(x, y + 7, 5, c);
+    },
+    // a tyre
+    tyre(cv, x, y, c) {
+        cv.arc(x, y, 9, 9 + LW, 0, 360, c);
+        cv.arc(x, y, 4, 4 + LW, 0, 360, c);
+    },
+    // a fuel pump
+    fuel(cv, x, y, c) {
+        cv.strokeRoundRect(x - 8, y - 10, 11, 20, 2, LW, c);
+        cv.fillRect(x - 6, y - 8, 7, 6, c);
+        cv.line(x + 3, y - 4, x + 8, y, LW, c);
+        cv.line(x + 8, y, x + 8, y + 8, LW, c);
+    },
+    // a clock
+    clock(cv, x, y, c) {
+        cv.arc(x, y, 9, 9 + LW, 0, 360, c);
+        cv.line(x, y, x, y - 6, LW, c);
+        cv.line(x, y, x + 4, y + 2, LW, c);
+    },
+    // a stopwatch
+    timer(cv, x, y, c) {
+        cv.arc(x, y + 1, 8, 8 + LW, 0, 360, c);
+        cv.line(x - 3, y - 11, x + 3, y - 11, LW, c);
+        cv.line(x, y + 1, x + 4, y - 3, LW, c);
+    },
 };
 
 function draw(cv, name, cx, cy, c) {

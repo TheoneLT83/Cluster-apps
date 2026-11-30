@@ -65,17 +65,19 @@ const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed
 const SIDE_HOLD_MS = 1500;
 /* The car's day / night enum (setting hudNight: the HUD map darker at night, waze_cluster_control nightDim). */
 const DAY_NIGHT = { KEINE_AENDERUNG: 0, TAG: 1, NACHT: 2, SIGNAL_UNGUELTIG: 3 };
-/* The HUD's readings in the row under the map, up to HUD_DATA_MAX at once, in this order: the reading, its setting,
- * its words (hudData: the one reading an earlier version chose, taken over once). */
-const HUD_DATA_MAX = 3;
+/* The HUD's readings in the row under the map, up to HUD_DATA_MAX at once: the reading, its setting, its words
+ * (hudData: the one reading an earlier version chose, taken over once). */
+const HUD_DATA_MAX = 4;
 /* Auto's choice held at least this long before a lower one takes over; a warning shown this long when it starts; what is
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
 const HUD_MS = 80, PANEL_MS = 200;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
 const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 15000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
-const HUD_DATA = [['ev', 'hudEv', 'Electric range'], ['soc', 'hudSoc', 'Battery charge'], ['temps', 'hudTemps', 'Oil and coolant'],
-    ['boost', 'hudBoost', 'Boost'], ['power', 'hudPower', 'Power and torque'], ['rpm', 'hudRpm', 'Engine speed'],
-    ['tyres', 'hudTyres', 'Tyre pressures'], ['gearbox', 'hudGearbox', 'Gearbox oil'], ['fuel', 'hudFuel', 'Fuel range'],
-    ['clock', 'hudClock', 'Clock and drive time']];
+const HUD_DATA = [['kw', 'hudKw', 'Battery kW usage'], ['ev', 'hudEv', 'Electric range'], ['soc', 'hudSoc', 'Battery charge'],
+    ['oil', 'hudOil', 'Oil'], ['coolant', 'hudCoolant', 'Coolant'], ['boost', 'hudBoost', 'Boost'], ['rpm', 'hudRpm', 'Engine speed'],
+    ['power', 'hudPower', 'Power'], ['torque', 'hudTorque', 'Torque'], ['tyres', 'hudTyres', 'Tyre pressures'],
+    ['gearbox', 'hudGearbox', 'Gearbox oil'], ['fuel', 'hudFuel', 'Fuel range'], ['clock', 'hudClock', 'Clock'], ['drive', 'hudDrive', 'Drive time']];
+/* An earlier version's HUD readings of two values each: the readings that take their place (once, mark hudSplit). */
+const HUD_SPLIT = { hudTemps: ['hudOil', 'hudCoolant'], hudPower: ['hudPower', 'hudTorque'], hudClock: ['hudClock', 'hudDrive'], hudEv: ['hudKw', 'hudEv'] };
 /* The cluster's info bar (cluster_panel.js): its items, each switched on the Display page (up to PANEL_MAX): the item,
  * its setting, its words. */
 const PANEL_ITEMS = [['power', 'clusterKw', 'Battery kW usage'], ['soc', 'clusterSoc', 'Battery charge'], ['oil', 'clusterOil', 'OIL'],
@@ -95,6 +97,14 @@ function withAuto(auto, chosen, max) {
 }
 /* An info bar item the car and the settings offer: the battery's only with eDrive, Real speed only with its setting. */
 const offers = (k, hv, settings) => (k !== 'power' && k !== 'soc' || hv.installed()) && (k !== 'speed' || !!settings.get('realSpeedCluster'));
+/* The HUD's readings this car has: the battery's with eDrive. */
+const offersHud = (k, hv) => (k !== 'kw' && k !== 'ev' && k !== 'soc') || hv.installed();
+/* What each reading is, under its name on the Display page (cluster and HUD alike, by the reading). */
+const READING_NOTE = { power: 'Hybrid battery, in and out, kW', kw: 'Hybrid battery, in and out, kW', soc: 'Hybrid battery, % charged',
+    ev: 'Distance left on the battery', oil: 'Engine oil temperature, °C', coolant: 'Engine coolant temperature, °C', boost: 'Turbo pressure',
+    rpm: 'Revs, coloured from the shift point', torque: 'Engine torque now', speed: 'The car\'s speed, without the speedometer\'s margin',
+    tyres: 'The four tyres, bar', gearbox: 'Gearbox oil temperature, °C', fuel: 'Distance left in the tank', clock: 'Time of day',
+    drive: 'Time since the engine started', hudPower: 'Engine power now' };
 const LOG_LINES = 60;
 const HMI_CONTEXT = ['de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID'];
 /* The HUD overlay's state, by hud.state(), for the log. */
@@ -192,7 +202,7 @@ async function background(bg) {
     const units = new Units({ settings, appRoot: bg.dataDir && path.dirname(bg.dataDir), log });
     // the electric range only while eDrive is installed (it has the battery's numbers)
     // the battery's readings chosen for the HUD or the cluster (by hand, or Auto's electric range)
-    const hvAsked = () => ['hudEv', 'hudSoc', 'clusterKw', 'clusterSoc', 'hudAuto', 'clusterAuto'].some((k) => settings.get(k) === true);
+    const hvAsked = () => ['hudKw', 'hudEv', 'hudSoc', 'clusterKw', 'clusterSoc', 'hudAuto', 'clusterAuto'].some((k) => settings.get(k) === true);
     const hv = new HvData({ log, appRoot: bg.dataDir && path.dirname(bg.dataDir), asked: hvAsked });
     hv.probe();
     // tyre pressures, gearbox oil, the fuel range, the clock and the drive time (more_data.js)
@@ -203,11 +213,65 @@ async function background(bg) {
     diag.init().catch((e) => log.warn('diagnostic link: ' + (e && e.message || e)));
     const more = new MoreData({ signals: bg.signals, log, diag }).start();
     // an earlier version's one reading (hudData) becomes its switch, once
-    { const was = settings.get('hudData'), it = HUD_DATA.find(([v]) => v === was); if (it) { settings.set(it[1], true); settings.set('hudData', 'off'); } }
-    /* The HUD's readings switched on that this car has (the battery's with eDrive), up to HUD_DATA_MAX. */
-    const manualChoices = () => HUD_DATA.filter(([v, key]) => settings.get(key) && ((v !== 'ev' && v !== 'soc') || hv.installed()))
-        .map(([v]) => v).slice(0, HUD_DATA_MAX);
-    const dataChoices = () => (settings.get('hudAuto') === true ? autoChoices() : manualChoices());
+    { const was = settings.get('hudData'), it = HUD_DATA.find(([v]) => v === was), key = was === 'temps' ? 'hudTemps' : it && it[1]; if (key) { settings.set(key, true); settings.set('hudData', 'off'); } }
+    // an earlier version's two-value HUD readings become their two readings, once
+    if (settings.get('hudSplit') !== true) {
+        const was = Object.keys(HUD_SPLIT).filter((k) => settings.get(k) === true);
+        was.forEach((k) => HUD_SPLIT[k].forEach((k2) => settings.set(k2, true)));
+        settings.set('hudSplit', true);
+    }
+    /* The readings of the cluster's info bar and of the HUD's row, by which ('cluster', 'hud'): [reading, setting, words],
+     * those this car has; the most shown at once. */
+    const READINGS = { cluster: () => PANEL_ITEMS.filter(([k]) => offers(k, hv, settings)), hud: () => HUD_DATA.filter(([k]) => offersHud(k, hv)) };
+    const MOST = { cluster: PANEL_MAX, hud: HUD_DATA_MAX };
+    const ORDER_KEY = { cluster: 'clusterOrder', hud: 'hudOrder' };
+    /* The readings switched on, in their places from the left: the saved order (clusterOrder, hudOrder), then any switched
+     * on that it does not name (an earlier version's), up to MOST. */
+    function orderOf(which) {
+        const on = READINGS[which]().filter(([, key]) => settings.get(key) === true).map(([k]) => k);
+        const saved = Array.isArray(settings.get(ORDER_KEY[which])) ? settings.get(ORDER_KEY[which]) : [];
+        return saved.filter((k) => on.indexOf(k) >= 0).concat(on.filter((k) => saved.indexOf(k) < 0)).slice(0, MOST[which]);
+    }
+    /* Saves list as which's readings: its order, each reading's switch. */
+    function saveOrder(which, list) {
+        READINGS[which]().forEach(([k, key]) => { const want = list.indexOf(k) >= 0; if ((settings.get(key) === true) !== want) settings.set(key, want); });
+        settings.set(ORDER_KEY[which], list.slice());
+    }
+    /* Reading k into place slot (from 0): where it already shows, the two change places; tapped in its own place, it goes;
+     * a place past the last: it joins at the end. Without a place (slot < 0): on or off, at the end. */
+    function place(which, slot, k) {
+        const list = orderOf(which), at = list.indexOf(k);
+        if (slot < 0 || slot >= MOST[which]) {
+            if (at >= 0) list.splice(at, 1); else if (list.length < MOST[which]) list.push(k);
+        } else if (at === slot) list.splice(at, 1);
+        else if (at >= 0) { if (slot < list.length) { list[at] = list[slot]; list[slot] = k; } else { list.splice(at, 1); list.push(k); } }
+        else if (slot < list.length) list[slot] = k;
+        else list.push(k);
+        saveOrder(which, list);
+    }
+    /* Whether the car has sent a reading's value since this start: null while that can't be told yet (the car's data
+     * not live for NO_DATA_MS), else true or false. The battery's, the clock and the drive time always count. */
+    const NO_DATA_MS = 60000, seen = {};
+    let liveSince = 0;
+    const sourceOf = (which, k) => (which === 'hud' && k === 'power' ? 'torque' : k === 'kw' ? 'power' : k);
+    setInterval(() => {
+        const d = car.data(), real = d && !d.demo ? d : null;
+        if (!real) { liveSince = 0; return; }
+        if (!liveSince) liveSince = Date.now();
+        const p = more.tyres();
+        const v = { oil: real.oil, coolant: real.coolant, rpm: real.rpm, torque: real.torque, speed: real.speed, boost,
+            gearbox: more.gearbox(), fuel: more.range(), tyres: p && Object.keys(p).some((w) => G.isNum(p[w])) ? 1 : null };
+        Object.keys(v).forEach((k) => { if (G.isNum(v[k])) seen[k] = true; });
+    }, 1000);
+    const hasData = (which, k) => {
+        const s = sourceOf(which, k);
+        if (['power', 'soc', 'ev', 'clock', 'drive'].indexOf(s) >= 0 || seen[s]) return true;
+        return liveSince && Date.now() - liveSince >= NO_DATA_MS ? false : null;
+    };
+    /* The HUD's readings switched on, in their places, up to HUD_DATA_MAX. */
+    const manualChoices = () => orderOf('hud');
+    // setting hudReadings off: none of them (a warning or a song still shows)
+    const dataChoices = () => (settings.get('hudReadings') === false ? [] : settings.get('hudAuto') === true ? autoChoices() : manualChoices());
     /* Auto (setting hudAuto): the readings for what the car is doing, the first that holds -
      *   revving (from the yellow zone): engine speed, and boost where the car gives it;
      *   oil or coolant under PANEL.COLD_C: oil and coolant;
@@ -231,7 +295,7 @@ async function background(bg) {
     }
     function autoChoices() {
         const a = autoPick();
-        return withAuto(a === 'rev' ? (G.isNum(boost) ? ['rpm', 'boost'] : ['rpm']) : a === 'cold' ? ['temps'] : a === 'ev' ? ['ev'] : [],
+        return withAuto(a === 'rev' ? (G.isNum(boost) ? ['rpm', 'boost'] : ['rpm']) : a === 'cold' ? ['oil', 'coolant'] : a === 'ev' ? ['kw', 'ev'] : [],
             manualChoices(), HUD_DATA_MAX);
     }
     /* A warning takes the info bar over for WARN_SHOW_MS when it starts (a low tyre, oil, coolant or gearbox oil too hot),
@@ -259,8 +323,8 @@ async function background(bg) {
     /* The cluster's info bar (cluster_panel.js): the items switched on (the battery's only with eDrive; none of them:
      * oil, coolant and engine speed), while the Waze map shows on the cluster and setting clusterPanel is on. */
     const panelManual = () => {
-        const on = PANEL_ITEMS.filter(([k, key]) => settings.get(key) && offers(k, hv, settings)).map(([k]) => k);
-        return (on.length ? on : ['oil', 'coolant', 'rpm']).slice(0, PANEL_MAX);
+        const on = orderOf('cluster');
+        return on.length ? on : ['oil', 'coolant', 'rpm'];
     };
     // Auto (clusterAuto): the cluster's items for the same situation as the HUD's (autoPick) among the ones chosen
     const panelKinds = () => {
@@ -344,12 +408,13 @@ async function background(bg) {
         // a slider's place in 1 % steps of its range: drawn again only when it moves that far
         const slider = (v, min, max, text, green, color) => { if (G.isNum(v) || preview) out.push({ kind: 'slider', value: G.isNum(v) ? min + Math.round((v - min) / (max - min) * 100) / 100 * (max - min) : null, min, max, text, green, color }); };
         dataChoices().forEach((c) => {
-            if (c === 'ev') {
+            if (c === 'kw') {
                 // eased between eDrive's readings; blue out, green recuperating, amber from 60 kW (as the cluster's bar): zero a
                 // quarter along, each side up to the battery's limit
                 const kw = hv.powerShown(), lim = hv.limits() || {}, out = lim.out || PANEL.MAX_OUT, inn = lim.in || PANEL.MAX_IN;
                 slider(G.isNum(kw) ? (kw >= 0 ? 3 * Math.min(1, kw / out) : -Math.min(1, -kw / inn)) : null, -1, 3, G.isNum(kw) ? Math.round(Math.abs(kw)) : '', G.isNum(kw) && kw < 0,
                     !G.isNum(kw) ? null : kw < 0 ? PANEL.GREEN : kw >= PANEL.AMBER_KW ? PANEL.AMBER : PANEL.BLUE);
+            } else if (c === 'ev') {
                 value(t('EV'), hv.range(), ' km');
             } else if (c === 'soc') {
                 value('SOC', hv.soc(), '%');
@@ -360,15 +425,17 @@ async function background(bg) {
                 // the engine's (torque x rpm), and on a hybrid what the battery gives the motor (eDrive's), so electric driving shows
                 const nm = real.torque, rpm = real.rpm, engine = G.isNum(nm) && G.isNum(rpm) ? Math.max(0, nm * rpm / 9549) : null, kw = hv.power();
                 const p = units.power(engine === null && !G.isNum(kw) ? NaN : (engine || 0) + (G.isNum(kw) ? Math.max(0, kw) : 0));
-                const q = units.torque(G.isNum(nm) ? nm : NaN);
                 value(t('POWER'), p.value, ' ' + p.unit);
+            } else if (c === 'torque') {
+                const q = units.torque(G.isNum(real.torque) ? real.torque : NaN);
                 value(t('TORQUE'), q.value, ' ' + q.unit);
             } else if (c === 'rpm') {
                 // white, yellow, red from the shift point; the red lower while the oil is cold (revs.js)
                 slider(real.rpm, 0, engine.scaleMax(), G.isNum(real.rpm) ? Math.round(real.rpm / 10) * 10 : '', false,
                     G.isNum(real.rpm) ? revs.colour(revs.stage(real.rpm, revZones(real)), revs.flashOn(Date.now())) : null);
-            } else if (c === 'temps') {
+            } else if (c === 'oil') {
                 value(t('OIL'), real.oil, '°', true);
+            } else if (c === 'coolant') {
                 value(t('COOLANT'), real.coolant, '°', true);
             } else if (c === 'tyres') {
                 // the lowest tyre, red while one is low
@@ -380,6 +447,7 @@ async function background(bg) {
                 value(t('RANGE'), more.range(), ' km');
             } else if (c === 'clock') {
                 out.push({ kind: 'value', label: t('TIME'), text: more.clock() });
+            } else if (c === 'drive') {
                 out.push({ kind: 'value', label: t('DRIVE'), text: more.driveTime() });
             }
         });
@@ -523,7 +591,7 @@ async function background(bg) {
     settings.onChange((key) => { if (key === 'hudInstalled') toCluster(); });
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
     const road = new RoadPage({ signals: bg.signals, log, codes: () => (settings.get('greenLightCodes') === 'b' ? 'b' : 'a') });
-    return { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, onChange: (fn) => listeners.push(fn) };
+    return { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn) };
 }
 
 mgu.run({
@@ -532,7 +600,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings } = ctx;
         const b = ctx.background || await background(ctx);
-        const { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road } = b;
+        const { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
         let page = 0, version = 0, drawn = -1, blink = true, phone = 'carplay';
         // the kit's header and Settings tab in the display language too
         const changed = () => {
@@ -585,29 +653,6 @@ mgu.run({
             cv.roundRect(x, y - 14, 4, 16, 2, th.sel || th.accent);
             cv.text(s2, x + 12, y, 17, th.dim, opt);
             return x + 12 + cv.textWidth(s2, 17, opt);
-        };
-        /* How many of the most are on: a short line each, the ones on in the theme's colour, then "n/max". */
-        const countLines = (cv, th, x, y, n, max) => {
-            for (let i = 0; i < max; i++) cv.roundRect(x + i * 19, y - 7, 15, 3, 1.5, i < n ? th.sel || th.accent : withAlpha('#ffffff', 0.2));
-            const tx = x + max * 19 + 6;
-            cv.text(n + '/' + max, tx, y, 17, th.dim, { font: 'label' });
-            return tx + cv.textWidth(n + '/' + max, 17, { font: 'label' });
-        };
-        /* Auto as a small switch in a pill, its words after it; returns the x after them. */
-        const autoPill = (cv, th, x, y, on, run, key, off, words) => {
-            const S = th.sel || th.accent, opt = { font: 'bold', spacing: 0.3 }, label = t('Auto');
-            const lw = cv.textWidth(label, 16, opt), w = lw + 30 + 46;
-            if (cv.own) {
-                cv.roundRect(x, y - 16, w, 32, 16, withAlpha('#ffffff', 0.09));
-                cv.strokeRoundRect(x, y - 16, w, 32, 16, 1.5, on && !off ? S : withAlpha('#ffffff', 0.2));
-                cv.text(label, x + 14, y + 6, 16, off ? th.dim : th.text, opt);
-                const sx = x + w - 46;
-                cv.roundRect(sx, y - 11, 40, 22, 11, on ? withAlpha(S, off ? 0.4 : 1) : withAlpha('#ffffff', off ? 0.08 : 0.2));
-                cv.circle(on ? sx + 29 : sx + 11, y, 8, off ? withAlpha('#ffffff', 0.4) : on ? G.onColour(S) : '#d6d7da');
-                if (!off) cv.target(x, y - 20, w, 40, run, key);
-            }
-            if (words) cv.text(fit(cv, words, 15, DL - (x + w + 14), 'label'), x + w + 14, y + 5, 15, th.dim, { font: 'label' });
-            return x + w;
         };
         /* The pictures' map, in x, y, w, h: dark ground, grey roads, the route in the theme's second colour and the car's arrow;
          * a(alpha) dims it (the HUD's brightness). */
@@ -764,105 +809,156 @@ mgu.run({
             G.button(cv, th, 1376, 376, 60, 48, 'o', () => ctl.centreHud(), { busy: !ctl.canCentreHud(), key: 'centre', glyph: 'centre', round: true });
         }
 
-        /* The Display page, across the page (DL wide): the switches in three columns, under them the readings to pick,
-         * DCOLS a row, with what the info bar (or the HUD's row) shows now. */
-        const DL = 1552, DCOL = 504, DCOLS = 5, DBTN = 290, DTOP = 120, DROW = 44, DCHIP = 56, DCHIP_STEP = 66, DCHIP_MIN = 44, DCHIP_MAX = 88;
+        /* The Display page: on the left a card for each display (the cluster, the HUD; the one picked lit) over its switches,
+         * on the right its readings - their switch, what shows now, its DSLOTS places, Auto, and the readings to put there.
+         * Both lists scroll (a finger on them; the controller the readings). */
+        const DRX = 936, DTOP = 44, DBOT = 512, DCARD = 84, DROW = 52, DPAD = 16;
+        // the switches' notes, by setting
+        const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', greenLightCluster: 'Tells you when the light turns green',
+            sideView: 'Side camera while you signal', hudOn: 'Everything of ours on the HUD', hudTurn: 'Arrows beside the map', hudGear: 'Under the speed',
+            realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
+            hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 15 s', hudKeep: 'Calls and lists leave the map shown' };
+        const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',
+            rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer' };
+        // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
+        const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
+        let dispSlot = -1;                       // the place picked in the readings' row (-1: none)
+        const dScroll = { left: 0, right: 0 }, dMax = { left: 0, right: 0 };
+        // a finger dragged on a list scrolls it; the controller, the readings
+        if (ctx.onScroll) ctx.onScroll((dy, at) => {
+            if (pagesNow()[page] !== 'Display') return false;
+            const side = at && at.x < DRX ? 'left' : 'right', was = dScroll[side];
+            dScroll[side] = Math.max(0, Math.min(dMax[side], was + dy));
+            if (dScroll[side] !== was) changed();
+            return dScroll[side] !== was;
+        });
+        /* A list's row, w wide from x: its icon, its name and after it its note (dim), right(rx, cy) on the right; a tap on
+         * it runs run. Drawn, and tappable, only inside the list's room (clip: { y0, y1 }). */
+        const dRow = (cv, th, x, y, w, icon, name, note, off, run, key, right, clip) => {
+            if (y + DROW <= clip.y0 || y >= clip.y1) return;
+            const cy = y + DROW / 2, tw = w - 150, nameW = Math.min(cv.textWidth(name, 21, { font: 'label' }), tw);
+            icons.draw(cv, icon, x + 20, cy, off ? withAlpha(th.dim, 0.5) : th.dim);
+            cv.text(fit(cv, name, 21, tw, 'label'), x + 50, cy + 7, 21, off ? withAlpha(th.text, 0.4) : th.text, { font: 'label' });
+            if (note && tw - nameW > 60) cv.text(fit(cv, '–  ' + note, 16, tw - nameW - 14, 'label'), x + 50 + nameW + 14, cy + 6, 16, off ? withAlpha(th.dim, 0.5) : th.dim, { font: 'label' });
+            right(x + w, cy);
+            cv.fillRect(x + 50, y + DROW - 1, w - 50, 1, withAlpha('#ffffff', 0.07));
+            if (run && cv.own && y >= clip.y0 - 1 && y + DROW <= clip.y1 + 1) cv.target(x, y, w, DROW, run, key, 8);
+        };
+        /* A list from y down to y1, its rows' tops given by draw(top) after the scroll; its scroll bar on the right. */
+        const dList = (cv, side, x, y, w, y1, rows, draw) => {
+            const room = y1 - y, total = rows * DROW;
+            dMax[side] = Math.max(0, total - room);
+            dScroll[side] = Math.min(dScroll[side], dMax[side]);
+            if (cv.clip) cv.clip(Math.round(x), Math.round(y), Math.round(w), Math.round(room));
+            draw(y - dScroll[side], { y0: y, y1 });
+            if (cv.noclip) cv.noclip();
+            if (total > room) {
+                cv.roundRect(x + w - 6, y + 4, 4, room - 8, 2, withAlpha('#ffffff', 0.08));
+                const bh = Math.max(30, (room - 8) * room / total);
+                cv.roundRect(x + w - 6, y + 4 + (room - 8 - bh) * dScroll[side] / dMax[side], 4, bh, 2, withAlpha('#ffffff', 0.35));
+            }
+            return { x: x + w - 8, y, w: 8, h: room };
+        };
         function drawDisplay(cv, th) {
-            const hasHud = hudOk();
+            const hasHud = hudOk(), S = th.sel || th.accent, LW2 = DRX - 24 - DPAD;
             if (!hasHud) dispTab = 'cluster';
+            const which = dispTab, cl = which === 'cluster', clusterNow = ctl.clusterOn() === true;
 
-            // a tab for the cluster, one for the HUD
-            G.panel(cv, th, 24, 44, DL, 468, null);
-            G.segment(cv, th, 48, 58, DL - 48, 54, (hasHud ? [['cluster', 'Cluster'], ['hud', 'HUD']] : [['cluster', 'Cluster']])
-                .map(([id, text]) => ({ label: t(text), run: () => { dispTab = id; changed(); }, on: dispTab === id, key: 'tab-' + id })));
-            // three columns of switches, DROW high; note: a smaller second line under the words (the green light alert's camera)
-            const row = (i, key, text, on, run, off, note) =>
-                switchRow(cv, th, 48 + (i % 3) * DCOL, DTOP + Math.floor(i / 3) * DROW, DCOL - 32, DROW, ICON[key], text, on, run, 'disp-' + key, off, note);
-            // what the bar shows now, right-aligned on the heading's line (y its middle); dark: on a pill as dark as the glass
-            const shows = (y, w, h, draw, dark) => {
-                const x = 24 + DL - 24 - w;
-                if (dark) cv.roundRect(x - 16, y - h / 2 - 6, w + 32, h + 12, (h + 12) / 2, '#05070a');
-                draw(x, y - h / 2);
-            };
-            const flip = (key) => () => settings.set(key, settings.get(key) === false ? true : !settings.get(key));
-            // under the green light alert's label: whether the car's traffic-light camera answers
+            // the displays' cards: icon, name, what shows there now
+            const cards = [['cluster', 'cluster', t('Cluster'), (clusterNow ? t('Map on') : t('Map off')) + '  ·  ' + t('Info bar') + ' ' + orderOf('cluster').length + '/' + PANEL_MAX]]
+                .concat(hasHud ? [['hud', 'hud', t('Head-up display'), (settings.get('hudOn') !== false ? t('On') : t('Off')) + '  ·  ' + orderOf('hud').length + '/' + HUD_DATA_MAX]] : []);
+            const cw = (LW2 - (cards.length - 1) * DPAD) / cards.length;
+            cards.forEach(([id, icon, name, note], i) => {
+                const x = 24 + i * (cw + DPAD), on = id === which;
+                cv.roundRect(x, DTOP, cw, DCARD, 16, on ? withAlpha(S, 0.18) : withAlpha('#ffffff', 0.05));
+                cv.strokeRoundRect(x, DTOP, cw, DCARD, 16, on ? 2 : 1, on ? S : withAlpha('#ffffff', 0.1));
+                cv.circle(x + 44, DTOP + DCARD / 2, 26, on ? withAlpha(S, 0.35) : withAlpha('#ffffff', 0.07));
+                icons.draw(cv, icon, x + 44, DTOP + DCARD / 2, th.text);
+                cv.text(fit(cv, name, 24, cw - 100, 'bold'), x + 86, DTOP + 38, 24, th.text, { font: 'bold' });
+                cv.text(fit(cv, note, 16, cw - 100, 'label'), x + 86, DTOP + 64, 16, th.dim, { font: 'label' });
+                if (cv.own && !on) cv.target(x, DTOP, cw, DCARD, () => { dispTab = id; dispSlot = -1; dScroll.left = dScroll.right = 0; changed(); }, 'card-' + id, 16);
+            });
+
+            // the picked display's switches
+            const LY = DTOP + DCARD + 12;
+            cv.roundRect(24, LY, LW2, DBOT - LY, 16, withAlpha('#ffffff', 0.035));
+            const hudOnNow = settings.get('hudOn') !== false;
             const camera = (key) => {
                 const f = /^greenLight/.test(key) ? green.found() : null;
-                if (!f) return f === null ? null : { text: t('Traffic-light camera not found'), color: th.warn };
-                // found: the car's colour codes (tap: the other set), and the codes the camera sent since start
-                const b = settings.get('greenLightCodes') === 'b', seen = green.seen();
-                return { text: (b ? t('Camera codes: green 2, red 0') : t('Camera codes: green 3')) + (seen.length ? '  ·  ' + seen.join(' ') : ''),
-                    color: th.dim, run: () => { settings.set('greenLightCodes', b ? 'a' : 'b'); changed(); } };
+                if (f === false) return t('Traffic-light camera not found');
+                if (!f) return null;
+                const b = settings.get('greenLightCodes') === 'b', seenCodes = green.seen();
+                return (b ? t('Camera codes: green 2, red 0') : t('Camera codes: green 3')) + (seenCodes.length ? '  ·  ' + seenCodes.join(' ') : '');
             };
-            // the readings to pick, DCOLS a row from y: a chip each, numbered in the order they show. Their rows share the
-            // room down to the panel's foot: fewer readings (no hybrid battery) taller chips, more of them smaller ones,
-            // between DCHIP_MIN and DCHIP_MAX high
-            // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
-            const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
-            const chips = (y, items, prefix, max, off) => {
-                const picked = items.filter(([, key]) => settings.get(key)), rows = Math.max(1, Math.ceil(items.length / DCOLS));
-                const gap = DCHIP_STEP - DCHIP;
-                const step = Math.max(DCHIP_MIN + gap, Math.min(DCHIP_MAX + gap, Math.floor((G.pageBottom(cv) - G.MARGIN - y) / rows)));
-                items.forEach(([v, key, text], i) => {
-                    const lit = !!settings.get(key), n = lit ? picked.findIndex(([v2]) => v2 === v) + 1 : 0;
-                    G.chip(cv, th, 48 + (i % DCOLS) * (DBTN + 12), y + Math.floor(i / DCOLS) * step, DBTN, step - gap, asName(t(text)), n, () => settings.set(key, !lit),
-                        { key: prefix + v, busy: off || (!lit && picked.length >= max), maxSize: Math.round(Math.min(24, (step - gap) * 0.38)) });
-                });
-                return picked.length;
-            };
-            if (dispTab === 'hud') {
-                const hudOnNow = settings.get('hudOn') !== false;
-                HUD_ITEMS.forEach(([key, text], i) => row(i, key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow, camera(key)));
-                // BMW's HUD pop-ups (calls, media, lists): the map gives way to them, or stays over them
-                row(HUD_ITEMS.length, 'hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud());
-                // the readings, as the info bar's: a chip each, lit while on (up to HUD_DATA_MAX)
-                const offered = HUD_DATA.filter(([v]) => (v !== 'ev' && v !== 'soc') || hv.installed());
-                const hy = DTOP + Math.ceil((HUD_ITEMS.length + 1) / 3) * DROW + 36;
-                const count = offered.filter(([, key]) => settings.get(key)).length;
-                // Auto: the readings for what the car is doing; the ones chosen by hand otherwise
-                const auto = settings.get('hudAuto') === true;
-                let hx = heading(cv, th, t('Info bar'), 48, hy) + 16;
-                hx = countLines(cv, th, hx, hy, Math.min(count, HUD_DATA_MAX), HUD_DATA_MAX) + 18;
-                autoPill(cv, th, hx, hy - 6, auto, () => settings.set('hudAuto', !auto), 'data-auto', !hudOnNow, t('Revving: engine speed, boost | When cold: oil, coolant | Electric: range'));
-                const items = dataNow(true), dw = 420;
-                if (items.length) shows(hy, dw, HUD_ROW_H, (x, y) => drawData(cv, x, y, dw, items, 1), true);
-                chips(hy + 40, offered, 'data-', HUD_DATA_MAX, !hudOnNow);
+            const flip = (key) => () => settings.set(key, settings.get(key) === false ? true : !settings.get(key));
+            // [setting, words, on, run, off, note]
+            const sw = cl ? [
+                ['map', t('Map'), clusterNow, () => ctl.showOn(clusterNow ? 'hud' : ctl.hudOn() === true ? 'both' : 'cluster'),
+                    !ctl.canChooseShownOn() || (clusterNow && ctl.hudOn() !== true)],
+                ['guide', t('Hide logo on the cluster'), !!ctl.hideGuidance(), () => ctl.toggleGuidance(), ctl.guidanceUnavailable() || ctl.hideGuidance() === null],
+                ['greenLightCluster', t('Green light alert'), settings.get('greenLightCluster') !== false, flip('greenLightCluster'), false],
+                ['sideView', t('Side view'), settings.get('sideView') === true && !tv.enabled(), flip('sideView'), tv.enabled() || !ctl.sideReady(),
+                    !ctl.sideReady() ? t('Update Waze on cluster') : tv.enabled() ? t('Off while Turn View is on') : null],
+            ] : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
+                .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
+            dList(cv, 'left', 24 + 8, LY + 6, LW2 - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
+                const n = note || camera(key) || t(SWITCH_NOTE[key] || '');
+                // the green light alert's camera codes: a tap on the row's note side picks the car's other set
+                dRow(cv, th, 32, top + i * DROW, LW2 - 32, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
+                    (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off), clip);
+            }));
+
+            // the readings: their switch, what shows now, the places, Auto, then the readings to put there
+            const RW = 1576 - DRX, on = cl ? settings.get('clusterPanel') !== false : settings.get('hudReadings') !== false;
+            cv.roundRect(DRX, DTOP, RW, DBOT - DTOP, 16, withAlpha('#ffffff', 0.035));
+            icons.draw(cv, cl ? 'bar' : 'hud', DRX + 30, DTOP + 32, th.text);
+            cv.text(cl ? t('Info bar') : t('HUD readings'), DRX + 58, DTOP + 40, 24, th.text, { font: 'bold' });
+            toggle(cv, th, DRX + RW - 82, DTOP + 17, on, () => settings.set(cl ? 'clusterPanel' : 'hudReadings', !on), 'readings-on', !cl && !hudOnNow);
+            // what shows now, as on the display: the cluster's bar, the HUD's row on the glass's black
+            const py = DTOP + 64, ph = 68;
+            cv.roundRect(DRX + 20, py, RW - 40, ph, 14, '#05070a');
+            const order = orderOf(which), most = MOST[which];
+            if (cl) {
+                const items = panelItems(panelKinds()), ps = PANEL.panelSize(items), k = Math.min((RW - 80) / ps.w, 52 / ps.h);
+                const px = DRX + (RW - ps.w * k) / 2, pyy = py + (ph - ps.h * k) / 2;
+                PANEL.drawPanel({ roundRect: (a, b, w, h, r, c) => cv.roundRect(px + a * k, pyy + b * k, w * k, h * k, r * k, c),
+                    fillRect: (a, b, w, h, c) => cv.fillRect(px + a * k, pyy + b * k, w * k, h * k, c),
+                    text: (s2, a, b, sz, c, o) => cv.text(s2, px + a * k, pyy + b * k, sz * k, c, o) }, 0, 0, items);
             } else {
-                // the map on the cluster: on or off with the HUD's as it is (never on neither)
-                const shown = ctl.shownOn(), clusterNow = ctl.clusterOn() === true, hudMap = ctl.hudOn() === true;
-                const canMap = ctl.canChooseShownOn() && (!clusterNow || hudMap);
-                row(0, 'map', t('Map'), clusterNow, () => ctl.showOn(clusterNow ? 'hud' : hudMap ? 'both' : 'cluster'), !canMap || shown === null && !ctl.canChooseShownOn());
-                const gu = ctl.guidanceUnavailable(), hide = ctl.hideGuidance();
-                row(1, 'guide', t('Hide logo on the cluster'), !!hide, () => ctl.toggleGuidance(), gu || hide === null);
-                // the info bar shows under the map: off while the map is not on the cluster
-                const noBar = (key) => key === 'clusterPanel' && !clusterNow;
-                // Side view: off (and saying why) while Turn View is on, or without waze-on-cluster's Side view camera
-                const sideOff = (key) => key === 'sideView' && (tv.enabled() || !ctl.sideReady());
-                const sideNote = (key) => (key !== 'sideView' ? null : !ctl.sideReady() ? { text: t('Update Waze on cluster'), color: th.dim }
-                    : tv.enabled() ? { text: t('Off while Turn View is on'), color: th.dim } : null);
-                CLUSTER_ITEMS.forEach(([key, text], i) => row(2 + i, key, t(text), (key === 'sideView' ? settings.get(key) === true && !tv.enabled() : settings.get(key) !== false) && !noBar(key),
-                    flip(key), noBar(key) || sideOff(key), camera(key) || sideNote(key)));
-                // the info bar's items, as the HUD's reading: a chip each, lit while on (up to PANEL_MAX)
-                const barOn = settings.get('clusterPanel') !== false && clusterNow;
-                const offered = PANEL_ITEMS.filter(([k]) => offers(k, hv, settings));
-                const count = offered.filter(([, key]) => settings.get(key)).length;
-                const ly = DTOP + Math.ceil((2 + CLUSTER_ITEMS.length) / 3) * DROW + 36;
-                // Auto: the items for what the car is doing (as the HUD's); the ones chosen by hand otherwise
-                const cauto = settings.get('clusterAuto') === true;
-                let lx = heading(cv, th, t('Info bar'), 48, ly) + 16;
-                lx = countLines(cv, th, lx, ly, Math.min(count, PANEL_MAX), PANEL_MAX) + 18;
-                autoPill(cv, th, lx, ly - 6, cauto, () => settings.set('clusterAuto', !cauto), 'item-auto', !barOn, t('Revving: engine speed, boost | When cold: oil, coolant | Electric: kW, charge'));
-                const items = panelItems(panelKinds());
-                if (items.length) {
-                    const ps = PANEL.panelSize(items), k = 52 / ps.h;
-                    shows(ly, ps.w * k, ps.h * k, (x, y) => PANEL.drawPanel({
-                        roundRect: (a, b, w, h, r, c) => cv.roundRect(x + a * k, y + b * k, w * k, h * k, r * k, c),
-                        fillRect: (a, b, w, h, c) => cv.fillRect(x + a * k, y + b * k, w * k, h * k, c),
-                        text: (s2, a, b, sz, c, o) => cv.text(s2, x + a * k, y + b * k, sz * k, c, o),
-                    }, 0, 0, items));
-                }
-                chips(ly + 40, offered, 'item-', PANEL_MAX, !barOn);
+                const items = dataNow(true), dw = Math.min(RW - 80, 420);
+                if (items.length) drawData(cv, DRX + (RW - dw) / 2, py + (ph - HUD_ROW_H) / 2, dw, items, 1);
             }
+            // the places: a tap picks one (lit), a tap on a reading then puts it there
+            const sy = py + ph + 10, sh = 46, gap = 10, sw2 = (RW - 40 - (most - 1) * gap) / most;
+            const names = {};
+            READINGS[which]().forEach(([k, , text]) => { names[k] = asName(t(text)); });
+            for (let i = 0; i < most; i++) {
+                const x = DRX + 20 + i * (sw2 + gap), k = order[i], picked = i === dispSlot;
+                cv.roundRect(x, sy, sw2, sh, 12, picked ? withAlpha(S, 0.3) : withAlpha('#ffffff', k ? 0.07 : 0.03));
+                cv.strokeRoundRect(x, sy, sw2, sh, 12, picked ? 2 : 1, picked ? S : withAlpha('#ffffff', k ? 0.14 : 0.1));
+                cv.text(String(i + 1), x + 18, sy + 30, 17, picked ? th.text : th.dim, { font: 'bold', align: 'center' });
+                cv.text(k ? fit(cv, names[k] || k, 17, sw2 - 44, 'label') : '+', x + 34, sy + 30, 17, k ? th.text : th.dim, { font: 'label' });
+                if (cv.own && on) cv.target(x, sy, sw2, sh, () => { dispSlot = picked ? -1 : i; changed(); }, 'place-' + i, 12);
+            }
+            // Auto: the readings for what the car is doing in the places of the last chosen
+            const ay = sy + sh + 8, auto = settings.get(cl ? 'clusterAuto' : 'hudAuto') === true;
+            cv.text(t('Auto'), DRX + 28, ay + 28, 20, on ? th.text : th.dim, { font: 'bold' });
+            cv.text(fit(cv, dispSlot >= 0 ? t('Pick a reading for place {0}', dispSlot + 1) : t('Revs, a cold engine, eDrive: their readings'), 16, RW - 200, 'label'),
+                DRX + 92, ay + 27, 16, dispSlot >= 0 ? S : th.dim, { font: 'label' });
+            toggle(cv, th, DRX + RW - 82, ay + 6, auto, () => settings.set(cl ? 'clusterAuto' : 'hudAuto', !auto), 'readings-auto', !on);
+            cv.fillRect(DRX + 20, ay + 46, RW - 40, 1, withAlpha('#ffffff', 0.1));
+            // the readings: a tap puts one in the place picked, or else switches it on (at the end) or off
+            const list = READINGS[which]();
+            const bar = dList(cv, 'right', DRX + 8, ay + 50, RW - 16, DBOT - 6, list.length, (top, clip) => list.forEach(([k, , text], i) => {
+                const data = hasData(which, k), n = order.indexOf(k) + 1, full = !n && order.length >= most && dispSlot < 0;
+                const note = data === false ? t('Not sent by this car') : t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '');
+                dRow(cv, th, DRX + 16, top + i * DROW, RW - 40, READING_ICON[k] || 'speed', asName(t(text)), note, data === false || !on || full,
+                    on && !full ? () => { place(which, dispSlot, k); dispSlot = -1; } : null, 'reading-' + k, (rx, cy) => {
+                        if (n) { cv.circle(rx - 30, cy, 14, on ? S : withAlpha(S, 0.4)); cv.text(String(n), rx - 30, cy + 6, 16, G.onColour(S), { font: 'bold', align: 'center' }); }
+                        else cv.arc(rx - 30, cy, 12.5, 14, 0, 360, withAlpha('#ffffff', full || !on || data === false ? 0.12 : 0.3));
+                    }, clip);
+            }));
+            cv.scroll = { y: ay + 50, bar };
         }
 
         /* Turn View (IterioDev's): on / off and what the tool says on the left, its calibration on the right. Words in

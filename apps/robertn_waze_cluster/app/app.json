@@ -357,6 +357,20 @@
       "hidden": true
     },
     {
+      "key": "hudReadings",
+      "label": "HUD readings",
+      "type": "bool",
+      "default": true,
+      "hidden": true
+    },
+    {
+      "key": "hudKw",
+      "label": "Battery kW usage",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
       "key": "hudEv",
       "label": "Electric range",
       "type": "bool",
@@ -371,8 +385,15 @@
       "hidden": true
     },
     {
-      "key": "hudTemps",
-      "label": "Oil and coolant",
+      "key": "hudOil",
+      "label": "Oil",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
+      "key": "hudCoolant",
+      "label": "Coolant",
       "type": "bool",
       "default": false,
       "hidden": true
@@ -386,7 +407,14 @@
     },
     {
       "key": "hudPower",
-      "label": "Power and torque",
+      "label": "Power",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
+      "key": "hudTorque",
+      "label": "Torque",
       "type": "bool",
       "default": false,
       "hidden": true
@@ -421,7 +449,14 @@
     },
     {
       "key": "hudClock",
-      "label": "Clock and drive time",
+      "label": "Clock",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
+      "key": "hudDrive",
+      "label": "Drive time",
       "type": "bool",
       "default": false,
       "hidden": true
@@ -635,7 +670,7 @@
         ]
       ],
       "when": {
-        "hudPower": [
+        "hudTorque": [
           true
         ]
       }
