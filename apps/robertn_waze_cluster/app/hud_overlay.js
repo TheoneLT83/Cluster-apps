@@ -118,6 +118,8 @@ function drawData(cv, x, y, w, items, k) {
         const need = () => all.reduce((a, v) => a + (v.it.kind === 'slider' ? MIN_TW : v.w), 0) + GAP * Math.max(0, all.length - 1);
         return { all, need };
     };
+    // a warning or a song (centre): centred in the row, a text too long for it cut with '…'
+    if (items && items.length && items.every((it) => it.centre)) return drawCentred(cv, x, y, w, items, k, SIZES, GAP);
     let size = SIZES.find((sz) => fit(sz).need() <= w) || SIZES[SIZES.length - 1];
     const { all, need } = fit(size);
     while (all.length && need() > w) all.pop();
@@ -135,6 +137,31 @@ function drawData(cv, x, y, w, items, k) {
     const free = all.length > 1 ? (w - sum) / (all.length - 1) : 0;
     let at = x;
     all.forEach((v) => { drawValue(cv, at, y, v.it, k, size); at += v.w + free; });
+}
+
+function drawCentred(cv, x, y, w, items, k, SIZES, GAP) {
+    const size = SIZES.find((sz) => items.reduce((a, it) => a + width(cv, it, sz, k), 0) + GAP * (items.length - 1) <= w) || SIZES[SIZES.length - 1];
+    const each = (w - GAP * (items.length - 1)) / items.length;
+    const cut = items.map((it) => Object.assign({}, it, { text: cutTo(cv, it.text, size[0] * k, each), label: cutTo(cv, it.label, size[1] * k, each) }));
+    const ws = cut.map((it) => width(cv, it, size, k)), total = ws.reduce((a, v) => a + v, 0) + GAP * (cut.length - 1);
+    let at = x + Math.max(0, (w - total) / 2);
+    cut.forEach((it, i) => {
+        // each line centred over the other
+        const cx = at + ws[i] / 2;
+        cv.text(it.label || '', cx, y + size[1] * k, size[1] * k, DIM, { font: 'bold', align: 'center' });
+        cv.text(it.text || '', cx, y + (ROW_H - 6) * k, size[0] * k, it.warn ? '#ff4d4d' : WHITE, { font: 'bold', align: 'center' });
+        at += ws[i] + GAP;
+    });
+}
+
+const width = (cv, it, size, k) => Math.max(cv.textWidth(it.text || '', size[0] * k, { font: 'bold' }), cv.textWidth(it.label || '', size[1] * k, { font: 'bold' }));
+
+/* s cut with '…' to fit w at size px. */
+function cutTo(cv, s, size, w) {
+    s = String(s || '');
+    if (cv.textWidth(s, size, { font: 'bold' }) <= w) return s;
+    while (s.length > 1 && cv.textWidth(s + '…', size, { font: 'bold' }) > w) s = s.slice(0, -1);
+    return s.trimEnd() + '…';
 }
 
 function drawValue(cv, at, y, it, k, size) {

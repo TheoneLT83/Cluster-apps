@@ -44,19 +44,21 @@ const { HudClaim } = require('./kit/hud_claim');
 const { GreenLight } = require('./green_light.js');
 const { Units } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
+const { NowPlaying } = require('./now_playing.js');
+const { RoadPage } = require('./road_page.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 const qrcodegen = require('./qrcodegen.js');
 const icons = require('./icons.js');
 
 const { t } = i18n;
 const W = 1600, H = 520;
-const PAGES = ['Maps', 'Display', 'Turn View', 'Log'];
+const PAGES = ['Maps', 'Display', 'Turn View', 'Road', 'Log'];
 /* The Display page's switches, its HUD tab's and its Cluster tab's: the setting, its words. */
 const HUD_ITEMS = [['hudOn', 'Displays on HUD'], ['hudTurn', 'Turn signals'], ['hudGear', 'Gear'], ['realSpeed', 'Real speed on HUD'],
-    ['greenLightHud', 'Green light alert'], ['hudNight', 'Dimmer at night'], ['hudWarn', 'Warnings take over']];
+    ['greenLightHud', 'Green light alert'], ['hudNight', 'Dimmer at night'], ['hudWarn', 'Warnings take over'], ['hudSong', 'Song name']];
 const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPanel', 'Info bar'], ['sideView', 'Side view']];
 /* The icon in front of each switch (icons.js), by its setting. */
-const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudKeep: 'layers',
+const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person' };
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
@@ -74,7 +76,7 @@ const HUD_DATA_MAX = 3;
 /* Auto's choice held at least this long before a lower one takes over; a warning shown this long when it starts; what is
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
 const HUD_MS = 80, PANEL_MS = 200;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
-const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
+const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 15000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
 const HUD_DATA = [['ev', 'hudEv', 'Electric range'], ['soc', 'hudSoc', 'Battery charge'], ['temps', 'hudTemps', 'Oil and coolant'],
     ['boost', 'hudBoost', 'Boost'], ['power', 'hudPower', 'Power and torque'], ['rpm', 'hudRpm', 'Engine speed'],
     ['tyres', 'hudTyres', 'Tyre pressures'], ['gearbox', 'hudGearbox', 'Gearbox oil'], ['fuel', 'hudFuel', 'Fuel range'],
@@ -240,6 +242,8 @@ async function background(bg) {
     /* A warning takes the info bar over for WARN_SHOW_MS when it starts (a low tyre, oil, coolant or gearbox oil too hot),
      * with Auto or the owner's readings; it shows again if it clears and comes back. */
     const warnSeen = {};
+    const nowPlaying = new NowPlaying({ signals: bg.signals, log });
+    const songNow = () => { const s = nowPlaying.current(); return s && s.shown && Date.now() - s.at < SONG_SHOW_MS ? s : null; };
     const warningNow = () => {
         const d = car.data(), real = d && !d.demo ? d : {}, now = Date.now(), out = [];
         const low = more.lowTyre(), p = more.tyres(), gb = more.gearbox();
@@ -252,7 +256,7 @@ async function background(bg) {
         Object.keys(on).forEach((k) => {
             if (!on[k]) { delete warnSeen[k]; return; }
             if (warnSeen[k] === undefined) { warnSeen[k] = now; log.info('HUD warning: ' + k + ' ' + on[k].text); }
-            if (now - warnSeen[k] < WARN_SHOW_MS) out.push(Object.assign({ kind: 'value', warn: true }, on[k]));
+            if (now - warnSeen[k] < WARN_SHOW_MS) out.push(Object.assign({ kind: 'value', warn: true, centre: true }, on[k]));
         });
         return out;
     };
@@ -325,6 +329,9 @@ async function background(bg) {
     const dataNow = (preview) => {
         const warn = preview || settings.get('hudWarn') === false ? [] : warningNow();
         if (warn.length) return warn.slice(0, HUD_DATA_MAX);
+        // a song that just started: its title over its artist, alone and centred, for SONG_SHOW_MS (setting hudSong)
+        const song = !preview && settings.get('hudSong') === true ? songNow() : null;
+        if (song) return [{ kind: 'value', label: song.artist, text: song.title || song.artist, centre: true }];
         const d = car.data(), real = d && !d.demo ? d : {}, out = [];
         // cold: blue under PANEL.COLD_C, as the cluster's info bar (oil, coolant, gearbox oil)
         const value = (label, v, unit, cold) => { if (G.isNum(v) || preview) out.push({ kind: 'value', label, text: G.isNum(v) ? Math.round(v) + unit : '--', cold: !!cold && G.isNum(v) && v < PANEL.COLD_C }); };
@@ -385,6 +392,9 @@ async function background(bg) {
     car.onSample(changed);
     // a flash, and a warning's end, need the HUD drawn again between the car's samples
     setInterval(() => { if (revStage() === 'flash' || Object.keys(warnSeen).length) toHud(); }, revs.FLASH_MS);
+    // a song's name shown, and gone again SONG_SHOW_MS later
+    nowPlaying.on('song', (s) => { s.shown = true; toHud(); setTimeout(toHud, SONG_SHOW_MS + 50); });
+    nowPlaying.start().catch((e) => log.warn('song: ' + e.message));
     hv.on('change', () => { toHud(); changed(); });
     more.on('change', () => { toHud(); toPanel(); changed(); });
     const gearWanted = () => more.wantGearbox((settings.get('hudOn') !== false && hudOk() && dataChoices().indexOf('gearbox') >= 0) ||
@@ -476,7 +486,8 @@ async function background(bg) {
     turns.start();
     // the light the car waits at: red while it stands, green with "GO" and the gong; on the cluster, and on the HUD while
     // ours is shown there
-    const green = new GreenLight({ signals: bg.signals, log, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; } });
+    const green = new GreenLight({ signals: bg.signals, log, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; },
+        codes: () => (settings.get('greenLightCodes') === 'b' ? 'b' : 'a') });
     green.on('show', (s) => {
         hud.go(s, settings.get('greenLightHud') !== false && hudOk() && settings.get('hudOn') !== false && !given(),
             settings.get('greenLightCluster') !== false);
@@ -495,7 +506,8 @@ async function background(bg) {
     ctl.on('change', toCluster);
     settings.onChange((key) => { if (key === 'hudInstalled') toCluster(); });
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
-    return { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, onChange: (fn) => listeners.push(fn) };
+    const road = new RoadPage({ signals: bg.signals, log, codes: () => (settings.get('greenLightCodes') === 'b' ? 'b' : 'a') });
+    return { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, onChange: (fn) => listeners.push(fn) };
 }
 
 mgu.run({
@@ -504,7 +516,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings } = ctx;
         const b = ctx.background || await background(ctx);
-        const { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems } = b;
+        const { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road } = b;
         let page = 0, version = 0, drawn = -1, blink = true, phone = 'carplay';
         // the kit's header and Settings tab in the display language too
         const changed = () => {
@@ -546,6 +558,7 @@ mgu.run({
             if (note) {
                 cv.text(fit(cv, text, 22, tw, 'label'), tx, y + h / 2 - 2, 22, off ? th.dim : th.text, { font: 'label' });
                 cv.text(fit(cv, note.text, 15, tw, 'label'), tx, y + h / 2 + 17, 15, note.color, { font: 'label' });
+                if (note.run && cv.own) cv.target(tx, y + h / 2 + 2, tw, 22, note.run, key + '-note', 19);
             } else cv.text(fit(cv, text, 22, tw, 'label'), tx, y + h / 2 + 8, 22, off ? th.dim : th.text, { font: 'label' });
             toggle(cv, th, x + w - 56, y + (h - 30) / 2, on, run, key, off);
             cv.fillRect(x, y + h - 1, w, 1, withAlpha('#ffffff', 0.08));
@@ -822,7 +835,11 @@ mgu.run({
             // under the green light alert's label: whether the car's traffic-light camera answers
             const camera = (key) => {
                 const f = /^greenLight/.test(key) ? green.found() : null;
-                return f === null ? null : { text: f ? t('Traffic-light camera found') : t('Traffic-light camera not found'), color: f ? th.dim : th.warn };
+                if (!f) return f === null ? null : { text: t('Traffic-light camera not found'), color: th.warn };
+                // found: the car's colour codes (tap: the other set), and the codes the camera sent since start
+                const b = settings.get('greenLightCodes') === 'b', seen = green.seen();
+                return { text: (b ? t('Camera codes: green 2, red 0') : t('Camera codes: green 3')) + (seen.length ? '  ·  ' + seen.join(' ') : ''),
+                    color: th.dim, run: () => { settings.set('greenLightCodes', b ? 'a' : 'b'); changed(); } };
             };
             // the readings to pick, DCOLS a row from y: a chip each, numbered in the order they show. Their rows share the
             // room down to the panel's foot: fewer readings (no hybrid battery) taller chips, more of them smaller ones,
@@ -983,13 +1000,14 @@ mgu.run({
             drawn = version;
             const pages = pagesNow();
             if (page >= pages.length) page = 0;
-            // the calibration marks only while its page is open
+            // the calibration marks only while its page is open; the Road page's services only while it is open
             if (pages[page] !== 'Turn View' && tv.calibrating) tv.calib(false);
+            if ((pages[page] === 'Road') !== road.isOpen) { if (road.isOpen) road.close(); else road.open(); }
             const want = pages[page] === 'Log';
             if (want !== logsOpen) { logsOpen = want; if (want) logs.open(); else logs.close(); }
             const th = ctx.theme();
             const cv = ctx.canvas(W, H).clear(th.bg);
-            ({ Maps: drawMaps, Display: drawDisplay, 'Turn View': drawTurnView, Log: drawLog })[pages[page]](cv, th);
+            ({ Maps: drawMaps, Display: drawDisplay, 'Turn View': drawTurnView, Road: (c) => road.draw(c, Date.now()), Log: drawLog })[pages[page]](cv, th);
             G.frame(cv, th, pages.map((p) => t(p)), page, []);
             await ui.image('MAIN_GFX', cv);
         }
@@ -999,11 +1017,13 @@ mgu.run({
         ctx.onTab((i) => { if (i !== page && i < pagesNow().length) { page = i; changed(); } });
         ctx.onLayout(changed);
         G.onConfirm(changed);
-        ctx.loop('MAIN', 4, () => render(false));
+        // the Road page's scene moves: drawn at every call while it is open
+        ctx.loop('MAIN', 8, () => render(pagesNow()[page] === 'Road'));
         const redraw = () => { changed(); setTimeout(changed, 600); };
         ui.onVisible((name, on) => {
             if (name === 'MAIN' && on) { profiles.refresh(); redraw(); }
             if (name === 'MAIN' && !on && logsOpen) { logsOpen = false; logs.close(); }
+            if (name === 'MAIN' && !on) road.close();
         });
         render(true).catch((e) => log.warn('first render: ' + e));
     },

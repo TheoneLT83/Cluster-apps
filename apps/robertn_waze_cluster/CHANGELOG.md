@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.63
+
+- Road page: the road as the car's cameras and sensors see it (lanes, road users, signs, the traffic light, parking
+  sensors), from Raslin777's Road Sight. It listens to the car only while the page is open.
+- Green light alert: the camera's colour codes are set per car under the alert's switch (tap the line): green 3 (the
+  default), or green 2 and red 0 (as Raslin777 matched on a G12). The line also lists the codes the camera sent.
+- HUD: a warning (a low tyre, oil, coolant or gearbox oil too hot) shows centred in the info bar, then the chosen
+  readings come back.
+- HUD: Song name (off by default): when the song changes, its title over its artist, centred in the info bar, for 15 s.
+
 ## 0.9.62
 
 With cluster-render 0.6.25 (robertnisipeanu/idrive-apps' 0.8.16-0.8.18: the cluster keeps the map and the HUD on

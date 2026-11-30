@@ -154,6 +154,7 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | `src/logs_control.js` | the logs socket client |
 | `src/i18n.js`, `src/locales.js`, `locales/<code>.json` | the clients' words; the languages, written by `tools/gen_locales.js` |
 | `src/qrcodegen.js` | Project Nayuki's QR code generator (MIT, `LICENSE-qrcodegen.txt`) |
+| `app/road_*.js` (but `road_page.js`) | Raslin777's Road Sight 0.7.0 (MIT, `LICENSE-road-sight.txt`): the Road page's scene |
 | `tools/` | stage, build, fakes, tests, icon |
 | `robertn_waze_cluster@<version>/` | the package tree (`tools/stage.js`) |
 

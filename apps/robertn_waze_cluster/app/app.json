@@ -2,7 +2,7 @@
   "id": "robertn_waze_cluster",
   "title": "Cluster functions",
   "description": "The phone's map on the instrument cluster and the HUD (CarPlay and Android Auto), with the HUD map's size, place and brightness; turn signals, the gear, the real speed and readings on the HUD and the cluster: electric range, oil and coolant, boost, power and torque, engine speed, tyre pressures, gearbox oil, fuel range, the clock and the drive time",
-  "version": "0.9.62",
+  "version": "0.9.63",
   "vendor": "Robert Nisipeanu",
   "loggingId": "WOCA",
   "memoryKB": 153600,
@@ -12,6 +12,16 @@
       "DataPowerTrain2": "s",
       "statusGearboxDrive": "s",
       "_optional": "the gear on the HUD"
+    },
+    "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
+      "_instances": "HMI_CID",
+      "playerMetadata": "rs",
+      "_optional": "the song's name on the HUD"
+    },
+    "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
+      "_instances": "CarPlayMedia",
+      "currentItemMetadata": "rs",
+      "_optional": "the song's name on the HUD (CarPlay)"
     },
     "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
       "_instances": "HMI_CID",
@@ -90,7 +100,161 @@
     },
     "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": "*",
     "de.bmw.infotainment.video.cameraproxy.CameraProxy": "*",
-    "de.bmw.dass.XView3D": "*"
+    "de.bmw.dass.XView3D": "*",
+    "de.bmw.environmentalmodel.LaneBoundaries": {
+      "_instances": "1",
+      "_optional": "the Road page: LaneBoundaries",
+      "_broadcasts": [
+        "LaneBoundaries",
+        "LaneChange"
+      ]
+    },
+    "de.bmw.environmentalmodel.LaneBoundariesLegacy": {
+      "_instances": "1",
+      "_optional": "the Road page: LaneBoundariesLegacy",
+      "_broadcasts": [
+        "LaneBoundariesExtensionNextLeftRight",
+        "LaneList",
+        "LaneMarkingEGOLeftHandGeometry",
+        "LaneMarkingEGOLeftHandProperty",
+        "LaneMarkingEGORightHandGeometry",
+        "LaneMarkingEGORightHandProperty",
+        "laneMarkingAdjacentProperty",
+        "laneMarkingNextLeftGeometry",
+        "laneMarkingNextRightGeometry"
+      ]
+    },
+    "de.bmw.environmentalmodel.Lanes": {
+      "_instances": "1",
+      "_optional": "the Road page: Lanes",
+      "_broadcasts": [
+        "LaneChange",
+        "LanesDetection",
+        "VerticalCurvatureEgoLane"
+      ]
+    },
+    "de.bmw.environmentalmodel.Road": {
+      "_instances": "1",
+      "_optional": "the Road page: Road",
+      "_broadcasts": [
+        "LaneChangeFused"
+      ]
+    },
+    "de.bmw.environmentalmodel.LanePreciseLocalization": {
+      "_instances": "1",
+      "_optional": "the Road page: LanePreciseLocalization",
+      "_broadcasts": [
+        "LplData"
+      ]
+    },
+    "de.bmw.environmentalmodel.SignRecognitionFrontCamera": {
+      "_instances": "1",
+      "_optional": "the Road page: SignRecognitionFrontCamera",
+      "_broadcasts": [
+        "TrafficSignRecognitionFrontCamera"
+      ]
+    },
+    "de.bmw.environmentalmodel.SignRecognitionFrontCameraLegacy": {
+      "_instances": "1",
+      "_optional": "the Road page: SignRecognitionFrontCameraLegacy",
+      "_broadcasts": [
+        "RecognitionTrafficSignCamera",
+        "recognitionTrafficSignCamera2"
+      ]
+    },
+    "de.bmw.dass.TrafficSignRecognition": {
+      "_instances": "1",
+      "_optional": "the Road page: TrafficSignRecognition",
+      "_broadcasts": [
+        "TrafficSignRecognition"
+      ]
+    },
+    "de.bmw.environmentalmodel.ObjectRecognitionFrontCamera2": {
+      "_instances": "1",
+      "_optional": "the Road page: ObjectRecognitionFrontCamera2",
+      "_broadcasts": [
+        "ObjectMovement",
+        "ObjectMovementStandardDeviation",
+        "ObjectPolarCoordinates",
+        "ObjectPosition",
+        "ObjectPositionStandardDeviation",
+        "ObjectProbability",
+        "ObjectRecognition",
+        "ObjectSensorSpecificFrontCamera"
+      ]
+    },
+    "de.bmw.environmentalmodel.DAADataServer": {
+      "_instances": "1",
+      "_optional": "the Road page: DAADataServer",
+      "_broadcasts": [
+        "FASView",
+        "LaneInformation",
+        "ObjectAssignment",
+        "ObjectInformation1",
+        "ObjectInformation2",
+        "ObjectListMerged",
+        "RoadModel"
+      ]
+    },
+    "de.bmw.dass.GapVehicleAhead": {
+      "_instances": "1",
+      "_optional": "the Road page: GapVehicleAhead",
+      "DataFrontVehicle": "s",
+      "DataFrontVehicleExtended": "s",
+      "GapVehicleDrivingAhead": "s"
+    },
+    "de.bmw.dass.ParkDistanceInformation": {
+      "_instances": "1",
+      "_optional": "the Road page: ParkDistanceInformation",
+      "FrontDistanceNotificationPDC2": "s",
+      "RearDistanceNotificationPDC2": "s"
+    },
+    "de.bmw.environmentalmodel.environmentalconditions.Weather": {
+      "_instances": "1",
+      "_optional": "the Road page: Weather",
+      "RecognitionWeather": "s"
+    },
+    "de.bmw.environmentalmodel.EgoMotionLegacy": {
+      "_instances": "1",
+      "_optional": "the Road page: EgoMotionLegacy",
+      "_broadcasts": [
+        "ProperMotionVehicle",
+        "ProperMotionVehicleStandardDeviation"
+      ]
+    },
+    "de.bmw.infotainment.navigation.sichtabsicht.SichtAbsicht": {
+      "_instances": "Main_Instance",
+      "_optional": "the Road page: SichtAbsicht",
+      "assistViewStatus": "s",
+      "configuration": "s",
+      "operatingState": "s",
+      "widgetConfiguration": "s",
+      "_broadcasts": [
+        "cyclicSceneUpdate"
+      ]
+    },
+    "de.bmw.dass.pad.communication.RoadOutputAssistedDrivingView": {
+      "_instances": "1",
+      "_optional": "the Road page: RoadOutputAssistedDrivingView",
+      "_broadcasts": [
+        "egoVehiclePositionUpdate",
+        "roadSegmentUpdate"
+      ]
+    },
+    "de.bmw.infotainment.navigation.currentlinkinfo.CurrentLinkInfo": {
+      "_instances": "Main_Instance",
+      "_optional": "the Road page: CurrentLinkInfo",
+      "currentLinkInfo": "s"
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_instances": "Main_Instance",
+      "_optional": "the Road page: Guidance",
+      "currentLaneGuiding": "s",
+      "currentRoad": "s",
+      "guidanceState": "s",
+      "isOnGuidableRoad": "s",
+      "nextIntersection": "s"
+    }
   },
   "screens": [
     {
@@ -277,6 +441,23 @@
       "hidden": true
     },
     {
+      "key": "greenLightCodes",
+      "label": "Green light alert",
+      "type": "choice",
+      "default": "a",
+      "options": [
+        [
+          "a",
+          "Camera codes: green 3"
+        ],
+        [
+          "b",
+          "Camera codes: green 2, red 0"
+        ]
+      ],
+      "hidden": true
+    },
+    {
       "key": "sideView",
       "label": "Side view",
       "type": "bool",
@@ -302,6 +483,13 @@
       "label": "Warnings take over",
       "type": "bool",
       "default": true,
+      "hidden": true
+    },
+    {
+      "key": "hudSong",
+      "label": "Song name",
+      "type": "bool",
+      "default": false,
       "hidden": true
     },
     {

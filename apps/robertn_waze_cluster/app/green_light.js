@@ -8,11 +8,12 @@
  *   - TrafficSignDisplayControl.displayForesight, what BMW's own driver assistance shows: dispForesightEvent
  *     AMPEL_ROT (red), AMPEL_ROT_GELB (red and yellow), AMPEL_GELB (yellow), AMPEL_GRUEN... (green). On cars and
  *     countries where BMW shows traffic lights.
- *   - TrafficLightRecognitionFrontCameraLegacy.RecognitionTrafficLightCamera, the camera's own light objects:
- *     trafficLightColor RAW_GREEN (3) green, RAW_OFF (0) and RAW_NONE (15) no light, any other code a lit light that is
- *     not green, shown red. The codes are not documented and differ from car to car (one car reports a steady red as 2,
- *     another as 1), so only green and off are read from them: a lit non-green camera light shows as red, not yellow,
- *     and a car's true yellow / red+yellow comes from the foresight source above. Each code seen is logged once.
+ *   - TrafficLightRecognitionFrontCameraLegacy.RecognitionTrafficLightCamera, the camera's own light objects. Its
+ *     trafficLightColor codes are not documented and differ from car to car, so the car's set is a setting (codes()):
+ *     'a' (default): RAW_GREEN (3) green, RAW_OFF (0) and RAW_NONE (15) no light (a car with a steady red as 2 or 1);
+ *     'b': 2 green, 0 red, RAW_NONE (15) no light (a G12's, matched on the car by Raslin777's Road Sight).
+ *     Any other lit code shows as red, not yellow: a car's true yellow / red+yellow comes from the foresight source
+ *     above. Each code seen is logged once and listed by seen().
  *     A camera light counts only while the car is slow, once the same colour came
  *     again CAM_CONFIRM_MS or more after its first report (a glint, a car's lamp far ahead, is gone by then), and for
  *     CAM_KEEP_MS after its last report; none until the car has driven since start (a parked car's camera, just
@@ -37,6 +38,7 @@ const GONG = 'de.bmw.infotainment.gp.gongplayer.IGPCommand';
 const EVENTS = { AMPEL_ROT: 12, AMPEL_ROT_GELB: 13, AMPEL_GELB: 14, AMPEL_GRUEN: 15, AMPEL_GRUEN_PULSIEREND: 16,
     AMPEL_GRUEN_SCHILD_RECHTS_OBEN: 17, AMPEL_GRUEN_SCHILD_RECHTS_UNTEN: 18 };
 const RAW_OFF = 0, RAW_GREEN = 3, RAW_NONE = 15;
+const CODES = { a: { green: RAW_GREEN, off: [RAW_OFF, RAW_NONE] }, b: { green: 2, off: [RAW_NONE] } };
 const CAM_CONFIRM_MS = 300;      // a camera colour counts once reported again this long after its first report
 const CAM_KEEP_MS = 5000;         // and is shown this long after its last report
 const CAM_MIX_MS = 1500;          // a non-green camera object this soon after a green is another light in view (its own ID), not the one ahead
@@ -78,6 +80,7 @@ class GreenLight extends EventEmitter {
         this.signals = o.signals;
         this.log = o.log;
         this.speed = o.speed || (() => null);
+        this.codes = o.codes || (() => 'a');
         this.now = o.now || Date.now;
         this.redAt = -Infinity;    // when a light was last red (or red and yellow)
         this.last = null;          // { colour, at }: the last red, red and yellow or yellow light
@@ -114,8 +117,8 @@ class GreenLight extends EventEmitter {
     camera(v) {
         if (!v) return;
         this.cameraUp = true;
-        const code = num(v.trafficLightColor);
-        if (code === null || code === RAW_OFF || code === RAW_NONE) return;
+        const code = num(v.trafficLightColor), set = CODES[this.codes()] || CODES.a;
+        if (code === null || set.off.indexOf(code) >= 0) return;
         // a parked car's camera, just started, can report a light that is not there: none counts before it drives
         if (!this._moved()) return;
         if (this.rawSeen.length < 16 && this.rawSeen.indexOf(code) < 0) {
@@ -124,7 +127,7 @@ class GreenLight extends EventEmitter {
         }
         // far lights (and lamps taken for them) are seen while driving: only a slow car's count
         if (!this._slow()) { this.cam = null; return; }
-        const colour = code === RAW_GREEN ? 'green' : 'red', t = this.now();
+        const colour = code === set.green ? 'green' : 'red', t = this.now();
         // the camera reports every light object in view, other lanes' and turn arrows among them, each with its own
         // trafficLightID. A non-green object seen while a green is still fresh is one of those others, not the light
         // ahead: keep the green (prefer green within CAM_KEEP_MS), so a green light does not flicker to red.
@@ -134,6 +137,9 @@ class GreenLight extends EventEmitter {
         c.last = t;
         if (t - c.first >= CAM_CONFIRM_MS) this.light(colour, 'camera');
     }
+
+    /* The camera's colour codes seen since start, lit ones only (the set's no-light codes left out). */
+    seen() { return this.rawSeen.slice(); }
 
     _moved() {
         const kmh = this.speed();
@@ -206,4 +212,4 @@ class GreenLight extends EventEmitter {
     stop() { clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { GreenLight, foresightColour, num, RAW_GREEN, CAM_CONFIRM_MS, CAM_KEEP_MS, CAM_MIX_MS, SLOW_KMH, GO_MS, QUIET_MS, LOOK_MS, RED_KEEP_MS };
+module.exports = { GreenLight, foresightColour, num, RAW_GREEN, CODES, CAM_CONFIRM_MS, CAM_KEEP_MS, CAM_MIX_MS, SLOW_KMH, GO_MS, QUIET_MS, LOOK_MS, RED_KEEP_MS };

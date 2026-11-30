@@ -74,6 +74,14 @@ const ICONS = {
         cv.strokeRoundRect(x - 10, y - 8, 14, 11, 2, LW, c);
         cv.roundRect(x - 4, y - 2, 14, 11, 2, c);
     },
+    // a note: two heads joined by a beam
+    music(cv, x, y, c) {
+        cv.circle(x - 6, y + 7, 3.5, c);
+        cv.circle(x + 7, y + 5, 3.5, c);
+        cv.line(x - 3, y + 7, x - 3, y - 8, LW, c);
+        cv.line(x + 10, y + 5, x + 10, y - 10, LW, c);
+        cv.line(x - 3, y - 8, x + 10, y - 10, LW + 1, c);
+    },
     // a person
     person(cv, x, y, c) {
         cv.arc(x, y - 4, 4, 4 + LW, 0, 360, c);
