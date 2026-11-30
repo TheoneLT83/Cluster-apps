@@ -4,8 +4,9 @@
 
 ## 0.14.25
 
-robertnisipeanu/idrive-apps' 0.14.23 with this repository's 0.14.24:
+robertnisipeanu/idrive-apps' 0.14.23 and 0.14.24 with this repository's 0.14.24:
 - The cluster and HUD map flush late paced frames and idle frames on time on iDrive 7 instead of waiting for the next packet to arrive.
+- On cold starts where the head unit's wall clock is set a few seconds into boot, boot recovery waits briefly for the clock before counting the previous start and arming the patch, so normal parked stops with no shutdown record stay recognised and do not remove a working CarPlay or Android Auto patch.
 
 ## 0.14.24
 

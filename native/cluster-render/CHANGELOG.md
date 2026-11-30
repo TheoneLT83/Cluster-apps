@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-No runtime change: build checks (robertnisipeanu/idrive-apps' #315) guard against timed-wait clock mismatches on iDrive 7.
+## 0.6.26
+
+On iDrive 7, apps can open windows through every layer on the cluster with the new `cutout` op (robertnisipeanu/idrive-apps' #307), so the cluster's own pop-ups (Check Control messages) show through a layout that covers the panel.
 
 ## 0.6.25
 
