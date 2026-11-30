@@ -248,8 +248,8 @@ async function background(bg) {
         const d = car.data(), real = d && !d.demo ? d : {}, now = Date.now(), out = [];
         const low = more.lowTyre(), p = more.tyres(), gb = more.gearbox();
         const on = {
-            // the low tyre(s) by wheel (FL FR RL RR) and the lowest pressure
-            tyres: low.length ? { label: t('TYRES') + ' ' + low.join(' '), text: Math.min.apply(null, low.map((w) => p[w])).toFixed(1) + ' bar' } : null,
+            // "Low tyre pressure: RL: 2.4 BAR", each low wheel (FL FR RL RR) with its pressure
+            tyres: low.length ? { label: t('Low tyre pressure'), wheels: low.map((w) => [w, p[w]]), text: low.map((w) => w + ' ' + (G.isNum(p[w]) ? p[w].toFixed(1) : '--')).join(' ') } : null,
             oil: G.isNum(real.oil) && real.oil >= HOT.oil ? { label: t('OIL'), text: Math.round(real.oil) + '°' } : null,
             coolant: G.isNum(real.coolant) && real.coolant >= HOT.coolant ? { label: t('COOLANT'), text: Math.round(real.coolant) + '°' } : null,
             gearbox: G.isNum(gb) && gb >= HOT.gearbox ? { label: t('GEARBOX'), text: Math.round(gb) + '°' } : null,
@@ -300,9 +300,11 @@ async function background(bg) {
             return val(q.unit.toUpperCase(), q.value, String(Math.round(q.value)));
         });
     };
-    // a warning takes the cluster's info bar over too, as long as the HUD's: a low tyre as the four pressures (the low one red)
-    const panelWarn = () => (settings.get('hudWarn') === false ? [] : warningNow()).map((w) => (w.key === 'tyres'
-        ? { kind: 'tyres', bar: more.tyres() || {}, low: more.lowTyre() } : { kind: 'value', label: w.label, text: w.text, warn: true }));
+    // a warning takes the cluster's info bar over too, as long as the HUD's: a low tyre as its message alone
+    const panelWarn = () => {
+        const w = settings.get('hudWarn') === false ? [] : warningNow(), tyre = w.find((x) => x.key === 'tyres');
+        return tyre ? [{ kind: 'tyrewarn', label: tyre.label, wheels: tyre.wheels }] : w.map((x) => ({ kind: 'value', label: x.label, text: x.text, warn: true }));
+    };
     const toPanel = () => {
         if (!panelOn()) return hud.panel(null);
         const w = panelWarn();
@@ -336,7 +338,8 @@ async function background(bg) {
      * a value not known. */
     const dataNow = (preview) => {
         const warn = preview || settings.get('hudWarn') === false ? [] : warningNow();
-        if (warn.length) return warn.slice(0, HUD_DATA_MAX);
+        // a low tyre's message alone (it takes the row), else the warnings side by side
+        if (warn.length) { const tyre = warn.find((w) => w.key === 'tyres'); return tyre ? [tyre] : warn.slice(0, HUD_DATA_MAX); }
         // a song that just started: its title over its artist, alone and centred, for SONG_SHOW_MS (setting hudSong)
         const song = !preview && settings.get('hudSong') === true ? songNow() : null;
         if (song) return [{ kind: 'value', label: song.artist, text: song.title || song.artist, centre: true }];

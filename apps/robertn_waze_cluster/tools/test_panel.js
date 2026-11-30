@@ -20,6 +20,7 @@ const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
 
 let checks = 0;
 const ok = (c, msg) => { checks += 1; assert(c, msg); };
+const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(a, b, msg); };
 const items = [{ kind: 'power', kw: 18.4 }, { kind: 'value', label: 'SOC', text: '64%' }, { kind: 'value', label: 'OIL', text: '38°', cold: true }];
 const r = P.panelRect(items);
 ok(Math.abs(r.x + r.w / 2 - 544) <= 1 && r.y + r.h < 480 && r.y > 240, 'centred, in the lower half of the map');
@@ -34,6 +35,17 @@ ok(P.panelSize([{ kind: 'value', label: 'OIL', text: '90°' }]).w < P.panelSize(
 const file = path.join(STAGE, 'edrive.json');
 fs.writeFileSync(file, JSON.stringify({ t: Date.now(), kw: 20, soc: 64.5, rangeKm: 30 }));
 const hv = new HvData({ file });
+// a low tyre's warning: one line, each low wheel's pressure in red, the bar as wide as the line
+{
+    const it = { kind: 'tyrewarn', label: 'Low tyre pressure', wheels: [['RL', 2.4]] };
+    eq(P.warnParts(it, 'W', 'R'), [['Low tyre pressure: ', 'W'], ['RL: ', 'W'], ['2.4 BAR', 'R']], 'the message: Low tyre pressure: RL: 2.4 BAR, the pressure red');
+    const two = P.warnParts({ label: 'Low tyre pressure', wheels: [['RL', 2.1], ['RR', null]] }, 'W', 'R').map((x) => x[0]).join('');
+    eq(two, 'Low tyre pressure: RL: 2.1 BAR, RR: -- BAR', 'two wheels, one not read');
+    const c = new Canvas(10, 10), w = P.panelSize([it]).w;
+    ok(w > P.partsWidth(c, P.warnParts(it, 'W', 'R'), 30) && w < P.TARGET.w, 'the bar fits the line: ' + w);
+    const cv = new Canvas(P.TARGET.w, P.TARGET.h), r = P.panelRect([it]);
+    P.drawPanel(cv, r.x, r.y, [it]);
+}
 hv.start();
 ok(hv.soc() === 64.5 && hv.power() === 20, 'charge and power from eDrive');
 ok(hv.powerShown() === 20, 'the first shown power is the reading');

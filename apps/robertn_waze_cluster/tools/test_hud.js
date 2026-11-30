@@ -38,6 +38,25 @@ async function until(cond, ms) {
     return cond();
 }
 
+// a low tyre's warning in the data row: one line when it fits (each word drawn once), else its label over the pressures
+function tyreWarn() {
+    const H = require(path.join(STAGE, 'hud_overlay.js')), { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
+    const d = dataRect(mapRect(0, [0, 0]), 'medium');
+    const drawn = (wheels) => {
+        const cv = new Canvas(800, 480), said = [];
+        const t0 = cv.text.bind(cv); cv.text = (s, x, y, size, c, o) => { said.push([s, Math.round(y), c]); return t0(s, x, y, size, c, o); };
+        H.drawData(cv, d.x, d.y, d.w, [{ kind: 'value', warn: true, centre: true, key: 'tyres', label: 'Low tyre pressure', wheels, text: '' }], 1);
+        return said;
+    };
+    const one = drawn([['RL', 2.4]]);
+    eq(one.map((x) => x[0]).join(''), 'Low tyre pressure: RL: 2.4 BAR', 'one wheel: the whole message');
+    ok(new Set(one.map((x) => x[1])).size === 1, 'on one line');
+    ok(one[2][2] !== one[0][2], 'the pressure in another colour (red)');
+    const two = drawn([['RL', 2.1], ['RR', 2.2]]);
+    ok(two[0][0] === 'Low tyre pressure' && two.slice(1).map((x) => x[0]).join('') === 'RL: 2.1 BAR, RR: 2.2 BAR' && two[1][1] > two[0][1], 'two wheels: the label over the pressures');
+}
+tyreWarn();
+
 async function main() {
     const bin = process.argv[2] || path.join(REPO, 'native', 'cluster-render', 'build', 'host', 'host_service');
     // the map's place, as map_feed.cpp quad() puts it: 60 % wide, the frame's shape kept, centred, moved, held inside

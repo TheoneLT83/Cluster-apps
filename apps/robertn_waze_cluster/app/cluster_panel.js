@@ -6,15 +6,17 @@
  *
  *   items: [{ kind: 'power', kw, limits }, { kind: 'value', label: 'OIL', text: '92°', cold: true },
  *           { kind: 'tyres', bar: { FL, FR, RL, RR }, low: ['RL'] }, ...]
+ *   or a low tyre's warning alone: [{ kind: 'tyrewarn', label: 'Low tyre pressure', wheels: [['RL', 2.4], ...] }]
  *   panelSize(items) -> { w, h }        drawPanel(cv, x, y, items)       panelRect(items) -> where on the target
  *
  * The power: its kW (amber from AMBER_KW, green while recuperating) and a bar from zero (a quarter along: using
  * fills to the right, blue to purple up to the battery's limit (it.limits.out, else MAX_OUT); recuperating to the left
  * in green up to its limit (it.limits.in, else MAX_IN)). A value
  * shown cold (oil or coolant under COLD_C) is blue, a warning one (warn) red. The tyres: four pressures in bar as the
- * car has them (front over rear), a low one red.
+ * car has them (front over rear), a low one red. A low tyre's warning: one line, "Low tyre pressure: RL: 2.4 BAR",
+ * each low wheel's pressure in red.
  */
-const { withAlpha } = require('./kit/canvas');
+const { Canvas, withAlpha } = require('./kit/canvas');
 
 const TARGET = { w: 1088, h: 480 };
 const H = 96, PAD = 12, POWER_W = 200, VALUE_W = 92, TYRES_W = 124;
@@ -27,8 +29,23 @@ const BOTTOM_GAP = 32;          // clear of the cluster's dimmed edge under the 
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
+/* A low tyre's warning as coloured parts of one line: "<label>: RL: 2.4 BAR, RR: 2.3 BAR" (the pressures in red). */
+function warnParts(it, white, red) {
+    const out = [[it.label + ': ', white]];
+    (it.wheels || []).forEach(([w, bar], i) => { out.push([(i ? ', ' : '') + w + ': ', white], [(isNum(bar) ? bar.toFixed(1) : '--') + ' BAR', red]); });
+    return out;
+}
+const partsWidth = (cv, parts, size) => parts.reduce((a, p) => a + cv.textWidth(p[0], size, { font: 'bold' }), 0);
+/* the parts on one line from x, baseline y */
+function drawParts(cv, parts, x, y, size) {
+    parts.forEach(([s, c]) => { cv.text(s, x, y, size, c, { font: 'bold' }); x += cv.textWidth(s, size, { font: 'bold' }); });
+}
+const WARN_SIZE = 30;
+let measure = null;
+const warnW = (it) => partsWidth(measure || (measure = new Canvas(1, 1)), warnParts(it, WHITE, RED), WARN_SIZE) + 40;
+
 function panelSize(items) {
-    const w = items.reduce((a, it) => a + (it.kind === 'power' ? POWER_W : it.kind === 'tyres' ? TYRES_W : VALUE_W), 0);
+    const w = items.reduce((a, it) => a + (it.kind === 'power' ? POWER_W : it.kind === 'tyres' ? TYRES_W : it.kind === 'tyrewarn' ? warnW(it) : VALUE_W), 0);
     return { w: w + 24, h: H - 2 * PAD };
 }
 
@@ -76,6 +93,9 @@ function drawPanel(cv, x, y, items) {
                 cv.text(has ? v.toFixed(1) : '--', cx + 32 + c * 60, mid - 6 + r * 30, 24, !has ? LABEL : low.indexOf(w) >= 0 ? RED : WHITE, { font: 'bold', align: 'center' });
             });
             cx += TYRES_W;
+        } else if (it.kind === 'tyrewarn') {
+            drawParts(cv, warnParts(it, WHITE, RED), cx + 20, mid + WARN_SIZE * 0.36, WARN_SIZE);
+            cx += warnW(it);
         } else {
             cv.text(it.label, cx + VALUE_W / 2, mid - 12, 14, LABEL, { font: 'bold', align: 'center', spacing: 1 });
             cv.text(it.text, cx + VALUE_W / 2, mid + 24, 32, it.warn ? RED : it.cold ? COLD : it.text === '--' ? LABEL : WHITE, { font: 'bold', align: 'center' });
@@ -85,4 +105,4 @@ function drawPanel(cv, x, y, items) {
     return s;
 }
 
-module.exports = { RED, drawPanel, panelSize, panelRect, drawBar, TARGET, COLD_C, AMBER_KW, MAX_OUT: MAX_OUT_DEFAULT, MAX_IN: MAX_IN_DEFAULT, BLUE, GREEN, AMBER, PURPLE, withAlpha };
+module.exports = { RED, WHITE, warnParts, partsWidth, drawParts, drawPanel, panelSize, panelRect, drawBar, TARGET, COLD_C, AMBER_KW, MAX_OUT: MAX_OUT_DEFAULT, MAX_IN: MAX_IN_DEFAULT, BLUE, GREEN, AMBER, PURPLE, withAlpha };

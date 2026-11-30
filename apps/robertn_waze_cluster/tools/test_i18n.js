@@ -28,7 +28,7 @@ const eq = (got, want, msg) => { checks += 1; assert.deepStrictEqual(got, want, 
 
 /* Words shown in English in every language (the owner's choice: no translations for them). */
 const ENGLISH_ONLY = ['map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Side view', 'Off while Turn View is on', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
-    'GEARBOX', 'RANGE', 'TIME', 'DRIVE', 'TYRES', 'Turn View'];
+    'GEARBOX', 'RANGE', 'TIME', 'DRIVE', 'TYRES', 'Low tyre pressure', 'Turn View'];
 
 /* ---- the words the app shows ---- */
 const used = new Set();

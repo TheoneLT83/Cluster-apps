@@ -140,6 +140,7 @@ function drawData(cv, x, y, w, items, k) {
 }
 
 function drawCentred(cv, x, y, w, items, k, SIZES, GAP) {
+    if (items[0].wheels) return drawTyreWarn(cv, x, y, w, items[0], k);
     const size = SIZES.find((sz) => items.reduce((a, it) => a + width(cv, it, sz, k), 0) + GAP * (items.length - 1) <= w) || SIZES[SIZES.length - 1];
     const each = (w - GAP * (items.length - 1)) / items.length;
     const cut = items.map((it) => Object.assign({}, it, { text: cutTo(cv, it.text, size[0] * k, each), label: cutTo(cv, it.label, size[1] * k, each) }));
@@ -152,6 +153,19 @@ function drawCentred(cv, x, y, w, items, k, SIZES, GAP) {
         cv.text(it.text || '', cx, y + (ROW_H - 6) * k, size[0] * k, it.warn ? '#ff4d4d' : WHITE, { font: 'bold', align: 'center' });
         at += ws[i] + GAP;
     });
+}
+
+/* A low tyre's warning (cluster_panel.js warnParts), centred: on one line as large as fits (28 to 20 px); too long for
+ * that (several wheels), its label over the wheels' pressures. */
+function drawTyreWarn(cv, x, y, w, it, k) {
+    const parts = PANEL.warnParts(it, WHITE, HOT);
+    const size = [28, 26, 24, 22, 20].map((s) => s * k).find((s) => PANEL.partsWidth(cv, parts, s) <= w);
+    if (size) return PANEL.drawParts(cv, parts, x + (w - PANEL.partsWidth(cv, parts, size)) / 2, y + ROW_H * k / 2 + size * 0.36, size);
+    const rest = parts.slice(1);
+    rest[0] = [rest[0][0].replace(/^, /, ''), rest[0][1]];
+    const s2 = [22, 20, 18, 16].map((s) => s * k).find((s) => PANEL.partsWidth(cv, rest, s) <= w) || 16 * k;
+    cv.text(it.label, x + w / 2, y + 14 * k, 14 * k, WHITE, { font: 'bold', align: 'center' });
+    PANEL.drawParts(cv, rest, x + Math.max(0, (w - PANEL.partsWidth(cv, rest, s2)) / 2), y + (ROW_H - 6) * k, s2);
 }
 
 const width = (cv, it, size, k) => Math.max(cv.textWidth(it.text || '', size[0] * k, { font: 'bold' }), cv.textWidth(it.label || '', size[1] * k, { font: 'bold' }));
