@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.65
+
+- The battery's charge (SOC) and its kW show on the HUD and in the cluster's info bar again when eDrive is opened or
+  started after this app: what is shown is looked at again each second, not only at the start and on a setting
+  change, and eDrive is asked for the charge again each time the car is in use after it was locked and left.
+
 ## 0.9.64
 
 - A low tyre warning reads "Low tyre pressure: RL: 2.4 BAR" (the label yellow, each low wheel white, its pressure

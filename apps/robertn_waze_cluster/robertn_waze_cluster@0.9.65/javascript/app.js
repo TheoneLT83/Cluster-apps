@@ -460,7 +460,11 @@ async function background(bg) {
         toHud(); changed();
     };
     setInterval(claims, 1000);
+    // what is shown changes without a setting too (eDrive seen, the auto items, the HUD there): looked at again each second
     hvWanted();
+    setInterval(() => { hvWanted(); gearWanted(); }, 1000);
+    // the car in use again: a running eDrive is asked for the charge again, as after a start
+    more.on('inUse', () => hv.probe());
 
     // the HMI's display language, at the start and on each change
     const language = (v) => {

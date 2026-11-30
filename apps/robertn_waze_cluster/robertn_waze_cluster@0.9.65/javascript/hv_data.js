@@ -13,8 +13,9 @@
  * staged id is "edrive", or its file seen) is the electric range offered.
  *
  * After a head-unit start /tmp is empty, and eDrive writes its file only once asked: while the battery's readings
- * are chosen (asked()), this asks for the charge PROBES after it starts, each time for PROBE_MS (eDrive started
- * with the car reads it every 10 s while asked), and no more once the file is there.
+ * are chosen (asked()), this asks for the charge PROBES after it starts and after the car is in use again (probe()),
+ * each time for PROBE_MS (eDrive started with the car reads it every 10 s while asked), and no more once the file is
+ * there.
  *
  *   const hv = new HvData({ log, appRoot });
  *   hv.start(); hv.stop();

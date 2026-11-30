@@ -16,7 +16,7 @@
  *              offsetWintertimeSummertimeUTC is 1); without it the head unit's own clock
  *   driveTime() 'H:MM' since the head unit started (the car switched on)
  *
- *   const m = new MoreData({ signals, log, diag }); m.start(); m.on('change', fn)
+ *   const m = new MoreData({ signals, log, diag }); m.start(); m.on('change', fn), m.on('inUse', fn) (the car in use again after it was locked and left)
  */
 const EventEmitter = require('events');
 
@@ -79,6 +79,7 @@ class MoreData extends EventEmitter {
                 this._left = n <= 3;
                 this.log.info(this._left ? 'the car is locked and left: the gearbox unit is not asked, so it can sleep'
                     : 'the car is in use again');
+                if (!this._left) this.emit('inUse');
             },
         });
         watch(BASIC, {

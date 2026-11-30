@@ -14,6 +14,21 @@ setTimeout(()=>{ assert(writes>=10&&writes<=14,'first probe writes '+writes); as
   setTimeout(()=>{ assert.strictEqual(writes,w,'no asks once the file is there'); assert(hv.installed());
     // not asked: nothing
     const hv2=new HvData({file:path.join(d,'none.json'), wantedFile:wanted, asked:()=>false, probes:[20], probeMs:50}); const w2=writes; hv2.probe();
-    setTimeout(()=>{ assert.strictEqual(writes,w2,'readings not chosen: no asks'); console.log('hv probe ok'); },150);
+    setTimeout(()=>{ assert.strictEqual(writes,w2,'readings not chosen: no asks');
+      // the car in use again (main.js: MoreData 'inUse'): probe() asks again while the file is not there
+      fs.unlinkSync(file); const w3=writes; hv.probe();
+      setTimeout(()=>{ assert(writes>w3,'asked again after probe()'); inUse(); },200);
+    },150);
   },350);
 },200);
+
+// MoreData: 'inUse' once the car is in use again after it was locked and left, not for the first state or a repeat
+function inUse() {
+  const {MoreData}=require(path.join(__dirname, '..', 'app', 'more_data.js'));
+  const hs={}; const signals={ watch(iface, id, h){ Object.assign(hs, h); return Promise.resolve(); } };
+  const md=new MoreData({signals}); let n=0; md.on('inUse',()=>n++); md.start();
+  hs.VehicleCondition({statusConditionVehicle:10}); assert.strictEqual(n,0,'first state: no inUse');
+  hs.VehicleCondition({statusConditionVehicle:2}); hs.VehicleCondition({statusConditionVehicle:10}); hs.VehicleCondition({statusConditionVehicle:8});
+  assert.strictEqual(n,1,'inUse once after locked and left');
+  console.log('hv probe ok'); process.exit(0);   // MoreData's gearbox timer has no stop
+}
