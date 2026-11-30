@@ -28,7 +28,19 @@ const eq = (got, want, msg) => { checks += 1; assert.deepStrictEqual(got, want, 
 
 /* Words shown in English in every language (the owner's choice: no translations for them). */
 const ENGLISH_ONLY = ['map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Side view', 'Off while Turn View is on', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
-    'GEARBOX', 'RANGE', 'TIME', 'DRIVE', 'TYRES', 'Low tyre pressure', 'Turn View'];
+    'GEARBOX', 'RANGE', 'TIME', 'DRIVE', 'TYRES', 'Low tyre pressure', 'Turn View',
+    // the Display page's
+    '1 reading', '{0} readings', 'Map on', 'Map off', 'Head-up display', 'HUD readings', '+ Add',
+    'Pick a reading for place {0}', 'Revs, a cold engine, eDrive: their readings', 'Not sent by this car',
+    'CarPlay or Android Auto map', 'The roundel over the map', 'Tells you when the light turns green',
+    'Side camera while you signal', 'Everything of ours on the HUD', 'Arrows beside the map', 'Under the speed',
+    'Without the speedometer\'s margin', 'The map darker at night', 'Low tyres and hot oil in place of the readings',
+    'A new song\'s title for 15 s', 'Calls and lists leave the map shown', 'Hybrid battery, in and out, kW',
+    'Hybrid battery, % charged', 'Distance left on the battery', 'Engine oil temperature, °C',
+    'Engine coolant temperature, °C', 'Turbo pressure', 'Revs, coloured from the shift point', 'Engine torque now',
+    'The car\'s speed, without the speedometer\'s margin', 'The four tyres, bar', 'Gearbox oil temperature, °C',
+    'Distance left in the tank', 'Time of day', 'Time since the engine started', 'Engine power now', 'Oil',
+    'Coolant', 'Power', 'Torque'];
 
 /* ---- the words the app shows ---- */
 const used = new Set();
@@ -38,7 +50,8 @@ const DYNAMIC = {
     'waze_cluster_control.js': ['t(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
-    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', 't(text)', 't(text)', 't(p)']
+    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(text)',
+        "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(p)']
 };
 const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js'];
 MODULES.forEach((m) => {
@@ -62,6 +75,7 @@ const list = (name) => {
     return Array.isArray(v) ? v : Object.values(v);
 };
 list('PAGES').forEach((w) => used.add(w));
+['SWITCH_NOTE', 'READING_NOTE'].forEach((n) => list(n).forEach((w) => used.add(w)));
 // the Display page's switches and readings: [setting or value, words]
 // the info bar's items: [item, setting, words]
 Function(`return ${/const PANEL_ITEMS = (\[[\s\S]*?\]\]);/.exec(MAIN)[1]};`)().forEach((it) => used.add(it[2]));
