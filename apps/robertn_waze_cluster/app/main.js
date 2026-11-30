@@ -250,19 +250,24 @@ async function background(bg) {
         saveOrder(which, list);
     }
     /* Whether the car has sent a reading's value since this start: null while that can't be told yet (the car's data
-     * not live for NO_DATA_MS), else true or false. The battery's, the clock and the drive time always count. */
+     * not live for NO_DATA_MS), else true or false. The battery's, the clock and the drive time always count.
+     * Looked for each second in the values already read, every 10 s once NO_DATA_MS has passed, no more once all came. */
     const NO_DATA_MS = 60000, seen = {};
     let liveSince = 0;
     const sourceOf = (which, k) => (which === 'hud' && k === 'power' ? 'torque' : k === 'kw' ? 'power' : k);
-    setInterval(() => {
+    const VALUE = { oil: (r) => r.oil, coolant: (r) => r.coolant, rpm: (r) => r.rpm, torque: (r) => r.torque, speed: (r) => r.speed,
+        boost: () => boost, gearbox: () => more.gearbox(), fuel: () => more.range(),
+        tyres: () => { const p = more.tyres(); return p && Object.keys(p).some((w) => G.isNum(p[w])) ? 1 : null; } };
+    (function look() {
         const d = car.data(), real = d && !d.demo ? d : null;
-        if (!real) { liveSince = 0; return; }
-        if (!liveSince) liveSince = Date.now();
-        const p = more.tyres();
-        const v = { oil: real.oil, coolant: real.coolant, rpm: real.rpm, torque: real.torque, speed: real.speed, boost,
-            gearbox: more.gearbox(), fuel: more.range(), tyres: p && Object.keys(p).some((w) => G.isNum(p[w])) ? 1 : null };
-        Object.keys(v).forEach((k) => { if (G.isNum(v[k])) seen[k] = true; });
-    }, 1000);
+        if (!real) liveSince = 0;
+        else {
+            if (!liveSince) liveSince = Date.now();
+            Object.keys(VALUE).forEach((k) => { if (!seen[k] && G.isNum(VALUE[k](real))) seen[k] = true; });
+            if (Object.keys(VALUE).every((k) => seen[k])) return;
+        }
+        setTimeout(look, liveSince && Date.now() - liveSince >= NO_DATA_MS ? 10000 : 1000);
+    })();
     const hasData = (which, k) => {
         const s = sourceOf(which, k);
         if (['power', 'soc', 'ev', 'clock', 'drive'].indexOf(s) >= 0 || seen[s]) return true;
