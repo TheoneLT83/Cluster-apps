@@ -65,7 +65,7 @@ const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360,
 // over BMW's eDrive logo, the oval's corners clear of the dials' numbers (the left 100, the right 40), down to the speed limit sign
 // (the owner's photos, 2026-12-01); the page's shade starts at SHADE_TOP, under the right dial's numbers
 // the left edge clear of the left dial's numbers; the source cropped as much, so the map keeps its scale
-const MAP_HOST = { x: 184, y: 68, w: 1512, h: 556 }, MAP_SRC = { src_x: 17, src_y: 46, src_w: 1054, src_h: 388 };
+const MAP_HOST = { x: 184, y: 68, w: 1512, h: 556 }, MAP_SRC = { src_x: 18, src_y: 46, src_w: 1052, src_h: 388 };
 /* Turn View's or Side view's camera (main.js, want.cam): in the map's place, its shape and size (Side view's copy is
  * the hosted video; Turn View draws into the host's rect, its slot file 'turnview'), the speed kept, the page gone
  * meanwhile; back as before when the camera goes. CAM_SRC: Side view's picture (1088x372 of it seen) cropped to the

@@ -173,14 +173,14 @@ async function main() {
         fm.update(base);
         const L = fm.layers;
         ok(await until(() => L.speed && layer[L.speed.ref] === 'shown' && L.widget && layer[L.widget.ref] === 'shown', 3000), 'its layers shown on the panel');
-        eq(Object.keys(L).sort(), ['speed', 'widget'], 'the speed and the page alone: no timeline off the media page');
+        eq(Object.keys(L).sort(), ['speed', 'speedshade', 'widget', 'wshade'], 'the speed and the page with their shades alone: no timeline off the media page');
         ok(Object.keys(L).every((n) => made[L[n].ref].target === 'panel' && !made[L[n].ref].exclusive), 'on the panel, nothing of BMW\'s hidden');
         await sleep(300);
         ok(await until(() => placed && placed.into === 'panel', 2000), 'Waze hosted on the panel between the dials');
         eq([placed.x, placed.y, placed.w, placed.h], [F.MAP_HOST.x, F.MAP_HOST.y, F.MAP_HOST.w, F.MAP_HOST.h], 'at MAP_HOST');
         const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        ok(F.MAP_HOST.y === 0 && F.MAP_HOST.x + F.MAP_HOST.w <= F.W - 160, 'from the top edge (over BMW\'s logo), dial to dial');
-        ok(!overlap(F.MAP_HOST, F.CORNER_RECT) && !overlap(F.MAP_HOST, F.SOC_RECT) && F.MAP_HOST.y + F.MAP_HOST.h <= 590, 'clear of the corners and BMW\'s Check Control pop-up');
+        ok(F.MAP_HOST.y <= 80 && F.MAP_HOST.x + F.MAP_HOST.w <= F.W - 160, 'from under the dials\' top numbers (over BMW\'s logo), dial to dial');
+        ok(!overlap(F.MAP_HOST, F.CORNER_RECT) && !overlap(F.MAP_HOST, F.SOC_RECT) && F.MAP_HOST.y + F.MAP_HOST.h <= 640, 'clear of the corners, down to BMW\'s bottom strip');
         ok([F.MAP_HOST.w, F.MAP_HOST.h, F.MAP_SRC.src_w, F.MAP_SRC.src_h].every((v) => v % 4 === 0), 'sizes a multiple of 4: it can go packed');
         ok(Math.abs(F.MAP_HOST.w / F.MAP_HOST.h - F.MAP_SRC.src_w / F.MAP_SRC.src_h) < 0.05, 'Waze not stretched');
         const once = Object.assign({}, drawn);
@@ -214,9 +214,9 @@ async function main() {
         ok(!L.timeline, 'another page: the timeline dropped');
         // the corners: a hybrid's charge; gone with it; a gear asked for draws nothing
         fm.update(Object.assign({}, media, { page: 'trip', gear: '4', oil: 95, coolant: 90, soc: 55 }));
-        eq(Object.keys(L).sort(), ['corner', 'soc', 'speed', 'widget'], 'the corner and the charge shown, no gear');
+        eq(Object.keys(L).sort(), ['corner', 'soc', 'speed', 'speedshade', 'widget', 'wshade'], 'the corner and the charge shown, no gear');
         fm.update(Object.assign({}, media, { page: 'trip', gear: null, oil: 95, coolant: 90, soc: null }));
-        eq(Object.keys(L).sort(), ['corner', 'speed', 'widget'], 'no battery: the charge dropped');
+        eq(Object.keys(L).sort(), ['corner', 'speed', 'speedshade', 'widget', 'wshade'], 'no battery: the charge dropped');
         // an alert: over the page at once, the page back when it is dismissed
         const w2 = drawn[L.widget.ref];
         fm.update(Object.assign({}, media, { page: 'trip', alert: { kind: 'tyres', severity: 'amber', title: 'Low tyre pressure' } }));

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.85
+
+- Full-screen map: the map's picture is cut from Waze 1052 px wide (was 1054), a multiple of 4, so waze-on-cluster can send it
+  packed (less CPU and smoother).
+
 ## 0.9.84
 
 - Full-screen map: the map shows in the owner's outline (an oval with rounded corners, less a soft bite round BMW's
