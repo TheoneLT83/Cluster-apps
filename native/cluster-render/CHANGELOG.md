@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.28
+
 - A host with a `feather` can show the hosted picture in a shape: rounded corners (their own at the bottom) less a rounded bite, faded at every edge (PROTOCOL.md "Shaped hosts", hello `host_shape` 1).
 - cluster-render.conf sets `panel_yield_slots = 0x202`: the cluster's media and call pop-ups (slot 0x202) push the layers on `panel` away while they show and for 1.5 s after, as `hud_yield_slots` does on the HUD, so a layout over the panel (the fullscreen map) no longer hides them.
 

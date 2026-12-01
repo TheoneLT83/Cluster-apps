@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.84
 
 - Full-screen map: the map shows in the owner's outline (an oval with rounded corners, less a soft bite round BMW's
   speed limit sign) with soft edges, and the dials' numbers on both sides stay clear of it (with Cluster renderer's
