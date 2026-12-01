@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.17
+
+- The kit's demo car data runs only while demo is on (Cluster functions 0.9.77); nothing changes here.
+
 ## 1.0.16
 
 - The kit's controller hook for lists (Cluster functions 0.9.75); nothing changes here.

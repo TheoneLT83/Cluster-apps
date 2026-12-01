@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.77
+
+- The demo car data runs only while demo is on: no 20-times-a-second timer in the background otherwise.
+
 ## 0.9.76
 
 - The HUD's readings, the info bar and the other layers on the cluster and the HUD send only the part of their picture
