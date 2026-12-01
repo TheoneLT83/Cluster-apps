@@ -34,7 +34,11 @@ const text = (x) => {
     return typeof x === 'string' || typeof x === 'number' ? String(x) : '';
 };
 // whitespace collapsed; emoji and symbols the HUD's fonts have no glyph for left out
-const clean = (s) => String(s || '').replace(/[\ud800-\udbff][\udc00-\udfff]/g, '').replace(/[☀-➿️]/g, '').replace(/\s+/g, ' ').trim();
+/* Quotes the cluster's font lacks (the Lithuanian low and high double quotes, guillemets, curly ones) as plain ones; direction marks and other invisible
+ * format characters dropped (each drew as '?'). */
+const plain = (s) => String(s || '').replace(/[\u201e\u201c\u201d\u00ab\u00bb\u2033]/g, '"').replace(/[\u201a\u2018\u2019\u2039\u203a\u2032]/g, "'")
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
+const clean = (s) => plain(s).replace(/[\ud800-\udbff][\udc00-\udfff]/g, '').replace(/[☀-➿️]/g, '').replace(/\s+/g, ' ').trim();
 
 /* playerMetadata -> { title, artist } (by the lines' types; untyped: the first line the title, the second the artist). */
 function fromHmi(v) {

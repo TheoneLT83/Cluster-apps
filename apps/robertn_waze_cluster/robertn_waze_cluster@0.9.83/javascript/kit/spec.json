@@ -316,6 +316,13 @@
    "hidden": true
   },
   {
+   "key": "fullNone",
+   "label": "No widget",
+   "type": "bool",
+   "default": true,
+   "hidden": true
+  },
+  {
    "key": "clusterKw",
    "label": "kW",
    "type": "bool",

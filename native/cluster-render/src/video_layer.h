@@ -89,11 +89,21 @@ struct VideoEdge {
     uint32_t top = 0, bottom = 0, fade = 0, dim = 0, blur = 0;
     /* the host's fade of the picture's own edges, px each side (with the layer's own feather, the larger) */
     uint32_t feather = 0;
+    /* the host's shape (PROTOCOL.md "Shaped hosts"): the picture shown in the rect shape (the host's, in the
+     * target's pixels) with corners radius across and radius_y down (0: as radius), less the rect bite with
+     * corners bite_radius, faded over feather px at every edge; shaped() only with a feather */
+    Rect shape, bite;
+    uint32_t radius = 0, radius_y = 0, bite_radius = 0;
+    /* the bottom corners' (0: as the top's) */
+    uint32_t radius_bottom = 0, radius_bottom_y = 0;
+    bool shaped() const { return feather && (radius || (bite.w && bite.h)); }
     bool on() const { return top || bottom; }
     bool operator==(const VideoEdge &o) const
     {
         return top == o.top && bottom == o.bottom && fade == o.fade && dim == o.dim && blur == o.blur &&
-               feather == o.feather;
+               feather == o.feather && shape == o.shape && bite == o.bite && radius == o.radius &&
+               radius_y == o.radius_y && bite_radius == o.bite_radius && radius_bottom == o.radius_bottom &&
+               radius_bottom_y == o.radius_bottom_y;
     }
     bool operator!=(const VideoEdge &o) const { return !(*this == o); }
 };

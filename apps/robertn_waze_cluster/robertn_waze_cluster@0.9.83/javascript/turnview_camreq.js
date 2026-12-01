@@ -246,7 +246,16 @@ function create(o) {
         if (want === side) return;
         side = want;
         log(`camera request: ${v ? v + ' camera' : 'front camera'} wanted`);
-        if (period) { period.tries = 0; period.fb = 0; schedule(0); }
+        if (!period) return;
+        period.tries = 0; period.fb = 0;
+        if (want) {
+            // asked at once (a stale camcluster file from before must not defer it CHECK_MS), and not 'on' until the
+            // ECU shows this side: the view still on (the front, the other side) is not shown as it (sideOn())
+            staleSince = null;
+            set('waiting', `checking the ${v} camera`);
+            schedule(0);
+        } else if (fresh()) schedule(0);                // Turn View's widget wants the front view again
+        else gen++;                                     // nobody wants the front: nothing asked, the period ends
     };
     return api;
 }

@@ -33,6 +33,7 @@ const i18n = require('./i18n.js');
 const { WazeClusterControl, HUD_SIZE_STEPS, ZOOM_STEP } = require('./waze_cluster_control.js');
 const { LogsControl } = require('./logs_control.js');
 const path = require('path');
+const fs = require('fs');
 const { HudOverlay, mapRect, gearRect, arrowRect, dataRect, drawArrow, drawData, drawGear, HUD_W, HUD_H, ARROW, GREEN, SPEED_RECT, ROW_H: HUD_ROW_H } = require('./hud_overlay.js');
 const { HvData } = require('./hv_data.js');
 const { MoreData } = require('./more_data.js');
@@ -63,15 +64,17 @@ const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPane
 /* The icon in front of each switch (icons.js), by its setting. */
 const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
-    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt' };
+    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullNone: 'map' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
 const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
-    ['power', 'fullPower', 'Power and torque']];
+    ['power', 'fullPower', 'Power and torque'], ['none', 'fullNone', 'No widget']];
+/* A page's switch: each on until switched off, No widget (the map alone) too. */
+const fullItemOn = (settings, key) => settings.get(key) !== false;
 /* A tyre this far under its target (bar), or under FULL_RED_BAR, makes the fullscreen map's tyre alert red (else amber). */
 const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
  * button press counts once in BC_MS. */
-const FULL_HOLD_MS = 4000, BC_MS = 220;
+const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40;
 /* The Road page's scene: frames a second (the car's sensors send about 10 to 25). */
 const ROAD_FPS = 15;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
@@ -84,7 +87,7 @@ const DAY_NIGHT = { KEINE_AENDERUNG: 0, TAG: 1, NACHT: 2, SIGNAL_UNGUELTIG: 3 };
 const HUD_DATA_MAX = 4;
 /* Auto's choice held at least this long before a lower one takes over; a warning shown this long when it starts; what is
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
-const HUD_MS = 80, PANEL_MS = 200;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
+const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 50;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
 const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 10000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
 const HUD_DATA = [['kw', 'hudKw', 'Battery kW usage'], ['ev', 'hudEv', 'Electric range'], ['soc', 'hudSoc', 'Battery charge'],
     ['oil', 'hudOil', 'Oil'], ['coolant', 'hudCoolant', 'Coolant'], ['boost', 'hudBoost', 'Boost'], ['rpm', 'hudRpm', 'Engine speed'],
@@ -313,6 +316,8 @@ async function background(bg) {
         return autoNow;
     }
     function autoChoices() {
+        // all switched off: none, Auto's too
+        if (!manualChoices().length) return [];
         const a = autoPick();
         return withAuto(a === 'rev' ? (G.isNum(boost) ? ['rpm', 'boost'] : ['rpm']) : a === 'cold' ? ['oil', 'coolant'] : a === 'ev' ? ['kw', 'ev'] : [],
             manualChoices(), HUD_DATA_MAX);
@@ -340,14 +345,12 @@ async function background(bg) {
         return out;
     };
     /* The cluster's info bar (cluster_panel.js): the items switched on (the battery's only with eDrive; none of them:
-     * oil, coolant and engine speed), while the Waze map shows on the cluster and setting clusterPanel is on. */
-    const panelManual = () => {
-        const on = orderOf('cluster');
-        return on.length ? on : ['oil', 'coolant', 'rpm'];
-    };
+     * no bar), while the Waze map shows on the cluster and setting clusterPanel is on. */
+    const panelManual = () => orderOf('cluster');
     // Auto (clusterAuto): the cluster's items for the same situation as the HUD's (autoPick) among the ones chosen
     const panelKinds = () => {
-        if (settings.get('clusterAuto') !== true) return panelManual();
+        // Auto only among items chosen: all switched off, the bar goes
+        if (settings.get('clusterAuto') !== true || !panelManual().length) return panelManual();
         const a = autoPick(), ok = (l) => l.filter((k) => offers(k, hv, settings));
         const l = a === 'rev' ? ok(G.isNum(boost) ? ['rpm', 'boost'] : ['rpm']) : a === 'cold' ? ok(['oil', 'coolant'])
             : a === 'ev' ? ok(['power', 'soc']) : [];
@@ -391,9 +394,14 @@ async function background(bg) {
      * needs is read only while it shows: the album art once a song, the fuel used (fuel_use.js). */
     const full = { map: null, since: 0, page: null, bc: null, bcBase: null, bcAt: 0, fuel: null, art: new CoverArt({ log }), artKey: null, pic: null,
         picN: 0, peak: { kw: 0, nm: 0 }, tick: null, alert: null, dismissed: {} };
-    const fullPages = () => FULL_ITEMS.filter(([, key]) => settings.get(key) !== false).map(([p]) => p);
+    const fullPages = () => FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).map(([p]) => p);
+    /* Turn View's or Side view's camera: the fullscreen map stays on, the camera in a window in its middle
+     * (full_map.js CAM_HOST); the Waze map leaves the cluster meanwhile, so the fullscreen map is held without it. */
+    const fullCam = { tv: null };
+    const camShows = () => !!(fullCam.tv && (fullCam.tv.shows() || fullCam.tv.sideNow));
     const fullOn = () => {
         if (settings.get('clusterFull') !== true || more.left()) return false;
+        if (camShows() && full.map) { full.since = Date.now(); return true; }
         if (ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing') { full.since = Date.now(); return true; }
         return !!full.map && Date.now() - full.since < FULL_HOLD_MS;
     };
@@ -406,33 +414,44 @@ async function background(bg) {
             full.bc = full.stalk = null;
             return;
         }
-        // the indicator stalk's buttons as the car sends them, each change logged: which of them is the BC button is not
-        // known yet (KombiSelection stays invalid on this car), found from a log of presses
-        const stalkLast = {};
-        const stalk = (name) => (v) => {
-            const raw = JSON.stringify(v);
-            if (raw !== stalkLast[name]) { stalkLast[name] = raw; log.info('BC button: Light.' + name + ' ' + raw); }
-        };
-        full.stalk = bg.signals.watch('de.bmw.body.Light', '1', { IndicatorSteeringColumn: stalk('IndicatorSteeringColumn'),
-            IndicatorSteeringColumnComplete: stalk('IndicatorSteeringColumnComplete') }, log)
-            .catch((e) => { log.warn('BC button: stalk: ' + (e && e.message || e)); return null; });
+        // the BC button: bit 0x40 of the indicator stalk's buttons (Light.IndicatorSteeringColumn), set while it is held
+        // (found on the car, 2026-12-01; the cluster's KombiSelection stays invalid there); a press is the bit coming on
+        full.bcHeld = false;
+        full.stalk = bg.signals.watch('de.bmw.body.Light', '1', {
+            IndicatorSteeringColumn: (v) => {
+                const n = v && typeof v === 'object' ? v.operationColumnStalks : null;
+                if (typeof n !== 'number' || n === 255) return;
+                const held = (n & BC_BIT) !== 0, was = full.bcHeld;
+                full.bcHeld = held;
+                if (held && !was) bcPress('stalk');
+            },
+        }, log).catch((e) => { log.warn('BC button: stalk: ' + (e && e.message || e)); return null; });
+        // on cars whose cluster reports it: its choice of board computer content, changed with each press
         full.bcBase = null;
         full.bc = bg.signals.watch('de.bmw.infotainment.KombiIF', '1', {
             statusKombiSelection: (v) => {
                 if (!v || typeof v !== 'object') return;
-                const sig = v.statusActivationInstrumentPackContent + ':' + v.statusActivationInstrumentPackBC, was = full.bcBase, now = Date.now();
+                const sig = v.statusActivationInstrumentPackContent + ':' + v.statusActivationInstrumentPackBC, was = full.bcBase;
                 full.bcBase = sig;
                 if (sig !== was) log.info('BC button: KombiSelection ' + sig);
-                if (was === null || sig === was || now - full.bcAt < BC_MS) return;
-                full.bcAt = now;
-                if (full.alert) { full.dismissed[full.alert.kind] = true; log.info('fullscreen map: BC button, ' + full.alert.kind + ' alert dismissed for this drive'); toFull(); return; }
-                const pages = fullPages();
-                full.page = pages[(pages.indexOf(full.page) + 1) % pages.length];
-                log.info('fullscreen map: BC button, ' + full.page);
-                toFull();
+                if (was === null || sig === was || /^65535:/.test(sig)) return;
+                bcPress('cluster');
             },
         }, log).catch((e) => { log.warn('BC button: ' + (e && e.message || e)); return null; });
     };
+    /* A press of the BC button: dismisses the alert shown, else the next page. One within BC_MS of the last (both signals
+     * for one press) is the same press. */
+    function bcPress(from) {
+        const now = Date.now();
+        if (now - full.bcAt < BC_MS) return;
+        full.bcAt = now;
+        if (full.alert) { full.dismissed[full.alert.kind] = true; log.info('fullscreen map: BC button (' + from + '), ' + full.alert.kind + ' alert dismissed for this drive'); toFull(); return; }
+        const pages = fullPages();
+        if (!pages.length) return;
+        full.page = pages[(pages.indexOf(full.page) + 1) % pages.length];
+        log.info('fullscreen map: BC button (' + from + '), ' + full.page);
+        toFull();
+    }
     const fuelWatch = (on) => {
         if (on && !full.fuel) {
             full.fuel = new FuelUse({ signals: bg.signals, log, appRoot: bg.dataDir && path.dirname(bg.dataDir), speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; } });
@@ -462,13 +481,14 @@ async function background(bg) {
             const rpm = G.isNum(real.rpm) ? Math.round(real.rpm / 50) * 50 : null;
             const data = { power: p.value, powerUnit: p.unit, powerMax: top(full.peak.kw, 150) * pf, powerPeak: full.peak.kw * pf,
                 torque: q.value, torqueUnit: q.unit, torqueMax: top(full.peak.nm, 300) * qf, torquePeak: full.peak.nm * qf, rpm };
-            return { data: { power: data }, key: [Math.round(p.value), Math.round(q.value), Math.round(full.peak.kw), Math.round(full.peak.nm), p.unit, q.unit, rpm] };
+            // the bars and values move between draws of the page (full_map.js): only the peaks and units draw it again
+            return { data: { power: data }, key: [Math.round(full.peak.kw), Math.round(full.peak.nm), p.unit, q.unit] };
         }
         if (page === 'trip') {
             const f = full.fuel, now = f && f.now(), average = f && f.average(), r1 = (v) => (G.isNum(v) ? Math.round(v * 10) / 10 : null), r = (v) => (G.isNum(v) ? Math.round(v) : null);
-            const trip = { fuel: { now, learned: !!(f && f.k), average }, range: more.range(), gearbox: more.gearbox(), drive: more.driveTime(),
+            const trip = { fuel: { now, learned: !!(f && f.k), average }, oil: real.oil, coolant: real.coolant, gearbox: more.gearbox(), range: more.range(),
                 hybrid: hv.installed(), evRange: hv.range() };
-            return { data: { trip }, key: [now && r1(now.lph), now && r1(now.per100), average, !!(f && f.k), r(trip.range), r(trip.gearbox), trip.drive, trip.hybrid, r(trip.evRange)] };
+            return { data: { trip }, key: [average, r(trip.oil), r(trip.coolant), r(trip.gearbox), r(trip.range), trip.hybrid, r(trip.evRange)] };
         }
         return { data: null, key: null };
     };
@@ -488,18 +508,43 @@ async function background(bg) {
         }
         return a && !full.dismissed[a.kind] ? a : null;
     };
+    /* Turn View draws into the host of the map (the fullscreen map's) only while the IterioDev cluster design's slot
+     * file says 'turnview' (native/turn-view, SLOT_FILE): written while the fullscreen map is on, unless a design of its
+     * own wrote something else there; removed again when it goes. */
+    const TV_SLOT = '/dev/shm/iteriodev-clusterdesign/slot';
+    function tvSlot(on) {
+        if (on === !!full.slot) return;
+        try {
+            if (on) {
+                let had = '';
+                try { had = fs.readFileSync(TV_SLOT, 'utf8').trim(); } catch (e) { /* none */ }
+                if (had && had !== 'turnview') return;
+                try { fs.mkdirSync(path.dirname(TV_SLOT)); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+                fs.writeFileSync(TV_SLOT, 'turnview');
+            } else fs.unlinkSync(TV_SLOT);
+        } catch (e) { log.warn('fullscreen map: Turn View slot: ' + (e && e.message || e)); }
+        full.slot = on;
+    }
+    /* Why the fullscreen map is off, for the log. */
+    const fullWhy = () => (settings.get('clusterFull') !== true ? 'setting off' : more.left() ? 'car left'
+        : ctl.clusterOn() !== true ? 'Waze on the cluster ' + (ctl.clusterOn() === null ? 'not known' : 'off')
+        : 'Waze ' + (ctl.renderStatus ? ctl.renderStatus.state + (ctl.renderStatus.reason ? ': ' + ctl.renderStatus.reason : '') : 'render tool not connected')
+            + ' for ' + FULL_HOLD_MS / 1000 + ' s');
     /* The fullscreen map drawn (or closed); true while it is on. */
     function toFull() {
         const on = fullOn(), pages = on ? fullPages() : [];
         // watched from the first time the map shows until the setting is off, so no press is missed
-        bcWatch(on || (!!full.bc && settings.get('clusterFull') === true));
+        // not while the car is locked and left: nothing of the fullscreen map's subscribed while the car can sleep
+        bcWatch(on || (!!full.bc && settings.get('clusterFull') === true && !more.left()));
         if (!on) {
             fuelWatch(false);
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
-            if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off'); }
+            tvSlot(false);
+            if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off (' + fullWhy() + ')'); }
             return false;
         }
         if (!full.map) { full.map = new FullMap({ log }); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
+        tvSlot(true);
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
         fuelWatch(full.page === 'trip');
         const d = car.data(), real = d && !d.demo ? d : {};
@@ -518,14 +563,14 @@ async function background(bg) {
         // a hybrid's battery charge bottom right (no gear: any layer by BMW's D leaves a black box, full_map.js)
         full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', oil: real.oil, coolant: real.coolant,
             soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
-            widgetKey: JSON.stringify(wd.key), song });
+            widgetKey: JSON.stringify(wd.key), song, cam: camShows() });
         return true;
     }
     const toPanel = () => {
         toFull();
         if (!panelOn()) return hud.panel(null);
-        const w = panelWarn();
-        return hud.panel(w.length ? w : panelItems());
+        const w = panelWarn(), items = w.length ? w : panelItems();
+        return hud.panel(items.length ? items : null, !!full.map);
     };
     // the battery unit is read only while its power, charge or range is shown; eDrive is told which (hv_data.js WANTED)
     const hvWanted = () => {
@@ -663,24 +708,30 @@ async function background(bg) {
     let sideTimer = null;
     function sideNow() {
         const st = turns.state(), on = settings.get('sideView') === true && !tv.enabled();
-        ctl.sideListen(on);
+        // the camera's stream received only while a turn signal is on or a side shows (listening costs the copy
+        // ~17 % CPU while nothing shows)
+        ctl.sideListen(on && (!!(st.left || st.right) || !!tv.sideNow));
         const s = on && st.left && !st.right ? 'left' : on && st.right && !st.left ? 'right' : null;
         // the camera copy shown only while the ECU shows the side asked for (no mosaic or front view in between)
         const shown = () => !!tv.sideNow && (!tv.cam || tv.cam.sideOn());
-        if (s || !on) { clearTimeout(sideTimer); sideTimer = null; tv.side(s); ctl.showSide(shown()); return; }
+        if (s || !on) { clearTimeout(sideTimer); sideTimer = null; tv.side(s); ctl.showSide(shown()); toFull(); return; }
         ctl.showSide(shown());
-        if (tv.sideNow && !sideTimer) sideTimer = setTimeout(() => { sideTimer = null; tv.side(null); ctl.showSide(false); }, SIDE_HOLD_MS);
+        if (tv.sideNow && !sideTimer) sideTimer = setTimeout(() => { sideTimer = null; tv.side(null); ctl.showSide(false); sideNow(); toFull(); }, SIDE_HOLD_MS);
     }
     turns.on('change', () => { toHud(); const st = turns.state(); if (typeof tv !== 'undefined' && tv) { tv.signal(!!(st.left || st.right)); sideNow(); } changed(); });
     tv.on('change', sideNow);
+    fullCam.tv = tv;
+    tv.on('change', () => toFull());
     settings.onChange(() => { logoOff(); hvWanted(); claims(); toHud(); toPanel(); dimNow(); sideNow(); changed(); });
-    // Side view off: its copy leaves the camera's stream from the start
-    ctl.sideListen(settings.get('sideView') === true && !tv.enabled());
+    // its copy off the camera's stream from the start (sideNow listens while a turn signal is on)
+    ctl.sideListen(false);
     // boost, torque, the temperatures and the programme come without a sample of their own: the HUD looks again every
     // HUD_MS (its bars move with the car), the cluster's info bar, numbers only, every PANEL_MS; a layer is drawn and
     // sent only when what it shows changed
     setInterval(() => { if (settings.get('hudOn') !== false && hudOk() && !given()) toHud(); }, HUD_MS);
     setInterval(toPanel, PANEL_MS);
+    // Power & torque on the fullscreen map: its bars follow the car every POWER_MS (each a layer moved, nothing drawn)
+    setInterval(() => { if (full.map && full.page === 'power' && !full.alert) toFull(); }, POWER_MS);
     const claims = () => {
         HudClaim.standing('robertn_waze_cluster', settings.get('hudOn') !== false && hudOk());
         const now = hudOk() ? HudClaim.others('robertn_waze_cluster') : [];
@@ -988,7 +1039,7 @@ mgu.run({
             realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
             hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
             clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
-            fullPower: 'Bars up to the most this drive', fullTrip: 'Fuel now with Live Data\'s learned figure' };
+            fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullNone: 'The map alone; the BC button shows the next' };
         const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',
             rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer' };
         // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
@@ -1092,8 +1143,13 @@ mgu.run({
                 ['greenLightCluster', t('Green light alert'), settings.get('greenLightCluster') !== false, flip('greenLightCluster'), false],
                 ['sideView', t('Side view'), settings.get('sideView') === true && !tv.enabled(), flip('sideView'), tv.enabled() || !ctl.sideReady(),
                     !ctl.sideReady() ? t('Update Waze on cluster') : tv.enabled() ? t('Off while Turn View is on') : null],
-                ['clusterFull', t('Fullscreen map'), settings.get('clusterFull') === true, flip('clusterFull'), false],
-            ].concat(settings.get('clusterFull') === true ? FULL_ITEMS.map(([, key, text]) => [key, t(text), settings.get(key) !== false, flip(key), false]) : []) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
+                // the fullscreen map's first time on: every page on (once, mark _fullInit)
+                ['clusterFull', t('Fullscreen map'), settings.get('clusterFull') === true, () => {
+                    const on = settings.get('clusterFull') !== true;
+                    settings.set('clusterFull', on);
+                    if (on && !settings.get('_fullInit')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullInit', 1); }
+                }, false],
+            ].concat(settings.get('clusterFull') === true ? FULL_ITEMS.map(([, key, text]) => [key, t(text), fullItemOn(settings, key), flip(key), false]) : []) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');

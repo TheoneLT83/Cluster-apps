@@ -11,10 +11,10 @@
  *   corner     the engine oil and coolant temperatures in the bottom left corner
  *   soc        a hybrid's battery charge in the bottom right corner
  *   widget     in the engine speed's dial on the right, one of the pages chosen (WIDGETS), the BC button going to the
- *              next: Now Playing (the album art over a backdrop of it, the title, the artist; its timeline a layer of
+ *              next: Now Playing (the album art, the title, the artist; its timeline a layer of
  *              its own), Tyre pressure & alerts (the four tyres against their targets; while a tyre is low or the
  *              gearbox hot, that alert in their place until the BC button dismisses it), Trip & powertrain (fuel used
- *              now and on average, the ranges, the gearbox oil, the drive time), Power & torque (two bars filling up)
+ *              on average, the engine oil and coolant, the gearbox oil, the fuel range, a hybrid's electric range), Power & torque (two bars filling up)
  *
  * Every layer is drawn again only when what it shows changed (each has a key); the speed at most SPEED_HZ a second,
  * the page's values WIDGET_HZ (another page at once), the song's timeline once a second.
@@ -27,20 +27,54 @@ const { ClusterRender } = require('./cluster_render_client.js');
 const { Canvas } = require('./kit/canvas');
 
 const W = 1920, H = 720;
-/* BMW's speed number: the number's right end at NUM_RIGHT, its baseline at BASE, the unit after it. */
-const SPEED_RECT = { x: 380, y: 330, w: 340, h: 112 }, NUM_RIGHT = 180, BASE = 100;
+/* The speed left in the map, as BMW's Map view has it: BMW's line (LINE: its row, height, the gap's start, its end)
+ * from the dial's edge, under it the number's right end at NUM_RIGHT, its baseline at BASE, the unit after it. */
+const SPEED_RECT = { x: 368, y: 336, w: 340, h: 112 }, NUM_RIGHT = 152, BASE = 100;
+const LINE = { y: 9, h: 5, gap: 236, end: 322 };
+/* The number's and the unit's sizes, the unit's place from the number's end and its baseline over it (BMW's Map view,
+ * measured from the owner's photos of both, 2026-12-01). */
+/* A soft black shade under the speed (a layer of its own under it, drawn once): its rect, and the shade in it. */
+/* The shade under the page on the right (a layer of its own under it): it follows what the page draws, whatever page
+ * it is - dark over the page's text, art and bars and FULL px round them, fading out over FADE px more (outlineShade).
+ * Worked out on a grid of CELL px from the page's own pixels each time they change. */
+const WIDGET_SHADE_RECT = { x: 1124, y: 40, w: 656, h: 640 };
+const WIDGET_GLOW = { cell: 8, grow: 3, radius: 8, lo: 0.015, hi: 0.3, peak: 180, alpha: 40 };
+/* The shade under the speed, the widgets' way (outlineShade): round the number and its unit (SPEED_DARK, the panel's
+ * px: the widest number, 0-299), smooth on every side, in a layer of its own drawn once. */
+const SPEED_SHADE_RECT = { x: 232, y: 232, w: 520, h: 336 };
+const SPEED_DARK = { x: 392, y: 366, w: 200, h: 68 };
+const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 5, hi: 0.35 });
+const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
+/* Power & torque: its bars' middle, top, bottom (in the page) and width; each bar's fill a layer of one colour moved and
+ * sized at every car sample (no pixels sent), the values under them POWER_VALUES (at most POWER_HZ a second), the rest
+ * with the page. */
+const POWER = { mx: 194, top: 160, bottom: 384, bw: 64 }, POWER_HZ = 10;
+const POWER_VALUES = { x: WIDGET_RECT.x + 40, y: WIDGET_RECT.y + POWER.bottom + 4, w: 312, h: 68 };
 /* Now Playing's art and the middle of what is under it; the timeline under the artist. */
 const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
-const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 406, w: 360, h: 52 };
-/* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from the top edge (over BMW's
- * logo and picture there) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its
- * edges faded into BMW's picture over MAP_FEATHER px. No layer near BMW's gear (by D): any there leaves a black box
+const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360, h: 52 };
+/* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from under the dials' top
+ * numbers (over BMW's logo) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its
+ * edges faded into BMW's picture over MAP_FEATHER px, in the owner's outline (2026-12-01): an oval, rounded MAP_SHAPE at
+ * the corners, less a soft bite over BMW's speed limit sign, bottom left (cluster-render's shaped host; an older one
+ * fades a plain rectangle). No layer near BMW's gear (by D): any there leaves a black box
  * over the right-side widget in D until the next D/S change (cluster-render 0.6.27, measured on the car). */
-const MAP_HOST = { x: 240, y: 0, w: 1512, h: 568 }, MAP_SRC = { src_x: 0, src_y: 36, src_w: 1088, src_h: 408 };
-const MAP_FEATHER = 96;
+// over BMW's eDrive logo, the oval's corners clear of the dials' numbers (the left 100, the right 40), down to the speed limit sign
+// (the owner's photos, 2026-12-01); the page's shade starts at SHADE_TOP, under the right dial's numbers
+// the left edge clear of the left dial's numbers; the source cropped as much, so the map keeps its scale
+const MAP_HOST = { x: 184, y: 68, w: 1512, h: 556 }, MAP_SRC = { src_x: 17, src_y: 46, src_w: 1054, src_h: 388 };
+/* Turn View's or Side view's camera (main.js, want.cam): in the map's place, its shape and size (Side view's copy is
+ * the hosted video; Turn View draws into the host's rect, its slot file 'turnview'), the speed kept, the page gone
+ * meanwhile; back as before when the camera goes. CAM_SRC: Side view's picture (1088x372 of it seen) cropped to the
+ * map's shape. */
+const CAM_SRC = { src_x: 38, src_y: 0, src_w: 1012, src_h: 372 };
+const MAP_FEATHER = 64, SHADE_TOP = 140;
+// the top corners wide (clear of the dials' top numbers), the bottom ones tight (more map by Power %), the bite round the 50 sign
+const MAP_SHAPE = { radius: 700, radius_y: 278, radius_bottom: 280, radius_bottom_y: 250, bite_x: 510, bite_y: 590, bite_w: 62, bite_h: 80,
+    bite_radius: 31 };
 /* waze-on-cluster's settings that send a hosted map with less upload (its README, "Experimental"): asked of its patchd
  * (it owns features.conf) when the fullscreen map turns on, main.js. */
 const MAP_FEATURES = { always_packed: 1, hosted_vpp_scale: 1 };
@@ -65,7 +99,7 @@ function outlined(cv, s, x, y, size, col, o) {
     [[-r, 0], [r, 0], [0, -r], [0, r], [-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => cv.text(s, x + dx, y + dy, size, COL.outline, opt));
     cv.text(s, x, y, size, col, opt);
 }
-/* Text with a soft shadow (over the art's backdrop). */
+/* Text with a soft shadow (over the map). */
 function clean(cv, s, x, y, size, col, o) {
     const opt = Object.assign({ literal: true }, o || {});
     cv.text(s, x + 1, y + 2, size, [2, 5, 10, 185], opt);
@@ -85,9 +119,109 @@ function glowAt(cv, cx, cy, r, rgb, peak) {
         for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(cv.w - 1, Math.ceil(cx + r)); x++) {
             const d2 = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (r * r);
             if (d2 >= 1) continue;
-            const a = Math.round(peak * (1 - d2) * (1 - d2)), o = (y * cv.w + x) * 4;
-            if (a <= cv.d[o + 3]) continue;
-            cv.d[o] = rgb[0]; cv.d[o + 1] = rgb[1]; cv.d[o + 2] = rgb[2]; cv.d[o + 3] = a;
+            // over what is drawn (the page's shade)
+            cv._blend(x, y, [rgb[0], rgb[1], rgb[2], 255], peak * (1 - d2) * (1 - d2) / 255);
+        }
+    }
+}
+/* A soft black shade under a page, so it reads over any map: darkest (SHADE.peak) in its middle, fading out from
+ * SHADE.soft of the way to its edge, a rounded box (power 4) that ends inside the page's layer and the map. */
+const SHADE = { cx: 198, cy: 268, rx: 196, ry: 236, soft: 0.45, peak: 150 };
+function shade(cv, sh) {
+    // clipTop: faded in over 48 px from that row (the map's top), none above it
+    // pow: the shape's power, 4 (default) near a rounded box, 2 an ellipse
+    const { cx, cy, rx, ry, soft, peak, clipTop } = sh || SHADE, p = (sh && sh.pow) || 4;
+    for (let y = Math.max(0, cy - ry); y < Math.min(cv.h, cy + ry); y++) {
+        for (let x = Math.max(0, cx - rx); x < Math.min(cv.w, cx + rx); x++) {
+            const u = Math.abs(x - cx) / rx, v = Math.abs(y - cy) / ry, d = Math.pow(Math.pow(u, p) + Math.pow(v, p), 1 / p);
+            if (d >= 1) continue;
+            const t = clamp((d - soft) / (1 - soft), 0, 1), o = (y * cv.w + x) * 4;
+            cv.d[o] = cv.d[o + 1] = cv.d[o + 2] = 0;
+            const top = clipTop === undefined ? 1 : clamp((y - clipTop) / 48, 0, 1);
+            cv.d[o + 3] = Math.round(peak * (1 - t * t * (3 - 2 * t)) * top);
+        }
+    }
+}
+/* The cells of a WIDGET_GLOW grid over WIDGET_SHADE_RECT that hold something drawn: the page's canvas (at WIDGET_RECT)
+ * and other rects drawn over it (the timeline, the power values). */
+function glowCells(cv, rects) {
+    const G = WIDGET_GLOW, R = WIDGET_SHADE_RECT, gw = Math.ceil(R.w / G.cell), gh = Math.ceil(R.h / G.cell);
+    const cells = new Uint8Array(gw * gh), ox = WIDGET_RECT.x - R.x, oy = WIDGET_RECT.y - R.y;
+    for (let y = 0; y < cv.h; y += 2) {
+        const cy = Math.floor((y + oy) / G.cell);
+        if (cy < 0 || cy >= gh) continue;
+        for (let x = 0; x < cv.w; x += 2) {
+            if (cv.d[(y * cv.w + x) * 4 + 3] < G.alpha) continue;
+            const cx = Math.floor((x + ox) / G.cell);
+            if (cx >= 0 && cx < gw) cells[cy * gw + cx] = 1;
+        }
+    }
+    (rects || []).forEach((r) => {
+        for (let y = Math.max(0, Math.floor((r.y - R.y) / G.cell)); y <= Math.min(gh - 1, Math.floor((r.y + r.h - R.y) / G.cell)); y++) {
+            for (let x = Math.max(0, Math.floor((r.x - R.x) / G.cell)); x <= Math.min(gw - 1, Math.floor((r.x + r.w - R.x) / G.cell)); x++) cells[y * gw + x] = 1;
+        }
+    });
+    // grown by GROW cells, so thin text and the edges of what is drawn sit well inside the dark
+    const grown = new Uint8Array(cells.length), n = WIDGET_GLOW.grow;
+    for (let y = 0; y < gh; y++) {
+        for (let x = 0; x < gw; x++) {
+            if (!cells[y * gw + x]) continue;
+            for (let yy = Math.max(0, y - n); yy <= Math.min(gh - 1, y + n); yy++) {
+                for (let xx = Math.max(0, x - n); xx <= Math.min(gw - 1, x + n); xx++) grown[yy * gw + xx] = 1;
+            }
+        }
+    }
+    return { gw, gh, cells: grown };
+}
+/* The cells of a WIDGET_GLOW grid over rect R that the rects cover (the panel's px). */
+function rectCells(R, rects) {
+    const c = WIDGET_GLOW.cell, gw = Math.ceil(R.w / c), gh = Math.ceil(R.h / c), cells = new Uint8Array(gw * gh);
+    rects.forEach((r) => {
+        for (let y = Math.max(0, Math.floor((r.y - R.y) / c)); y <= Math.min(gh - 1, Math.floor((r.y + r.h - R.y) / c)); y++) {
+            for (let x = Math.max(0, Math.floor((r.x - R.x) / c)); x <= Math.min(gw - 1, Math.floor((r.x + r.w - R.x) / c)); x++) cells[y * gw + x] = 1;
+        }
+    });
+    return { gw, gh, cells };
+}
+/* A key that changes with the cells (an FNV hash of them) */
+function cellsKey(g) {
+    let h = 2166136261;
+    for (let i = 0; i < g.cells.length; i++) h = Math.imul(h ^ g.cells[i], 16777619);
+    return (h >>> 0).toString(36);
+}
+/* The shade round what the cells hold: the cells blurred wide (three box passes each way, RADIUS cells: near a gaussian),
+ * so the dark follows the page's shape with soft round edges and fills the gaps between its parts; that coverage,
+ * spread smooth between cell centres, made dark from LO up to full at HI; faded in from clipTop (the map's top) over 48 px. */
+function outlineShade(cv, g, clipTop, glow) {
+    const G = glow || WIDGET_GLOW, { gw, gh, cells } = g;
+    let a = Float32Array.from(cells), b = new Float32Array(gw * gh);
+    const pass = (src, dst, n, step, count, r) => {     // a box blur along one axis: n lines of count cells
+        for (let l = 0; l < n; l++) {
+            const base = step === 1 ? l * gw : l;
+            let sum = 0;
+            for (let k = -r; k <= r; k++) sum += src[base + clamp(k, 0, count - 1) * step];
+            for (let k = 0; k < count; k++) {
+                dst[base + k * step] = sum / (2 * r + 1);
+                sum += src[base + clamp(k + r + 1, 0, count - 1) * step] - src[base + clamp(k - r, 0, count - 1) * step];
+            }
+        }
+    };
+    for (let i = 0; i < 3; i++) {
+        pass(a, b, gh, 1, gw, G.radius); [a, b] = [b, a];
+        pass(a, b, gw, gw, gh, G.radius); [a, b] = [b, a];
+    }
+    const at = (x, y) => a[clamp(y, 0, gh - 1) * gw + clamp(x, 0, gw - 1)];
+    for (let y = 0; y < cv.h; y++) {
+        const top = clipTop === undefined ? 1 : clamp((y - clipTop) / 48, 0, 1);
+        if (top <= 0) continue;
+        const fy = (y + 0.5) / G.cell - 0.5, y0 = Math.floor(fy), ty = fy - y0;
+        for (let x = 0; x < cv.w; x++) {
+            const fx = (x + 0.5) / G.cell - 0.5, x0 = Math.floor(fx), tx = fx - x0;
+            const v = (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+            if (v <= G.lo) continue;
+            const t = clamp((v - G.lo) / (G.hi - G.lo), 0, 1), o = (y * cv.w + x) * 4;
+            cv.d[o] = cv.d[o + 1] = cv.d[o + 2] = 0;
+            cv.d[o + 3] = Math.round(G.peak * t * t * (3 - 2 * t) * top);
         }
     }
 }
@@ -97,11 +231,27 @@ function slantBar(cv, x0, y, w, h, fill, col) {
     for (let row = 0; row < h; row++) cv.fillRect(x0, y + row, Math.max(1, Math.min(w, fill) - row), 1, col);
 }
 
-/* The speed on a dark tile over BMW's number: the number right-aligned to where BMW's ends, the unit after it. */
+/* BMW's line over its speed, as in its own Map view: from the dial's edge (its end slanted) out past the unit, broken by
+ * a slanted gap near its right end; a thin dark edge round it over the map. */
+function speedLine(cv) {
+    const y = LINE.y, h = LINE.h, edge = COL.outline, col = [236, 229, 221, 255];
+    const rows = (c, grow) => {
+        for (let r = -grow; r < h + grow; r++) {
+            const k = clamp(r, 0, h - 1);
+            cv.fillRect(h - 1 - k - grow, y + r, LINE.gap + k - (h - 1 - k) + 2 * grow, 1, c);
+            cv.fillRect(LINE.gap + 8 + k - grow, y + r, LINE.end - (LINE.gap + 8 + k) + 2 * grow, 1, c);
+        }
+    };
+    rows(edge, 1);
+    rows(col, 0);
+}
+/* The speed under BMW's line: the number right-aligned at NUM_RIGHT, the unit after it. */
 function drawSpeed(cv, s) {
+    speedLine(cv);
     const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--';
-    outlined(cv, txt, NUM_RIGHT, BASE, 100, COL.white, { font: 'num', align: 'right' });
-    outlined(cv, s.unit || 'km/h', NUM_RIGHT + 14, BASE - 46, 30, COL.white, { font: 'label' });
+    // bold, as BMW's own number
+    outlined(cv, txt, NUM_RIGHT, BASE, NUM_SIZE, COL.white, { font: 'bold', align: 'right' });
+    outlined(cv, s.unit || 'km/h', NUM_RIGHT + UNIT_DX, BASE - UNIT_UP, UNIT_SIZE, COL.white, { font: 'bold' });
 }
 /* The engine oil over the coolant, bottom left. */
 function drawCorner(cv, c) {
@@ -116,36 +266,6 @@ function drawSoc(cv, soc) {
     outlined(cv, p + '%', 94, 56, 30, p <= 10 ? COL.red : p <= 20 ? COL.amber : COL.white, { font: 'num', align: 'right' });
 }
 
-/* The album art blurred over the whole page, darker and fading out to its edges (BMW's own backdrop's way). */
-function backdrop(cv, art) {
-    const n = 22, s = art.w, small = new Float32Array(n * n * 3), step = s / n;
-    for (let y = 0; y < n; y++) {
-        for (let x = 0; x < n; x++) {
-            let r = 0, g = 0, b = 0, k = 0;
-            for (let sy = Math.floor(y * step); sy < Math.floor((y + 1) * step); sy++) {
-                for (let sx = Math.floor(x * step); sx < Math.floor((x + 1) * step); sx++) { const o = (sy * s + sx) * 4; r += art.rgba[o]; g += art.rgba[o + 1]; b += art.rgba[o + 2]; k++; }
-            }
-            const o = (y * n + x) * 3;
-            small[o] = r / k; small[o + 1] = g / k; small[o + 2] = b / k;
-        }
-    }
-    const side = Math.max(cv.w, cv.h), ox = (cv.w - side) / 2, oy = (cv.h - side) / 2;
-    for (let y = 0; y < cv.h; y++) {
-        for (let x = 0; x < cv.w; x++) {
-            const fx = clamp(((x - ox) / side) * n - 0.5, 0, n - 1.001), fy = clamp(((y - oy) / side) * n - 0.5, 0, n - 1.001);
-            const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, o = (y * cv.w + x) * 4;
-            const ex = (x - cv.w / 2) / (cv.w / 2), ey = (y - cv.h / 2) / (cv.h / 2), r = Math.sqrt(ex * ex + ey * ey);
-            const a = 0.92 * (1 - clamp((r - 0.62) / 0.38, 0, 1) ** 2);
-            if (a <= 0) continue;
-            for (let c = 0; c < 3; c++) {
-                const p = (i, j) => small[(j * n + i) * 3 + c];
-                const v = (p(x0, y0) * (1 - tx) + p(x0 + 1, y0) * tx) * (1 - ty) + (p(x0, y0 + 1) * (1 - tx) + p(x0 + 1, y0 + 1) * tx) * ty;
-                cv.d[o + c] = v * 0.5;
-            }
-            cv.d[o + 3] = Math.round(255 * a);
-        }
-    }
-}
 /* A music note on a tile, for a song with no art. */
 function noteTile(cv) {
     cv.roundRect(ART.x, ART.y, ART.side, ART.side, 4, COL.tile);
@@ -157,11 +277,10 @@ function noteTile(cv) {
     cv.fillRect(MID - 8, ART.y + 46, 41, 8, COL.icy);
 }
 
-/* Now Playing: the art over its backdrop, the title and the artist under it (the timeline: drawTimeline). */
+/* Now Playing: the art alone (no backdrop of it), the title and the artist under it (the timeline: drawTimeline). */
 function drawMedia(cv, m) {
     const playing = !!(m && (m.title || m.artist));
     if (playing && m.art) {
-        backdrop(cv, m.art);
         cv.drawImage(m.art.rgba, m.art.w, m.art.h, ART.x, ART.y, ART.side, ART.side);
         cv.strokeRoundRect(ART.x, ART.y, ART.side, ART.side, 4, 1, [255, 255, 255, 52]);
     } else {
@@ -174,8 +293,8 @@ function drawMedia(cv, m) {
         return;
     }
     const t = fitLine(cv, m.title || m.artist, 392, [42, 38, 35, 32], 'bold');
-    clean(cv, t.text, MID, 338, t.size, COL.white, { font: 'bold', align: 'center' });
-    if (m.title && m.artist) { const a = fitLine(cv, m.artist, 388, [31, 28, 25], 'label'); clean(cv, a.text, MID, 382, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
+    clean(cv, t.text, MID, 318, t.size, COL.white, { font: 'bold', align: 'center' });
+    if (m.title && m.artist) { const a = fitLine(cv, m.artist, 388, [31, 28, 25], 'label'); clean(cv, a.text, MID, 352, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
 }
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 /* The song's timeline: the time left over a slanted bar filled to where the song is. */
@@ -240,33 +359,39 @@ function drawTrip(cv, p) {
     cv.fillRect(lx, 134, rx - lx, 2, COL.divider);
     const cell = (label, text, x, y, align, col) => {
         outlined(cv, label, x, y, 15, COL.tag, { font: 'bold', align });
-        outlined(cv, text, x, y + 34, 28, col || COL.white, { font: 'num', align });
+        outlined(cv, text, x, y + 30, 28, col || COL.white, { font: 'num', align });
     };
-    const now = f.now, moving = now && isNum(now.per100);
-    cell('FUEL NOW', !now ? (f.learned ? '--' : 'Open Live Data') : moving ? now.per100.toFixed(1) + ' l/100' : now.lph.toFixed(1) + ' l/h', lx, 168, 'left');
-    cell('FUEL RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', rx, 168, 'right');
-    cell('AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', lx, 254, 'left');
-    cell('GEARBOX', deg(p.gearbox), rx, 254, 'right', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white);
-    cell('DRIVE TIME', p.drive || '--', lx, 340, 'left');
-    if (p.hybrid) cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 340, 'right', COL.cyan);
+    // the temperatures over the fuel: oil, coolant, gearbox; the average, the range, a hybrid's electric range
+    cell('OIL', deg(p.oil), lx, 164, 'left', !isNum(p.oil) ? COL.white : p.oil < OIL_COLD ? COL.icy : p.oil >= OIL_HOT ? COL.amber : COL.white);
+    cell('COOLANT', deg(p.coolant), mx, 164, 'center', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white);
+    cell('GEARBOX', deg(p.gearbox), rx, 164, 'right', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white);
+    cell('AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', lx, 226, 'left');
+    cell('RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', p.hybrid ? mx : rx, 226, p.hybrid ? 'center' : 'right');
+    if (p.hybrid) cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 226, 'right', COL.cyan);
 }
 
 /* Power & torque: two bars filling from the bottom up to the value, the most this drive marked, the value under each. */
 function drawPower(cv, p) {
-    const mx = 194, top = 160, bottom = 384, bw = 64;
+    const { mx, top, bottom, bw } = POWER;
     outlined(cv, 'POWER & TORQUE', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
     cv.fillRect(48, 134, 292, 2, COL.divider);
-    [[mx - 80, 'POWER', p.power, p.powerUnit || 'kW', p.powerMax, p.powerPeak, [69, 214, 255, 255]],
-        [mx + 80, 'TORQUE', p.torque, p.torqueUnit || 'Nm', p.torqueMax, p.torquePeak, [179, 92, 255, 255]]].forEach(([cx, label, v, unit, max, peak, col]) => {
-        const x = cx - bw / 2, h = bottom - top;
+    powerBars(p).forEach((b) => {
+        const x = b.cx - bw / 2, h = bottom - top;
         cv.roundRect(x, top, bw, h, 8, COL.track);
-        if (isNum(v) && v > 0 && max > 0) {
-            const fh = Math.max(8, Math.round(h * clamp(v / max, 0, 1)));
-            cv.roundRect(x, bottom - fh, bw, fh, 8, v / max > 0.85 ? [239, 68, 68, 255] : col);
-        }
-        if (isNum(peak) && peak > 0 && max > 0) cv.fillRect(x - 6, bottom - Math.round(h * clamp(peak / max, 0, 1)) - 1, bw + 12, 3, COL.white);
-        outlined(cv, isNum(v) ? String(Math.round(v)) : '--', cx, bottom + 40, 32, COL.white, { font: 'num', align: 'center' });
-        outlined(cv, label + ' ' + unit, cx, bottom + 64, 15, COL.tag, { font: 'bold', align: 'center' });
+        if (isNum(b.peak) && b.peak > 0 && b.max > 0) cv.fillRect(x - 6, bottom - Math.round(h * clamp(b.peak / b.max, 0, 1)) - 1, bw + 12, 3, COL.white);
+    });
+}
+/* Each bar of Power & torque: its middle, value, unit, top of its scale, the most this drive, its colour. */
+function powerBars(p) {
+    return [{ cx: POWER.mx - 80, label: 'POWER', v: p.power, unit: p.powerUnit || 'kW', max: p.powerMax, peak: p.powerPeak, col: [69, 214, 255, 255] },
+        { cx: POWER.mx + 80, label: 'TORQUE', v: p.torque, unit: p.torqueUnit || 'Nm', max: p.torqueMax, peak: p.torquePeak, col: [179, 92, 255, 255] }];
+}
+/* The value under each bar and its name (a layer of its own, POWER_VALUES, drawn more often than the page). */
+function drawPowerValues(cv, p) {
+    const ox = POWER_VALUES.x - WIDGET_RECT.x, oy = POWER_VALUES.y - WIDGET_RECT.y;
+    powerBars(p).forEach((b) => {
+        outlined(cv, isNum(b.v) ? String(Math.round(b.v)) : '--', b.cx - ox, POWER.bottom + 40 - oy, 32, COL.white, { font: 'num', align: 'center' });
+        outlined(cv, b.label + ' ' + b.unit, b.cx - ox, POWER.bottom + 64 - oy, 15, COL.tag, { font: 'bold', align: 'center' });
     });
 }
 
@@ -328,25 +453,72 @@ class FullMap {
         } else if (!this.wait[name]) this.wait[name] = setTimeout(() => { delete this.wait[name]; this._draw(); }, due);
     }
 
+    /* A bar's fill: a layer of one colour, its top and height set (only its colour drawn), hidden at 0. */
+    _bar(name, b) {
+        const { top, bottom, bw } = POWER, full = bottom - top, f = isNum(b.v) && b.v > 0 && b.max > 0 ? clamp(b.v / b.max, 0, 1) : 0;
+        const fh = f > 0 ? Math.max(8, Math.round(full * f)) : 0, col = f > 0.85 ? [239, 68, 68, 255] : b.col;
+        let l = this.layers[name];
+        const x = WIDGET_RECT.x + b.cx - bw / 2, y = WIDGET_RECT.y + bottom - Math.max(fh, 8), h = Math.max(fh, 8);
+        if (!l) {
+            const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: 11, x, y, w: bw, h, iw: 4, ih: 4, fps: 25, sampling: 'nearest', visible: fh > 0 });
+            l = this.layers[name] = { ref, key: null, y, h, shown: fh > 0 };
+        }
+        const key = col.join(',');
+        if (l.key !== key) {
+            l.key = key;
+            const px = Buffer.alloc(4 * 4 * 4);
+            for (let i = 0; i < 16; i++) { px[i * 4] = col[0]; px[i * 4 + 1] = col[1]; px[i * 4 + 2] = col[2]; px[i * 4 + 3] = col[3]; }
+            this.cr.pixels(l.ref, null, px);
+        }
+        if (l.y !== y || l.h !== h || l.shown !== (fh > 0)) {
+            l.y = y; l.h = h; l.shown = fh > 0;
+            this.cr.set(l.ref, { y, h, visible: fh > 0 });
+        }
+    }
+
     _drop(name) { if (this.layers[name]) { this.cr.drop(this.layers[name].ref); delete this.layers[name]; } }
 
     _draw() {
         const w = this.want;
         if (!w || !this.connected) return;
-        if (!this.hosted) {
-            this.hosted = true;
-            this.cr.host('panel', Object.assign({ target: 'map', feather: MAP_FEATHER }, MAP_HOST, MAP_SRC));
+        const cam = !!w.cam;
+        if (this.hosted !== (cam ? 'cam' : 'map')) {
+            this.hosted = cam ? 'cam' : 'map';
+            this.cr.host('panel', Object.assign({ target: 'map', feather: MAP_FEATHER }, MAP_HOST, cam ? CAM_SRC : MAP_SRC, MAP_SHAPE));
         }
+        this._layer('speedshade', SPEED_SHADE_RECT, 'shade', (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [SPEED_DARK]), undefined, SPEED_GLOW), 9);
         this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));
         const r = (v) => (isNum(v) ? Math.round(v) : null);
         if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));
         else this._drop('corner');
         if (isNum(w.soc)) this._layer('soc', SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
         else this._drop('soc');
-        const page = w.alert ? 'alert' : w.page;
+        if (cam) { ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline'].forEach((n) => this._drop(n)); this.drawn = null; return; }
+        // No widget ('none'): the map alone
+        const page = w.alert ? 'alert' : w.page === 'none' ? null : w.page;
+        // the page, then its shade from what it drew (the power values and the song's timeline counted in)
         if (page) this._paced('widget', WIDGET_HZ, WIDGET_RECT, JSON.stringify([page, w.widgetKey, w.alert]), page,
-            (cv) => drawWidget(cv, w.page, w.widget, w.alert));
-        else this._drop('widget');
+            (cv) => { drawWidget(cv, w.page, w.widget, w.alert); this.drawn = cv; });
+        else { this._drop('widget'); this.drawn = null; }
+        if (page && this.drawn) {
+            const extra = (page === 'power' && w.widget && w.widget.power ? [POWER_VALUES] : [])
+                .concat(page === 'media' && w.song && w.song.total > 0 ? [TIMELINE] : []);
+            // the page's pixels read again only when it was drawn again or what is counted in changed
+            const gk = extra.map((r) => r.x + ',' + r.y).join(';');
+            if (!this.glow || this.glow.cv !== this.drawn || this.glow.gk !== gk) {
+                const g = glowCells(this.drawn, extra);
+                this.glow = { cv: this.drawn, gk, g, key: cellsKey(g) };
+            }
+            const g = this.glow.g;
+            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y), 9);
+        } else this._drop('wshade');
+        // Power & torque's bars and values, between the page's draws
+        const pw = page === 'power' && w.widget && w.widget.power;
+        if (pw) {
+            this._paced('pvals', POWER_HZ, POWER_VALUES, JSON.stringify(powerBars(pw).map((b) => [isNum(b.v) ? Math.round(b.v) : null, b.unit])), '',
+                (cv) => drawPowerValues(cv, pw), 11);
+            powerBars(pw).forEach((b, i) => this._bar('pbar' + i, b));
+        } else ['pvals', 'pbar0', 'pbar1'].forEach((n) => this._drop(n));
         // the song's timeline under Now Playing, drawn again each second it moves
         const song = page === 'media' && w.song && w.song.total > 0 ? w.song : null;
         if (song) this._layer('timeline', TIMELINE, Math.floor(song.elapsed) + '/' + Math.round(song.total) + (song.paused ? 'p' : ''), (cv) => drawTimeline(cv, song), 11);
@@ -368,5 +540,5 @@ class FullMap {
     }
 }
 
-module.exports = { FullMap, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_FEATURES, SPEED_RECT, CORNER_RECT, SOC_RECT, WIDGET_RECT, TIMELINE, drawSpeed,
-    drawCorner, drawSoc, drawWidget, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
+module.exports = { FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, WIDGET_RECT, TIMELINE, drawSpeed,
+    drawCorner, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

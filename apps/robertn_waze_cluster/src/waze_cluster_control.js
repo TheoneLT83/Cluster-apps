@@ -91,6 +91,8 @@ const { t } = require('./i18n.js');
 const RENDER_PATH = '/dev/shm/waze-on-cluster/ctl.sock';
 /* waze-on-cluster's second copy, Side view's camera (waze-on-cluster-side.conf): its map turned on while a side shows */
 const SIDE_PATH = '/dev/shm/waze-on-cluster-side/ctl.sock';
+/* Side view on: the camera waits at most this long for the map to give its video buffer back (showSide) */
+const SIDE_WAIT_MS = 1500;
 const PATCH_PATH = '/dev/shm/waze-on-cluster/patch.sock';
 const PENDING_PATH = '/dev/shm/waze-on-cluster/activation-pending';
 const AA_PENDING_PATH = '/dev/shm/waze-on-cluster/aa-pending';
@@ -596,9 +598,23 @@ class WazeClusterControl extends EventEmitter {
         }
         this._sideOn = on;
         const rs = this.renderStatus;
+        clearTimeout(this._sideWait);
+        this._sideWait = null;
         if (on && rs && rs.cluster === 1 && this.render.connected()) {
             this._heldCluster = true;
             this.render.send({ cmd: 'cluster', on: '0' });
+            // the camera only once the map has given its video buffer back (its status no longer showing), at most
+            // SIDE_WAIT_MS: sent at once, the camera's layer came before the map's went and was refused (at most 2)
+            const t0 = Date.now(), wait = () => {
+                this._sideWait = null;
+                if (!this._sideOn) return;
+                const s = this.renderStatus;
+                if (s && s.state === 'showing' && Date.now() - t0 < SIDE_WAIT_MS) { this._sideWait = setTimeout(wait, 50); return; }
+                this.side.send({ cmd: 'cluster', on: '1' });
+            };
+            this._sideWait = setTimeout(wait, 50);
+            this.emit('change');
+            return;
         }
         this.side.send({ cmd: 'cluster', on: on ? '1' : '0' });
         if (!on && this._heldCluster) {

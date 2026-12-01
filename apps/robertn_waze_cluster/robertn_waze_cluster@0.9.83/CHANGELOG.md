@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- Full-screen map: the map shows in the owner's outline (an oval with rounded corners, less a soft bite round BMW's
+  speed limit sign) with soft edges, and the dials' numbers on both sides stay clear of it (with Cluster renderer's
+  shaped hosts; a soft-edged rectangle with an older one).
+- Full-screen map: the shade under the page on the right follows what the page draws (text, art, bars), round and
+  soft at its edges, in place of a square; the shade under the speed is small and round the number.
+- Full-screen map: Turn View and Side view show their camera in the map's place, its shape and size, with the speed
+  kept and the page gone meanwhile; the fullscreen map no longer turns off for them. Side view shows the camera of
+  the turn signal's side (not the front one) and comes on faster.
+- Full-screen map: BMW's media and call pop-ups show over it (Cluster renderer's conf gives way to them on the
+  panel), instead of flashing BMW's screen and going.
+- Full-screen map: No widget (the map alone) as a page; the BC button (bit 0x40 of the indicator stalk's buttons)
+  goes to the next page or dismisses an alert; Trip shows oil, coolant and gearbox temperatures with the average
+  and the range; Power & torque's bars follow the car smoothly.
+- Full-screen map: nothing of it stays subscribed while the car is locked and left, so the car can sleep; the log
+  says why the map went off.
+- Info bar: on the fullscreen map it sits low in the middle of BMW's bottom strip; with every item switched off it
+  goes.
+- Side view's copy listens to the camera only while a turn signal is on or a side shows (about 17 % CPU less).
+- Now Playing: quotes and invisible marks the cluster's font lacks no longer draw as '?'.
+
 ## 0.9.83
 
 - Full-screen map: no gear number by BMW's D any more. Any layer there left a black box over the right-side page

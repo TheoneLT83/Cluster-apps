@@ -52,8 +52,7 @@
       "_instances": "1",
       "StatusFunctionsIndicators": "s",
       "IndicatorSteeringColumn": "s",
-      "IndicatorSteeringColumnComplete": "s",
-      "_optional": "the turn signals on the HUD; the indicator stalk's buttons (looked at for the BC button)"
+      "_optional": "the turn signals on the HUD; the BC button (on the indicator stalk)"
     },
     "de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl": {
       "_optional": "the green light alert (BMW's own traffic-light display)",
@@ -589,6 +588,13 @@
     {
       "key": "fullPower",
       "label": "Power and torque",
+      "type": "bool",
+      "default": true,
+      "hidden": true
+    },
+    {
+      "key": "fullNone",
+      "label": "No widget",
       "type": "bool",
       "default": true,
       "hidden": true

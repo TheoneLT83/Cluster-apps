@@ -27,7 +27,7 @@ const ok = (cond, msg) => { checks += 1; assert(cond, msg); };
 const eq = (got, want, msg) => { checks += 1; assert.deepStrictEqual(got, want, msg); };
 
 /* Words shown in English in every language (the owner's choice: no translations for them). */
-const ENGLISH_ONLY = ['map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Side view', 'Off while Turn View is on', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
+const ENGLISH_ONLY = ['Oil, coolant, gearbox; average and range', 'The map alone; the BC button shows the next', 'No widget', 'map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Side view', 'Off while Turn View is on', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
     'GEARBOX', 'RANGE', 'TIME', 'DRIVE', 'TYRES', 'Low tyre pressure', 'Turn View',
     // the Display page's
     '1 reading', '{0} readings', 'Map on', 'Map off', 'Head-up display', 'HUD readings', '+ Add',

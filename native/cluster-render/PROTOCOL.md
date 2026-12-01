@@ -54,7 +54,7 @@ lacks.
 | `stop` | `ref`, `anim` |
 | `scene` | `ref`, `target`, `file`, `res`, `sha256`, `contend`, `layers`, `layers_order`, `over_order` ([below](#scene-files)); sent again with its ref, another file in place |
 | `edit` | `ref` (a scene), `lines` ([below](#scene-edits)) |
-| `host` | `ref` (a scene with `layers` 1) or `into` (a target this client's layers are on, [below](#hosting-from-layers)), `target`, `x`, `y`, `w`, `h`, `src_x`, `src_y`, `src_w`, `src_h`, `shown`; optional `edge_top`, `edge_bottom`, `edge_fade`, `edge_dim`, `edge_blur`, `feather` ([below](#hosting-another-target)) |
+| `host` | `ref` (a scene with `layers` 1) or `into` (a target this client's layers are on, [below](#hosting-from-layers)), `target`, `x`, `y`, `w`, `h`, `src_x`, `src_y`, `src_w`, `src_h`, `shown`; optional `edge_top`, `edge_bottom`, `edge_fade`, `edge_dim`, `edge_blur`, `feather`, a shape ([below](#shaped-hosts)) |
 | `unhost` | `ref` or `into`, `target`: that host of `target` ends; to a service whose hello has `host_layers` 1 |
 | `cutout` | `target`, `id` (0-255, default 0), `x`, `y`, `w`, `h`: none of the service's layers on the target draw inside the rect ([below](#cut-outs)); the same `id` again moves it; without `w` and `h`, or either 0, it goes; to a service whose hello has `cutout` 1 |
 | `drop` | `ref`: a layer, a scene, an asset no layer samples and no font is over (else refused: `asset in use`), a font no text layer draws from (else refused: `font in use`), a canvas nothing draws in or samples (else refused: `canvas in use`), or a value (its links undone) |
@@ -921,6 +921,20 @@ does, where it is more than the producer's own: what lies under the rect
 (another client's layers, the cluster's own picture) shows through the fade.
 Send it only to a service whose hello has `host_feather` 1 (an older one
 ignores it, and the edges stay hard).
+
+### Shaped hosts
+
+A host with a `feather` can also give the shape the hosted picture shows in
+(all optional, in px, default 0): `radius` and `radius_y` (0: as `radius`),
+the elliptic corners across and down of a rounded box over the host's rect;
+`radius_bottom` and `radius_bottom_y`, the bottom corners' when they differ
+(0: as the top's); and a rounded box left out of it, `bite_x`, `bite_y`,
+`bite_w`, `bite_h` (in the target's pixels) with corners `bite_radius`.
+Every edge of the shape fades out over `feather` px, so what lies under
+(the cluster's own picture, its pop-ups) shows through outside it. A shape
+with no `feather` is ignored. Sent again with the host, the shape changes in
+place. Send them only to a service whose hello has `host_shape` 1 (an older
+one ignores them and fades a plain rectangle).
 
 ### Hosting from layers
 

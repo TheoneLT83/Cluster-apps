@@ -2242,7 +2242,8 @@ VideoEdge Compositor::edge_for(int ti, const Entry &e) const
     const Rect &r = e.layer->params.rect;
     const int64_t x0 = r.x, y0 = r.y, x1 = x0 + r.w, y1 = y0 + r.h, th = slots_->targets()[ti].height;
     /* held within the target, a fade at most half the video's height */
-    auto clamped = [&](VideoEdge v) {
+    auto clamped = [&](VideoEdge v, const Rect &host) {
+        v.shape = v.shaped() ? host : Rect();   /* the shape is the host's rect */
         v.top = (uint32_t)std::min<int64_t>(v.top, y0);
         v.bottom = (uint32_t)std::min<int64_t>(v.bottom, std::max<int64_t>(0, th - y1));
         v.fade = std::min(v.fade, r.h / 2);
@@ -2257,11 +2258,11 @@ VideoEdge Compositor::edge_for(int ti, const Entry &e) const
             if (!h.shown || !(h.edge.on() || h.edge.feather) || x0 < h.rect.x || y0 < h.rect.y || x1 > (int64_t)h.rect.x + h.rect.w ||
                 y1 > (int64_t)h.rect.y + h.rect.h)
                 continue;
-            return clamped(h.edge);
+            return clamped(h.edge, h.rect);
         }
     }
     const LayerHost *lh = layer_hosts_.empty() ? nullptr : layer_host_of(ti, e);
-    return lh && (lh->host.edge.on() || lh->host.edge.feather) ? clamped(lh->host.edge) : VideoEdge();
+    return lh && (lh->host.edge.on() || lh->host.edge.feather) ? clamped(lh->host.edge, lh->host.rect) : VideoEdge();
 }
 
 void Compositor::fade(int ti, Target &t, int64_t now_ms)

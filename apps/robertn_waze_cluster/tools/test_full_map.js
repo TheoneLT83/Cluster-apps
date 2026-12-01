@@ -120,7 +120,8 @@ function offline() {
     const pw = blank();
     F.drawWidget(pw, 'power', { power: { power: 100, powerMax: 200, torque: 0, torqueMax: 500 } }, null);
     const at = (x, y) => pw.d[(y * pw.w + x) * 4 + 2];
-    ok(at(114, 380) > 200 && at(114, 200) < 120, 'power half: the bar filled at the bottom, not the top');
+    // the bars' fill is a layer of its own (FullMap._bar): the page draws only their empty tracks
+    ok(pw.d[(300 * pw.w + 114) * 4 + 3] > 0, 'power: the bar tracks drawn');
     [[{ oil: 96, coolant: 90 }, F.CORNER_RECT, F.drawCorner], [64, F.SOC_RECT, F.drawSoc]].forEach(([v, r, fn]) => {
         const cv = new Canvas(r.w, r.h).clear([0, 0, 0, 0]); fn(cv, v); ok(lit(cv) > 40, fn.name + ' drawn');
     });

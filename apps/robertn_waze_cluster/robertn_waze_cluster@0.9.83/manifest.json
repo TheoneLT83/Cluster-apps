@@ -180,8 +180,7 @@
       "instances": "1",
       "attributes": {
         "StatusFunctionsIndicators": "s",
-        "IndicatorSteeringColumn": "s",
-        "IndicatorSteeringColumnComplete": "s"
+        "IndicatorSteeringColumn": "s"
       }
     },
     "de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl": {
