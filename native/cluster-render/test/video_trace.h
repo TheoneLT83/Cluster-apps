@@ -11,6 +11,7 @@
 #ifndef CRS_VIDEO_TRACE_H
 #define CRS_VIDEO_TRACE_H
 
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -46,6 +47,20 @@ struct Trace {
         str(name);
     }
 };
+
+/* t matches the expected tuple v (hash, calls, write bytes, flushes, failed
+ * flushes, failed writes); when not, the tuple it gave is printed, to paste
+ * in place of v after a change meant to alter the renderer calls. */
+static inline bool trace_is(const Trace &t, const uint64_t v[6])
+{
+    if (t.hash == v[0] && t.calls == v[1] && t.write_bytes == v[2] && t.flushes == v[3] &&
+        t.failed_flushes == v[4] && t.failed_writes == v[5])
+        return true;
+    std::printf("     got {0x%016llxull, %llu, %llu, %llu, %llu, %llu}\n", (unsigned long long)t.hash,
+                (unsigned long long)t.calls, (unsigned long long)t.write_bytes, (unsigned long long)t.flushes,
+                (unsigned long long)t.failed_flushes, (unsigned long long)t.failed_writes);
+    return false;
+}
 
 /* Forwards to a FakeGraph and traces. */
 class TraceGraph : public Graph {

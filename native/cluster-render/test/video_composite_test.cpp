@@ -332,9 +332,7 @@ static void single_video()
                       "%llu KB, %llu flushes)",
                       which ? "panel, under an image" : "map", (unsigned long long)t.calls,
                       (unsigned long long)(t.write_bytes / 1024), (unsigned long long)t.flushes);
-        ok(name, t.hash == kMainTrace[which][0] && t.calls == kMainTrace[which][1] &&
-                     t.write_bytes == kMainTrace[which][2] && t.flushes == kMainTrace[which][3] &&
-                     t.failed_flushes == kMainTrace[which][4] && t.failed_writes == kMainTrace[which][5]);
+        ok(name, trace_is(t, kMainTrace[which]));
     }
     for (int which = 0; which < 2; which++) {
         const Trace t = two_video_trace(which);
@@ -352,9 +350,7 @@ static void single_video()
                           "flushes)",
                           (unsigned long long)t.calls, (unsigned long long)(t.write_bytes / 1024),
                           (unsigned long long)t.flushes);
-        ok(name, t.hash == kMainTwoTrace[which][0] && t.calls == kMainTwoTrace[which][1] &&
-                     t.write_bytes == kMainTwoTrace[which][2] && t.flushes == kMainTwoTrace[which][3] &&
-                     t.failed_flushes == kMainTwoTrace[which][4] && t.failed_writes == kMainTwoTrace[which][5]);
+        ok(name, trace_is(t, kMainTwoTrace[which]));
     }
     for (int which = 0; which < 2; which++) {
         const Trace t = join_trace(which);
@@ -364,9 +360,7 @@ static void single_video()
                       "%llu flushes)",
                       which ? "on the panel beside" : "over", (unsigned long long)t.calls,
                       (unsigned long long)t.flushes);
-        ok(name, t.hash == kMainJoinTrace[which][0] && t.calls == kMainJoinTrace[which][1] &&
-                     t.write_bytes == kMainJoinTrace[which][2] && t.flushes == kMainJoinTrace[which][3] &&
-                     t.failed_flushes == kMainJoinTrace[which][4] && t.failed_writes == kMainJoinTrace[which][5]);
+        ok(name, trace_is(t, kMainJoinTrace[which]));
     }
     Rig r(5500 * 1024);
     std::string err;

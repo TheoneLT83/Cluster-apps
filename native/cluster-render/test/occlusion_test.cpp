@@ -2002,8 +2002,7 @@ static const uint64_t kBaseMinute[5][12] = {
 
 static bool same(const Trace &t, const uint64_t v[6])
 {
-    return t.hash == v[0] && t.calls == v[1] && t.write_bytes == v[2] && t.flushes == v[3] &&
-           t.failed_flushes == v[4] && t.failed_writes == v[5];
+    return trace_is(t, v);
 }
 
 static void unchanged()
