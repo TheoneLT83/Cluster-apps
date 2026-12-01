@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The root helper takes a `features` request: Cluster functions' full-screen map asks for `always_packed` and
+  `hosted_vpp_scale` in features.conf, each added only when missing (a line the owner set, 0 included, is kept),
+  from the render's next start.
+
+
 ## 0.14.27
 
 - With Side view switched off in Cluster functions (0.9.66), Side view's copy leaves the camera's stream and decodes

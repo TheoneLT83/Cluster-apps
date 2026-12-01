@@ -46,7 +46,7 @@ const { Units } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
 const { NowPlaying } = require('./now_playing.js');
 const { RoadPage } = require('./road_page.js');
-const { FullMap, WIDGETS } = require('./full_map.js');
+const { FullMap, WIDGETS, MAP_FEATURES } = require('./full_map.js');
 const { CoverArt } = require('./cover_art.js');
 const { FuelUse } = require('./fuel_use.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
@@ -68,7 +68,7 @@ const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed
 const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
     ['power', 'fullPower', 'Power and torque']];
 /* A tyre this far under its target (bar), or under FULL_RED_BAR, makes the fullscreen map's tyre alert red (else amber). */
-const FULL_RED_UNDER = 0.5, FULL_RED_BAR = 1.5;
+const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
  * button press counts once in BC_MS. */
 const FULL_HOLD_MS = 4000, BC_MS = 220;
@@ -390,7 +390,7 @@ async function background(bg) {
      * until the BC button dismisses it. What a page
      * needs is read only while it shows: the album art once a song, the fuel used (fuel_use.js). */
     const full = { map: null, since: 0, page: null, bc: null, bcBase: null, bcAt: 0, fuel: null, art: new CoverArt({ log }), artKey: null, pic: null,
-        picN: 0, peak: { kw: 0, nm: 0 }, tick: null, alert: null, dismissed: null };
+        picN: 0, peak: { kw: 0, nm: 0 }, tick: null, alert: null, dismissed: {} };
     const fullPages = () => FULL_ITEMS.filter(([, key]) => settings.get(key) !== false).map(([p]) => p);
     const fullOn = () => {
         if (settings.get('clusterFull') !== true || more.left()) return false;
@@ -401,7 +401,21 @@ async function background(bg) {
     // the first value is where it stands
     const bcWatch = (on) => {
         if (on === !!full.bc) return;
-        if (!on) { const p = full.bc; full.bc = null; p.then((sub) => sub && sub.shutdown && sub.shutdown()); return; }
+        if (!on) {
+            [full.bc, full.stalk].forEach((p) => p && p.then((sub) => sub && sub.shutdown && sub.shutdown()));
+            full.bc = full.stalk = null;
+            return;
+        }
+        // the indicator stalk's buttons as the car sends them, each change logged: which of them is the BC button is not
+        // known yet (KombiSelection stays invalid on this car), found from a log of presses
+        const stalkLast = {};
+        const stalk = (name) => (v) => {
+            const raw = JSON.stringify(v);
+            if (raw !== stalkLast[name]) { stalkLast[name] = raw; log.info('BC button: Light.' + name + ' ' + raw); }
+        };
+        full.stalk = bg.signals.watch('de.bmw.body.Light', '1', { IndicatorSteeringColumn: stalk('IndicatorSteeringColumn'),
+            IndicatorSteeringColumnComplete: stalk('IndicatorSteeringColumnComplete') }, log)
+            .catch((e) => { log.warn('BC button: stalk: ' + (e && e.message || e)); return null; });
         full.bcBase = null;
         full.bc = bg.signals.watch('de.bmw.infotainment.KombiIF', '1', {
             statusKombiSelection: (v) => {
@@ -411,7 +425,7 @@ async function background(bg) {
                 if (sig !== was) log.info('BC button: KombiSelection ' + sig);
                 if (was === null || sig === was || now - full.bcAt < BC_MS) return;
                 full.bcAt = now;
-                if (full.alert) { full.dismissed = full.alert.id; log.info('fullscreen map: BC button, alert dismissed'); toFull(); return; }
+                if (full.alert) { full.dismissed[full.alert.kind] = true; log.info('fullscreen map: BC button, ' + full.alert.kind + ' alert dismissed for this drive'); toFull(); return; }
                 const pages = fullPages();
                 full.page = pages[(pages.indexOf(full.page) + 1) % pages.length];
                 log.info('fullscreen map: BC button, ' + full.page);
@@ -458,9 +472,11 @@ async function background(bg) {
         }
         return { data: null, key: null };
     };
-    /* The alert over the page: a low tyre (red when FULL_RED_UNDER under its target or under FULL_RED_BAR), else the
-     * gearbox oil at HOT.gearbox; none once the BC button dismissed that one. */
+    /* The alert over the page, only with the Tyre pressure & alerts page on: a low tyre (red when FULL_RED_UNDER under its
+     * target or under FULL_RED_BAR), else the gearbox oil at HOT.gearbox; none of a kind once the BC button dismissed one
+     * of it, for the rest of the drive (the head unit's run). */
     const fullAlert = () => {
+        if (fullPages().indexOf('tyres') < 0) return null;
         const low = more.lowTyre(), p = more.tyres() || {}, tg = more.targets() || {}, gb = more.gearbox();
         let a = null;
         if (low.length) {
@@ -470,8 +486,7 @@ async function background(bg) {
         } else if (G.isNum(gb) && gb >= HOT.gearbox) {
             a = { id: 'gearbox', kind: 'gearbox', severity: 'red', title: 'Gearbox hot', hero: Math.round(gb) + '°C', advice: 'Gearbox oil', detail: 'Drive gently to cool it' };
         }
-        if (!a) full.dismissed = null;
-        return a && a.id !== full.dismissed ? a : null;
+        return a && !full.dismissed[a.kind] ? a : null;
     };
     /* The fullscreen map drawn (or closed); true while it is on. */
     function toFull() {
@@ -484,7 +499,7 @@ async function background(bg) {
             if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off'); }
             return false;
         }
-        if (!full.map) { full.map = new FullMap({ log }); log.info('fullscreen map: on'); }
+        if (!full.map) { full.map = new FullMap({ log }); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
         fuelWatch(full.page === 'trip');
         const d = car.data(), real = d && !d.demo ? d : {};
@@ -500,10 +515,8 @@ async function background(bg) {
         const song = full.page === 'media' && !full.alert ? nowPlaying.progress() : null;
         if (song && nowPlaying.playing && !full.tick) full.tick = setInterval(toFull, 1000);
         else if (!(song && nowPlaying.playing) && full.tick) { clearInterval(full.tick); full.tick = null; }
-        // the gear next to BMW's D (D3: 3), none in S or M; a hybrid's battery charge bottom right
-        const shown = gearText(Object.assign({}, real, { program })) || '', gear = /^D\d$/.test(shown) ? shown.slice(1) : null;
-        if (shown !== full.gearLog) { full.gearLog = shown; log.info('fullscreen map: gear ' + JSON.stringify(shown) + (gear ? ', number ' + gear : ', no number') + ' (stage ' + real.stage + ', gear ' + real.gear + ', programme ' + program + ')'); }
-        full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', gear, oil: real.oil, coolant: real.coolant,
+        // a hybrid's battery charge bottom right (no gear: any layer by BMW's D leaves a black box, full_map.js)
+        full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', oil: real.oil, coolant: real.coolant,
             soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song });
         return true;

@@ -179,7 +179,9 @@
     "de.bmw.body.Light": {
       "instances": "1",
       "attributes": {
-        "StatusFunctionsIndicators": "s"
+        "StatusFunctionsIndicators": "s",
+        "IndicatorSteeringColumn": "s",
+        "IndicatorSteeringColumnComplete": "s"
       }
     },
     "de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl": {

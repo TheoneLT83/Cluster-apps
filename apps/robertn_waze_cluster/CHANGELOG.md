@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Full-screen map: no gear number by BMW's D any more. Any layer there left a black box over the right-side page
+  in D (and sometimes S or M) until the next D/S change; BMW's own gear and the HUD's still show it.
+- Full-screen map: Waze reaches up to the top edge of the cluster, over BMW's logo and picture there (the eDrive logo
+  no longer shows through above the map).
+- Full-screen map: the tyre alert shows only with the Tyre pressure & alerts page on. A tyre counts as low at 0.5 bar
+  under its target (was 0.3; red at 0.8; the HUD and info bar warning too), and once the BC button dismisses a tyre
+  or gearbox alert it stays away for the rest of the drive.
+- Full-screen map: waze-on-cluster's packed upload is asked of its root helper (waze-on-cluster 0.14.28), which owns
+  features.conf; the app could not write it.
+- Road page: parked, it says lanes and cars show while driving (the front camera sends them only then).
+- The BC button: the indicator stalk's buttons are logged as the car sends them, to find the BC button's signal
+  (the cluster's selection stays invalid on some cars).
+
 ## 0.9.82
 
 - Full-screen map: Waze fills a lens from dial to dial whose edges fade softly into BMW's picture (with Cluster

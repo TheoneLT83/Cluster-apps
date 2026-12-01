@@ -421,7 +421,7 @@ class WazeClusterControl extends EventEmitter {
         };
         this.render.on('connect', reset);
         this.render.on('close', reset);
-        this.patch.on('connect', () => { this._forget(); this.emit('change'); });
+        this.patch.on('connect', () => { this._forget(); if (this._features) this.patch.send({ cmd: 'features', set: this._features }); this.emit('change'); });
         this.patch.on('close', () => { this._forget(); this._restartRequested = false; this.emit('change'); });
     }
 
@@ -823,6 +823,12 @@ class WazeClusterControl extends EventEmitter {
     /* Changes as the size and place do. */
     canKeepHud() {
         return this.canChangeHudSize() && this.hudKeepShown() !== null;
+    }
+    /* waze-on-cluster's opt-in settings (its features.conf: hosted_vpp_scale, always_packed), each 0 or 1: patchd adds
+     * those the owner has no line for, read at the render's next start; asked again on each connection to patchd. */
+    mapFeatures(set) {
+        this._features = set;
+        this.patch.send({ cmd: 'features', set });
     }
     /* Flips it: the render at once, patchd saves it; the render's next status shows it. */
     toggleHudKeep() {
@@ -1403,6 +1409,12 @@ class WazeClusterControl extends EventEmitter {
         } else if (/^(cluster|hud|hud-size|hud-pos|hud-brightness|hud-keep-shown)-reply$/.test(msg.ev)) {
             if (!msg.ok) {
                 this._log.info(`patchd did not save the setting: ${msg.reason || 'refused'}`);
+            }
+        } else if (msg.ev === 'features-reply') {
+            if (!msg.ok) {
+                this._log.info(`patchd did not set the map's upload settings: ${msg.reason || 'refused'}`);
+            } else if (msg.added && msg.added.length) {
+                this._log.info(`waze-on-cluster: ${msg.added.join(', ')} on from its next start`);
             }
         } else if (msg.ev === 'reboot-reply') {
             /* A refused or failed request clears the asked flag; the status

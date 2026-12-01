@@ -433,6 +433,6 @@ function drawDrive(cv, m, view, now, smooth) {
     drawLeadTag(cv, m, view);
     if (m.parking && m.parking.nearest) base.drawParking(cv, m.parking);
     drawHud(cv, m, view);
-    if (!m.live) pill(cv, 'Waiting for data from the car', CAM.cx, 250, 20, P.dim);
+    if (!m.live) pill(cv, 'No camera data yet: lanes and cars show while driving', CAM.cx, 250, 20, P.dim);
 }
 module.exports = { drawDrive, project, mix, haze, ring, CAM, P, FAR, BEHIND };

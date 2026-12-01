@@ -51,7 +51,9 @@
     "de.bmw.body.Light": {
       "_instances": "1",
       "StatusFunctionsIndicators": "s",
-      "_optional": "the turn signals on the HUD"
+      "IndicatorSteeringColumn": "s",
+      "IndicatorSteeringColumnComplete": "s",
+      "_optional": "the turn signals on the HUD; the indicator stalk's buttons (looked at for the BC button)"
     },
     "de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl": {
       "_optional": "the green light alert (BMW's own traffic-light display)",

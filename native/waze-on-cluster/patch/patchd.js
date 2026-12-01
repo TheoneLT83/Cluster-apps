@@ -2654,6 +2654,22 @@ function handle(line, sock) {
         saveMapSettings(sock, 'hud-keep-shown-reply', { hud_keep_shown: msg.on }, 'the HUD map over pop-ups');
         return;
     }
+    /* The opt-in settings an app asks for (FEATURE_KEYS, each 0 or 1): added to FEATURES where it has no line for
+     * the key, never over one the owner set; the render reads them at its next start. */
+    if (msg.cmd === 'features') {
+        var want = msg.set && typeof msg.set === 'object' ? msg.set : {}, add = {}, have = readConf(FEATURES);
+        var keys = Object.keys(want).filter(function (k) { return FEATURE_KEYS.indexOf(k) >= 0 && (want[k] === 0 || want[k] === 1); });
+        if (!keys.length) { reply(sock, { ev: 'features-reply', ok: false, reason: 'set: ' + FEATURE_KEYS.join(' or ') + ', each 0 or 1' }); return; }
+        keys.forEach(function (k) { if (!(k in have)) add[k] = want[k]; });
+        try {
+            if (Object.keys(add).length) {
+                rewriteConf(FEATURES, add, []);
+                log('features: ' + Object.keys(add).map(function (k) { return k + ' = ' + add[k]; }).join(', ') + ' (from the render\'s next start)');
+            }
+            reply(sock, { ev: 'features-reply', ok: true, added: Object.keys(add) });
+        } catch (e) { reply(sock, { ev: 'features-reply', ok: false, reason: e.message }); }
+        return;
+    }
     /* The driver profile and its own settings: not operations on carplay either. */
     if (msg.cmd === 'profile' || msg.cmd === 'profile-own') { profileCmd(msg, sock); return; }
     if (msg.cmd === 'reboot') { rebootCmd(sock); return; }

@@ -56,11 +56,12 @@ function offline() {
     // the layout: the speed where BMW's sits, left of the middle; the page in the engine speed's dial on the right;
     // below BMW's turn signals (the top 80); the corners in theirs; all on the panel
     const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
-    const rects = [F.SPEED_RECT, F.WIDGET_RECT, F.TIMELINE, F.GEAR_RECT, F.CORNER_RECT, F.SOC_RECT];
+    const rects = [F.SPEED_RECT, F.WIDGET_RECT, F.TIMELINE, F.CORNER_RECT, F.SOC_RECT];
     ok(F.SPEED_RECT.x + F.SPEED_RECT.w < F.W / 2 && F.WIDGET_RECT.x > F.W / 2, 'the speed on the left, the page on the right');
     ok([F.SPEED_RECT, F.WIDGET_RECT].every((r) => r.y >= 80), 'clear of the turn signals');
     ok(rects.every((r) => inside(r, { x: 0, y: 0, w: F.W, h: F.H })), 'all on the panel');
-    ok(F.CORNER_RECT.x < 200 && F.SOC_RECT.x > F.W - 200 && F.SOC_RECT.y > 600 && F.GEAR_RECT.y > 600, 'oil bottom left, the charge bottom right, the gear by D');
+    ok(F.CORNER_RECT.x < 200 && F.SOC_RECT.x > F.W - 200 && F.SOC_RECT.y > 600, 'oil bottom left, the charge bottom right');
+    ok(F.drawGear === undefined && F.GEAR_RECT === undefined, 'no gear layer: one by BMW\'s D leaves a black box in D');
     ok(inside(F.TIMELINE, F.WIDGET_RECT), 'the timeline on the page');
     eq(F.WIDGETS, ['media', 'tyres', 'trip', 'power'], 'the BC button\'s order');
 
@@ -120,7 +121,7 @@ function offline() {
     F.drawWidget(pw, 'power', { power: { power: 100, powerMax: 200, torque: 0, torqueMax: 500 } }, null);
     const at = (x, y) => pw.d[(y * pw.w + x) * 4 + 2];
     ok(at(114, 380) > 200 && at(114, 200) < 120, 'power half: the bar filled at the bottom, not the top');
-    [['3', F.GEAR_RECT, F.drawGear], [{ oil: 96, coolant: 90 }, F.CORNER_RECT, F.drawCorner], [64, F.SOC_RECT, F.drawSoc]].forEach(([v, r, fn]) => {
+    [[{ oil: 96, coolant: 90 }, F.CORNER_RECT, F.drawCorner], [64, F.SOC_RECT, F.drawSoc]].forEach(([v, r, fn]) => {
         const cv = new Canvas(r.w, r.h).clear([0, 0, 0, 0]); fn(cv, v); ok(lit(cv) > 40, fn.name + ' drawn');
     });
     [{ speed: 87.4 }, { speed: null }, { speed: 251 }].forEach((v) => F.drawSpeed(new Canvas(F.SPEED_RECT.w, F.SPEED_RECT.h).clear([0, 0, 0, 0]), v));
@@ -165,7 +166,7 @@ async function main() {
     const layer = {};
     cr.on('layer', (ref, state) => { layer[ref] = state; });
     cr.on('error', (e) => errors.push(e));
-    const fm = new F.FullMap({ log: quiet, cr, features: null });
+    const fm = new F.FullMap({ log: quiet, cr });
     const base = { speed: 87.4, unit: 'km/h', page: 'tyres', pages: F.WIDGETS, widget: {}, widgetKey: 'a' };
     try {
         fm.update(base);
@@ -177,8 +178,8 @@ async function main() {
         ok(await until(() => placed && placed.into === 'panel', 2000), 'Waze hosted on the panel between the dials');
         eq([placed.x, placed.y, placed.w, placed.h], [F.MAP_HOST.x, F.MAP_HOST.y, F.MAP_HOST.w, F.MAP_HOST.h], 'at MAP_HOST');
         const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        ok(F.MAP_HOST.y >= 80, 'clear of the turn signals');
-        ok(!overlap(F.MAP_HOST, F.GEAR_RECT) && F.MAP_HOST.y + F.MAP_HOST.h <= 590, 'clear of the gear and BMW\'s Check Control pop-up');
+        ok(F.MAP_HOST.y === 0 && F.MAP_HOST.x + F.MAP_HOST.w <= F.W - 160, 'from the top edge (over BMW\'s logo), dial to dial');
+        ok(!overlap(F.MAP_HOST, F.CORNER_RECT) && !overlap(F.MAP_HOST, F.SOC_RECT) && F.MAP_HOST.y + F.MAP_HOST.h <= 590, 'clear of the corners and BMW\'s Check Control pop-up');
         ok([F.MAP_HOST.w, F.MAP_HOST.h, F.MAP_SRC.src_w, F.MAP_SRC.src_h].every((v) => v % 4 === 0), 'sizes a multiple of 4: it can go packed');
         ok(Math.abs(F.MAP_HOST.w / F.MAP_HOST.h - F.MAP_SRC.src_w / F.MAP_SRC.src_h) < 0.05, 'Waze not stretched');
         const once = Object.assign({}, drawn);
@@ -210,11 +211,11 @@ async function main() {
         eq(drawn[L.timeline.ref], tl + 1, 'the next second: drawn again');
         fm.update(Object.assign({}, media, { page: 'trip' }));
         ok(!L.timeline, 'another page: the timeline dropped');
-        // the corners: the gear in D, a hybrid's charge; gone with them
+        // the corners: a hybrid's charge; gone with it; a gear asked for draws nothing
         fm.update(Object.assign({}, media, { page: 'trip', gear: '4', oil: 95, coolant: 90, soc: 55 }));
-        eq(Object.keys(L).sort(), ['corner', 'gear', 'soc', 'speed', 'widget'], 'the gear, the corner and the charge shown');
+        eq(Object.keys(L).sort(), ['corner', 'soc', 'speed', 'widget'], 'the corner and the charge shown, no gear');
         fm.update(Object.assign({}, media, { page: 'trip', gear: null, oil: 95, coolant: 90, soc: null }));
-        eq(Object.keys(L).sort(), ['corner', 'speed', 'widget'], 'not in D, no battery: those dropped');
+        eq(Object.keys(L).sort(), ['corner', 'speed', 'widget'], 'no battery: the charge dropped');
         // an alert: over the page at once, the page back when it is dismissed
         const w2 = drawn[L.widget.ref];
         fm.update(Object.assign({}, media, { page: 'trip', alert: { kind: 'tyres', severity: 'amber', title: 'Low tyre pressure' } }));
@@ -230,12 +231,8 @@ async function main() {
         svc.kill();
         fs.rmSync(STAGE, { recursive: true, force: true });
     }
-    // waze-on-cluster's upload settings: the missing ones added, the owner's kept
-    const conf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'woc-feat-')), 'sub', 'features.conf');
-    ok(F.mapFeatures(null, conf) && fs.readFileSync(conf, 'utf8') === 'always_packed = 1\nhosted_vpp_scale = 1\n', 'both written into a new file');
-    fs.writeFileSync(conf, '# mine\nhosted_vpp_scale = 0');
-    ok(F.mapFeatures(null, conf) && fs.readFileSync(conf, 'utf8') === '# mine\nhosted_vpp_scale = 0\nalways_packed = 1\n', 'the owner\'s 0 kept, the other added');
-    ok(!F.mapFeatures(null, conf), 'nothing more once both are there');
+    // waze-on-cluster's upload settings asked of its patchd (it owns features.conf)
+    eq(F.MAP_FEATURES, { always_packed: 1, hosted_vpp_scale: 1 }, 'both upload settings asked for');
     console.log(`full map: ${checks} checks pass`);
 }
 

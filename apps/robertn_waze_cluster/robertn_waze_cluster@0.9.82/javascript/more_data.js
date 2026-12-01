@@ -23,7 +23,7 @@ const EventEmitter = require('events');
 
 const TPMS = 'de.bmw.infotainment.vehicle.TPMS', BASIC = 'de.bmw.infrastructure.analytics.BasicDataSet', KOMBI = 'de.bmw.infotainment.KombiIF';
 const WHEELS = { FL: 'FLH', FR: 'FRH', RL: 'RLH', RR: 'RRH' };
-const LOW_BAR = 0.3, MIN_BAR = 1.8;
+const LOW_BAR = 0.5, MIN_BAR = 1.8;
 const EGS = 0x18, EGS_MS = 5000, BASIC_WAIT_MS = 10000;
 const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
 // statusConditionVehicle, names or wire numbers (the kit's car.js): 1-3 = parked or standby, nobody in the car
