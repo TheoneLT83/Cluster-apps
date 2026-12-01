@@ -85,7 +85,7 @@ const HUD_DATA_MAX = 4;
 /* Auto's choice held at least this long before a lower one takes over; a warning shown this long when it starts; what is
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
 const HUD_MS = 80, PANEL_MS = 200;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
-const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 15000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
+const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 10000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
 const HUD_DATA = [['kw', 'hudKw', 'Battery kW usage'], ['ev', 'hudEv', 'Electric range'], ['soc', 'hudSoc', 'Battery charge'],
     ['oil', 'hudOil', 'Oil'], ['coolant', 'hudCoolant', 'Coolant'], ['boost', 'hudBoost', 'Boost'], ['rpm', 'hudRpm', 'Engine speed'],
     ['power', 'hudPower', 'Power'], ['torque', 'hudTorque', 'Torque'], ['tyres', 'hudTyres', 'Tyre pressures'],
@@ -408,6 +408,7 @@ async function background(bg) {
                 if (!v || typeof v !== 'object') return;
                 const sig = v.statusActivationInstrumentPackContent + ':' + v.statusActivationInstrumentPackBC, was = full.bcBase, now = Date.now();
                 full.bcBase = sig;
+                if (sig !== was) log.info('BC button: KombiSelection ' + sig);
                 if (was === null || sig === was || now - full.bcAt < BC_MS) return;
                 full.bcAt = now;
                 if (full.alert) { full.dismissed = full.alert.id; log.info('fullscreen map: BC button, alert dismissed'); toFull(); return; }
@@ -475,7 +476,8 @@ async function background(bg) {
     /* The fullscreen map drawn (or closed); true while it is on. */
     function toFull() {
         const on = fullOn(), pages = on ? fullPages() : [];
-        bcWatch(pages.length > 1);
+        // watched from the first time the map shows until the setting is off, so no press is missed
+        bcWatch(on || (!!full.bc && settings.get('clusterFull') === true));
         if (!on) {
             fuelWatch(false);
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
@@ -498,8 +500,8 @@ async function background(bg) {
         const song = full.page === 'media' && !full.alert ? nowPlaying.progress() : null;
         if (song && nowPlaying.playing && !full.tick) full.tick = setInterval(toFull, 1000);
         else if (!(song && nowPlaying.playing) && full.tick) { clearInterval(full.tick); full.tick = null; }
-        // the gear next to BMW's D (D3: 3); a hybrid's battery charge bottom right
-        const gear = /^D\d$/.test(gearText(real) || '') ? gearText(real).slice(1) : null;
+        // the gear next to BMW's D (D3: 3), none in S or M; a hybrid's battery charge bottom right
+        const shown = gearText(Object.assign({}, real, { program })) || '', gear = /^D\d$/.test(shown) ? shown.slice(1) : null;
         full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', gear, oil: real.oil, coolant: real.coolant,
             soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song });
@@ -970,7 +972,7 @@ mgu.run({
         const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', greenLightCluster: 'Tells you when the light turns green',
             sideView: 'Side camera while you signal', hudOn: 'Everything of ours on the HUD', hudTurn: 'Arrows beside the map', hudGear: 'Under the speed',
             realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
-            hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 15 s', hudKeep: 'Calls and lists leave the map shown',
+            hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
             clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
             fullPower: 'Bars up to the most this drive', fullTrip: 'Fuel now with Live Data\'s learned figure' };
         const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',

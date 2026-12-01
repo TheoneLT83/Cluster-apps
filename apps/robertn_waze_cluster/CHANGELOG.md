@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.9.80
+## 0.9.81
 
+- 0.9.78 to 0.9.80 went out with 0.9.77's code: this one carries their changes.
 - Full-screen map: Waze fills the cluster between BMW's dials, under the turn signals; BMW's dial rings, their numbers
   and Check Control pop-ups show through windows cut in it. BMW's needles are under the map.
 

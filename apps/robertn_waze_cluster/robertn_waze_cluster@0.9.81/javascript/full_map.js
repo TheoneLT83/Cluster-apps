@@ -2,7 +2,8 @@
 'use strict';
 /**
  * full_map - the fullscreen map (setting clusterFull) over the cluster's Map view: BMW's own dials, turn signals,
- * bottom strip and map stay; over them (target `panel`, 1920 x 720), image layers of the cluster renderer, each where
+ * bottom strip stay; over them (target `panel`, 1920 x 720) Waze's map between the dials (MAP_HOST) and image layers of
+ * the cluster renderer, each where
  * BMW's own sits. The right-side pages, the corner readings and their places follow Cluster+ (chyiz/idrive7-cluster-plus,
  * GPL-3.0, measured on the car); the cluster hides its own right-side widget while anything is drawn outside the map.
  *
@@ -29,18 +30,26 @@ const { Canvas } = require('./kit/canvas');
 const W = 1920, H = 720;
 /* BMW's speed number: the number's right end at NUM_RIGHT, its baseline at BASE, the unit after it. */
 const SPEED_RECT = { x: 380, y: 330, w: 340, h: 112 }, NUM_RIGHT = 180, BASE = 100;
-const GEAR_RECT = { x: 1461, y: 650, w: 26, h: 56 };
+const GEAR_RECT = { x: 1436, y: 650, w: 26, h: 56 };
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
 /* Now Playing's art and the middle of what is under it; the timeline under the artist. */
 const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
 const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 406, w: 360, h: 52 };
+/* Waze over the cluster between BMW's dials, under the turn signals (its middle rows, stretched), under these layers; CUTS, windows through
+ * every layer on the panel, Waze's too, where BMW's dial rings and their numbers are, and its Check Control pop-up. */
+const MAP_HOST = { x: 160, y: 80, w: 1600, h: 560 }, MAP_SRC = { src_x: 0, src_y: 50, src_w: 1088, src_h: 381 };
+const CUTS = [
+    { x: 160, y: 80, w: 170, h: 560 }, { x: 330, y: 80, w: 430, h: 30 }, { x: 330, y: 110, w: 200, h: 40 },
+    { x: 330, y: 545, w: 470, h: 95 }, { x: 1660, y: 80, w: 100, h: 560 }, { x: 1160, y: 80, w: 500, h: 60 },
+    { x: 1130, y: 555, w: 530, h: 85 }, { x: 800, y: 590, w: 330, h: 50 },
+];
 const SPEED_HZ = 8, WIDGET_HZ = 2;
 const COL = {
     white: '#f2f5fa', cyan: '#38c7ff', icy: '#5bc8ff', soft: '#9ec5eb', tag: '#7fb8f0', grey: '#b4bcc6', amber: '#ffb347',
     red: '#ef4444', outline: [2, 6, 12, 242], divider: [80, 125, 175, 105], track: [36, 56, 78, 175], tile: [16, 28, 46, 235],
-    rim: [68, 112, 160, 180], back: [8, 12, 18, 240], purple: '#b35cff',
+    rim: [68, 112, 160, 180], purple: '#b35cff',
 };
 /* The pages the BC button goes through, in this order (each on with its setting, main.js). */
 const WIDGETS = ['media', 'tyres', 'trip', 'power'];
@@ -92,9 +101,8 @@ function slantBar(cv, x0, y, w, h, fill, col) {
 /* The speed on a dark tile over BMW's number: the number right-aligned to where BMW's ends, the unit after it. */
 function drawSpeed(cv, s) {
     const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--';
-    cv.roundRect(0, 0, SPEED_RECT.w, SPEED_RECT.h, 16, COL.back);
-    cv.text(txt, NUM_RIGHT, BASE, 100, COL.white, { font: 'num', align: 'right', literal: true });
-    cv.text(s.unit || 'km/h', NUM_RIGHT + 14, BASE - 46, 30, COL.white, { font: 'label', literal: true });
+    outlined(cv, txt, NUM_RIGHT, BASE, 100, COL.white, { font: 'num', align: 'right' });
+    outlined(cv, s.unit || 'km/h', NUM_RIGHT + 14, BASE - 46, 30, COL.white, { font: 'label' });
 }
 /* The gear engaged, next to BMW's D. */
 function drawGear(cv, g) { if (g) outlined(cv, String(g), 1, 46, 38, COL.white, { font: 'bold' }); }
@@ -328,6 +336,11 @@ class FullMap {
     _draw() {
         const w = this.want;
         if (!w || !this.connected) return;
+        if (!this.hosted) {
+            this.hosted = true;
+            this.cr.host('panel', Object.assign({ target: 'map' }, MAP_HOST, MAP_SRC));
+            CUTS.forEach((r, i) => this.cr.cutout('panel', r, i));
+        }
         this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));
         if (w.gear) this._layer('gear', GEAR_RECT, String(w.gear), (cv) => drawGear(cv, w.gear));
         else this._drop('gear');
@@ -349,12 +362,17 @@ class FullMap {
     close() {
         Object.keys(this.wait).forEach((n) => clearTimeout(this.wait[n]));
         this.wait = {};
-        if (this.connected) { Object.keys(this.layers).forEach((n) => this._drop(n)); this.cr.close(); }
+        if (this.connected) {
+            if (this.hosted) { this.cr.unhost('map'); CUTS.forEach((r, i) => this.cr.cutout('panel', null, i)); }
+            Object.keys(this.layers).forEach((n) => this._drop(n));
+            this.cr.close();
+        }
+        this.hosted = false;
         this.layers = {};
         this.connected = false;
         this.want = null;
     }
 }
 
-module.exports = { FullMap, WIDGETS, W, H, SPEED_RECT, GEAR_RECT, CORNER_RECT, SOC_RECT, WIDGET_RECT, TIMELINE, drawSpeed, drawGear,
+module.exports = { FullMap, WIDGETS, W, H, MAP_HOST, MAP_SRC, CUTS, SPEED_RECT, GEAR_RECT, CORNER_RECT, SOC_RECT, WIDGET_RECT, TIMELINE, drawSpeed, drawGear,
     drawCorner, drawSoc, drawWidget, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

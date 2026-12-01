@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.9.81
+
+- 0.9.78 to 0.9.80 went out with 0.9.77's code: this one carries their changes.
+- Full-screen map: Waze fills the cluster between BMW's dials, under the turn signals; BMW's dial rings, their numbers
+  and Check Control pop-ups show through windows cut in it. BMW's needles are under the map.
+
+## 0.9.79
+
+- Full-screen map: the BC button dismisses a tyre or gearbox warning with a single page shown too; the speed is
+  drawn without the grey tile; the gear number sits next to BMW's D and shows only in D, not in S or M.
+- The HUD and the info bar no longer stop on a song title cut to fit (a Node call the car doesn't have).
+
+## 0.9.78
+
+- A new song's name shows for 10 s on the HUD and the full-screen map.
 
 ## 0.9.77
 
