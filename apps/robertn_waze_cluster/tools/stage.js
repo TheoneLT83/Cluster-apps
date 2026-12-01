@@ -44,7 +44,6 @@ function main() {
         fs.copyFileSync(path.join(HERE, 'LICENSE'), path.join(tree, 'LICENSE'));
         fs.copyFileSync(path.join(HERE, 'LICENSE-qrcodegen.txt'), path.join(tree, 'LICENSE-qrcodegen.txt'));
         fs.copyFileSync(path.join(HERE, 'LICENSE-road-sight.txt'), path.join(tree, 'LICENSE-road-sight.txt'));
-        fs.copyFileSync(path.join(HERE, 'LICENSE-jpeg-js.txt'), path.join(tree, 'LICENSE-jpeg-js.txt'));
         fs.copyFileSync(path.join(REPO, 'kit', 'LICENSE'), path.join(tree, 'LICENSE-kit.txt'));
         // the app's glyph atlases and their fonts' licences, beside the kit's (tools/bake_fonts.py)
         fs.readdirSync(path.join(HERE, 'fonts')).forEach((f) => fs.copyFileSync(path.join(HERE, 'fonts', f), path.join(tree, 'javascript', 'kit', 'fonts', f)));

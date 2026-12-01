@@ -132,16 +132,13 @@
     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
       "instances": "HMI_CID",
       "attributes": {
-        "playerMetadata": "rs",
-        "trackProgress": "rs"
+        "playerMetadata": "rs"
       }
     },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
       "instances": "CarPlayMedia",
       "attributes": {
-        "currentItemMetadata": "rs",
-        "currentItemTime": "rs",
-        "playerState": "rs"
+        "currentItemMetadata": "rs"
       }
     },
     "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
@@ -217,9 +214,7 @@
       "instances": "1",
       "attributes": {
         "statusRangeTankStatus": "rs",
-        "timeDateUTC": "rs",
-        "statusKombiSelection": "rs",
-        "statusBordcomputerAverage": "rs"
+        "timeDateUTC": "rs"
       }
     },
     "de.bmw.infrastructure.VehicleCondition": {
@@ -386,12 +381,6 @@
         "guidanceState": "s",
         "isOnGuidableRoad": "s",
         "nextIntersection": "s"
-      }
-    },
-    "de.bmw.infotainment.vehicle.CDS2": {
-      "instances": "1",
-      "attributes": {
-        "statusInjectionVolume": "rs"
       }
     }
   },

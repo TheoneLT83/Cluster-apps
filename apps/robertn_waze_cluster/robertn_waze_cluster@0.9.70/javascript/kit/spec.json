@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.9.69",
+ "version": "0.9.70",
  "screens": [
   {
    "name": "MAIN",
@@ -285,34 +285,6 @@
    "label": "Fullscreen map",
    "type": "bool",
    "default": false,
-   "hidden": true
-  },
-  {
-   "key": "fullMedia",
-   "label": "Song and album art",
-   "type": "bool",
-   "default": true,
-   "hidden": true
-  },
-  {
-   "key": "fullTyres",
-   "label": "Tyres against target",
-   "type": "bool",
-   "default": true,
-   "hidden": true
-  },
-  {
-   "key": "fullPower",
-   "label": "Power and torque",
-   "type": "bool",
-   "default": true,
-   "hidden": true
-  },
-  {
-   "key": "fullFuel",
-   "label": "Fuel use",
-   "type": "bool",
-   "default": true,
    "hidden": true
   },
   {

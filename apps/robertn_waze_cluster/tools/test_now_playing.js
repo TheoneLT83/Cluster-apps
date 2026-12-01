@@ -16,8 +16,8 @@ const eq = (a, b, m) => { checks += 1; assert.deepStrictEqual(a, b, m); };
 eq(fromHmi({ firstLineText: 'Song', firstLineType: 'TITLE', secondLineText: 'Band', secondLineType: 'ARTIST' }), { title: 'Song', artist: 'Band' }, 'typed lines');
 eq(fromHmi({ firstLineText: 'Band', firstLineType: 'LINE_TYPE_ARTIST', secondLineText: 'Album', secondLineType: 'ALBUM' }), { title: '', artist: 'Band' }, 'artist and album');
 eq(fromHmi({ firstLineText: { value: 'A  b' }, secondLineText: 'C' }), { title: 'A b', artist: 'C' }, 'untyped lines');
-eq(fromCarPlay([{ key: 'ARTIST', value: 'Band' }, { key: { value: 3 }, value: 'Song 🎵' }, { key: 7, value: 'Album' }]), { title: 'Song', artist: 'Band', cover: '' }, 'CarPlay keys');
-eq(fromCarPlay(null), { title: '', artist: '', cover: '' }, 'nothing');
+eq(fromCarPlay([{ key: 'ARTIST', value: 'Band' }, { key: { value: 3 }, value: 'Song 🎵' }, { key: 7, value: 'Album' }]), { title: 'Song', artist: 'Band' }, 'CarPlay keys');
+eq(fromCarPlay(null), { title: '', artist: '' }, 'nothing');
 
 let t = 1000;
 const np = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
@@ -31,22 +31,6 @@ eq(seen, ['Second'], 'a new song');
 t += 5000;
 np.got({ title: '', artist: 'Only artist' });
 eq(seen, ['Second'], 'untitled soon after a titled one: ignored');
-
-// the song's progress: counts on while playing, holds while paused; ms when over 6 h; gone with the song
-np.gotTime({ elapsed: 65, total: 200, hasProgress: true });
-eq(np.progress(), { elapsed: 65, total: 200 }, 'where the song is');
-t += 3000;
-eq(np.progress(), { elapsed: 68, total: 200 }, 'playing: counts on');
-np.gotState('PAUSE');
-t += 5000;
-eq(np.progress(), { elapsed: 68, total: 200 }, 'paused: holds');
-np.gotTime({ elapsed: 90000, total: 240000 });
-eq(np.progress(), { elapsed: 90, total: 240 }, 'in ms: seconds');
-np.gotTime({ hasProgress: false });
-eq(np.progress(), null, 'no progress: none');
-np.gotTime({ elapsed: 5, total: 100 });
-np.got({ title: 'Third', artist: 'C' });
-eq(np.progress(), null, 'another song: none until it says');
 
 const np2 = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
 const seen2 = [];

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.70
+
+- Fullscreen map: the Waze map in the cluster's Map view, between BMW's own dials (speed, engine speed, fuel and
+  temperature) and over BMW's bottom strip, in place of a cluster of its own; Hide logo on the cluster is off while it
+  is on (its cover showed as a black box in Map view). Its pages (song and album art, tyres, power, fuel use) are gone.
+
 ## 0.9.69
 
 - Album art: CarPlay names the art's file before it writes it, so the file is read again until it is there (up to
