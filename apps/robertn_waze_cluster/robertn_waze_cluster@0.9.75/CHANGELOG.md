@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.9.75
+
+- Display page with the iDrive controller: both Cluster and Head-up display can be picked (the one picked kept its
+  place), the knob goes through the info bar's and the HUD's readings row by row and the list scrolls to the row it is
+  on (no stop on the scroll bar), and a switch's row is one stop.
+- The Road page draws its scene 15 times a second (it took a frame each time the renderer could: about half of one
+  core).
+
 ## 0.9.74
 
 - Road page: Raslin777's Road Sight 0.8.0. It draws two lanes on each side with their direction, and the lanes and

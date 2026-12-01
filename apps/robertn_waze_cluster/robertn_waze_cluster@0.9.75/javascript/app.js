@@ -72,6 +72,8 @@ const FULL_RED_UNDER = 0.5, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
  * button press counts once in BC_MS. */
 const FULL_HOLD_MS = 4000, BC_MS = 220;
+/* The Road page's scene: frames a second (the car's sensors send about 10 to 25). */
+const ROAD_FPS = 15;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
 const SIDE_HOLD_MS = 1500;
@@ -777,12 +779,13 @@ mgu.run({
             const f = Math.min(1, (now - s.at) / SLIDE_MS), e = 1 - Math.pow(1 - f, 3);
             return on ? e : 1 - e;
         };
-        const toggle = (cv, th, x, y, on, run, key, off) => {
+        const toggle = (cv, th, x, y, on, run, key, off, rowRuns) => {
             const S = th.sel || th.accent, p = slide(key, !!on);
             cv.roundRect(x, y, 56, 30, 15, withAlpha('#ffffff', off ? 0.08 : 0.2));
             if (p > 0) cv.roundRect(x, y, 56, 30, 15, withAlpha(S, (off ? 0.4 : 1) * p));
             cv.circle(x + 15 + 26 * p, y + 15, 11, off ? withAlpha('#ffffff', 0.4) : p > 0.5 ? G.onColour(S) : '#d6d7da');
-            if (!off && cv.own) cv.target(x - 8, y - 10, 72, 50, run, key, 19);
+            // in a row that runs it itself (rowRuns): no target of its own, one stop for the controller
+            if (!off && cv.own && !rowRuns) cv.target(x - 8, y - 10, 72, 50, run, key, 19);
         };
         /* A switch's row, w wide from x, h high from y: its icon, its words (a smaller second line under them: note
          * { text, color }), the switch on the right and a thin line under the row. */
@@ -975,7 +978,9 @@ mgu.run({
         // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
         const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
         let dispSlot = -1;                       // the place picked in the readings' row (-1: none)
-        const dScroll = { left: 0, right: 0 }, dMax = { left: 0, right: 0 };
+        const dScroll = { left: 0, right: 0 }, dMax = { left: 0, right: 0 }, dRoom = { left: 0, right: 0 };
+        // each row's list and place in it (rowAt[key]: [side, index]), for scrolling to the row the controller is on
+        let rowAt = {};
         // a finger dragged on a list scrolls it; the controller, the readings
         if (ctx.onScroll) ctx.onScroll((dy, at) => {
             if (pagesNow()[page] !== 'Display') return false;
@@ -984,9 +989,24 @@ mgu.run({
             if (dScroll[side] !== was) changed();
             return dScroll[side] !== was;
         });
+        // the controller on a row out of sight: its list scrolled to show it
+        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => {
+            const at = rowAt[key];
+            if (!at || pagesNow()[page] !== 'Display') return;
+            const [side, i] = at, was = dScroll[side];
+            if (i * DROW < was) dScroll[side] = i * DROW;
+            else if ((i + 1) * DROW > was + dRoom[side]) dScroll[side] = Math.min(dMax[side], (i + 1) * DROW - dRoom[side]);
+            if (dScroll[side] !== was) changed();
+        });
         /* A list's row, w wide from x: its icon, its name and after it its note (dim), right(rx, cy) on the right; a tap on
-         * it runs run. Drawn, and tappable, only inside the list's room (clip: { y0, y1 }). */
+         * it runs run. Drawn only inside the list's room (clip: { y0, y1, side, i }); a target always, for the controller
+         * (out of sight: no height, so no tap lands on it). */
         const dRow = (cv, th, x, y, w, icon, name, note, off, run, key, right, clip) => {
+            if (run && cv.own) {
+                const t0 = Math.min(Math.max(y, clip.y0), clip.y1), t1 = Math.max(Math.min(y + DROW, clip.y1), t0);
+                cv.target(x, t0, w, t1 - t0, run, key, 8);
+                rowAt[key] = [clip.side, clip.i];
+            }
             if (y + DROW <= clip.y0 || y >= clip.y1) return;
             const cy = y + DROW / 2, tw = w - 150, nameW = Math.min(cv.textWidth(name, 21, { font: 'label' }), tw);
             icons.draw(cv, icon, x + 20, cy, off ? withAlpha(th.dim, 0.5) : th.dim);
@@ -994,15 +1014,15 @@ mgu.run({
             if (note && tw - nameW > 60) cv.text(fit(cv, '–  ' + note, 16, tw - nameW - 14, 'label'), x + 50 + nameW + 14, cy + 6, 16, off ? withAlpha(th.dim, 0.5) : th.dim, { font: 'label' });
             right(x + w, cy);
             cv.fillRect(x + 50, y + DROW - 1, w - 50, 1, withAlpha('#ffffff', 0.07));
-            if (run && cv.own && y >= clip.y0 - 1 && y + DROW <= clip.y1 + 1) cv.target(x, y, w, DROW, run, key, 8);
         };
         /* A list from y down to y1, its rows' tops given by draw(top) after the scroll; its scroll bar on the right. */
         const dList = (cv, side, x, y, w, y1, rows, draw) => {
             const room = y1 - y, total = rows * DROW;
             dMax[side] = Math.max(0, total - room);
             dScroll[side] = Math.min(dScroll[side], dMax[side]);
+            dRoom[side] = room;
             if (cv.clip) cv.clip(Math.round(x), Math.round(y), Math.round(w), Math.round(room));
-            draw(y - dScroll[side], { y0: y, y1 });
+            draw(y - dScroll[side], (i) => ({ y0: y, y1, side, i }));
             if (cv.noclip) cv.noclip();
             if (total > room) {
                 cv.roundRect(x + w - 6, y + 4, 4, room - 8, 2, withAlpha('#ffffff', 0.08));
@@ -1031,7 +1051,8 @@ mgu.run({
                 icons.draw(cv, icon, x + 40, cy0 + DCARD / 2, th.text);
                 cv.text(fit(cv, name, 22, cw - 90, 'bold'), x + 78, cy0 + 34, 22, th.text, { font: 'bold' });
                 cv.text(fit(cv, note, 16, cw - 90, 'label'), x + 78, cy0 + 58, 16, th.dim, { font: 'label' });
-                if (cv.own && !on) cv.target(x, cy0, cw, DCARD, () => { dispTab = id; dispSlot = -1; dScroll.left = dScroll.right = 0; changed(); }, 'card-' + id, 14);
+                // both cards targets (the one picked too), so the controller keeps its place on a press
+                if (cv.own) cv.target(x, cy0, cw, DCARD, () => { if (on) return; dispTab = id; dispSlot = -1; dScroll.left = dScroll.right = 0; changed(); }, 'card-' + id, 14);
             });
 
             // the picked display's switches
@@ -1062,7 +1083,7 @@ mgu.run({
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');
                 // the green light alert's camera codes: a tap on the row's note side picks the car's other set
                 dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
-                    (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off), clip);
+                    (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off, true), clip(i));
             }));
 
             // the readings: their switch, what shows now, the places, Auto, then the readings to put there
@@ -1119,9 +1140,10 @@ mgu.run({
                     } : null, 'reading-' + k, (rx, cy) => {
                         if (n) { cv.circle(rx - 30, cy, 14, on ? S : withAlpha(S, 0.4)); cv.text(String(n), rx - 30, cy + 6, 16, G.onColour(S), { font: 'bold', align: 'center' }); }
                         else cv.arc(rx - 30, cy, 12.5, 14, 0, 360, withAlpha('#ffffff', full || !on || data === false ? 0.12 : 0.3));
-                    }, clip);
+                    }, clip(i));
             }));
-            cv.scroll = { y: ay + 50, bar };
+            // a finger drags the lists; the controller goes through their rows (onFocusTarget scrolls to them)
+            cv.scroll = { y: ay + 50, bar, knob: false };
         }
 
         /* Turn View (IterioDev's): on / off and what the tool says on the left, its calibration on the right. Words in
@@ -1203,9 +1225,11 @@ mgu.run({
         }
 
         let logsOpen = false;
+        let roadAt = 0;
         async function render(force) {
             if (!force && drawn === version) return;
             drawn = version;
+            rowAt = {};
             const pages = pagesNow();
             if (page >= pages.length) page = 0;
             // the calibration marks only while its page is open; the Road page's services only while it is open
@@ -1225,8 +1249,14 @@ mgu.run({
         ctx.onTab((i) => { if (i !== page && i < pagesNow().length) { page = i; changed(); } });
         ctx.onLayout(changed);
         G.onConfirm(changed);
-        // the Road page's scene moves: drawn at every call while it is open
-        ctx.loop('MAIN', 8, () => render(pagesNow()[page] === 'Road'));
+        // the Road page's scene moves: drawn again ROAD_FPS times a second while it is open (the renderer would take a
+        // frame each refresh: about half a core for the scene)
+        ctx.loop('MAIN', ROAD_FPS, () => {
+            const onRoad = pagesNow()[page] === 'Road', now = Date.now();
+            if (onRoad && now - roadAt < 1000 / ROAD_FPS - 4) return render(false);
+            if (onRoad) roadAt = now;
+            return render(onRoad);
+        });
         const redraw = () => { changed(); setTimeout(changed, 600); };
         ui.onVisible((name, on) => {
             if (name === 'MAIN' && on) { profiles.refresh(); redraw(); }

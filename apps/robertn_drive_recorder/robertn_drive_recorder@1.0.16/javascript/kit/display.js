@@ -244,9 +244,12 @@ class Display {
     _ring() {
         const tl = this._tabList();
         const tabs = tl.tabs.length > 1 || tl.settings >= 0 ? tl.tabs.map((x, i) => ({ k: 'tab:' + i, tab: i })) : [];
-        const scroll = this.pageScroll && this.onScroll ? [{ k: 'scroll', scroll: true }] : [];
+        // a list whose rows the controller goes through (cv.scroll.knob false): no place of its own, the page's
+        // targets in the order drawn (the app scrolls to the one the controller is on: onFocusTarget)
+        const rows = this.pageScroll && this.pageScroll.knob === false;
+        const scroll = this.pageScroll && this.onScroll && !rows ? [{ k: 'scroll', scroll: true }] : [];
         const tgts = (this.pageTargets || []).map((q) => ({ k: 'tgt:' + q.key, tgt: q }));
-        const top = this.pageScroll && this.pageScroll.y != null ? this.pageScroll.y : -Infinity;
+        const top = this.pageScroll && this.pageScroll.y != null && !rows ? this.pageScroll.y : -Infinity;
         const over = tgts.filter((p) => p.tgt.y + p.tgt.h <= top);
         return tabs.concat(over, scroll, tgts.filter((p) => over.indexOf(p) < 0), this.buttons().map((b) => ({ k: 'bar:' + b.id, bar: b.id })));
     }
@@ -412,6 +415,7 @@ class Display {
         this.focusTab = p && p.tab != null ? p.tab : null;
         this.focused = p && p.bar ? p.bar : null;
         if (this.focused) this._scroll();
+        if (p && p.tgt && this.onFocusTarget) try { this.onFocusTarget(p.tgt.key); } catch (e) { this.log.error('focus', e); }
     }
 
     /**

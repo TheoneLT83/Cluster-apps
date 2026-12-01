@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.16
+
+- The kit's controller hook for lists (Cluster functions 0.9.75); nothing changes here.
+
 ## 1.0.15
 
 - The kit's page scrolling, as in Cluster functions 0.9.67.
