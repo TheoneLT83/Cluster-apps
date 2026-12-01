@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.7.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.8.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // Subscribes, read-only, to every notification of every listed service and
 // keeps a count, the time and the latest value of each. Nothing is ever sent

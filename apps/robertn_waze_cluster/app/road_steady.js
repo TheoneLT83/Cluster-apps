@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.7.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.8.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The memory between frames.
 //
@@ -34,8 +34,6 @@ const TIME = {
     laneHold: 600,                           // ms a lane is kept after it was last reported
     light: 300, lightFast: 1000, lightHold: 400,
     idle: 1000,                              // ms without a frame after which everything starts afresh
-    mapHold: 2000,                           // ms the map's lanes stay where they were put while the car's lanes do not say where they go
-    mapClash: 1000, mapRest: 10000,          // ms traffic must contradict the map's lanes before they are dropped; and for how long
     farAgree: 600                            // ms the map's line must agree with the camera's before it is drawn; and disagree before it goes
 };
 // The road beyond what the camera sees, from the map's line: a point every `step` metres up to
@@ -43,7 +41,20 @@ const TIME = {
 // map's turn over the camera's reach may differ from the camera's own.
 const FARS = { step: 5, least: 115, most: 240, turn: 1.0, agree: 0.2, grow: 80, room: 30 };
 const GATE = { along: 4, alongShare: 0.2, across: 2, jumps: 3 };   // a step further than this is not followed at once
-const PAIR = { across: 1.6, along: 6, share: 0.35, keepAcross: 2.4, keepAlong: 9, keepShare: 0.5, votes: 2, lost: 8 };
+// BMW's scene is a picture for its own view, not a measurement: its program (SAbController) has
+// settings that squeeze distances so that far road users fit the view (xCompression...), that
+// carry a lost road user on by prediction (predictLostObjects) and that pull the one followed
+// into the own lane. Put beside the camera's list as it is, the same vehicle stands twice: where
+// the camera sees it, and nearer in the same lane, moving at another pace. So a road user of
+// BMW's is the camera's one (a twin) when it is in the same lane, `across` metres sideways
+// measured from the road's line, and stands where BMW's squeezing could have put it: no more
+// than `along` metres beyond the camera's, and nearer by no more than `along` metres plus,
+// beyond the first `near` metres, what a squeezing down to `squeeze` of the distance would make.
+// And in the car's own lane, beyond the patch right in front of the car that the camera cannot
+// see (`near` metres), nothing of BMW's is put in front of a road user the camera reports
+// there: the camera would have seen it. (Only in the own lane: beside it the camera can miss a
+// vehicle, and hiding real traffic would be the worse mistake.)
+const PAIR = { across: 1.6, along: 6, squeeze: 0.3, keepAcross: 2.4, keepAlong: 9, keepSqueeze: 0.2, votes: 2, lost: 8, near: 10 };
 const LANE = { narrow: 2.2, wide: 5.5, match: 1.2, usual: 3.5, most: 7 };
 const SHAPE = { car: [[3.2, 6], [1.5, 2.2], [1.1, 2.1]], van: [[4, 7.5], [1.7, 2.4], [1.7, 3]], truck: [[5, 20], [2, 2.6], [2.2, 4.2]],
     bus: [[8, 19], [2.2, 2.6], [2.6, 4.2]], bike: [[1.4, 2.6], [0.5, 1.1], [1, 1.9]], cyclist: [[1.2, 2.2], [0.4, 0.9], [1.2, 2]],
@@ -116,6 +127,17 @@ function measureLanes(m, usual) {
             });
         }
     }
+    // The car's lane detection knows two lanes on each side of its own, with their kind. The nearer one
+    // usually has a measured place (above). Where it has none, and for the one beyond it, the lane is put
+    // next to the last one at the usual width. Nothing is put beyond a hard shoulder.
+    const own = out.filter(l => Math.abs(l.y) < l.wide / 2)[0];
+    if (own && beside) [[1, beside.left, beside.leftNext], [-1, beside.right, beside.rightNext]].forEach(s => {
+        const dir = s[0], onSide = () => out.filter(l => (l.y - own.y) * dir > 0.5 * own.wide).sort((a, b) => Math.abs(a.y - own.y) - Math.abs(b.y - own.y));
+        const add = (after, info) => out.push({ y: after.y + dir * (after.wide / 2 + usual / 2), wide: usual, kind: kindOf(info) });
+        if (s[1] && s[1].exists && !onSide().length) add(own, s[1]);
+        const have = onSide();
+        if (s[2] && s[2].exists && have.length === 1 && have[0].kind !== 'shoulder') add(have[0], s[2]);
+    });
     // what cannot be a lane is left out: too narrow, too wide, or lying on another one
     const kept = [];
     out.filter(l => l.wide > LANE.narrow && l.wide < LANE.wide && Math.abs(l.y) < 30).sort((a, b) => Math.abs(a.y) - Math.abs(b.y)).forEach(l => {
@@ -136,6 +158,7 @@ class Steady {
     constructor(options) {
         const opts = options || {};
         this.car = opts.car || { len: 5, wid: 1.9 };
+        this.squeeze = [];   // BMW's distances against the camera's, per 10 m: a fact about the car, kept when the picture starts afresh
         this.reset(0);
     }
     reset(now) {
@@ -143,7 +166,7 @@ class Steady {
         this.road = { a: 0, c: 0, k: 0, reach: 40, bendSeen: 0, far: null };
         this.depth = FARS.least; this.farGood = 0; this.farBad = 0; this.farOk = false; this.farWhy = '';
         this.side = 1; this.sideWant = 0; this.sideVotes = 0;   // which side the traffic against is on: 1 the left
-        this.plan = null; this.mapOff = 0; this.clash = 0; this.mapWhy = '';
+        this.mapWhy = ''; this.twins = ''; this.rowUsed = null; this.rowWhy = '';
         this.lanes = []; this.edges = []; this.usual = LANE.usual;
         this.stamps = {}; this.travel = 0; this.leadKey = ''; this.leadWant = ''; this.leadSince = 0;
         this.light = { since: 0, seen: 0, value: null }; this.shown = {};
@@ -173,17 +196,19 @@ class Steady {
         const newCamera = this._fresh('camera', stamps.camera), newScene = this._fresh('scene', stamps.scene);
         this._follow('camera', m.camera || [], now, dt, newCamera, cold, nav);
         this._follow('scene', m.bmw ? m.bmw.objects.map(o => this._fromScene(o, m.bmw, road)) : [], now, dt, newScene, cold, nav);
-        this._pair();
+        this._pair(road);
         const users = this._users(road, now, nav);
         const lead = this._lead(m, users, now);
         users.forEach(u => { u.lead = !!lead && u.key === lead.key; });
-        const fromMap = this.lanes.filter(l => l.map && l.alpha > 0);
         return { road: Object.assign(road, { lanes: this.lanes.map(l => ({ y: l.y, wide: l.wide, kind: l.kind, guess: !!l.guess, map: !!l.map, to: typeof l.to === 'number' ? l.to : null,
             own: !l.guess && Math.abs(l.y) < l.wide / 2, alpha: l.alpha })),
             edges: this._edges(m, now) }), users: users, lead: lead, light: this._light(m, now, nav), travel: this.travel, speed: speed, cold: cold,
-            // how far the road is drawn, and what of it comes from the map (for the details view's small print)
-            depth: this.depth, mapped: { mine: fromMap.filter(l => l.kind === 'same').length, against: fromMap.filter(l => l.kind === 'oncoming').length,
-                divider: fromMap.some(l => l.kind === 'median'), line: !!this.road.far, why: this.mapWhy, lineWhy: this.farWhy } };
+            // how far the road is drawn, what of it comes from the map, and how BMW's list of road users was used (for the details view's small print)
+            depth: this.depth, mapped: { divider: this.lanes.some(l => l.kind === 'median' && l.alpha > 0), line: !!this.road.far, why: this.mapWhy, lineWhy: this.farWhy },
+            twins: this.twins,
+            // the navigation's lane row: what was drawn from it, and its arrows for the lanes drawn
+            guided: m.nav && m.nav.row ? { used: !!this.rowUsed, added: this.rowUsed ? this.rowUsed.added : 0, car: this.rowUsed ? this.rowUsed.car : null,
+                how: this.rowUsed ? this.rowUsed.how : '', why: this.rowWhy } : null, guide: this._guide() };
     }
     // The road beyond the camera's reach, from the map's line. The map is believed only where it
     // agrees with what the camera sees: over the camera's own reach the two must turn alike.
@@ -248,70 +273,95 @@ class Steady {
         });
         return out;
     }
-    // The lanes the navigation's map adds to the ones the car reports. The map says how many lanes
-    // there are each way on this stretch (m.ahead.here, from ahead.js); the car says which lanes it
-    // sees and of what kind. Put together:
-    // - Lanes the car's way that the car does not report are added on the side where the road is
-    //   still open. A side is closed where the car reports a lane against or a hard shoulder
-    //   there, or where the line at the edge of its last lane is yellow or double (towards the
-    //   traffic against) or a road edge (away from it).
-    // - Beyond the lanes the car's way come the lanes against, or a divider where the map says the
-    //   road has one.
-    // - Where the car sees more lanes its way than the map has, or the road closed on both sides,
-    //   the car is believed and no lane its way is added.
-    // - Without a sign of where the road ends, nothing is added (what was added stays for a moment).
-    // A lane from the map is drawn like a reported one but no vehicle is pulled into it.
-    _mapped(seen, m, now) {
+    // What the car's own data says of one side of its lane (`dir` 1: the left): how many lanes its way
+    // lie there, where the last of them ends, and what, if anything, shows that the car's side of the
+    // road ends there: a lane against or a hard shoulder, a yellow or double line or the road's edge,
+    // or the car being sure that no lane lies beyond.
+    _side(seen, own, dir, m) {
+        const rest = seen.filter(l => l !== own && (l.y - own.y) * dir > 0).sort((p, q) => Math.abs(p.y - own.y) - Math.abs(q.y - own.y));
+        let n = 0, edge = own.y + dir * own.wide / 2, ends = '';
+        for (let i = 0; i < rest.length && !ends; i++) { if (rest[i].kind === 'same') { n++; edge = rest[i].y + dir * rest[i].wide / 2; } else ends = rest[i].kind; }
+        if (!ends) {
+            const lines = m.lanes || [], b = m.beside || null;
+            const line = lines.filter(l => typeof l.y0 === 'number' && Math.abs(l.y0 - edge) < 0.9).sort((p, q) => Math.abs(p.y0 - edge) - Math.abs(q.y0 - edge))[0] || null;
+            const said = b ? [dir > 0 ? b.left : b.right, dir > 0 ? b.leftNext : b.rightNext][n] || null : null;
+            if (line && (line.colour === 'YELLOW' || /DOUBLE|EDGE|CURB/.test(line.type || ''))) ends = 'line';
+            else if (said && said.sure !== null && said.sure < 0.2) ends = 'no lane';
+        }
+        return { n: n, edge: edge, ends: ends };
+    }
+    // The navigation's lane row (m.nav.row, from scene.js). While route guidance shows the lanes
+    // before a turn or an exit, it lists every lane the car's way and says which of them the car is
+    // in. That is more than the car's sensors give (two lanes on each side), so the lanes the row
+    // has and the car does not report are added, at the usual width.
+    // - Which lane of the row the car is in comes from the navigation. Where it does not say, the
+    //   car's own data places it: by the side on which its part of the road is seen to end.
+    // - The row is used only while it fits what the car reports: not fewer lanes on a side than the
+    //   car sees there, and no more where the car sees the road end. Else nothing is added: the row
+    //   may describe the road further ahead, where lanes have been added or dropped.
+    // A lane from the row is drawn like one from the map: a shade darker, and no vehicle is pulled into it.
+    _guided(seen, m) {
+        const row = m.nav && m.nav.row;
+        this.rowUsed = null; this.rowWhy = '';
+        if (!row || !row.lanes.length) return [];
+        const own = seen.filter(l => l.kind === 'same' && Math.abs(l.y) < l.wide / 2)[0];
+        if (!own) { this.rowWhy = 'the car reports no lane of its own'; return []; }
+        const left = this._side(seen, own, 1, m), right = this._side(seen, own, -1, m), count = row.lanes.length;
+        let car = row.car, how = 'as the navigation says';
+        if (car === null) {
+            if (left.ends && !row.moreLeft) { car = left.n; how = 'by the road\'s end on the left'; }
+            else if (right.ends && !row.moreRight) { car = count - 1 - right.n; how = 'by the road\'s end on the right'; }
+            else { this.rowWhy = 'which lane of the row the car is in is not known'; return []; }
+        }
+        const wantLeft = car, wantRight = count - 1 - car;
+        const fits = car >= 0 && car < count && (left.n <= wantLeft || row.moreLeft) && (right.n <= wantRight || row.moreRight) &&
+            !(left.n < wantLeft && left.ends) && !(right.n < wantRight && right.ends);
+        if (!fits) { this.rowWhy = 'the row does not fit the lanes the car reports'; return []; }
+        const w = this.usual, out = [];
+        for (let i = left.n; i < wantLeft; i++) out.push({ y: left.edge + (i - left.n + 0.5) * w, wide: w, kind: 'same', map: true });
+        for (let i = right.n; i < wantRight; i++) out.push({ y: right.edge - (i - right.n + 0.5) * w, wide: w, kind: 'same', map: true });
+        this.rowUsed = { car: car, how: how, added: out.length, endsLeft: !row.moreLeft, endsRight: !row.moreRight, lanes: row.lanes };
+        return out;
+    }
+    // Which drawn lane each lane of the row is, for the arrows on the road: counted from the car's own lane.
+    _guide() {
+        const used = this.rowUsed;
+        if (!used) return [];
+        const same = this.lanes.filter(l => l.kind === 'same' && !l.guess).sort((p, q) => q.y - p.y), own = same.findIndex(l => Math.abs(l.y) < l.wide / 2);
+        if (own < 0) return [];
+        return used.lanes.map((r, j) => { const l = same[own + j - used.car]; return l ? { y: l.y, wide: l.wide, alpha: l.alpha, take: r.take, other: r.other, on: r.on, info: r.info } : null; }).filter(Boolean);
+    }
+    // The one thing the navigation's map adds to the lanes: a divider. The map gives an app no lane
+    // count, only the kind of road (m.ahead.here, from ahead.js). Where it says the two directions
+    // are kept apart, and it is known where the car's side of the road ends towards the traffic
+    // against (a yellow or double line or the road's edge at its last lane there, the car being sure
+    // that no lane lies beyond it, or the navigation's lane row ending there), a strip is drawn
+    // there as the divider. Without such a sign nothing is drawn: there may be more lanes than the
+    // car reports.
+    _divider(seen, m) {
         const here = m.ahead && m.ahead.here;
         this.mapWhy = '';
         if (!here) return [];
-        if (now < this.mapOff) { this.mapWhy = 'traffic contradicted the map\'s lanes: left out for a moment'; return []; }
-        if (typeof here.mine !== 'number' || here.mine < 1 || here.mine > 6) { this.mapWhy = here.how === 'unclear' ? 'the map\'s lane count is not understood yet' : here.known ? 'the map has no lane count here' : 'not asked yet'; return []; }
+        if (!here.known) { this.mapWhy = 'not asked yet'; return []; }
+        if (!(here.oneway && here.divided)) return [];
         const own = seen.filter(l => l.kind === 'same' && Math.abs(l.y) < l.wide / 2)[0];
         if (!own) { this.mapWhy = 'the car reports no lane of its own'; return []; }
+        // which side the traffic against is on: the left, until the car has reported lanes against on the right for a while
         seen.forEach(l => {
             if (l.kind !== 'oncoming') return;
             const s = l.y > own.y ? 1 : -1;
             if (s === this.sideWant) { if (++this.sideVotes >= 10) this.side = s; } else { this.sideWant = s; this.sideVotes = 1; }
         });
-        const side = this.side, w = this.usual, lines = m.lanes || [];
-        const lineAtEdge = y => lines.filter(l => typeof l.y0 === 'number' && Math.abs(l.y0 - y) < 0.9).sort((a, b) => Math.abs(a.y0 - y) - Math.abs(b.y0 - y))[0] || null;
-        // from the own lane outwards on one side: the lanes the car's way, and what ends them
-        const walk = dir => {
-            const rest = seen.filter(l => l !== own && (l.y - own.y) * dir > 0).sort((a, b) => Math.abs(a.y - own.y) - Math.abs(b.y - own.y));
-            let n = 0, edge = own.y + dir * own.wide / 2, closed = '';
-            for (let i = 0; i < rest.length && !closed; i++) { if (rest[i].kind === 'same') { n++; edge = rest[i].y + dir * rest[i].wide / 2; } else closed = rest[i].kind; }
-            return { same: n, edge: edge, closed: closed };
-        };
-        const inner = walk(side), outer = walk(-side), innerLine = lineAtEdge(inner.edge), outerLine = lineAtEdge(outer.edge);
-        if (!inner.closed && innerLine && (innerLine.colour === 'YELLOW' || /DOUBLE/.test(innerLine.type || ''))) inner.closed = 'line';
-        if (!outer.closed && outerLine && /EDGE|CURB/.test(outerLine.type || '')) outer.closed = 'edge';
-        const sameSeen = 1 + inner.same + outer.same, mine = here.mine;
-        if (sameSeen < mine && !inner.closed && !outer.closed && outerLine && outerLine.type === 'SOLID') outer.closed = 'solid line';
-        let gapIn = null, gapOut = null;
-        if (sameSeen >= mine || (inner.closed && outer.closed)) { gapIn = 0; gapOut = 0; }
-        else if (inner.closed) { gapIn = 0; gapOut = mine - sameSeen; }
-        else if (outer.closed) { gapOut = 0; gapIn = mine - sameSeen; }
-        if (gapIn === null) {
-            const old = this.plan;
-            if (!(old && now - old.at < TIME.mapHold && old.mine === mine && old.seen === sameSeen)) { this.mapWhy = 'the car\'s lanes do not say where the road ends'; return []; }
-            gapIn = old.gapIn; gapOut = old.gapOut;
-        } else this.plan = { gapIn: gapIn, gapOut: gapOut, mine: mine, seen: sameSeen, at: now };
-        const out = [], to = typeof here.to === 'number' ? here.to : null, add = (centre, kind, wide) => out.push({ y: centre, wide: wide || w, kind: kind, map: true, guess: kind === 'median', to: to });
-        for (let i = 0; i < gapIn; i++) add(inner.edge + side * (i + 0.5) * w, 'same');
-        for (let i = 0; i < gapOut; i++) add(outer.edge - side * (i + 0.5) * w, 'same');
-        // beyond the lanes the car's way: the lanes against, or a divider
-        const against = seen.filter(l => l.kind === 'oncoming' && (l.y - own.y) * side > 0);
-        let edge = inner.edge + side * gapIn * w;
-        against.forEach(l => { if ((l.y + side * l.wide / 2 - edge) * side > 0) edge = l.y + side * l.wide / 2; });
-        if (inner.closed === 'shoulder') return out;
-        if (here.oneway) { if (here.divided && !against.length) add(edge + side * 1.2, 'median', 2); }
-        else if (typeof here.against === 'number') for (let i = against.length; i < Math.min(here.against, 4); i++) add(edge + side * (i - against.length + 0.5) * w, 'oncoming');
-        return out;
+        const side = this.side, inner = this._side(seen, own, side, m), used = this.rowUsed;
+        if (inner.ends === 'oncoming') { this.mapWhy = 'the car reports a lane against on that side'; return []; }
+        if (inner.ends === 'shoulder') { this.mapWhy = 'a hard shoulder lies on that side'; return []; }
+        if (!inner.ends && !(used && (side > 0 ? used.endsLeft : used.endsRight))) { this.mapWhy = 'the car\'s lanes do not say where the road ends'; return []; }
+        return [{ y: inner.edge + side * 1.2, wide: 2, kind: 'median', map: true, guess: true, to: typeof here.to === 'number' ? here.to : null }];
     }
     _lanes(m, now, dt, cold) {
         const seen = measureLanes(m, this.usual), f = blend(dt, TIME.lane), taken = [];
-        this._mapped(seen, m, now).forEach(z => seen.push(z));
+        this._guided(seen, m).forEach(z => seen.push(z));
+        this._divider(seen, m).forEach(z => seen.push(z));
         this._guessed(seen).forEach(g => seen.push(g));
         seen.forEach(z => {
             let best = null, off = LANE.match;
@@ -374,7 +424,7 @@ class Steady {
     _fromScene(o, bmw, road) {
         const back = o.speed !== null && o.speed < -2;
         return { id: o.id, kind: o.look, label: o.label, x: o.x, y: o.y + pathAt(road, o.x), dist: o.x, yaw: (back ? Math.PI : 0) + Math.atan(slopeAt(road, o.x)),
-            len: o.len || 0, wid: o.wid || 0, hgt: o.hgt || 0, tube: o.lane !== null && o.lane === bmw.egoLane ? 'OBJECT_IN_EGO_LANE' : '',
+            len: o.len || 0, wid: o.wid || 0, hgt: o.hgt || 0, tube: o.lane === null || bmw.egoLane === null ? '' : o.lane === bmw.egoLane ? 'OBJECT_IN_EGO_LANE' : 'OBJECT_IN_ANOTHER_LANE',
             state: o.speed === null ? '' : Math.abs(o.speed) > 0.5 ? 'moving' : 'stopped', oncoming: back, crossing: false,
             speed: o.speed === null ? null : Math.abs(o.speed), brake: 0, flash: '', mark: o.mark, sure: null };
     }
@@ -451,69 +501,110 @@ class Steady {
         if (now - t.wantSince >= TIME.relabel) { t.kind = kind; t.label = z.label || ''; t.wantKind = ''; }
     }
     // The camera's road users and BMW's are two lists of the same traffic. A pair is made after the
-    // two have been close twice running and kept until they have been clearly apart for a while.
-    _pair() {
+    // two have fitted twice running (PAIR, above) and kept until they have clearly not fitted for a
+    // while. Where several fit, the best fit is paired first.
+    _pair(road) {
         const tracks = this.tracks, keys = Object.keys(tracks), cameras = keys.filter(k => tracks[k].source === 'camera');
-        const taken = {};
+        const flat = t => t.y - pathAt(road, t.x);   // sideways from the road's line, so that a bend does not pull a pair apart
+        const fits = (c, s, across, along, squeeze) => Math.abs(flat(c) - flat(s)) <= across && s.x <= c.x + along &&
+            c.x <= s.x + along + Math.max(0, s.x - PAIR.near) * (1 / squeeze - 1);
+        const taken = {}, open = [];
         keys.forEach(k => { const t = tracks[k]; if (t.source === 'scene' && t.pair && tracks[t.pair]) taken[t.pair] = true; });
         keys.filter(k => tracks[k].source === 'scene').forEach(k => {
             const s = tracks[k];
             if (s.pair) {
                 const c = tracks[s.pair];
-                const near = c && Math.abs(c.y - s.y) <= PAIR.keepAcross && Math.abs(c.x - s.x) <= Math.max(PAIR.keepAlong, PAIR.keepShare * Math.abs(c.x));
                 if (!c) { s.pair = ''; s.apart = 0; }
-                else if (near) s.apart = 0;
+                else if (fits(c, s, PAIR.keepAcross, PAIR.keepAlong, PAIR.keepSqueeze)) { s.apart = 0; this._learn(c, s); }
                 else if (++s.apart > PAIR.lost) { delete taken[s.pair]; s.pair = ''; s.apart = 0; }
-                if (s.pair) return;
             }
-            let best = '', off = Infinity;
-            cameras.forEach(ck => {
-                const c = tracks[ck], dx = Math.abs(c.x - s.x), dy = Math.abs(c.y - s.y);
-                if (taken[ck] || dy > PAIR.across || dx > Math.max(PAIR.along, PAIR.share * Math.abs(c.x)) || dx + dy >= off) return;
-                best = ck; off = dx + dy;
-            });
+            if (!s.pair) open.push(k);
+        });
+        // every way one of BMW's could be one of the camera's, the best fit first: by BMW's distance as the camera would measure it
+        const options = [];
+        open.forEach(k => cameras.forEach(ck => {
+            const s = tracks[k], c = tracks[ck];
+            if (!taken[ck] && fits(c, s, PAIR.across, PAIR.along, PAIR.squeeze)) options.push({ s: k, c: ck, d: Math.abs(c.x - this._true(s.x)) + Math.abs(flat(c) - flat(s)) });
+        }));
+        options.sort((p, q) => p.d - q.d);
+        const got = {}, used = {};
+        options.forEach(o => { if (got[o.s] === undefined && !used[o.c]) { got[o.s] = o.c; used[o.c] = true; } });
+        open.forEach(k => {
+            const s = tracks[k], best = got[k] || '';
             if (!best) { s.want = ''; s.votes = 0; return; }
             if (s.want === best) s.votes++; else { s.want = best; s.votes = 1; }
             if (s.votes >= PAIR.votes) { s.pair = best; taken[best] = true; s.want = ''; s.votes = 0; s.apart = 0; }
         });
+    }
+    // How BMW's distances compare with the camera's, read off every road user that is in both
+    // lists: one factor for each 10 m of BMW's distance. 1 where BMW does not squeeze.
+    _learn(c, s) {
+        if (!(s.x > 8 && c.x > 8) || this.last - c.seen > 200 || this.last - s.seen > 200) return;
+        const i = Math.min(9, Math.floor(s.x / 10)), r = clamp(c.x / s.x, 0.7, 4), old = this.squeeze[i];
+        this.squeeze[i] = old === undefined ? r : old + (r - old) * 0.03;
+    }
+    // A distance of BMW's as the camera would measure it, by those factors. Used for a road user only BMW has.
+    _true(x) {
+        if (!(x > 8)) return x;
+        const known = [];
+        for (let i = 0; i < 10; i++) if (this.squeeze[i] !== undefined) known.push([i * 10 + 5, this.squeeze[i]]);
+        if (!known.length) return x;
+        const last = known[known.length - 1];
+        if (x <= known[0][0]) return x * (1 + (known[0][1] - 1) * clamp((x - 8) / Math.max(1, known[0][0] - 8), 0, 1));
+        if (x >= last[0]) return x * last[1];
+        for (let i = 1; i < known.length; i++) {
+            const p = known[i - 1], q = known[i];
+            if (x <= q[0]) return x * (p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]));
+        }
+        return x;
     }
     // What is drawn: each followed road user, in its lane and pointing along it where that is the
     // likely truth, without the ones that cannot be.
     _users(road, now, nav) {
         const tracks = this.tracks, keys = Object.keys(tracks), partner = {};
         keys.forEach(k => { const t = tracks[k]; if (t.source === 'scene' && t.pair && tracks[t.pair]) partner[t.pair] = t; });
+        const flat = t => t.y - pathAt(road, t.x), seen = keys.map(k => tracks[k]).filter(t => t.source === 'camera' && t.shown);
+        const mine = this.lanes.filter(l => !l.guess && Math.abs(l.y) < l.wide / 2)[0], half = mine ? mine.wide / 2 : this.usual / 2;   // half the own lane's width
         const out = [];
-        let clash = false;
+        let twins = 0, alone = 0, left = 0;
         keys.forEach(k => {
             const t = tracks[k];
+            if (t.source === 'scene' && t.pair && tracks[t.pair]) { twins++; return; }   // its camera twin is drawn instead
+            let x = t.x, at = t.y, dist = t.dist;
+            if (t.source === 'scene') {
+                // in the own lane, beyond the patch the camera cannot see, nothing of BMW's stands in front of a road user the camera reports there
+                if (t.x > PAIR.near && Math.abs(flat(t)) < half && seen.some(c => c.x > t.x && Math.abs(flat(c)) < half && Math.abs(flat(c) - flat(t)) <= PAIR.across)) { left++; return; }
+                alone++;
+                // only BMW has it: its distance is set right by what the pairs have shown of BMW's squeezing
+                x = this._true(t.x); at = flat(t) + pathAt(road, x); dist = this._true(t.dist);
+            }
             if (t.alpha <= 0) return;
-            if (t.source === 'scene' && t.pair && tracks[t.pair]) return;   // its camera twin is drawn instead
             const twin = partner[k] || null, kind = t.kind, person = isPerson(kind);
-            let y = t.y, yaw = t.yaw;
-            const along = Math.atan(slopeAt(road, t.x)) + (t.oncoming ? Math.PI : 0);
+            let y = at, yaw = t.yaw;
+            const along = Math.atan(slopeAt(road, x)) + (t.oncoming ? Math.PI : 0);
             // the lane it is in: the one it was in while it stays near it, else the nearest
-            const centre = l => l.y + pathAt(road, t.x);
-            let lane = t.lane && this.lanes.indexOf(t.lane) >= 0 && Math.abs(t.y - centre(t.lane)) < t.lane.wide / 2 + 0.8 ? t.lane : null;
-            if (!lane) lane = this.lanes.filter(l => l.kind !== 'median' && Math.abs(t.y - centre(l)) < l.wide / 2 + 0.3).sort((a, b) => Math.abs(t.y - centre(a)) - Math.abs(t.y - centre(b)))[0] || null;
+            const centre = l => l.y + pathAt(road, x);
+            let lane = t.lane && this.lanes.indexOf(t.lane) >= 0 && Math.abs(at - centre(t.lane)) < t.lane.wide / 2 + 0.8 ? t.lane : null;
+            if (!lane) lane = this.lanes.filter(l => l.kind !== 'median' && Math.abs(at - centre(l)) < l.wide / 2 + 0.3).sort((p, q) => Math.abs(at - centre(p)) - Math.abs(at - centre(q)))[0] || null;
             t.lane = lane;
             const turned = Math.abs(wrap(t.yaw - along));
-            // what cannot be: a vehicle that drives the car's way in a lane the map calls against, or the other way round
-            if (lane && lane.map && t.shown && !person && !t.crossing && t.state === 'moving' && Math.abs(t.y - centre(lane)) < lane.wide / 2 - 0.4 && (lane.kind === 'oncoming') !== !!t.oncoming) clash = true;
+            // the car's own word that it is in another lane than the car's: it is then not drawn into the own lane
+            const tube = t.tube || (twin ? twin.tube : ''), elsewhere = !!lane && Math.abs(lane.y) < lane.wide / 2 && /NEXT|ANOTHER/.test(tube);
             if (lane && !person && !t.crossing && turned < 0.6) {
                 // kept inside its lane unless it is moving across, and pointing along the lane
                 const moving = Math.abs(t.vy) > 0.8 || (t.flash === 'left' || t.flash === 'right');
-                if (!moving && !lane.guess && !lane.map) { const off = t.y - centre(lane), room = Math.max(0.15, (lane.wide - t.wid) / 2 - 0.1); y = centre(lane) + room * Math.tanh(off / room); }
+                if (!moving && !lane.guess && !lane.map && !elsewhere) { const off = at - centre(lane), room = Math.max(0.15, (lane.wide - t.wid) / 2 - 0.1); y = centre(lane) + room * Math.tanh(off / room); }
                 const d = wrap(t.yaw - along);
                 yaw = along + (Math.abs(d) <= 0.1 ? 0 : d - (d > 0 ? 0.1 : -0.1));
             } else if (!person && !t.crossing && turned < 0.12) yaw = along;
-            out.push({ key: k, id: t.id, source: t.source, kind: kind, label: t.label, x: t.x, y: y, yaw: yaw, len: t.len, wid: t.wid, hgt: t.hgt,
-                dist: t.dist, speed: t.speed !== null ? t.speed : twin ? twin.speed : null, state: t.state, oncoming: t.oncoming, crossing: t.crossing,
-                brake: t.brake, flash: t.flash, tube: t.tube || (twin ? twin.tube : ''), mark: t.mark || (twin ? twin.mark : ''),
+            out.push({ key: k, id: t.id, source: t.source, kind: kind, label: t.label, x: x, y: y, yaw: yaw, len: t.len, wid: t.wid, hgt: t.hgt,
+                dist: dist, speed: t.speed !== null ? t.speed : twin ? twin.speed : null, state: t.state, oncoming: t.oncoming, crossing: t.crossing,
+                brake: t.brake, flash: t.flash, tube: tube, mark: t.mark || (twin ? twin.mark : ''),
                 alpha: t.alpha, age: now - t.first, lane: lane ? this.lanes.indexOf(lane) : -1, track: t });
         });
-        // traffic that contradicts the map's lanes for a second: the lanes are wrong here, and are left out for a while
-        this.clash = clash ? this.clash + (this.dt || 0) * 1000 : Math.max(0, this.clash - (this.dt || 0) * 1000);
-        if (this.clash >= TIME.mapClash) { this.mapOff = now + TIME.mapRest; this.clash = 0; this.plan = null; }
+        // for the small print: how BMW's list was used, and BMW's distances against the camera's
+        const factors = [1, 3, 5, 7].filter(i => this.squeeze[i] !== undefined).map(i => 'x' + (Math.round(this.squeeze[i] * 10) / 10) + ' at ' + (i * 10 + 5) + ' m');
+        this.twins = twins + alone + left ? twins + ' the camera has too, ' + alone + ' only BMW has, ' + left + ' left out' + (factors.length ? ' | BMW\'s distances against the camera\'s: ' + factors.join(', ') : '') : '';
         // what cannot be: a road user inside the own car, or two in one place (the camera's and the older one stay)
         const car = this.car, mid = 0.6 - car.len / 2;
         const rank = u => (u.source === 'camera' ? 0 : 1) * 1e9 - u.age;

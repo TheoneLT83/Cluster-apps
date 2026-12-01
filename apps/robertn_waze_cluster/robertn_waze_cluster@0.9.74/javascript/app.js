@@ -351,7 +351,8 @@ async function background(bg) {
             : a === 'ev' ? ok(['power', 'soc']) : [];
         return withAuto(l, panelManual(), PANEL_MAX);
     };
-    const panelOn = () => settings.get('clusterPanel') !== false && ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing';
+    // nothing of ours on the cluster while the car is locked and left: a layer held there keeps the cluster awake
+    const panelOn = () => settings.get('clusterPanel') !== false && !more.left() && ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing';
     const panelItems = (kinds) => {
         const d = car.data(), real = d && !d.demo ? d : {};
         const val = (label, v, text, cold) => ({ kind: 'value', label, text: G.isNum(v) ? text : '--', cold: G.isNum(v) && !!cold });
@@ -390,7 +391,7 @@ async function background(bg) {
         picN: 0, peak: { kw: 0, nm: 0 }, tick: null, alert: null, dismissed: null };
     const fullPages = () => FULL_ITEMS.filter(([, key]) => settings.get(key) !== false).map(([p]) => p);
     const fullOn = () => {
-        if (settings.get('clusterFull') !== true) return false;
+        if (settings.get('clusterFull') !== true || more.left()) return false;
         if (ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing') { full.since = Date.now(); return true; }
         return !!full.map && Date.now() - full.since < FULL_HOLD_MS;
     };
@@ -595,7 +596,7 @@ async function background(bg) {
     // the car's own speed (a mileage blocker leaves it alone), with the setting realSpeed
     const speedNow = () => { const d = car.data(); return settings.get('realSpeed') && d && !d.demo && G.isNum(d.speed) ? Math.round(d.speed) : null; };
     // Displays on HUD off: nothing of ours on the HUD, which the renderer then gives back to BMW's own layout
-    const toHud = () => (settings.get('hudOn') === false || !hudOk() || given() ? hud.update({ turn: {}, gear: null, map: mapNow(), showTurn: false, showGear: false,
+    const toHud = () => (settings.get('hudOn') === false || !hudOk() || given() || more.left() ? hud.update({ turn: {}, gear: null, map: mapNow(), showTurn: false, showGear: false,
         data: [], speed: null }) : hud.update({
         turn: turns.state(), gear: gearNow(), gearHot: gearHot(), map: mapNow(),
         showTurn: !!settings.get('hudTurn'), showGear: !!settings.get('hudGear'), data: dataNow(false), speed: speedNow(),

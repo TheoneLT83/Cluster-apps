@@ -388,6 +388,19 @@
         "nextIntersection": "s"
       }
     },
+    "de.bmw.infotainment.LaneGuiding": {
+      "instances": "1",
+      "attributes": {
+        "extendedLaneGuiding": "s",
+        "laneGuiding": "s"
+      }
+    },
+    "de.bmw.infotainment.FeedbackLaneGuiding": {
+      "instances": "1",
+      "broadcasts": [
+        "correctionDataLaneGuiding"
+      ]
+    },
     "de.bmw.infotainment.vehicle.CDS2": {
       "instances": "1",
       "attributes": {

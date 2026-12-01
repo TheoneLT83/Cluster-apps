@@ -54,7 +54,8 @@ class RoadPage {
         picture.trail = this.trail ? this.trail.list() : [];
         picture.asked = null; picture.frame = ''; picture.road = null; picture.ahead = null;
         const memory = this.steady, seen = memory.update(picture, now);
-        picture.mapped = seen ? seen.mapped : null;
+        picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : '';
+        picture.guided = seen ? seen.guided : null;
         if (seen) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s) }), now, false);
         else scene.drawScene(cv, picture, now);
     }

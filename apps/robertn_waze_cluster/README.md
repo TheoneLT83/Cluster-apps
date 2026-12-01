@@ -188,7 +188,7 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | `src/logs_control.js` | the logs socket client |
 | `src/i18n.js`, `src/locales.js`, `locales/<code>.json` | the clients' words; the languages, written by `tools/gen_locales.js` |
 | `src/qrcodegen.js` | Project Nayuki's QR code generator (MIT, `LICENSE-qrcodegen.txt`) |
-| `app/road_*.js` (but `road_page.js`) | Raslin777's Road Sight 0.7.0 (MIT, `LICENSE-road-sight.txt`): the Road page's scene |
+| `app/road_*.js` (but `road_page.js`) | Raslin777's Road Sight 0.8.0 (MIT, `LICENSE-road-sight.txt`): the Road page's scene |
 | `app/full_map.js` | the fullscreen map's pages and corner readings, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0, as this app) |
 | `tools/` | stage, build, fakes, tests, icon |
 | `robertn_waze_cluster@<version>/` | the package tree (`tools/stage.js`) |

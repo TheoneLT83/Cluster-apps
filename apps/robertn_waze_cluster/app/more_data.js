@@ -15,6 +15,7 @@
  *              (KombiIF.timeDateUTC: statusTimeZonesId, a CommonTypes.TimeZone, and summer time when
  *              offsetWintertimeSummertimeUTC is 1); without it the head unit's own clock
  *   driveTime() 'H:MM' since the head unit started (the car switched on)
+ *   left()     true while the car is locked and left (VehicleCondition parked or standby, nobody in it)
  *
  *   const m = new MoreData({ signals, log, diag }); m.start(); m.on('change', fn), m.on('inUse', fn) (the car in use again after it was locked and left)
  */
@@ -80,6 +81,7 @@ class MoreData extends EventEmitter {
                 this.log.info(this._left ? 'the car is locked and left: the gearbox unit is not asked, so it can sleep'
                     : 'the car is in use again');
                 if (!this._left) this.emit('inUse');
+                this.emit('change');
             },
         });
         watch(BASIC, {
@@ -134,6 +136,7 @@ class MoreData extends EventEmitter {
         if (!p) return [];
         return Object.keys(p).filter((w) => isNum(p[w]) && (t && isNum(t[w]) ? p[w] <= t[w] - LOW_BAR : p[w] < MIN_BAR));
     }
+    left() { return this._left; }
     gearbox() { return this._gear; }
     range() { return this._range; }
     clock() {

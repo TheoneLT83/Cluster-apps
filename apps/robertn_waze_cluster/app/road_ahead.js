@@ -1,33 +1,44 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.7.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.8.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The road ahead as the navigation's map has it.
 //
 // The head unit's map service (see mapask.js) answers, link by link, what the map holds for the
-// road the car is expected to take: how many lanes there are in each direction, whether traffic
-// runs one way or both, the road's type and its shape. A link is one stretch of road between two
-// junctions. This module
+// road the car is expected to take. A link is one stretch of road between two junctions. This
+// module
 //   - keeps the answers (Book),
 //   - keeps track of where on that road the car is (Place), and
-//   - puts the two together (read) as plain values: the lanes your way and against on this
-//     stretch, the stretches ahead, and the road's line in metres.
+//   - puts the two together (read) as plain values: whether traffic runs one way or both on this
+//     stretch and whether a divider keeps it apart, the stretches ahead, and the road's line in
+//     metres.
 //
-// Nothing here has run on a car. What is assumed, and how the app checks itself:
+// What an app can ask for is nine things, and a lane count is not one of them. That is read off
+// the map program itself (mapdataservice, firmware 21-07): it puts the number an app sends through
+// a table of nine entries and takes every other number as "invalid". The test car agreed on
+// 2026-11-30: asked for the numbers 1 to 35 it sent 1 2 3 4 5 6 7 9 for a stretch, and nothing for
+// the numbers versions 0.6.0 to 0.7.0 asked about (12 to 31, taken from the program's own, longer
+// list). So the lanes are drawn from what the car itself sees (steady.js); the map gives the kind
+// of road and its line.
+//
+// Seen on the car: the path arrives (52 links, 3.2 km), every question is answered, the lengths
+// fit centimetres, and the distance counted from the car's speed comes to 0.93 of the map's
+// lengths. Not seen yet: any value of an answer. How each value is written is therefore still
+// assumed, and the Map page shows all of them as sent.
 // - Lengths are whole numbers without a unit. The unit is read off the shape points where there
 //   are any (a link's length against the length of its line), else off the path's total, which
 //   the service keeps at 3 km or more.
-// - A lane count carries a mark: for the link's positive direction, its negative one, or both.
-//   A count marked for one direction is taken as that. A count marked "both" could mean "this
-//   many each way" or "this many in all": it is used only once that is clear (see lanesOf).
 // - The place on the path is counted from the moment the path's first link changes, at the speed
-//   BMW's scene reports. Before the first change it comes from the navigation's "offset" of the
-//   current link, taken as a share (0 to 1) of the link along its positive direction.
+//   BMW's scene reports. The navigation's "offset" of the current link is not that place: on the
+//   test car it stood at 163.894 while the car was 75 m into a stretch of 164 m. It is shown as
+//   sent and used only if it is a share (0 to 1), which it was not.
 // No position leaves this module: the line is in metres from its own first point, and what it
 // hands on for the Map page holds neither coordinates nor link numbers. (The app's page for the
 // map service itself lists every value as sent, as for any service; nothing of it is logged.)
 const { oneLine } = require('./road_flatten.js');
 
-const ID = { lanes: 17, laneType: 16, laneLinks: 15, shape: 22, travel: 31, street: 28, light: 30, round: 20, ramp: 19, side: 12, curve: 10 };
+const ATTRIBUTE = { 1: 'StreetType', 2: 'FunctionalRoadClass', 3: 'TravelDirection', 4: 'AverageSpeedMap', 5: 'AverageSpeedWithTraffic',
+    6: 'SpeedLimit', 7: 'ShapePoints', 8: 'DangerousCurve', 9: 'TrafficLight' };
+const ID = { street: 1, frc: 2, travel: 3, speedMap: 4, speedTraffic: 5, limit: 6, shape: 7, curve: 8, light: 9 };
 const STREET = { 1: 'RAIL', 2: 'TRAFFIC_CALMED_ZONE_BOTH_DIRECTIONS', 3: 'TRAFFIC_CALMED_ZONE_ONEWAY', 4: 'RESIDENTAL_AREA_BOTH_DIRECTIONS',
     5: 'RESIDENTAL_AREA_ONEWAY', 6: 'URBAN_BOTH_DIRECTIONS', 7: 'URBAN_ONEWAY', 8: 'URBAN_WITH_DIVIDING', 9: 'CITY_MOTORWAY',
     10: 'CITY_MOTORWAY_WITH_DIVIDING', 11: 'HIGHWAY', 12: 'HIGHWAY_WITH_DIVIDING', 13: 'FEDERAL_HIGHWAY', 14: 'FEDERAL_HIGHWAY_WITH_DIVIDING',
@@ -90,10 +101,6 @@ function attributes(entry) {
 }
 // A value is one of several kinds; the binding names the kind that is filled in.
 function member(value, name) { return value && typeof value === 'object' && !Array.isArray(value) && value[name] !== undefined && value[name] !== null ? value[name] : undefined; }
-function countOf(value) {
-    const n = typeof value === 'number' ? value : member(value, 'intValue');
-    return typeof n === 'number' && isFinite(n) && n >= 0 && n <= 16 && Math.round(n) === n ? n : null;
-}
 function travelOf(value) {
     const t = named(value && typeof value === 'object' ? member(value, 'travelDirectionValue') : value, TRAVEL);
     return /BOTH/.test(t) ? 'both' : /POSITIVE/.test(t) ? 'positive' : /NEGATIVE/.test(t) ? 'negative' : /NO_DIRECTION/.test(t) ? 'none' : '';
@@ -102,7 +109,12 @@ function streetOf(value) {
     const s = named(value && typeof value === 'object' ? member(value, 'adasStreetTypeValue') : value, STREET);
     return /^[A-Z_]+$/.test(s) ? s : '';
 }
-function flagOf(value) { const b = typeof value === 'boolean' ? value : member(value, 'boolValue'); return b === true || b === 1 ? true : b === false || b === 0 ? false : null; }
+// A plain number, whichever of the number kinds carries it. Null for none, and for zero in every kind.
+function numberOf(value) {
+    if (typeof value === 'number') return isFinite(value) ? value : null;
+    const found = ['intValue', 'floatValue', 'doubleValue'].map(k => member(value, k)).filter(v => typeof v === 'number' && isFinite(v) && v !== 0);
+    return found.length ? found[0] : null;
+}
 // Shape points as [longitude, latitude], without the ones marked not valid or out of the world.
 function pointsOf(value) {
     const c = Array.isArray(value) ? value : member(value, 'coordinateListValue');
@@ -121,11 +133,9 @@ function plain(value) {
 }
 
 /* ---------- the answers kept ---------- */
-// Per link what the map answered for each of its two directions. `proven` turns true when a link
-// has shown different lane counts for its two directions: the counts are then known to be given
-// per direction asked. `eachWay` is what the app goes by: proven, or set by the owner.
+// Per link what the map answered, for the direction it was asked in.
 class Book {
-    constructor() { this.links = {}; this.version = 0; this.proven = false; this.eachWay = false; this.numbers = []; }
+    constructor() { this.links = {}; this.version = 0; this.numbers = []; }
     _entry(id) { return this.links[id] || (this.links[id] = { pos: null, neg: null, tried: { pos: 0, neg: 0 }, used: 0 }); }
     get(id) { return this.links[id] || null; }
     has(id, positive) { const e = this.links[id]; return !!(e && e[positive ? 'pos' : 'neg']); }
@@ -135,7 +145,8 @@ class Book {
         // a later answer with fewer numbers must not wipe what an earlier, fuller one brought
         e[positive ? 'pos' : 'neg'] = { attrs: old ? Object.assign({}, old.attrs, attrs) : attrs, at: now };
         e.used = now; this.version++;
-        if (lanesOf(e, true, false).how === 'differ') this.proven = true;
+        // every number the map has ever sent, for the Map page
+        Object.keys(attrs).map(Number).forEach(n => { if (this.numbers.indexOf(n) < 0) { this.numbers.push(n); this.numbers.sort((a, b) => a - b); } });
     }
     miss(id, positive, now) { this._entry(id).tried[positive ? 'pos' : 'neg'] = now; }
     // What is neither on the path nor recent is forgotten.
@@ -146,42 +157,14 @@ class Book {
         if (names.length > MOST_LINKS) names.filter(id => !on[id]).sort((a, b) => this.links[a].used - this.links[b].used).slice(0, names.length - MOST_LINKS).forEach(id => { delete this.links[id]; });
     }
     size() { return Object.keys(this.links).length; }
-}
-// The lane counts of one link for a car that drives it in its positive (true) or negative direction.
-// Returns what the two answers said (`own`, `other`: a count, null for none, -1 for several) and
-// what follows from them (`mine`, `against`), with how it is known:
-//   'marked'   the counts carry a mark for one direction each
-//   'differ'   unmarked, but the two directions were answered differently: so they are per direction
-//   'each way' unmarked and equal, read as per direction because that is proven or set
-//   'unclear'  unmarked and equal: could be each way or in all. Nothing follows.
-function lanesOf(entry, positive, eachWay) {
-    const own = entry && entry[positive ? 'pos' : 'neg'], other = entry && entry[positive ? 'neg' : 'pos'];
-    const mineMark = positive ? 'positive' : 'negative', otherMark = positive ? 'negative' : 'positive';
-    const values = answer => list(answer && answer.attrs[ID.lanes]).map(a => ({ mark: a.mark, n: countOf(a.value) })).filter(v => v.n !== null);
-    const one = found => { const set = found.map(v => v.n).filter((n, i, a) => a.indexOf(n) === i); return set.length === 1 ? set[0] : set.length ? -1 : null; };
-    const all = values(own).concat(values(other)), loose = v => v.mark !== 'positive' && v.mark !== 'negative';
-    const markedMine = one(all.filter(v => v.mark === mineMark)), markedOther = one(all.filter(v => v.mark === otherMark));
-    const looseMine = one(values(own).filter(loose)), looseOther = one(values(other).filter(loose));
-    const out = { mine: null, against: null, how: '', own: markedMine !== null ? markedMine : looseMine, other: markedOther !== null ? markedOther : looseOther };
-    const ok = n => (n !== null && n >= 0 ? n : null);
-    if (markedMine !== null || markedOther !== null) { out.mine = ok(markedMine); out.against = ok(markedOther); out.how = 'marked'; }
-    else if (looseMine !== null && looseOther !== null && looseMine >= 0 && looseOther >= 0 && looseMine !== looseOther) { out.mine = looseMine; out.against = looseOther; out.how = 'differ'; }
-    else if (looseMine !== null || looseOther !== null) {
-        if (eachWay) { out.mine = ok(looseMine); out.against = ok(looseOther); out.how = 'each way'; }
-        else out.how = 'unclear';
-    }
-    return out;
+    answered() { return Object.keys(this.links).filter(id => this.links[id].pos || this.links[id].neg).length; }
 }
 
-// The lanes of a stretch in words. `h`: the `here` of read(), or one of its stretches.
-const HOW = { marked: 'marked per direction', differ: 'asked each way', 'each way': 'read as each way' };
-function lanesText(h) {
-    const lanes = n => n + (n === 1 ? ' lane' : ' lanes');
+// A stretch in words. `h`: the `here` of read(), or one of its stretches.
+function roadText(h) {
     if (!h || !h.known) return 'not asked yet';
-    if (typeof h.mine === 'number' && h.oneway) return lanes(h.mine) + ', one way' + (h.divided ? ' with a divider' : '');
-    if (typeof h.mine === 'number') return lanes(h.mine) + ' your way, ' + (typeof h.against === 'number' ? h.against + ' against' : 'against not known') + (HOW[h.how] ? ' (' + HOW[h.how] + ')' : '');
-    if (h.how === 'unclear') return 'lane count ' + [h.own, h.other].filter(n => n !== null && n >= 0).join(' and ') + ', marked for both directions: not clear yet whether each way or in all';
-    return h.own === -1 ? 'several lane counts on this stretch' : 'no lane count';
+    if (h.oneway) return 'one way' + (h.divided ? ', with a divider' : '');
+    return h.travel === 'both' ? 'traffic both ways' : h.travel === 'none' ? 'no traffic direction' : 'direction of travel not sent';
 }
 
 /* ---------- the road's line ---------- */
@@ -237,7 +220,8 @@ function headingAt(line, s, window) {
 }
 
 /* ---------- where the car is on the path ---------- */
-// The car's own speed from a message of BMW's scene, as sent (taken as metres a second).
+// The car's own speed from a message of BMW's scene, as sent. Metres a second: on the test car the
+// distance counted from it came to 0.93 of the map's lengths.
 function speedOf(value) { const s = holding(value, 'egoVehicle'); return s && s.egoVehicle && typeof s.egoVehicle === 'object' ? num(s.egoVehicle.absoluteVelocityX) : null; }
 class Place {
     constructor() {
@@ -262,7 +246,8 @@ class Place {
             const r = this.counted / (this.raw / this.unit);
             if (r > 0.1 && r < 10) { this.ratios.push(r); if (this.ratios.length > 5) this.ratios.shift(); }
             const sorted = this.ratios.slice().sort((a, b) => a - b), mid = sorted[sorted.length >> 1];
-            this.scale = mid > 2.9 && mid < 4.4 ? 3.6 : 1;   // the speed is in km/h after all
+            // far off: the speed is in km/h after all. A little off (0.93 on the test car): the count is set right by that much
+            this.scale = mid > 2.9 && mid < 4.4 ? 3.6 : this.ratios.length >= 3 && mid > 0.8 && mid < 1.25 ? mid : 1;
         }
         this.entered = this.key !== '';
         this.key = key; this.raw = num(first.length); this.counted = 0; this.share = null;
@@ -275,7 +260,7 @@ class Place {
         this.link = { id: idOf(v.link), share: num(v.offset), valid: v.valid !== false && v.valid !== 0 };
         this._rebase();
     }
-    // Until a link change has been seen, the navigation's offset says where on the link the car is.
+    // Until a link change has been seen, the navigation's offset says where on the link the car is, if it is a share of the link.
     _rebase() {
         const l = this.link;
         if (this.entered || !l || !l.valid || l.share === null || l.share < 0 || l.share > 1 || l.id !== this.key.split('|')[0]) return;
@@ -289,7 +274,7 @@ class Place {
         let base;
         if (this.entered) { base = 0; out.how = 'counted since this stretch began'; }
         else if (this.share !== null && len !== null) { base = (/\|1$/.test(key) ? this.share : 1 - this.share) * len; out.how = 'from the navigation\'s offset, taken as a share of the stretch'; }
-        else return out;
+        else { out.how = 'not known until the next stretch begins'; return out; }
         if (this.speed === null || now - this.speedAt > SPEED_MS) { out.how = 'not known: the car\'s speed is missing'; return out; }
         const into = base + (this.counted + Math.max(0, this.speed) * clamp((now - this.speedAt) / 1000, 0, 1)) / this.scale;
         if (len !== null && into > len + OVERRUN) { out.how = 'lost: counted further than the stretch is long'; return out; }
@@ -302,18 +287,16 @@ class Place {
 // What the answers say about each link of the path, and the path's line. Worked out once for
 // each path and each new answer.
 function layout(book, path, stamp) {
-    const key = book.version + '|' + book.eachWay + '|' + (stamp !== undefined && stamp !== null ? stamp : path.map(l => keyOf(l) + ':' + l.length).join(','));
+    const key = book.version + '|' + (stamp !== undefined && stamp !== null ? stamp : path.map(l => keyOf(l) + ':' + l.length).join(','));
     if (book.laid && book.laid.key === key) return book.laid;
     let origin = null;
     const links = path.slice(0, LAID).map(l => {
         const positive = l.isPositiveDirection === true, id = idOf(l.linkDescriptor), entry = book.get(id);
-        const mineAns = entry && entry[positive ? 'pos' : 'neg'], otherAns = entry && entry[positive ? 'neg' : 'pos'];
-        const first = (answer, number) => { const a = answer && answer.attrs[number]; return a && a.length ? a[0].value : undefined; };
-        const any = number => { const v = first(mineAns, number); return v !== undefined ? v : first(otherAns, number); };
-        const street = streetOf(any(ID.street)), travel = travelOf(any(ID.travel)), lanes = lanesOf(entry, positive, book.eachWay);
+        const mine = entry && entry[positive ? 'pos' : 'neg'], other = entry && entry[positive ? 'neg' : 'pos'];
+        const all = number => { const a = mine && mine.attrs[number], b = other && other.attrs[number]; return a && a.length ? a : b && b.length ? b : []; };
+        const any = number => { const a = all(number); return a.length ? a[0].value : undefined; };
+        const street = streetOf(any(ID.street)), travel = travelOf(any(ID.travel));
         const oneway = travel === 'positive' || travel === 'negative' || NO_ONCOMING.test(street);
-        // on a one-way road or one with a divider every lane of the link is the car's way, however the count is marked
-        if (oneway && lanes.own !== null && lanes.own >= 0) { lanes.mine = lanes.own; lanes.against = 0; lanes.how = 'one way'; }
         let pts = null;
         const coords = pointsOf(any(ID.shape));
         if (coords.length >= 2) {
@@ -321,9 +304,8 @@ function layout(book, path, stamp) {
             pts = local(coords, origin);
             if (pts.some((p, i) => i > 0 && hop(pts[i - 1], p) > 3000)) pts = null;
         }
-        const has = number => { const v = any(number); return v !== undefined && (flagOf(v) === true || (typeof v === 'object' && v !== null && flagOf(v) === null && plain(v) !== '0')); };
-        return { id: id, positive: positive, raw: num(l.length), known: !!(mineAns || otherAns), lanes: lanes, oneway: oneway, divided: DIVIDED.test(street),
-            street: street, travel: travel, light: any(ID.light) !== undefined, round: has(ID.round), ramp: has(ID.ramp), pts: pts };
+        return { id: id, positive: positive, raw: num(l.length), known: !!(mine || other), oneway: oneway, divided: DIVIDED.test(street), street: street, travel: travel,
+            limit: numberOf(any(ID.limit)), lights: all(ID.light).length, curve: all(ID.curve).length > 0, pts: pts };
     });
     // the unit of the lengths: a link's length against the length of its own line, else the path's total
     const ratios = links.filter(l => l.pts && l.raw !== null && l.raw > 0 && lengthOf(l.pts) > 5).map(l => l.raw / lengthOf(l.pts)).sort((a, b) => a - b);
@@ -331,30 +313,29 @@ function layout(book, path, stamp) {
     let unit;
     if (ratios.length) { const r = ratios[ratios.length >> 1]; unit = [1, 10, 100, 1000].reduce((best, u) => (Math.abs(Math.log(r / u)) < Math.abs(Math.log(r / best)) ? u : best), 1); }
     else unit = sum >= 1.5e6 ? 1000 : sum >= 1.5e5 ? 100 : sum >= 1.5e4 ? 10 : 1;
-    // what was sent about the current link, for the Map page
+    // everything that was sent about the current link, for the Map page
     const entry = links.length ? book.get(links[0].id) : null, rows = [];
-    if (entry) [[ID.lanes, 'NumberOfLanes'], [ID.travel, 'TravelDirection'], [ID.street, 'StreetType'], [ID.laneType, 'LaneType'], [ID.laneLinks, 'LaneConnectivity'], [ID.side, 'DrivingSide']]
-        .forEach(n => rows.push([n[0] + ' ' + n[1], sent(entry, links[0].positive, n[0])]));
+    if (entry) Object.keys(ATTRIBUTE).map(Number).forEach(n => rows.push([n + ' ' + ATTRIBUTE[n], sent(entry, links[0].positive, n)]));
     book.laid = { key: key, links: links, unit: unit, byShape: ratios.length > 0, total: sum / unit, line: lineOf(links), sent: rows };
     return book.laid;
 }
-function same(a, b) { return a.known && b.known && a.lanes.mine === b.lanes.mine && a.lanes.against === b.lanes.against && a.oneway === b.oneway && a.divided === b.divided; }
-// One row of the Map page for what was sent about a number of the current link.
+function same(a, b) { return a.known && b.known && a.oneway === b.oneway && a.divided === b.divided && a.street === b.street; }
+// One row of the Map page: what was sent under a number for the current link.
 function sent(entry, positive, number) {
-    const say = answer => list(answer && answer.attrs[number]).slice(0, 4).map(a => plain(a.value) + ' (' + (a.mark ? 'marked ' + a.mark : 'no mark') +
-        (a.scope === 'range' ? ', part ' + a.start + ' to ' + a.end : a.scope === 'point' ? ', point ' + a.start : '') + ')').join(', ');
-    const mine = say(entry && entry[positive ? 'pos' : 'neg']), other = say(entry && entry[positive ? 'neg' : 'pos']);
-    return (mine ? 'your way: ' + mine : 'your way: nothing') + '  |  ' + (other ? 'against: ' + other : 'against: nothing');
+    const answer = entry && (entry[positive ? 'pos' : 'neg'] || entry[positive ? 'neg' : 'pos']), values = list(answer && answer.attrs[number]);
+    if (!values.length) return 'nothing';
+    return values.slice(0, 3).map(a => plain(a.value) + ' (' + (a.mark ? 'marked ' + a.mark : 'no mark') +
+        (a.scope === 'range' ? ', part ' + a.start + ' to ' + a.end : a.scope === 'point' ? ', point ' + a.start : '') + ')').join(', ') + (values.length > 3 ? ' and ' + (values.length - 3) + ' more' : '');
 }
 // Everything known about the road ahead at this moment.
 //   state      'no path' | 'not asked yet' | 'answered'
-//   here       this stretch: { mine, against, how, own, other, oneway, divided, street, travel, to } - `to`: metres this holds on for
+//   here       this stretch: { oneway, divided, street, travel, limit, known, to } - `to`: metres this holds on for
 //   stretches  the stretches ahead for the Map page
 //   line, s    the road's line in metres and where the car is on it (null when not known)
 function read(book, place, path, now, more) {
     const extra = more || {};
     const out = { state: 'no path', links: path.length, total: null, unit: '', byShape: false, place: null, here: null, stretches: [], line: null, s: null,
-        sent: [], numbers: book.numbers, proven: book.proven, eachWay: book.eachWay, asked: extra.asked || null, offered: extra.offered === undefined ? null : extra.offered };
+        sent: [], numbers: book.numbers, asked: extra.asked || null, offered: extra.offered === undefined ? null : extra.offered };
     if (!path.length) return out;
     const laid = layout(book, path, extra.stamp), L = laid.links, len = i => (L[i].raw !== null ? L[i].raw / laid.unit : null);
     out.total = laid.total; out.unit = UNIT_NAME[laid.unit]; out.byShape = laid.byShape;
@@ -363,22 +344,21 @@ function read(book, place, path, now, more) {
     const at = place ? place.where(now, keyOf(path[0])) : { into: null, how: 'not known yet', len: len(0), offset: null, ratio: null };
     out.place = at;
     const cur = L[0], len0 = len(0);
-    // how long the lanes of this stretch hold on: to the first link ahead that differs or is not known
+    // how long this kind of road holds on: to the first link ahead that differs or is not known
     let to = null;
     if (at.into !== null && len0 !== null) {
         to = Math.max(0, len0 - at.into);
         for (let i = 1; i < L.length && same(L[i], cur) && len(i) !== null; i++) to += len(i);
     }
-    out.here = { mine: cur.lanes.mine, against: cur.lanes.against, how: cur.lanes.how, own: cur.lanes.own, other: cur.lanes.other, oneway: cur.oneway, divided: cur.divided,
-        street: cur.street, travel: cur.travel, known: cur.known, to: to };
-    // the stretches ahead, links with the same lanes taken together
+    out.here = { oneway: cur.oneway, divided: cur.divided, street: cur.street, travel: cur.travel, limit: cur.limit, known: cur.known, to: to };
+    // the stretches ahead, links of the same kind taken together
     let from = at.into !== null && len0 !== null ? -at.into : null;
-    const alike = (a, b) => (a.known ? same(a, b) && a.street === b.street : !b.known);
+    const alike = (a, b) => (a.known ? same(a, b) && a.limit === b.limit : !b.known);
     L.forEach((l, i) => {
         const n = len(i), last = out.stretches[out.stretches.length - 1];
-        if (last && alike(L[i - 1], l)) { last.len = last.len === null || n === null ? null : last.len + n; last.light = last.light || l.light; last.round = last.round || l.round; last.ramp = last.ramp || l.ramp; last.shape = last.shape && !!l.pts; }
-        else out.stretches.push({ from: i === 0 ? 0 : from === null ? null : Math.max(0, from), len: i === 0 && at.into !== null && n !== null ? Math.max(0, n - at.into) : n, mine: l.lanes.mine, against: l.lanes.against, how: l.lanes.how,
-            own: l.lanes.own, other: l.lanes.other, oneway: l.oneway, divided: l.divided, travel: l.travel, street: l.street, light: l.light, round: l.round, ramp: l.ramp, known: l.known, shape: !!l.pts });
+        if (last && alike(L[i - 1], l)) { last.len = last.len === null || n === null ? null : last.len + n; last.lights += l.lights; last.curve = last.curve || l.curve; last.shape = last.shape && !!l.pts; }
+        else out.stretches.push({ from: i === 0 ? 0 : from === null ? null : Math.max(0, from), len: i === 0 && at.into !== null && n !== null ? Math.max(0, n - at.into) : n,
+            oneway: l.oneway, divided: l.divided, travel: l.travel, street: l.street, limit: l.limit, lights: l.lights, curve: l.curve, known: l.known, shape: !!l.pts });
         if (from !== null) from = n === null ? null : from + n;
     });
     // the line, and the car's place on it (the line's own measure, which may differ a little from the map's lengths)
@@ -392,5 +372,5 @@ function read(book, place, path, now, more) {
     out.sent = laid.sent;
     return out;
 }
-module.exports = { Book, Place, read, lanesOf, lanesText, attributes, pathOf, idOf, keyOf, lineOf, pointAt, headingAt, speedOf, countOf, travelOf, streetOf, pointsOf, plain, local,
-    ID, STREET, NO_ONCOMING };
+module.exports = { Book, Place, read, roadText, attributes, pathOf, idOf, keyOf, lineOf, pointAt, headingAt, speedOf, numberOf, travelOf, streetOf, pointsOf, plain, local,
+    ATTRIBUTE, ID, STREET, NO_ONCOMING };

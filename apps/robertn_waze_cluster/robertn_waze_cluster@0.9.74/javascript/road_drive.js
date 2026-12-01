@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.7.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.8.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The drive view: the scene page as a calm picture of the road, drawn from what steady.js remembers
 // instead of from one moment's messages. A plain road that fades into the distance, vehicles as
@@ -123,6 +123,34 @@ function drawEdges(cv, road, travel) {
                 return;
             }
             solid(cv, road, e.y + shift, tone, last);
+        });
+    });
+}
+// The navigation's arrows for the lanes ahead, painted on the road in front of the car as the head-up display
+// shows them in its row: white in a lane to take, faint in the others. `guide` comes from the memory between
+// frames: one entry for each lane of the navigation's row that is drawn.
+const TURN_ANGLE = { STRAIGHT_ON: 0, SLIGHT_LEFT: 0.8, LEFT: 1.57, HARD_LEFT: 2.3, UTURN_LEFT: 2.85, SLIGHT_RIGHT: -0.8, RIGHT: -1.57, HARD_RIGHT: -2.3, UTURN_RIGHT: -2.85 };
+function drawGuide(cv, road, guide) {
+    // An arrow is laid out flat, one unit a metre across the lane, and stretched along the road: seen from behind the
+    // car a road is much foreshortened, which is why painted arrows are long.
+    const x0 = 9.5, long = 2.9;
+    (guide || []).forEach(g => {
+        const dirs = g.take.map(d => [d, g.on]).concat(g.other.map(d => [d, false])).filter(d => TURN_ANGLE[d[0]] !== undefined);
+        if (!dirs.length) return;
+        const at = (u, v) => project(x0 + u * long, g.y + pathAt(road, x0 + u * long) + v, 0.02);
+        const tone = lit => mix(mix(P.road, P.line, g.alpha * (lit ? 0.95 : 0.3)), P.haze, haze(x0 + 3));
+        const strip = (u1, v1, u2, v2, half, colour) => {
+            const du = u2 - u1, dv = v2 - v1, n = Math.sqrt(du * du + dv * dv) || 1, ou = -dv / n * half, ov = du / n * half;
+            quad(cv, [at(u1 + ou, v1 + ov), at(u1 - ou, v1 - ov), at(u2 - ou, v2 - ov), at(u2 + ou, v2 + ov)], colour);
+        };
+        const ahead = dirs.some(d => TURN_ANGLE[d[0]] === 0), fork = 0.95, top = ahead ? 1.3 : fork + 0.12;
+        strip(0, 0, top, 0, 0.14, tone(dirs.some(d => d[1])));
+        // the faint ones first, so that the arrow to follow lies on top
+        dirs.sort((p, q) => (p[1] ? 1 : 0) - (q[1] ? 1 : 0)).forEach(d => {
+            const turn = TURN_ANGLE[d[0]], c = Math.cos(turn), sn = Math.sin(turn), colour = tone(d[1]);
+            const u = turn === 0 ? top : fork + 0.5 * c, v = turn === 0 ? 0 : 0.5 * sn, head = turn === 0 ? 0.8 : 0.72, wide = 0.44;
+            if (turn !== 0) strip(fork, 0, u, v, 0.14, colour);
+            quad(cv, [at(u + head * c, v + head * sn), at(u - sn * wide, v + c * wide), at(u - 0.1 * c, v - 0.1 * sn), at(u + sn * wide, v - c * wide)], colour);
         });
     });
 }
@@ -392,6 +420,7 @@ function drawDrive(cv, m, view, now, smooth) {
     drawSky(cv);
     drawLanes(cv, road);
     drawEdges(cv, road, view.travel);
+    drawGuide(cv, road, view.guide);
     drawChange(cv, road, m.change, now);
     const car = m.car || { len: 5, wid: 1.9 }, mid = EGO_NOSE - car.len / 2, following = !!(m.bmw && /FOLLOWING/.test(m.bmw.following || '') && !/NOT_/.test(m.bmw.following || ''));
     const things = (m.signs || []).filter(s => s.x !== null).map(s => ({ depth: s.x, sign: s }))

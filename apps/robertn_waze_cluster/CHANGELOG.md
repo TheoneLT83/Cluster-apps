@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.9.74
+
+- Road page: Raslin777's Road Sight 0.8.0. It draws two lanes on each side with their direction, and the lanes and
+  arrows of the navigation's lane row before a turn. It no longer draws cars that aren't there in your own lane.
+- Nothing of ours stays on the cluster or the HUD once the car is locked and left (the fullscreen map, the info bar,
+  the HUD's readings), so a map left up at switch-off can't keep the car from sleeping.
+
 ## 0.9.73
 
 - Fullscreen map: a hybrid's charge (SOC) in the bottom right corner, off BMW's charge dial.
