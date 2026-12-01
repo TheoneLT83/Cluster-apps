@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.68
+
 - Fullscreen map (Display page, Cluster): the Waze map over the whole cluster in place of BMW's gauges and widgets,
   inside a frame with a speed dial on the left and an engine speed dial on the right, each glowing up to its value;
   the car's real speed and the gear in the dials, the turn signals at the top, the range, the time and the info bar
