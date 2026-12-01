@@ -495,7 +495,7 @@ async function background(bg) {
         const song = full.page === 'media' && !full.alert ? nowPlaying.progress() : null;
         if (song && nowPlaying.playing && !full.tick) full.tick = setInterval(toFull, 1000);
         else if (!(song && nowPlaying.playing) && full.tick) { clearInterval(full.tick); full.tick = null; }
-        // the gear next to BMW's D (D3: 3); a hybrid's battery charge in BMW's battery gauge
+        // the gear next to BMW's D (D3: 3); a hybrid's battery charge bottom right
         const gear = /^D\d$/.test(gearText(real) || '') ? gearText(real).slice(1) : null;
         full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', gear, oil: real.oil, coolant: real.coolant,
             soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,

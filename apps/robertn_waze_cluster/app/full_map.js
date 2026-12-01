@@ -9,7 +9,7 @@
  *   speed      the car's real speed (the info bar's KM/H) on a tile in place of BMW's number on the left
  *   gear       the gear engaged, next to BMW's D
  *   corner     the engine oil and coolant temperatures in the bottom left corner
- *   soc        a hybrid's battery charge inside BMW's battery gauge, bottom right
+ *   soc        a hybrid's battery charge in the bottom right corner
  *   widget     in the engine speed's dial on the right, one of the pages chosen (WIDGETS), the BC button going to the
  *              next: Now Playing (the album art over a backdrop of it, the title, the artist; its timeline a layer of
  *              its own), Tyre pressure & alerts (the four tyres against their targets; while a tyre is low or the
@@ -31,7 +31,7 @@ const W = 1920, H = 720;
 const SPEED_RECT = { x: 380, y: 330, w: 340, h: 112 }, NUM_RIGHT = 180, BASE = 100;
 const GEAR_RECT = { x: 1461, y: 650, w: 26, h: 56 };
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
-const SOC_RECT = { x: 1796, y: 452, w: 92, h: 56 };
+const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
 /* Now Playing's art and the middle of what is under it; the timeline under the artist. */
 const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
@@ -104,11 +104,11 @@ function drawCorner(cv, c) {
     outlined(cv, 'OIL ' + deg(c.oil), 3, 24, 22, oilCol, { font: 'bold' });
     outlined(cv, 'CL ' + deg(c.coolant), 3, 53, 22, isNum(c.coolant) && c.coolant >= COOLANT_HOT ? COL.red : COL.soft, { font: 'bold' });
 }
-/* A hybrid's battery charge inside BMW's battery gauge. */
+/* A hybrid's battery charge in the bottom right corner, right-aligned to the edge. */
 function drawSoc(cv, soc) {
     const p = clamp(Math.round(soc), 0, 100);
-    outlined(cv, 'SOC', 46, 20, 13, COL.tag, { font: 'bold', align: 'center' });
-    outlined(cv, p + '%', 46, 47, 29, p <= 10 ? COL.red : p <= 20 ? COL.amber : COL.white, { font: 'num', align: 'center' });
+    outlined(cv, 'SOC', 94, 22, 15, COL.tag, { font: 'bold', align: 'right' });
+    outlined(cv, p + '%', 94, 56, 30, p <= 10 ? COL.red : p <= 20 ? COL.amber : COL.white, { font: 'num', align: 'right' });
 }
 
 /* The album art blurred over the whole page, darker and fading out to its edges (BMW's own backdrop's way). */

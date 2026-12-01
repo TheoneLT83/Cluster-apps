@@ -60,7 +60,7 @@ function offline() {
     ok(F.SPEED_RECT.x + F.SPEED_RECT.w < F.W / 2 && F.WIDGET_RECT.x > F.W / 2, 'the speed on the left, the page on the right');
     ok([F.SPEED_RECT, F.WIDGET_RECT].every((r) => r.y >= 80), 'clear of the turn signals');
     ok(rects.every((r) => inside(r, { x: 0, y: 0, w: F.W, h: F.H })), 'all on the panel');
-    ok(F.CORNER_RECT.x < 200 && F.SOC_RECT.x > F.W - 200 && F.GEAR_RECT.y > 600, 'oil bottom left, the charge bottom right, the gear by D');
+    ok(F.CORNER_RECT.x < 200 && F.SOC_RECT.x > F.W - 200 && F.SOC_RECT.y > 600 && F.GEAR_RECT.y > 600, 'oil bottom left, the charge bottom right, the gear by D');
     ok(inside(F.TIMELINE, F.WIDGET_RECT), 'the timeline on the page');
     eq(F.WIDGETS, ['media', 'tyres', 'trip', 'power'], 'the BC button\'s order');
 

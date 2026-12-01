@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.73
+
+- Fullscreen map: a hybrid's charge (SOC) in the bottom right corner, off BMW's charge dial.
+
 ## 0.9.72
 
 - Fullscreen map, in Cluster+'s design (chyiz/idrive7-cluster-plus): the pages the BC button changes are Now playing

@@ -88,8 +88,8 @@ an app draws there.
 
 - on the left, over the map, the car's real speed (`Vehicle2` `statusCarSpeed2`, the info bar's KM/H) on a dark tile
   in place of BMW's number;
-- next to BMW's D, the gear engaged; bottom left, the engine oil and coolant temperatures; bottom right, inside BMW's
-  battery gauge, a hybrid's charge;
+- next to BMW's D, the gear engaged; bottom left, the engine oil and coolant temperatures; in the bottom right corner, a
+  hybrid's charge;
 - on the right, inside the engine speed's dial, one of the pages switched on under it, the steering wheel's BC button
   going to the next (`KombiIF` `statusKombiSelection`: its first value is where it stands, then each change a press):
   **Now playing** (the album art over a blurred backdrop of it, the title and the artist: CarPlay's `COVER_FILE`, a
