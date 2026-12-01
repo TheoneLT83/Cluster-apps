@@ -2,7 +2,8 @@
 'use strict';
 /**
  * full_map - the fullscreen map (setting clusterFull) over the cluster's Map view: BMW's own dials, turn signals,
- * bottom strip and map stay; over them (target `panel`, 1920 x 720), image layers of the cluster renderer, each where
+ * bottom strip stay; over them (target `panel`, 1920 x 720) Waze's map between the dials (MAP_HOST) and image layers of
+ * the cluster renderer, each where
  * BMW's own sits. The right-side pages, the corner readings and their places follow Cluster+ (chyiz/idrive7-cluster-plus,
  * GPL-3.0, measured on the car); the cluster hides its own right-side widget while anything is drawn outside the map.
  *
@@ -36,6 +37,14 @@ const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
 /* Now Playing's art and the middle of what is under it; the timeline under the artist. */
 const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
 const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 406, w: 360, h: 52 };
+/* Waze over the cluster between BMW's dials, under the turn signals (its middle rows, stretched), under these layers; CUTS, windows through
+ * every layer on the panel, Waze's too, where BMW's dial rings and their numbers are, and its Check Control pop-up. */
+const MAP_HOST = { x: 160, y: 80, w: 1600, h: 560 }, MAP_SRC = { src_x: 0, src_y: 50, src_w: 1088, src_h: 381 };
+const CUTS = [
+    { x: 160, y: 80, w: 170, h: 560 }, { x: 330, y: 80, w: 430, h: 30 }, { x: 330, y: 110, w: 200, h: 40 },
+    { x: 330, y: 545, w: 470, h: 95 }, { x: 1660, y: 80, w: 100, h: 560 }, { x: 1160, y: 80, w: 500, h: 60 },
+    { x: 1130, y: 555, w: 530, h: 85 }, { x: 800, y: 590, w: 330, h: 50 },
+];
 const SPEED_HZ = 8, WIDGET_HZ = 2;
 const COL = {
     white: '#f2f5fa', cyan: '#38c7ff', icy: '#5bc8ff', soft: '#9ec5eb', tag: '#7fb8f0', grey: '#b4bcc6', amber: '#ffb347',
@@ -327,6 +336,11 @@ class FullMap {
     _draw() {
         const w = this.want;
         if (!w || !this.connected) return;
+        if (!this.hosted) {
+            this.hosted = true;
+            this.cr.host('panel', Object.assign({ target: 'map' }, MAP_HOST, MAP_SRC));
+            CUTS.forEach((r, i) => this.cr.cutout('panel', r, i));
+        }
         this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));
         if (w.gear) this._layer('gear', GEAR_RECT, String(w.gear), (cv) => drawGear(cv, w.gear));
         else this._drop('gear');
@@ -348,12 +362,17 @@ class FullMap {
     close() {
         Object.keys(this.wait).forEach((n) => clearTimeout(this.wait[n]));
         this.wait = {};
-        if (this.connected) { Object.keys(this.layers).forEach((n) => this._drop(n)); this.cr.close(); }
+        if (this.connected) {
+            if (this.hosted) { this.cr.unhost('map'); CUTS.forEach((r, i) => this.cr.cutout('panel', null, i)); }
+            Object.keys(this.layers).forEach((n) => this._drop(n));
+            this.cr.close();
+        }
+        this.hosted = false;
         this.layers = {};
         this.connected = false;
         this.want = null;
     }
 }
 
-module.exports = { FullMap, WIDGETS, W, H, SPEED_RECT, GEAR_RECT, CORNER_RECT, SOC_RECT, WIDGET_RECT, TIMELINE, drawSpeed, drawGear,
+module.exports = { FullMap, WIDGETS, W, H, MAP_HOST, MAP_SRC, CUTS, SPEED_RECT, GEAR_RECT, CORNER_RECT, SOC_RECT, WIDGET_RECT, TIMELINE, drawSpeed, drawGear,
     drawCorner, drawSoc, drawWidget, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

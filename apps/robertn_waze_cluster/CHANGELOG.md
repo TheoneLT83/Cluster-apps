@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.80
+
+- Full-screen map: Waze fills the cluster between BMW's dials, under the turn signals; BMW's dial rings, their numbers
+  and Check Control pop-ups show through windows cut in it. BMW's needles are under the map.
+
 ## 0.9.79
 
 - Full-screen map: the BC button dismisses a tyre or gearbox warning with a single page shown too; the speed is

@@ -4,7 +4,7 @@
  * The fullscreen map (app/full_map.js) against the cluster renderer on the host with fake displays
  * (native/cluster-render test/host_service): over the Map view, the speed in place of BMW's on the left, the page
  * and the song's timeline in place of BMW's widget on the right, the gear by BMW's D, the oil and coolant bottom left,
- * a hybrid's charge bottom right; a low tyre's alert over the page; nothing over BMW's turn signals; nothing exclusive and no map hosted (BMW's map view shows it); a layer drawn again
+ * a hybrid's charge bottom right; a low tyre's alert over the page; nothing over BMW's turn signals; nothing exclusive; Waze hosted between the dials, windows cut over BMW's dial rings; a layer drawn again
  * only when what it shows changed; the speed at most SPEED_HZ a second, the page's values WIDGET_HZ (another page at
  * once); everything dropped on close. Also the fuel used now from the
  * injection counter (app/fuel_use.js), the album art's decoding (app/cover_art.js) and CarPlay's art file
@@ -174,7 +174,11 @@ async function main() {
         eq(Object.keys(L).sort(), ['speed', 'widget'], 'the speed and the page alone: no timeline off the media page');
         ok(Object.keys(L).every((n) => made[L[n].ref].target === 'panel' && !made[L[n].ref].exclusive), 'on the panel, nothing of BMW\'s hidden');
         await sleep(300);
-        eq(placed, null, 'the map not hosted: it stays in BMW\'s Map view');
+        ok(await until(() => placed && placed.into === 'panel', 2000), 'Waze hosted on the panel between the dials');
+        eq([placed.x, placed.y, placed.w, placed.h], [F.MAP_HOST.x, F.MAP_HOST.y, F.MAP_HOST.w, F.MAP_HOST.h], 'at MAP_HOST');
+        const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+        ok(F.MAP_HOST.y >= 80, 'clear of the turn signals');
+        ok(F.CUTS.length <= 8 && F.CUTS.every((c) => !overlap(c, F.SPEED_RECT) && !overlap(c, F.GEAR_RECT) && !overlap(c, F.TIMELINE)), 'the windows miss the speed, the gear and the timeline');
         const once = Object.assign({}, drawn);
         fm.update(Object.assign({}, base));
         eq(drawn, once, 'nothing changed: nothing drawn again');
