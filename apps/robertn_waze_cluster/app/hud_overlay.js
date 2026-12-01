@@ -94,6 +94,30 @@ function gearRect() {
     return Object.assign({}, GEAR_RECT);
 }
 
+/* The smallest box holding every pixel that differs between two RGBA images of w x h: null when none does. */
+function changedBox(a, b, w, h) {
+    const A = new Uint32Array(a.buffer, a.byteOffset, w * h), B = new Uint32Array(b.buffer, b.byteOffset, w * h);
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let y = 0; y < h; y++) {
+        const row = y * w;
+        let first = -1, last = -1;
+        for (let x = 0; x < w; x++) if (A[row + x] !== B[row + x]) { first = x; break; }
+        if (first < 0) continue;
+        for (let x = w - 1; x >= first; x--) if (A[row + x] !== B[row + x]) { last = x; break; }
+        if (y < y0) y0 = y;
+        y1 = y;
+        if (first < x0) x0 = first;
+        if (last > x1) x1 = last;
+    }
+    return y1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+/* The rows of box out of an RGBA image w wide, packed. */
+function boxPixels(px, w, box) {
+    const out = Buffer.allocUnsafe(box.w * box.h * 4);
+    for (let y = 0; y < box.h; y++) px.copy(out, y * box.w * 4, ((box.y + y) * w + box.x) * 4, ((box.y + y) * w + box.x + box.w) * 4);
+    return out;
+}
+
 /* The data, from after BMW's km/h to the right arrow, level with the turn signals; null when there is no room. */
 function dataRect(map, arrowSize) {
     const [aw, ah] = ARROW[arrowSize] || ARROW.medium, r = arrowRect(map, 'right', aw, ah);
@@ -268,7 +292,7 @@ class HudOverlay {
             if (name !== 'hud') return;
             this.target = { state, reason, disabled };
         });
-        this.cr.on('ready', () => { Object.keys(this.layers).forEach((n) => { this.layers[n].key = null; }); this._draw(); });
+        this.cr.on('ready', () => { Object.keys(this.layers).forEach((n) => { this.layers[n].key = null; this.layers[n].px = null; }); this._draw(); });
         this.cr.on('error', (op, ref, reason) => this.log.warn('hud overlay: ' + op + ' refused: ' + reason));
         this.connected = false;
         this.goWant = { hud: false, cluster: false };
@@ -340,7 +364,11 @@ class HudOverlay {
         l.key = key;
         const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
         draw(cv);
-        this.cr.pixels(l.ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
+        const px = Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length), box = l.px ? changedBox(l.px, px, rect.w, rect.h) : 'all';
+        l.px = px;
+        if (!box) return;
+        // only the box that changed (a moving knob, a digit) goes to the renderer, unless it is most of the layer
+        if (box === 'all' || box.w * box.h * 2 > rect.w * rect.h || !this.cr.pixels(l.ref, [box], boxPixels(px, rect.w, box))) this.cr.pixels(l.ref, null, px);
     }
 
     _drop(name) {

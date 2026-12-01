@@ -96,14 +96,15 @@ class Collector {
     snapshot() {
         const now = this.now();
         return this.services.map(svc => {
+            // rates only when read (the Road page draws from values and ages, many times a second)
             const members = svc.members.map(m => ({ name: m.name, kind: m.kind, count: m.count, error: m.error,
-                age: m.at === null ? null : now - m.at, rate: Collector.rate(m, now), value: m.value }));
+                age: m.at === null ? null : now - m.at, get rate() { return Collector.rate(m, now); }, value: m.value }));
             const seen = members.filter(m => m.count > 0);
             return { name: svc.spec.name, iface: svc.spec.iface, group: svc.spec.group, id: svc.spec.id, evidence: svc.spec.evidence, private: !!svc.spec.private,
                 state: svc.state, available: svc.available, error: svc.error, members: members,
                 total: members.reduce((n, m) => n + m.count, 0), seen: seen.length,
                 age: seen.length ? Math.min.apply(null, seen.map(m => m.age)) : null,
-                rate: members.reduce((n, m) => n + m.rate, 0) };
+                get rate() { return members.reduce((n, m) => n + m.rate, 0); } };
         });
     }
     logAll() {

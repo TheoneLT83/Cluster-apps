@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.76
+
+- The HUD's readings, the info bar and the other layers on the cluster and the HUD send only the part of their picture
+  that changed (a knob, a digit): about a sixth of the bytes on the link to the cluster, which the map shares.
+- The Road page reads its services' values without working out their rates each frame: a fifth less work a frame.
+
 ## 0.9.75
 
 - Display page with the iDrive controller: both Cluster and Head-up display can be picked (the one picked kept its
