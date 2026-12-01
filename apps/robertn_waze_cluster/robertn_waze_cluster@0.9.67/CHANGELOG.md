@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fullscreen map (Display page, Cluster): the Waze map over the whole cluster in place of BMW's gauges and widgets,
+  its sides fading into black, the car's real speed and the gear on the left, the turn signals at the top, the info
+  bar under the speed; on the right a page the BC button changes: the song with its album art (CarPlay), the tyres
+  against their target pressure, power and torque bars, and the fuel used now (with Live Data's learned figure) and
+  on average.
+
 ## 0.9.67
 
 - The package holds 0.9.66's changes: 0.9.66 was published with the app as it was in 0.9.65.

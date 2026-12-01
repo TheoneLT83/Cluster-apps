@@ -12,13 +12,14 @@
  *
  *   const np = new NowPlaying({ signals, log, now });  np.start();
  *   np.on('song', ({ title, artist }) => ...)          np.current() -> { title, artist, at } | null
+ *   np.cover() -> the album art's file CarPlay names for the song playing, or ''
  */
 const EventEmitter = require('events');
 
 const HMI = ['de.bmw.infotainment.hmi.hmimediastate.HmiMediaState', 'HMI_CID'];
 const CARPLAY = ['de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer', 'CarPlayMedia'];
 const UNTITLED_MS = 1500, TITLED_MS = 60000;
-const ROLE = { TITLE: 'title', 3: 'title', ARTIST: 'artist', 5: 'artist', ALBUM: 'album', 7: 'album' };
+const ROLE = { TITLE: 'title', 3: 'title', ARTIST: 'artist', 5: 'artist', ALBUM: 'album', 7: 'album', COVER_FILE: 'cover', 17: 'cover' };
 
 const en = (v) => { if (v && typeof v === 'object' && !Array.isArray(v)) v = v.name !== undefined ? v.name : v.value; return v === undefined || v === null ? '' : String(v); };
 const text = (x) => {
@@ -43,10 +44,14 @@ function fromHmi(v) {
     return out;
 }
 
-/* currentItemMetadata -> { title, artist } */
+/* currentItemMetadata -> { title, artist, cover } (cover: the album art's file, CarPlay's COVER_FILE, or '') */
 function fromCarPlay(v) {
-    const out = { title: '', artist: '' };
-    (Array.isArray(v) ? v : []).forEach((e) => { const r = ROLE[en(e && e.key)]; if ((r === 'title' || r === 'artist') && !out[r]) out[r] = clean(text(e.value)); });
+    const out = { title: '', artist: '', cover: '' };
+    (Array.isArray(v) ? v : []).forEach((e) => {
+        const r = ROLE[en(e && e.key)];
+        if ((r === 'title' || r === 'artist') && !out[r]) out[r] = clean(text(e.value));
+        if (r === 'cover' && !out.cover) out.cover = text(e.value).replace(/\0/g, '').trim();
+    });
     return out;
 }
 
@@ -60,6 +65,7 @@ class NowPlaying extends EventEmitter {
         this.first = true;
         this.titledAt = -Infinity;
         this.wait = null;
+        this.coverFile = '';
     }
 
     async start() {
@@ -78,6 +84,7 @@ class NowPlaying extends EventEmitter {
     }
 
     got(m) {
+        if (m && 'cover' in m && m.cover !== this.coverFile && (m.title || m.artist || !m.cover)) this.coverFile = m.cover;
         if (!m || (!m.title && !m.artist)) return;
         const t = this.now();
         if (!m.title) {
@@ -101,6 +108,8 @@ class NowPlaying extends EventEmitter {
     }
 
     current() { return this.last; }
+
+    cover() { return this.coverFile; }
 }
 
 module.exports = { NowPlaying, fromHmi, fromCarPlay, UNTITLED_MS, TITLED_MS };

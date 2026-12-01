@@ -214,7 +214,9 @@
       "instances": "1",
       "attributes": {
         "statusRangeTankStatus": "rs",
-        "timeDateUTC": "rs"
+        "timeDateUTC": "rs",
+        "statusKombiSelection": "rs",
+        "statusBordcomputerAverage": "rs"
       }
     },
     "de.bmw.infrastructure.VehicleCondition": {
@@ -381,6 +383,12 @@
         "guidanceState": "s",
         "isOnGuidableRoad": "s",
         "nextIntersection": "s"
+      }
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "instances": "1",
+      "attributes": {
+        "statusInjectionVolume": "rs"
       }
     }
   },

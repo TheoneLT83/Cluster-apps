@@ -16,8 +16,8 @@ const eq = (a, b, m) => { checks += 1; assert.deepStrictEqual(a, b, m); };
 eq(fromHmi({ firstLineText: 'Song', firstLineType: 'TITLE', secondLineText: 'Band', secondLineType: 'ARTIST' }), { title: 'Song', artist: 'Band' }, 'typed lines');
 eq(fromHmi({ firstLineText: 'Band', firstLineType: 'LINE_TYPE_ARTIST', secondLineText: 'Album', secondLineType: 'ALBUM' }), { title: '', artist: 'Band' }, 'artist and album');
 eq(fromHmi({ firstLineText: { value: 'A  b' }, secondLineText: 'C' }), { title: 'A b', artist: 'C' }, 'untyped lines');
-eq(fromCarPlay([{ key: 'ARTIST', value: 'Band' }, { key: { value: 3 }, value: 'Song 🎵' }, { key: 7, value: 'Album' }]), { title: 'Song', artist: 'Band' }, 'CarPlay keys');
-eq(fromCarPlay(null), { title: '', artist: '' }, 'nothing');
+eq(fromCarPlay([{ key: 'ARTIST', value: 'Band' }, { key: { value: 3 }, value: 'Song 🎵' }, { key: 7, value: 'Album' }]), { title: 'Song', artist: 'Band', cover: '' }, 'CarPlay keys');
+eq(fromCarPlay(null), { title: '', artist: '', cover: '' }, 'nothing');
 
 let t = 1000;
 const np = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });

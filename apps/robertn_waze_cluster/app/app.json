@@ -80,9 +80,11 @@
       "basicDataSet": "s"
     },
     "de.bmw.infotainment.KombiIF": {
-      "_optional": "the fuel range, and the clock in the time zone set in the car",
+      "_optional": "the fuel range, the clock in the time zone set in the car, the BC button and the average fuel use on the fullscreen map",
       "statusRangeTankStatus": "rs",
-      "timeDateUTC": "rs"
+      "timeDateUTC": "rs",
+      "statusKombiSelection": "rs",
+      "statusBordcomputerAverage": "rs"
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "_optional": "the car locked and left: the gearbox unit not asked, so the car can sleep",
@@ -254,6 +256,10 @@
       "guidanceState": "s",
       "isOnGuidableRoad": "s",
       "nextIntersection": "s"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_optional": "the fuel used now on the fullscreen map (with Live Data's figure)",
+      "statusInjectionVolume": "rs"
     }
   },
   "screens": [
@@ -530,6 +536,41 @@
     {
       "key": "clusterPanel",
       "label": "Info bar",
+      "type": "bool",
+      "default": true,
+      "hidden": true
+    },
+    {
+      "key": "clusterFull",
+      "label": "Fullscreen map",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
+      "key": "fullMedia",
+      "label": "Song and album art",
+      "type": "bool",
+      "default": true,
+      "hidden": true
+    },
+    {
+      "key": "fullTyres",
+      "label": "Tyres against target",
+      "type": "bool",
+      "default": true,
+      "hidden": true
+    },
+    {
+      "key": "fullPower",
+      "label": "Power and torque",
+      "type": "bool",
+      "default": true,
+      "hidden": true
+    },
+    {
+      "key": "fullFuel",
+      "label": "Fuel use",
       "type": "bool",
       "default": true,
       "hidden": true

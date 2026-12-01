@@ -40,7 +40,11 @@ const ENGLISH_ONLY = ['map', 'Camera codes: green 3', 'Camera codes: green 2, re
     'Engine coolant temperature, °C', 'Turbo pressure', 'Revs, coloured from the shift point', 'Engine torque now',
     'The car\'s speed, without the speedometer\'s margin', 'The four tyres, bar', 'Gearbox oil temperature, °C',
     'Distance left in the tank', 'Time of day', 'Time since the engine started', 'Engine power now', 'Oil',
-    'Coolant', 'Power', 'Torque'];
+    'Coolant', 'Power', 'Torque',
+    // the fullscreen map's switches
+    'Fullscreen map', 'Song and album art', 'Tyres against target', 'Power and torque', 'Fuel use',
+    'Makes map fullscreen, removes BMW original cluster widgets', 'Album art with CarPlay; the BC button shows the next',
+    'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure'];
 
 /* ---- the words the app shows ---- */
 const used = new Set();
@@ -50,7 +54,7 @@ const DYNAMIC = {
     'waze_cluster_control.js': ['t(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
-    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(text)',
+    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(text)',
         "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(p)']
 };
 const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js'];
@@ -79,7 +83,7 @@ list('PAGES').forEach((w) => used.add(w));
 // the Display page's switches and readings: [setting or value, words]
 // the info bar's items: [item, setting, words]
 Function(`return ${/const PANEL_ITEMS = (\[[\s\S]*?\]\]);/.exec(MAIN)[1]};`)().forEach((it) => used.add(it[2]));
-['HUD_ITEMS', 'HUD_DATA'].forEach((n) => Function(`return ${new RegExp(`const ${n} = (\\[[\\s\\S]*?\\]\\]);`).exec(MAIN)[1]};`)().forEach((it) => used.add(it[it.length - 1])));
+['HUD_ITEMS', 'HUD_DATA', 'FULL_ITEMS'].forEach((n) => Function(`return ${new RegExp(`const ${n} = (\\[[\\s\\S]*?\\]\\]);`).exec(MAIN)[1]};`)().forEach((it) => used.add(it[it.length - 1])));
 ['Cluster', 'HUD', 'Cluster + HUD'].forEach((w) => { ok(MAIN.indexOf(`'${w}']`) >= 0, `app/main.js: ${w}`); used.add(w); });
 // the settings' labels and choices (translated at a language change), and the HMI's strings the kit writes
 const APP = JSON.parse(fs.readFileSync(path.join(HERE, 'app', 'app.json'), 'utf8'));

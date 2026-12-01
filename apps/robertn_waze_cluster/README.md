@@ -77,6 +77,31 @@ and `TIPPBLINKEN_LINKS` (the comfort blink of a tap) the left arrow, the `..._RE
 and `CRASH_BLINKEN` both, anything else none (`app/turn_signals.js`). It holds steady while the stalk or the hazard
 switch is set; the arrows blink on the overlay's own 330 ms.
 
+## The fullscreen map
+
+**Fullscreen map** (Display page, Cluster; off unless switched on) puts the Waze map over the whole cluster while it
+shows there, in place of BMW's gauges and widgets (`app/full_map.js`, target `panel`, 1920 x 720): black over the
+panel (an exclusive layer, BMW's own content hidden under it), the map's whole frame hosted into it at 1.5 times its
+size (1632 x 720, nothing cut off; cluster-render PROTOCOL.md "Hosting from layers"), its sides fading into the black
+(tiny ramps the renderer stretches, sent once). BMW's warnings still show: during one the cluster takes the panel off
+screen. Over it:
+
+- on the left, the car's own speed (`Vehicle2` `statusCarSpeed2`, as **Real speed**), the gear under it, red with
+  the engine speed's stage;
+- at the top corners, the turn signals, blinking;
+- under the speed, the info bar, when it is on, with its items and warnings (Waze's own bar stays clear at the
+  bottom middle);
+- on the right, one of the pages switched on under it, the steering wheel's BC button going to the next
+  (`KombiIF` `statusKombiSelection`: its first value is where it stands, then each change a press): **Song and album
+  art** (CarPlay's `COVER_FILE`, a JPEG or PNG read and decoded once a song, `app/cover_art.js`), **Tyres against
+  target** (each tyre's pressure on a track about its target, `TPMS` `statusTargetTyrePressure`), **Power and torque**
+  (bars up to the most this drive, at least 150 kW and 300 Nm) and **Fuel use** (`app/fuel_use.js`: the fuel used now
+  from the engine's injection counter, `CDS2` `statusInjectionVolume`, times the litres a count Live Data learned, its
+  `data/signals.json` `fuelK`; the board computer's average, `KombiIF` `statusBordcomputerAverage`; the range).
+
+A layer is drawn again only when what it shows changed, the speed at most 3 times a second; the arrows blink by being
+shown and hidden. A page's data is read only while it shows (the BC button only with two pages or more).
+
 ## Started with the car
 
 The package starts with the platform (`"mguAppStartType": "autostart"` in its `package.json`, which the Store's
