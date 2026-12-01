@@ -306,20 +306,20 @@ static std::vector<const FakeQuad *> atlas_quads(FakeGraph *g)
 /* Expected video_trace.h tuples: hash, calls, write bytes, flushes, failed
  * flushes, failed writes. */
 static const uint64_t kMainTrace[2][6] = {
-    {0xe45cfed206c1b956ull, 1116, 31669248, 227, 5, 0},
-    {0x28d94c75b16ed13cull, 1225, 33012736, 256, 5, 8},
+    {0xcf0054d9c27bbcd4ull, 1166, 31669248, 227, 5, 0},
+    {0x703dc20b41107464ull, 1275, 33012736, 256, 5, 8},
 };
 /* A camera joining a shown map, and sets (video_trace.h join_trace). */
 static const uint64_t kMainJoinTrace[2][6] = {
-    {0xd85da35fa1715f06ull, 2805, 21038592, 468, 0, 0},
-    {0x50708c35ff8eb666ull, 2823, 21038592, 541, 0, 0},
+    {0x6b99ccb101aa10b4ull, 2845, 21038592, 468, 0, 0},
+    {0x7b50a63d6845dffbull, 2863, 21038592, 541, 0, 0},
 };
 /* Two videos (video_trace.h two_video_trace). On the map the camera is opaque
  * over the map, which leaves the 15 tiles wholly under it unwritten
  * (occlusion_test.cpp). */
 static const uint64_t kMainTwoTrace[2][6] = {
-    {0xf0153de8bb0bc416ull, 3093, 40503808, 396, 4, 21},
-    {0x6221f2bab5a331a8ull, 2977, 40896000, 507, 5, 0},
+    {0x06c795c983abbc68ull, 3193, 40503808, 396, 4, 21},
+    {0x7ed48a452424709eull, 3052, 40896000, 507, 5, 0},
 };
 
 static void single_video()
