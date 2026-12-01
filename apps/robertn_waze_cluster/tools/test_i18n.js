@@ -35,7 +35,7 @@ const ENGLISH_ONLY = ['map', 'Camera codes: green 3', 'Camera codes: green 2, re
     'CarPlay or Android Auto map', 'The roundel over the map', 'Tells you when the light turns green',
     'Side camera while you signal', 'Everything of ours on the HUD', 'Arrows beside the map', 'Under the speed',
     'Without the speedometer\'s margin', 'The map darker at night', 'Low tyres and hot oil in place of the readings',
-    'A new song\'s title for 15 s', 'Calls and lists leave the map shown', 'Hybrid battery, in and out, kW',
+    'A new song\'s title for 10 s', 'Calls and lists leave the map shown', 'Hybrid battery, in and out, kW',
     'Hybrid battery, % charged', 'Distance left on the battery', 'Engine oil temperature, °C',
     'Engine coolant temperature, °C', 'Turbo pressure', 'Revs, coloured from the shift point', 'Engine torque now',
     'The car\'s speed, without the speedometer\'s margin', 'The four tyres, bar', 'Gearbox oil temperature, °C',

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.78
+
+- A new song's name shows for 10 s on the HUD and the full-screen map.
 
 ## 0.9.77
 
