@@ -3,8 +3,9 @@
 ## Unreleased
 
 - Fullscreen map (Display page, Cluster): the Waze map over the whole cluster in place of BMW's gauges and widgets,
-  its sides fading into black, the car's real speed and the gear on the left, the turn signals at the top, the info
-  bar under the speed; on the right a page the BC button changes: the song with its album art (CarPlay), the tyres
+  inside a frame with a speed dial on the left and an engine speed dial on the right, each glowing up to its value;
+  the car's real speed and the gear in the dials, the turn signals at the top, the range, the time and the info bar
+  at the bottom; in the right dial a page the BC button changes: the song with its album art and timeline, the tyres
   against their target pressure, power and torque bars, and the fuel used now (with Live Data's learned figure) and
   on average.
 

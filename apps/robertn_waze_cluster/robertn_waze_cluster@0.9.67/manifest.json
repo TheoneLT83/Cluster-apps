@@ -132,13 +132,16 @@
     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
       "instances": "HMI_CID",
       "attributes": {
-        "playerMetadata": "rs"
+        "playerMetadata": "rs",
+        "trackProgress": "rs"
       }
     },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
       "instances": "CarPlayMedia",
       "attributes": {
-        "currentItemMetadata": "rs"
+        "currentItemMetadata": "rs",
+        "currentItemTime": "rs",
+        "playerState": "rs"
       }
     },
     "de.bmw.infotainment.hmi.hmicontext.HMIContext": {

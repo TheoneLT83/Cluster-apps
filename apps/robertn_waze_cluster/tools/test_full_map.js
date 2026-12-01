@@ -3,7 +3,8 @@
 /**
  * The fullscreen map (app/full_map.js) against the cluster renderer on the host with fake displays
  * (native/cluster-render test/host_service): black over the whole panel (exclusive), the map hosted into it at its
- * whole frame's size, the sides feathered, the speed on the left, the page on the right, the info bar at the bottom;
+ * whole frame's size, the sides feathered, the dials' scales and glows, the speed in the left dial, the page and the
+ * song's timeline in the right, the range, the time and the info bar at the bottom;
  * a layer drawn again only when what it shows changed; the turn arrows shown and hidden, not drawn again; the
  * speed at most SPEED_HZ a second, the page's values WIDGET_HZ (another page at once); everything dropped and the host ended on close. Also the fuel used now from the
  * injection counter (app/fuel_use.js), the album art's decoding (app/cover_art.js) and CarPlay's art file
@@ -52,16 +53,30 @@ function png(w, h, px) {
 }
 
 function offline() {
-    // the layout: the map's whole frame at 1.5 times, as high as the cluster, centred; the speed and the page beside it
-    eq([F.MAP.w / 1088, F.MAP.h / 480, F.MAP.x * 2 + F.MAP.w], [1.5, 1.5, F.W], 'the map: its whole frame, 1.5 times, centred');
+    // the layout: the map's whole frame at 1.25 times inside the frame, centred; the dials either side
+    eq([F.MAP.w / 1088, F.MAP.h / 480, F.MAP.x * 2 + F.MAP.w], [1.25, 1.25, F.W], 'the map: its whole frame, 1.25 times, centred');
+    eq([F.MAP.y, F.MAP.y + F.MAP.h], [F.FRAME[0][1], F.FRAME[5][1]], 'from the frame\'s top to its bottom');
+    // the dials' scales: the marks along the frame, the speed's not even (as BMW's), the engine speed's even
+    eq([F.along('speed', 0), F.along('speed', 60), F.along('speed', 260), F.along('speed', 300)], [0, 0.3, 1, 1], 'the speed\'s marks');
+    ok(Math.abs(F.along('speed', 80) - 0.385) < 1e-9, 'between marks: in a straight line');
+    eq([F.along('rpm', 3.5, 7), F.along('rpm', 9, 7)], [0.5, 1], 'the engine speed: straight to its scale\'s max');
+    ok(Math.abs(F.reach([430, 380], 180) - 390) < 1e-6, 'the frame met: left of the left dial\'s centre at x 40');
+    // the glows: nothing at zero, more the further up; inside each dial's rect
+    const lit = (g) => { let n = 0; for (let i = 3; i < g.d.length; i += 4) if (g.d[i]) n++; return n; };
+    const g0 = F.glow('speed', 0, false), g1 = F.glow('speed', 0.5, false), g2 = F.glow('speed', 1, false), gr = F.glow('rpm', 1, true);
+    ok(lit(g0) < 20 && lit(g1) > lit(g0) && lit(g2) > lit(g1), 'the speed\'s glow grows with it (' + [lit(g0), lit(g1), lit(g2)] + ')');
+    eq([g2.w * 4 >= F.DIALS.speed.rect.w, g2.h * 4 >= F.DIALS.speed.rect.h], [true, true], 'a quarter of its rect, stretched');
+    ok(lit(gr) > 0 && [...Array(gr.d.length / 4).keys()].every((i) => gr.d[i * 4 + 1] <= gr.d[i * 4]), 'at the redline: red');
     const f = F.feathers();
     eq(Object.keys(f), ['back', 'fade-left', 'fade-right', 'fade-top', 'fade-bottom'], 'black under all, then a ramp at each edge');
     const alphaAt = (img, i) => img.d[i * 4 + 3];
     const l = f['fade-left'].img, r = f['fade-right'].img;
     ok(alphaAt(l, 0) === 255 && alphaAt(l, l.w - 1) < 8, 'the left side: black at the edge, the map clear inside');
     ok(alphaAt(r, 0) < 8 && alphaAt(r, r.w - 1) === 255, 'the right side the other way round');
-    ok(f['fade-left'].rect.w > F.MAP.x && f['fade-left'].rect.x + f['fade-left'].rect.w <= F.SPEED_RECT.x + F.SPEED_RECT.w, 'the feather runs into the map, under the speed');
-    ok(F.WIDGET_RECT.x >= F.W * 0.7 && F.WIDGET_RECT.x + F.WIDGET_RECT.w <= F.W, 'the page on the right, mostly over the feathered side');
+    eq([f['fade-left'].rect.x, f['fade-right'].rect.x + f['fade-right'].rect.w], [F.MAP.x, F.MAP.x + F.MAP.w], 'the feathers at the map\'s sides');
+    ok(F.WIDGET_RECT.x > F.W / 2 && F.WIDGET_RECT.x + F.WIDGET_RECT.w <= F.FRAME[2][0], 'the page in the right dial');
+    const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+    ok(inside(F.TIMELINE, F.WIDGET_RECT) && inside(F.SPEED_RECT, F.DIALS.speed.rect) && inside(F.GEAR_RECT, F.DIALS.rpm.rect), 'the timeline on the card, the speed and gear in their dials');
 
     // the fuel used now: counts a second times Live Data's litres a count; the 16-bit counter wraps
     const fu = new FuelUse({ signals: null, log: quiet, speed: () => 100 });
@@ -102,6 +117,8 @@ function offline() {
         ['power', { power: { power: 180, powerMax: 250, powerPeak: 210, torque: 420, torqueMax: 500, torquePeak: 450, rpm: 4310 } }], ['power', {}],
         ['fuel', { fuel: { now: { lph: 9, per100: 7.5 }, learned: true, average: { value: 8.1, unit: 'l/100km' }, range: 420 } }], ['fuel', {}]];
     draws.forEach(([page, data]) => { const cv = new Canvas(F.WIDGET_RECT.w, F.WIDGET_RECT.h).clear([0, 0, 0, 0]); F.drawWidget(cv, page, F.WIDGETS, data); });
+    [0, 8].forEach((max) => { const r = F.DIALS[max ? 'rpm' : 'speed'].rect, cv = new Canvas(r.w, r.h).clear([0, 0, 0, 0]); F.drawDial(cv, max ? 'rpm' : 'speed', { max: max || undefined, redline: 6.5 }); });
+    [{ elapsed: 0, total: 200 }, { elapsed: 144, total: 210 }, { elapsed: 900, total: 200 }].forEach((t) => F.drawTimeline(new Canvas(F.TIMELINE.w, F.TIMELINE.h).clear([0, 0, 0, 0]), t));
 }
 
 async function main() {
@@ -129,13 +146,15 @@ async function main() {
     let hosting = null;
     cr.on('hosting', (target, ev) => { if (target === 'map') hosting = ev; });
     const fm = new F.FullMap({ log: quiet, cr });
-    const base = { speed: 87.4, unit: 'km/h', gear: 'D4', gearHot: false, turn: {}, bar: [{ kind: 'value', label: 'OIL', text: '96°' }], page: 'tyres',
-        pages: F.WIDGETS, widget: {}, widgetKey: 'a' };
+    const base = { speed: 87.4, unit: 'km/h', rpm: 2100, rpmMax: 7000, redline: 6500, gear: 'D4', gearHot: false, turn: {}, range: 356, clock: '23:32',
+        bar: [{ kind: 'value', label: 'OIL', text: '96°' }], page: 'tyres', pages: F.WIDGETS, widget: {}, widgetKey: 'a' };
     try {
         fm.update(base);
         const L = fm.layers;
         ok(await until(() => L.back && layer[L.back.ref] === 'shown' && L.widget && layer[L.widget.ref] === 'shown', 3000), 'its layers shown on the panel');
-        eq(Object.keys(L).sort(), ['back', 'bar', 'fade-bottom', 'fade-left', 'fade-right', 'fade-top', 'speed', 'widget'], 'no arrows while no turn signal is on');
+        eq(Object.keys(L).sort(), ['back', 'bar', 'dial-rpm', 'dial-speed', 'fade-bottom', 'fade-left', 'fade-right', 'fade-top', 'gear', 'glow-rpm', 'glow-speed',
+            'info', 'speed', 'widget'], 'no arrows while no turn signal is on, no timeline off the media page');
+        eq([made[L['glow-speed'].ref].sampling, made[L['glow-speed'].ref].iw < made[L['glow-speed'].ref].w], ['bilinear', true], 'the glow small, stretched');
         const back = made[L.back.ref];
         eq([back.target, back.x, back.y, back.w, back.h, back.exclusive, back.z], ['panel', 0, 0, 1920, 720, 1, 0], 'black over the whole cluster, exclusive, the lowest');
         ok(Object.keys(L).filter((n) => n !== 'back').every((n) => made[L[n].ref].z > 0), 'everything else over it (the map just over the black)');
@@ -153,6 +172,7 @@ async function main() {
         ok(drawn[L.widget.ref] - w0 <= 1, 'four changes at once: drawn once now');
         ok(await until(() => fm.layers.widget.key === JSON.stringify(['tyres', F.WIDGETS, 'b']), 1000), 'then the last one, when its turn comes');
         eq(drawn[L.speed.ref], once[L.speed.ref], 'the page alone drawn again');
+        eq([drawn[L['dial-speed'].ref], drawn[L['dial-rpm'].ref]], [1, 1], 'the scales drawn once');
         const w1 = drawn[L.widget.ref];
         fm.update(Object.assign({}, base, { page: 'power', widgetKey: 'b' }));
         eq(drawn[L.widget.ref], w1 + 1, 'the BC button\'s next page: drawn at once');
@@ -168,6 +188,17 @@ async function main() {
         eq(drawn[L['arrow-left'].ref], arrow, 'its blink shown and hidden, not drawn again');
         fm.update(Object.assign({}, base, { bar: null, widgetKey: 'b' }));
         ok(!L.bar, 'the info bar off: dropped');
+        // the song's timeline on the media page: drawn again each whole second, not in between
+        const media = Object.assign({}, base, { page: 'media', widgetKey: 'b', song: { elapsed: 10.2, total: 200 } });
+        fm.update(media);
+        ok(L.timeline, 'the media page with a song: its timeline');
+        const tl = drawn[L.timeline.ref];
+        fm.update(Object.assign({}, media, { song: { elapsed: 10.8, total: 200 } }));
+        eq(drawn[L.timeline.ref], tl, 'within the second: not drawn again');
+        fm.update(Object.assign({}, media, { song: { elapsed: 11.1, total: 200 } }));
+        eq(drawn[L.timeline.ref], tl + 1, 'the next second: drawn again');
+        fm.update(Object.assign({}, media, { page: 'fuel' }));
+        ok(!L.timeline, 'another page: the timeline dropped');
         fm.close();
         await sleep(300);
         eq(Object.keys(fm.layers), [], 'closed: every layer dropped');

@@ -32,6 +32,22 @@ t += 5000;
 np.got({ title: '', artist: 'Only artist' });
 eq(seen, ['Second'], 'untitled soon after a titled one: ignored');
 
+// the song's progress: counts on while playing, holds while paused; ms when over 6 h; gone with the song
+np.gotTime({ elapsed: 65, total: 200, hasProgress: true });
+eq(np.progress(), { elapsed: 65, total: 200 }, 'where the song is');
+t += 3000;
+eq(np.progress(), { elapsed: 68, total: 200 }, 'playing: counts on');
+np.gotState('PAUSE');
+t += 5000;
+eq(np.progress(), { elapsed: 68, total: 200 }, 'paused: holds');
+np.gotTime({ elapsed: 90000, total: 240000 });
+eq(np.progress(), { elapsed: 90, total: 240 }, 'in ms: seconds');
+np.gotTime({ hasProgress: false });
+eq(np.progress(), null, 'no progress: none');
+np.gotTime({ elapsed: 5, total: 100 });
+np.got({ title: 'Third', artist: 'C' });
+eq(np.progress(), null, 'another song: none until it says');
+
 const np2 = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
 const seen2 = [];
 np2.on('song', (s) => seen2.push(s.artist));

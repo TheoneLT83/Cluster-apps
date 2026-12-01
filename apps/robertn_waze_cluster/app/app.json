@@ -16,12 +16,15 @@
     "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
       "_instances": "HMI_CID",
       "playerMetadata": "rs",
-      "_optional": "the song's name on the HUD"
+      "trackProgress": "rs",
+      "_optional": "the song's name on the HUD, its timeline on the fullscreen map"
     },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
       "_instances": "CarPlayMedia",
       "currentItemMetadata": "rs",
-      "_optional": "the song's name on the HUD (CarPlay)"
+      "currentItemTime": "rs",
+      "playerState": "rs",
+      "_optional": "the song's name on the HUD, its timeline on the fullscreen map (CarPlay)"
     },
     "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
       "_instances": "HMI_CID",

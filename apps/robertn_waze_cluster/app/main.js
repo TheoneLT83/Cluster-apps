@@ -384,7 +384,7 @@ async function background(bg) {
      * there in place of the map's, and on the right a page of FULL_ITEMS, the BC button going to the next. What a page
      * needs is read only while it shows: the album art once a song, the fuel used (fuel_use.js). */
     const full = { map: null, since: 0, page: null, bc: null, bcBase: null, bcAt: 0, fuel: null, art: new CoverArt({ log }), artKey: null, pic: null,
-        picN: 0, peak: { kw: 0, nm: 0 } };
+        picN: 0, peak: { kw: 0, nm: 0 }, tick: null };
     const fullPages = () => FULL_ITEMS.filter(([, key]) => settings.get(key) !== false).map(([p]) => p);
     const fullOn = () => {
         if (settings.get('clusterFull') !== true) return false;
@@ -454,6 +454,7 @@ async function background(bg) {
         bcWatch(pages.length > 1);
         if (!on) {
             fuelWatch(false);
+            if (full.tick) { clearInterval(full.tick); full.tick = null; }
             if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off'); }
             return false;
         }
@@ -468,9 +469,14 @@ async function background(bg) {
         if (G.isNum(full.kw)) full.peak.kw = Math.max(full.peak.kw, full.kw);
         if (G.isNum(full.nm)) full.peak.nm = Math.max(full.peak.nm, full.nm);
         const wd = fullWidget(full.page, real), warn = panelWarn();
-        full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', gear: gearNow(), gearHot: gearHot(), turn: turns.state(),
-            bar: settings.get('clusterPanel') !== false ? (warn.length ? warn : panelItems()) : null,
-            page: full.page, pages, widget: wd.data, widgetKey: JSON.stringify(wd.key) });
+        // the song's timeline moves on its own: drawn again each second while the media page shows a song playing
+        const song = full.page === 'media' ? nowPlaying.progress() : null;
+        if (song && nowPlaying.playing && !full.tick) full.tick = setInterval(toFull, 1000);
+        else if (!(song && nowPlaying.playing) && full.tick) { clearInterval(full.tick); full.tick = null; }
+        full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', rpm: G.isNum(real.rpm) ? real.rpm : null,
+            rpmMax: engine.scaleMax(), redline: engine.redline(), gear: gearNow(), gearHot: gearHot(), turn: turns.state(),
+            range: more.range(), clock: more.clock(), bar: settings.get('clusterPanel') !== false ? (warn.length ? warn : panelItems()) : null,
+            page: full.page, pages, widget: wd.data, widgetKey: JSON.stringify(wd.key), song });
         return true;
     }
     const toPanel = () => {
