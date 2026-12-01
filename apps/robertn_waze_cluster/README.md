@@ -81,26 +81,35 @@ switch is set; the arrows blink on the overlay's own 330 ms.
 
 **Fullscreen map** (Display page, Cluster; off unless switched on) is for the cluster's Map view (the car's display
 settings: Instrument cluster, Map view): the Waze map in BMW's map, between BMW's own dials, turn signals, range,
-clock and bottom strip, with two things of ours where BMW's own sit in that view (`app/full_map.js`, image layers on
-target `panel`):
+clock and bottom strip, with ours where BMW's own sit in that view (`app/full_map.js`, image layers on target
+`panel`). The right-side pages, the corner readings and their places follow
+[Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0); the cluster hides its own right-side widget while
+an app draws there.
 
 - on the left, over the map, the car's real speed (`Vehicle2` `statusCarSpeed2`, the info bar's KM/H) on a dark tile
   in place of BMW's number;
-- on the right, inside the engine speed's dial, a card in place of BMW's widget with one of the pages switched on
-  under it, the steering wheel's BC button going to the next (`KombiIF` `statusKombiSelection`: its first value is
-  where it stands, then each change a press): **Song and album art** (CarPlay's `COVER_FILE`, a JPEG or PNG read and
-  decoded once a song, `app/cover_art.js`, read again until CarPlay has written it; under it the song's timeline, from
-  `HmiMediaState` `trackProgress` or CarPlay's `currentItemTime` and `playerState`, counted on while it plays),
-  **Tyres against target** (each tyre's pressure on a track about its target, `TPMS` `statusTargetTyrePressure`),
-  **Power and torque** (bars up to the most this drive, at least 150 kW and 300 Nm) and **Fuel use**
-  (`app/fuel_use.js`: the fuel used now from the engine's injection counter, `CDS2` `statusInjectionVolume`, times the
-  litres a count Live Data learned, its `data/signals.json` `fuelK`; the board computer's average, `KombiIF`
-  `statusBordcomputerAverage`; the range).
+- next to BMW's D, the gear engaged; bottom left, the engine oil and coolant temperatures; bottom right, inside BMW's
+  battery gauge, a hybrid's charge;
+- on the right, inside the engine speed's dial, one of the pages switched on under it, the steering wheel's BC button
+  going to the next (`KombiIF` `statusKombiSelection`: its first value is where it stands, then each change a press):
+  **Now playing** (the album art over a blurred backdrop of it, the title and the artist: CarPlay's `COVER_FILE`, a
+  JPEG or PNG read and decoded once a song, `app/cover_art.js`, read again until CarPlay has written it; under it the
+  time left over a slanted bar, from `HmiMediaState` `trackProgress` or CarPlay's `currentItemTime` and
+  `playerState`, counted on while it plays), **Tyre pressure and alerts** (the four tyres round the car, each its
+  pressure and target, `TPMS` `statusTargetTyrePressure`), **Trip and powertrain** (`app/fuel_use.js`: the fuel used
+  now from the engine's injection counter, `CDS2` `statusInjectionVolume`, times the litres a count Live Data learned,
+  its `data/signals.json` `fuelK`; the board computer's average, `KombiIF` `statusBordcomputerAverage`; the fuel
+  range, the gearbox oil, the drive time and a hybrid's electric range) and **Power and torque** (two bars filling
+  upwards to the most this drive, at least 150 kW and 300 Nm).
+
+A tyre under its target (red at 0.5 bar under it or under 1.5 bar) or the gearbox oil at 120 °C shows its alert in
+place of the page until the BC button dismisses it; a new one shows again.
 
 The info bar stays where it is. While the fullscreen map is on, **Hide logo on the cluster** is switched off and can't
 be switched on: its cover holds a slot of that view, which shows as a black box. A layer is drawn again only when what
 it shows changed: the speed at most 8 times a second, the page's values twice, the timeline once a second (a layer of
-its own). A page's data is read only while it shows (the BC button only with two pages or more).
+its own). A page's data is read only while it shows (the BC button only with two pages or more). With the fullscreen
+map off, none of these show.
 
 ## Started with the car
 
@@ -180,6 +189,7 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | `src/i18n.js`, `src/locales.js`, `locales/<code>.json` | the clients' words; the languages, written by `tools/gen_locales.js` |
 | `src/qrcodegen.js` | Project Nayuki's QR code generator (MIT, `LICENSE-qrcodegen.txt`) |
 | `app/road_*.js` (but `road_page.js`) | Raslin777's Road Sight 0.7.0 (MIT, `LICENSE-road-sight.txt`): the Road page's scene |
+| `app/full_map.js` | the fullscreen map's pages and corner readings, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0, as this app) |
 | `tools/` | stage, build, fakes, tests, icon |
 | `robertn_waze_cluster@<version>/` | the package tree (`tools/stage.js`) |
 

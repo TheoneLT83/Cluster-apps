@@ -2,9 +2,9 @@
 'use strict';
 /**
  * The fullscreen map (app/full_map.js) against the cluster renderer on the host with fake displays
- * (native/cluster-render test/host_service): over the Map view, the speed in place of BMW's on the left and the page
- * and the song's timeline in place of BMW's widget on the right; nothing over BMW's dials' scales, its turn signals
- * at the top or its bottom strip; nothing exclusive and no map hosted (BMW's map view shows it); a layer drawn again
+ * (native/cluster-render test/host_service): over the Map view, the speed in place of BMW's on the left, the page
+ * and the song's timeline in place of BMW's widget on the right, the gear by BMW's D, the oil and coolant bottom left,
+ * a hybrid's charge bottom right; a low tyre's alert over the page; nothing over BMW's turn signals; nothing exclusive and no map hosted (BMW's map view shows it); a layer drawn again
  * only when what it shows changed; the speed at most SPEED_HZ a second, the page's values WIDGET_HZ (another page at
  * once); everything dropped on close. Also the fuel used now from the
  * injection counter (app/fuel_use.js), the album art's decoding (app/cover_art.js) and CarPlay's art file
@@ -54,11 +54,15 @@ function png(w, h, px) {
 
 function offline() {
     // the layout: the speed where BMW's sits, left of the middle; the page in the engine speed's dial on the right;
-    // below BMW's turn signals (the top 120) and above its bottom strip (from 600)
+    // below BMW's turn signals (the top 80); the corners in theirs; all on the panel
     const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+    const rects = [F.SPEED_RECT, F.WIDGET_RECT, F.TIMELINE, F.GEAR_RECT, F.CORNER_RECT, F.SOC_RECT];
     ok(F.SPEED_RECT.x + F.SPEED_RECT.w < F.W / 2 && F.WIDGET_RECT.x > F.W / 2, 'the speed on the left, the page on the right');
-    ok([F.SPEED_RECT, F.WIDGET_RECT].every((r) => r.y >= 120 && r.y + r.h <= 600), 'clear of the turn signals and the bottom strip');
-    ok(inside(F.TIMELINE, F.WIDGET_RECT), 'the timeline on the card');
+    ok([F.SPEED_RECT, F.WIDGET_RECT].every((r) => r.y >= 80), 'clear of the turn signals');
+    ok(rects.every((r) => inside(r, { x: 0, y: 0, w: F.W, h: F.H })), 'all on the panel');
+    ok(F.CORNER_RECT.x < 200 && F.SOC_RECT.x > F.W - 200 && F.GEAR_RECT.y > 600, 'oil bottom left, the charge bottom right, the gear by D');
+    ok(inside(F.TIMELINE, F.WIDGET_RECT), 'the timeline on the page');
+    eq(F.WIDGETS, ['media', 'tyres', 'trip', 'power'], 'the BC button\'s order');
 
     // the fuel used now: counts a second times Live Data's litres a count; the 16-bit counter wraps
     const fu = new FuelUse({ signals: null, log: quiet, speed: () => 100 });
@@ -97,8 +101,28 @@ function offline() {
     const draws = [['media', { media: { title: 'A song with a very long title that does not fit', artist: 'Artist', art: pic } }], ['media', {}],
         ['tyres', { tyres: { bar: { FL: 2.4, FR: 2.5, RL: 2.1, RR: 2.6 }, target: { FL: 2.5, FR: 2.5, RL: 2.7, RR: 2.7 }, low: ['RL'] } }], ['tyres', {}],
         ['power', { power: { power: 180, powerMax: 250, powerPeak: 210, torque: 420, torqueMax: 500, torquePeak: 450, rpm: 4310 } }], ['power', {}],
-        ['fuel', { fuel: { now: { lph: 9, per100: 7.5 }, learned: true, average: { value: 8.1, unit: 'l/100km' }, range: 420 } }], ['fuel', {}]];
-    draws.forEach(([page, data]) => { const cv = new Canvas(F.WIDGET_RECT.w, F.WIDGET_RECT.h).clear([0, 0, 0, 0]); F.drawWidget(cv, page, F.WIDGETS, data); });
+        ['trip', { trip: { fuel: { now: { lph: 9, per100: 7.5 }, learned: true, average: { value: 8.1, unit: 'l/100km' } }, range: 420, gearbox: 84, drive: '1:12', hybrid: true, evRange: 31 } }],
+        ['trip', {}]];
+    const blank = () => new Canvas(F.WIDGET_RECT.w, F.WIDGET_RECT.h).clear([0, 0, 0, 0]);
+    const lit = (cv) => { let n = 0; for (let i = 3; i < cv.d.length; i += 4) if (cv.d[i]) n++; return n; };
+    draws.forEach(([page, data]) => { const cv = blank(); F.drawWidget(cv, page, data, null); ok(lit(cv) > 500, page + ' drawn'); });
+    const tyres = draws[2][1];
+    [{ kind: 'tyres', severity: 'red', title: 'Low tyre pressure RL', detail: 'Stop and check the tyres' },
+        { kind: 'gearbox', severity: 'red', title: 'Gearbox hot', hero: '124°C', advice: 'Gearbox oil' }].forEach((a) => {
+        const cv = blank();
+        F.drawWidget(cv, 'media', tyres, a);
+        // the banner red
+        const o = (112 * cv.w + 60) * 4;
+        ok(cv.d[o + 3] > 200 && cv.d[o] > cv.d[o + 2], a.kind + ' alert: its red banner over the page');
+    });
+    // the power bars fill from the bottom up
+    const pw = blank();
+    F.drawWidget(pw, 'power', { power: { power: 100, powerMax: 200, torque: 0, torqueMax: 500 } }, null);
+    const at = (x, y) => pw.d[(y * pw.w + x) * 4 + 2];
+    ok(at(114, 380) > 200 && at(114, 200) < 120, 'power half: the bar filled at the bottom, not the top');
+    [['3', F.GEAR_RECT, F.drawGear], [{ oil: 96, coolant: 90 }, F.CORNER_RECT, F.drawCorner], [64, F.SOC_RECT, F.drawSoc]].forEach(([v, r, fn]) => {
+        const cv = new Canvas(r.w, r.h).clear([0, 0, 0, 0]); fn(cv, v); ok(lit(cv) > 40, fn.name + ' drawn');
+    });
     [{ speed: 87.4 }, { speed: null }, { speed: 251 }].forEach((v) => F.drawSpeed(new Canvas(F.SPEED_RECT.w, F.SPEED_RECT.h).clear([0, 0, 0, 0]), v));
     [{ elapsed: 0, total: 200 }, { elapsed: 144, total: 210 }, { elapsed: 900, total: 200 }].forEach((t) => F.drawTimeline(new Canvas(F.TIMELINE.w, F.TIMELINE.h).clear([0, 0, 0, 0]), t));
 }
@@ -159,7 +183,7 @@ async function main() {
         const w0 = drawn[L.widget.ref];
         ['x1', 'x2', 'x3', 'b'].forEach((k) => fm.update(Object.assign({}, base, { widgetKey: k })));
         ok(drawn[L.widget.ref] - w0 <= 1, 'four changes at once: drawn once now');
-        ok(await until(() => fm.layers.widget.key === JSON.stringify(['tyres', F.WIDGETS, 'b']), 1000), 'then the last one, when its turn comes');
+        ok(await until(() => fm.layers.widget.key === JSON.stringify(['tyres', 'b', null]), 1000), 'then the last one, when its turn comes');
         eq(drawn[L.speed.ref], once[L.speed.ref], 'the page alone drawn again');
         const w1 = drawn[L.widget.ref];
         fm.update(Object.assign({}, base, { page: 'power', widgetKey: 'b' }));
@@ -178,8 +202,19 @@ async function main() {
         eq(drawn[L.timeline.ref], tl, 'within the second: not drawn again');
         fm.update(Object.assign({}, media, { song: { elapsed: 11.1, total: 200 } }));
         eq(drawn[L.timeline.ref], tl + 1, 'the next second: drawn again');
-        fm.update(Object.assign({}, media, { page: 'fuel' }));
+        fm.update(Object.assign({}, media, { page: 'trip' }));
         ok(!L.timeline, 'another page: the timeline dropped');
+        // the corners: the gear in D, a hybrid's charge; gone with them
+        fm.update(Object.assign({}, media, { page: 'trip', gear: '4', oil: 95, coolant: 90, soc: 55 }));
+        eq(Object.keys(L).sort(), ['corner', 'gear', 'soc', 'speed', 'widget'], 'the gear, the corner and the charge shown');
+        fm.update(Object.assign({}, media, { page: 'trip', gear: null, oil: 95, coolant: 90, soc: null }));
+        eq(Object.keys(L).sort(), ['corner', 'speed', 'widget'], 'not in D, no battery: those dropped');
+        // an alert: over the page at once, the page back when it is dismissed
+        const w2 = drawn[L.widget.ref];
+        fm.update(Object.assign({}, media, { page: 'trip', alert: { kind: 'tyres', severity: 'amber', title: 'Low tyre pressure' } }));
+        eq(drawn[L.widget.ref], w2 + 1, 'an alert: drawn at once');
+        fm.update(Object.assign({}, media, { page: 'trip' }));
+        eq(drawn[L.widget.ref], w2 + 2, 'dismissed: the page back at once');
         fm.close();
         await sleep(300);
         eq(Object.keys(fm.layers), [], 'closed: every layer dropped');

@@ -1,180 +1,278 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * full_map - the fullscreen map (setting clusterFull) over the cluster's Map view: BMW's own dials, bottom strip, turn
- * signals and map stay; over them (target `panel`, 1920 x 720), image layers of the cluster renderer, each where
- * BMW's own sits in that view:
+ * full_map - the fullscreen map (setting clusterFull) over the cluster's Map view: BMW's own dials, turn signals,
+ * bottom strip and map stay; over them (target `panel`, 1920 x 720), image layers of the cluster renderer, each where
+ * BMW's own sits. The right-side pages, the corner readings and their places follow Cluster+ (chyiz/idrive7-cluster-plus,
+ * GPL-3.0, measured on the car); the cluster hides its own right-side widget while anything is drawn outside the map.
  *
- *   speed      the car's real speed (the info bar's KM/H) in place of BMW's number on the left, over the map
- *   widget     in place of BMW's widget on the right (inside the engine speed's dial), one of the pages chosen
- *              (WIDGETS): the song with its album art and its timeline, the tyres against their targets, power and
- *              torque bars, the fuel used; the BC button moves to the next
+ *   speed      the car's real speed (the info bar's KM/H) on a tile in place of BMW's number on the left
+ *   gear       the gear engaged, next to BMW's D
+ *   corner     the engine oil and coolant temperatures in the bottom left corner
+ *   soc        a hybrid's battery charge inside BMW's battery gauge, bottom right
+ *   widget     in the engine speed's dial on the right, one of the pages chosen (WIDGETS), the BC button going to the
+ *              next: Now Playing (the album art over a backdrop of it, the title, the artist; its timeline a layer of
+ *              its own), Tyre pressure & alerts (the four tyres against their targets; while a tyre is low or the
+ *              gearbox hot, that alert in their place until the BC button dismisses it), Trip & powertrain (fuel used
+ *              now and on average, the ranges, the gearbox oil, the drive time), Power & torque (two bars filling up)
  *
  * Every layer is drawn again only when what it shows changed (each has a key); the speed at most SPEED_HZ a second,
- * the page's values WIDGET_HZ (another page at once), the song's timeline once a second. The info bar is the
- * cluster's own (cluster_panel.js), as without the fullscreen map.
+ * the page's values WIDGET_HZ (another page at once), the song's timeline once a second.
  *
  *   const fm = new FullMap({ log });
- *   fm.update({ speed, unit, page, pages, widget: { ... }, widgetKey, song: { elapsed, total } | null });
+ *   fm.update({ speed, unit, gear, oil, coolant, soc, page, pages, alert, widget: { ... }, widgetKey, song });
  *   fm.close();
  */
 const { ClusterRender } = require('./cluster_render_client.js');
-const { Canvas, withAlpha } = require('./kit/canvas');
+const { Canvas } = require('./kit/canvas');
 
 const W = 1920, H = 720;
-/* BMW's speed number in Map view: the number's right end at NUM_RIGHT, its baseline at BASE, the unit after it. */
-const SPEED_RECT = { x: 380, y: 326, w: 340, h: 104 }, NUM_RIGHT = 178, BASE = 86;
-/* BMW's widget in Map view, inside the engine speed's dial. */
-const WIDGET_RECT = { x: 1280, y: 140, w: 340, h: 346 };
-const TIMELINE = { x: WIDGET_RECT.x + 24, y: WIDGET_RECT.y + 276, w: WIDGET_RECT.w - 48, h: 44 };
+/* BMW's speed number: the number's right end at NUM_RIGHT, its baseline at BASE, the unit after it. */
+const SPEED_RECT = { x: 380, y: 330, w: 340, h: 112 }, NUM_RIGHT = 180, BASE = 100;
+const GEAR_RECT = { x: 1461, y: 650, w: 26, h: 56 };
+const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
+const SOC_RECT = { x: 1796, y: 452, w: 92, h: 56 };
+const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
+/* Now Playing's art and the middle of what is under it; the timeline under the artist. */
+const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
+const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 406, w: 360, h: 52 };
 const SPEED_HZ = 8, WIDGET_HZ = 2;
-const WHITE = '#f2f5f8', GREY = '#a9b1c2', DIM = '#6b7383', GREEN = '#25e05a', AMBER = '#ffb020', RED = '#ff4d4d',
-    BLUE = '#2f86ff', PURPLE = '#b35cff', TRACK = '#262b34', CARD = [10, 12, 18, 255], BACK = [14, 17, 23, 255], CYAN = '#22a8ff';
+const COL = {
+    white: '#f2f5fa', cyan: '#38c7ff', icy: '#5bc8ff', soft: '#9ec5eb', tag: '#7fb8f0', grey: '#b4bcc6', amber: '#ffb347',
+    red: '#ef4444', outline: [2, 6, 12, 242], divider: [80, 125, 175, 105], track: [36, 56, 78, 175], tile: [16, 28, 46, 235],
+    rim: [68, 112, 160, 180], back: [8, 12, 18, 240], purple: '#b35cff',
+};
 /* The pages the BC button goes through, in this order (each on with its setting, main.js). */
-const WIDGETS = ['media', 'tyres', 'power', 'fuel'];
+const WIDGETS = ['media', 'tyres', 'trip', 'power'];
+/* Engine oil colder than this: blue (not warmed up); hotter than OIL_HOT: amber. Coolant hotter than COOLANT_HOT: red. */
+const OIL_COLD = 70, OIL_HOT = 118, COOLANT_HOT = 108, GEARBOX_HOT = 105;
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const deg = (v) => (isNum(v) ? Math.round(v) + '°C' : '--°C');
+
+/* Text with a thin dark outline, readable over the map and the art. */
+function outlined(cv, s, x, y, size, col, o) {
+    const opt = Object.assign({ literal: true }, o || {}), r = size >= 26 ? 2 : 1;
+    [[-r, 0], [r, 0], [0, -r], [0, r], [-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => cv.text(s, x + dx, y + dy, size, COL.outline, opt));
+    cv.text(s, x, y, size, col, opt);
+}
+/* Text with a soft shadow (over the art's backdrop). */
+function clean(cv, s, x, y, size, col, o) {
+    const opt = Object.assign({ literal: true }, o || {});
+    cv.text(s, x + 1, y + 2, size, [2, 5, 10, 185], opt);
+    cv.text(s, x, y, size, col, opt);
+}
+/* The first of sizes the text fits w at, else the smallest cut with '...'. */
+function fitLine(cv, s, w, sizes, font) {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    for (const size of sizes) if (cv.textWidth(s, size, { font, literal: true }) <= w) return { text: s, size };
+    const size = sizes[sizes.length - 1], cps = Array.from(s);
+    while (cps.length > 3 && cv.textWidth(cps.join('').trim() + '...', size, { font, literal: true }) > w) cps.pop();
+    return { text: cps.join('').trim() + '...', size };
+}
+/* A soft round glow of rgb, strongest in the middle. */
+function glowAt(cv, cx, cy, r, rgb, peak) {
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(cv.h - 1, Math.ceil(cy + r)); y++) {
+        for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(cv.w - 1, Math.ceil(cx + r)); x++) {
+            const d2 = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (r * r);
+            if (d2 >= 1) continue;
+            const a = Math.round(peak * (1 - d2) * (1 - d2)), o = (y * cv.w + x) * 4;
+            if (a <= cv.d[o + 3]) continue;
+            cv.d[o] = rgb[0]; cv.d[o + 1] = rgb[1]; cv.d[o + 2] = rgb[2]; cv.d[o + 3] = a;
+        }
+    }
+}
+/* A bar BMW's way: its right end slanted ('/'). */
+function slantBar(cv, x0, y, w, h, fill, col) {
+    if (fill <= 0) return;
+    for (let row = 0; row < h; row++) cv.fillRect(x0, y + row, Math.max(1, Math.min(w, fill) - row), 1, col);
+}
 
 /* The speed on a dark tile over BMW's number: the number right-aligned to where BMW's ends, the unit after it. */
 function drawSpeed(cv, s) {
-    const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--', u = s.unit || 'km/h';
-    cv.roundRect(0, 0, SPEED_RECT.w, SPEED_RECT.h, 18, BACK);
-    cv.text(txt, NUM_RIGHT, BASE, 100, WHITE, { font: 'num', align: 'right', literal: true });
-    cv.text(u, NUM_RIGHT + 14, BASE - 44, 30, WHITE, { font: 'label', literal: true });
+    const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--';
+    cv.roundRect(0, 0, SPEED_RECT.w, SPEED_RECT.h, 16, COL.back);
+    cv.text(txt, NUM_RIGHT, BASE, 100, COL.white, { font: 'num', align: 'right', literal: true });
+    cv.text(s.unit || 'km/h', NUM_RIGHT + 14, BASE - 46, 30, COL.white, { font: 'label', literal: true });
+}
+/* The gear engaged, next to BMW's D. */
+function drawGear(cv, g) { if (g) outlined(cv, String(g), 1, 46, 38, COL.white, { font: 'bold' }); }
+/* The engine oil over the coolant, bottom left. */
+function drawCorner(cv, c) {
+    const oilCol = !isNum(c.oil) ? COL.grey : c.oil < OIL_COLD ? COL.icy : c.oil >= OIL_HOT ? COL.amber : COL.white;
+    outlined(cv, 'OIL ' + deg(c.oil), 3, 24, 22, oilCol, { font: 'bold' });
+    outlined(cv, 'CL ' + deg(c.coolant), 3, 53, 22, isNum(c.coolant) && c.coolant >= COOLANT_HOT ? COL.red : COL.soft, { font: 'bold' });
+}
+/* A hybrid's battery charge inside BMW's battery gauge. */
+function drawSoc(cv, soc) {
+    const p = clamp(Math.round(soc), 0, 100);
+    outlined(cv, 'SOC', 46, 20, 13, COL.tag, { font: 'bold', align: 'center' });
+    outlined(cv, p + '%', 46, 47, 29, p <= 10 ? COL.red : p <= 20 ? COL.amber : COL.white, { font: 'num', align: 'center' });
 }
 
-/* Text cut with "..." to fit w. */
-function fit(cv, s, size, w, font) {
-    s = String(s || '');
-    const o = { font, literal: true };
-    if (cv.textWidth(s, size, o) <= w) return s;
-    while (s.length > 1 && cv.textWidth(s + '…', size, o) > w) s = s.slice(0, -1);
-    return s.replace(/\s+$/, '') + '…';
-}
-
-/* A music note, about r across, at cx, cy. */
-function note(cv, cx, cy, r, c) {
-    cv.circle(cx - r * 0.35, cy + r * 0.32, r * 0.2, c);
-    cv.circle(cx + r * 0.3, cy + r * 0.22, r * 0.2, c);
-    cv.fillRect(cx - r * 0.2, cy - r * 0.5, r * 0.07, r * 0.84, c);
-    cv.fillRect(cx + r * 0.45, cy - r * 0.6, r * 0.07, r * 0.84, c);
-    cv.quad([[cx - r * 0.2, cy - r * 0.5], [cx + r * 0.52, cy - r * 0.6], [cx + r * 0.52, cy - r * 0.42], [cx - r * 0.2, cy - r * 0.32]], c);
-}
-
-/* The song as BMW's own widget: the album art (or a note on a tile) at the top, centred, the title and the artist
- * under it; its timeline is a layer of its own under them (drawTimeline). */
-const ART = 150;
-function drawMedia(cv, w, m) {
-    const ax = (w - ART) / 2, ay = 18, tw = w - 40;
-    cv.roundRect(ax - 3, ay - 3, ART + 6, ART + 6, 12, withAlpha('#000000', 0.45));
-    if (m && m.art) cv.drawImage(m.art.rgba, m.art.w, m.art.h, ax, ay, ART, ART);
-    else { cv.roundRect(ax, ay, ART, ART, 10, '#1c2230'); note(cv, ax + ART / 2, ay + ART / 2, 76, '#5d6a86'); }
-    if (!m || !m.title) { cv.text('Nothing playing', w / 2, ay + ART + 50, 28, GREY, { font: 'bold', align: 'center', literal: true }); return; }
-    cv.text(fit(cv, m.title, 32, tw, 'bold'), w / 2, ay + ART + 46, 32, WHITE, { font: 'bold', align: 'center', literal: true });
-    if (m.artist) cv.text(fit(cv, m.artist, 26, tw, 'label'), w / 2, ay + ART + 82, 26, GREY, { font: 'label', align: 'center', literal: true });
-}
-const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-/* The song's timeline: a bar filled to where it is, the time played under its left end, the song's length under its right. */
-function drawTimeline(cv, t) {
-    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0;
-    cv.roundRect(0, 4, w, 6, 3, withAlpha('#ffffff', 0.22));
-    if (f > 0) cv.roundRect(0, 4, Math.max(6, w * f), 6, 3, CYAN);
-    cv.text(mmss(t.elapsed), 0, 38, 22, GREY, { font: 'label', literal: true });
-    cv.text(mmss(t.total), w, 38, 22, GREY, { font: 'label', align: 'right', literal: true });
-}
-
-/* A tyre: its pressure, and where it stands against its target: a track ±SPAN bar about the target's tick, a dot at
- * the pressure, green within OK of it, amber further under, red when the car calls it low. */
-const SPAN = 0.4, OK = 0.15;
-function drawTyre(cv, x, y, align, p, target, low, unit) {
-    const o = (s) => ({ font: s, align, literal: true });
-    const c = !isNum(p) ? GREY : low ? RED : isNum(target) && p < target - OK ? AMBER : WHITE;
-    cv.text(isNum(p) ? unit.fmt(p) : '--', x, y, 40, c, o('bold'));
-    const tw = 112, tx = align === 'right' ? x - tw : x;
-    cv.roundRect(tx, y + 14, tw, 8, 4, TRACK);
-    if (isNum(target)) {
-        cv.fillRect(tx + tw / 2 - 1, y + 8, 2, 20, GREY);
-        if (isNum(p)) {
-            const d = clamp((p - target) / SPAN, -1, 1);
-            cv.circle(tx + tw / 2 + d * (tw / 2 - 6), y + 18, 7, low ? RED : Math.abs(p - target) <= OK ? GREEN : AMBER);
+/* The album art blurred over the whole page, darker and fading out to its edges (BMW's own backdrop's way). */
+function backdrop(cv, art) {
+    const n = 22, s = art.w, small = new Float32Array(n * n * 3), step = s / n;
+    for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+            let r = 0, g = 0, b = 0, k = 0;
+            for (let sy = Math.floor(y * step); sy < Math.floor((y + 1) * step); sy++) {
+                for (let sx = Math.floor(x * step); sx < Math.floor((x + 1) * step); sx++) { const o = (sy * s + sx) * 4; r += art.rgba[o]; g += art.rgba[o + 1]; b += art.rgba[o + 2]; k++; }
+            }
+            const o = (y * n + x) * 3;
+            small[o] = r / k; small[o + 1] = g / k; small[o + 2] = b / k;
         }
-        cv.text('target ' + unit.fmt(target), x, y + 46, 20, DIM, o('label'));
+    }
+    const side = Math.max(cv.w, cv.h), ox = (cv.w - side) / 2, oy = (cv.h - side) / 2;
+    for (let y = 0; y < cv.h; y++) {
+        for (let x = 0; x < cv.w; x++) {
+            const fx = clamp(((x - ox) / side) * n - 0.5, 0, n - 1.001), fy = clamp(((y - oy) / side) * n - 0.5, 0, n - 1.001);
+            const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, o = (y * cv.w + x) * 4;
+            const ex = (x - cv.w / 2) / (cv.w / 2), ey = (y - cv.h / 2) / (cv.h / 2), r = Math.sqrt(ex * ex + ey * ey);
+            const a = 0.92 * (1 - clamp((r - 0.62) / 0.38, 0, 1) ** 2);
+            if (a <= 0) continue;
+            for (let c = 0; c < 3; c++) {
+                const p = (i, j) => small[(j * n + i) * 3 + c];
+                const v = (p(x0, y0) * (1 - tx) + p(x0 + 1, y0) * tx) * (1 - ty) + (p(x0, y0 + 1) * (1 - tx) + p(x0 + 1, y0 + 1) * tx) * ty;
+                cv.d[o + c] = v * 0.5;
+            }
+            cv.d[o + 3] = Math.round(255 * a);
+        }
     }
 }
+/* A music note on a tile, for a song with no art. */
+function noteTile(cv) {
+    cv.roundRect(ART.x, ART.y, ART.side, ART.side, 4, COL.tile);
+    cv.strokeRoundRect(ART.x, ART.y, ART.side, ART.side, 4, 2, COL.rim);
+    cv.roundRect(MID - 29, ART.y + 98, 26, 22, 11, COL.icy);
+    cv.roundRect(MID + 7, ART.y + 90, 26, 22, 11, COL.icy);
+    cv.fillRect(MID - 8, ART.y + 52, 5, 56, COL.icy);
+    cv.fillRect(MID + 28, ART.y + 46, 5, 54, COL.icy);
+    cv.fillRect(MID - 8, ART.y + 46, 41, 8, COL.icy);
+}
 
-/* The four tyres round a car seen from above, each against its target. t: { bar: {FL..RR}, target: {FL..RR}, low: [..], unit } */
-function drawTyres(cv, w, t) {
-    const unit = t.unit || { fmt: (v) => v.toFixed(1), name: 'bar' };
-    cv.text('Tyre pressures, ' + unit.name, w / 2, 32, 24, GREY, { font: 'label', align: 'center', literal: true });
-    const cx = w / 2, cy = 182, bw = 74, bh = 170;
-    cv.roundRect(cx - bw / 2, cy - bh / 2, bw, bh, 30, '#2a3140');
-    cv.roundRect(cx - bw / 2 + 10, cy - 34, bw - 20, 60, 10, '#151a24');
-    [['FL', -1, -1], ['FR', 1, -1], ['RL', -1, 1], ['RR', 1, 1]].forEach(([k, sx, sy]) => {
-        const low = (t.low || []).indexOf(k) >= 0, b = t.bar || {}, tg = t.target || {};
-        cv.roundRect(cx + sx * (bw / 2 + 2) - 6, cy + sy * 54 - 19, 12, 38, 5, low ? RED : '#55607a');
-        drawTyre(cv, sx < 0 ? 16 : w - 16, cy + sy * 74 - (sy < 0 ? 12 : -16), sx < 0 ? 'left' : 'right', b[k], tg[k], low, unit);
+/* Now Playing: the art over its backdrop, the title and the artist under it (the timeline: drawTimeline). */
+function drawMedia(cv, m) {
+    const playing = !!(m && (m.title || m.artist));
+    if (playing && m.art) {
+        backdrop(cv, m.art);
+        cv.drawImage(m.art.rgba, m.art.w, m.art.h, ART.x, ART.y, ART.side, ART.side);
+        cv.strokeRoundRect(ART.x, ART.y, ART.side, ART.side, 4, 1, [255, 255, 255, 52]);
+    } else {
+        glowAt(cv, MID, ART.y + ART.side / 2, 138, [56, 178, 246], playing ? 38 : 24);
+        noteTile(cv);
+    }
+    if (!playing) {
+        clean(cv, 'No media playing', MID, 338, 30, '#cbd2dc', { font: 'bold', align: 'center' });
+        clean(cv, 'Press BC for the next page', MID, 376, 21, COL.grey, { font: 'label', align: 'center' });
+        return;
+    }
+    const t = fitLine(cv, m.title || m.artist, 392, [42, 38, 35, 32], 'bold');
+    clean(cv, t.text, MID, 338, t.size, COL.white, { font: 'bold', align: 'center' });
+    if (m.title && m.artist) { const a = fitLine(cv, m.artist, 388, [31, 28, 25], 'label'); clean(cv, a.text, MID, 382, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
+}
+const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+/* The song's timeline: the time left over a slanted bar filled to where the song is. */
+function drawTimeline(cv, t) {
+    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0;
+    clean(cv, (t.paused ? 'PAUSED  ' : '') + '-' + mmss(Math.max(0, t.total - t.elapsed)), w, 20, 22, t.paused ? COL.amber : '#e4eaf2', { font: 'label', align: 'right' });
+    slantBar(cv, 0, 34, w, 12, w, COL.track);
+    slantBar(cv, 0, 34, w, 12, Math.max(14, Math.round(w * f)), t.paused ? [255, 179, 71, 255] : [69, 214, 255, 255]);
+}
+
+/* The four tyres round a car seen from above, each its pressure and its target (or none); the alert's tyres amber. */
+function tyreBlock(cv, t, carY, frontY, rearY, hot) {
+    const mx = 198, lx = 42, rx = 354, cw = 58, ch = 148, cx = mx - cw / 2, unit = t.unit || { fmt: (v) => v.toFixed(1), name: 'bar' };
+    cv.roundRect(cx, carY, cw, ch, 18, [16, 28, 46, 225]);
+    cv.strokeRoundRect(cx, carY, cw, ch, 18, 2, [92, 142, 198, 205]);
+    cv.roundRect(cx + 9, carY + 36, cw - 18, 72, 9, [9, 16, 28, 225]);
+    cv.strokeRoundRect(cx + 9, carY + 36, cw - 18, 72, 9, 1.5, [76, 122, 174, 160]);
+    [['FL', cx - 13, carY + 14, lx, frontY, 'left'], ['FR', cx + cw + 2, carY + 14, rx, frontY, 'right'],
+        ['RL', cx - 13, carY + 102, lx, rearY, 'left'], ['RR', cx + cw + 2, carY + 102, rx, rearY, 'right']].forEach(([k, wx, wy, tx, ty, align]) => {
+        const p = (t.bar || {})[k], tg = (t.target || {})[k], low = (t.low || []).indexOf(k) >= 0;
+        const sev = low ? (hot ? 'red' : 'amber') : !isNum(p) ? 'none' : 'ok';
+        const wCol = sev === 'red' ? [239, 68, 68, 255] : sev === 'amber' ? [255, 179, 71, 255] : sev === 'ok' ? [56, 199, 255, 240] : [86, 104, 128, 185];
+        if (low) cv.roundRect(wx - 3, wy - 3, 17, 34, 5, sev === 'red' ? [239, 68, 68, 95] : [255, 179, 71, 95]);
+        cv.roundRect(wx, wy, 11, 28, 3, wCol);
+        const pCol = sev === 'red' ? COL.red : sev === 'amber' ? COL.amber : COL.white;
+        outlined(cv, k, tx, ty, 14, low ? pCol : COL.tag, { font: 'bold', align });
+        outlined(cv, isNum(p) ? unit.fmt(p) + ' ' + unit.name : '-- ' + unit.name, tx, ty + 31, 30, pCol, { font: 'num', align });
+        outlined(cv, isNum(tg) ? 'target ' + unit.fmt(tg) : '', tx, ty + 56, 20, COL.soft, { font: 'bold', align });
+    });
+}
+/* Tyre pressure & alerts: the four tyres; with an alert (a low tyre, the gearbox hot) its banner, the detail and the
+ * BC button to dismiss it. */
+function drawTyres(cv, t, alert) {
+    const mx = 198;
+    if (!alert) {
+        glowAt(cv, mx, 244, 156, [56, 178, 246], 24);
+        outlined(cv, 'TYRE PRESSURE', mx, 114, 18, COL.grey, { font: 'bold', align: 'center' });
+        cv.fillRect(56, 128, 284, 2, COL.divider);
+        tyreBlock(cv, t, 166, 168, 276, false);
+        if (!Object.keys(t.bar || {}).length) outlined(cv, 'Updates once rolling', mx, 396, 17, COL.grey, { font: 'label', align: 'center' });
+        return;
+    }
+    const red = alert.severity === 'red', col = red ? COL.red : COL.amber;
+    glowAt(cv, mx, 242, 176, red ? [239, 68, 68] : [255, 179, 71], 44);
+    cv.roundRect(48, 92, 300, 40, 8, red ? [88, 16, 22, 232] : [78, 48, 10, 232]);
+    cv.strokeRoundRect(48, 92, 300, 40, 8, 2, red ? [239, 68, 68, 245] : [255, 179, 71, 245]);
+    const b = fitLine(cv, '!  ' + String(alert.title).toUpperCase(), 280, [20, 18, 16], 'bold');
+    outlined(cv, b.text, mx, 120, b.size, red ? '#ffd6d6' : '#fff0c7', { font: 'bold', align: 'center' });
+    if (alert.kind === 'tyres') tyreBlock(cv, t, 154, 156, 260, red);
+    else {
+        outlined(cv, alert.hero || '--', mx, 236, 72, col, { font: 'num', align: 'center' });
+        outlined(cv, alert.advice || '', mx, 300, 20, COL.soft, { font: 'label', align: 'center' });
+    }
+    if (alert.detail) { const d = fitLine(cv, alert.detail, 336, [21, 19, 17], 'bold'); outlined(cv, d.text, mx, 366, d.size, col, { font: 'bold', align: 'center' }); }
+    outlined(cv, 'Press BC to dismiss', mx, 398, 17, COL.grey, { font: 'label', align: 'center' });
+}
+
+/* Trip & powertrain: two columns of readings under a header (Cluster+'s Trip & Powertrain). */
+function drawTrip(cv, p) {
+    const mx = 194, lx = 48, rx = 340, f = p.fuel || {};
+    outlined(cv, 'TRIP & POWERTRAIN', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
+    cv.fillRect(lx, 134, rx - lx, 2, COL.divider);
+    const cell = (label, text, x, y, align, col) => {
+        outlined(cv, label, x, y, 15, COL.tag, { font: 'bold', align });
+        outlined(cv, text, x, y + 34, 28, col || COL.white, { font: 'num', align });
+    };
+    const now = f.now, moving = now && isNum(now.per100);
+    cell('FUEL NOW', !now ? (f.learned ? '--' : 'Open Live Data') : moving ? now.per100.toFixed(1) + ' l/100' : now.lph.toFixed(1) + ' l/h', lx, 168, 'left');
+    cell('FUEL RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', rx, 168, 'right');
+    cell('AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', lx, 254, 'left');
+    cell('GEARBOX', deg(p.gearbox), rx, 254, 'right', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white);
+    cell('DRIVE TIME', p.drive || '--', lx, 340, 'left');
+    if (p.hybrid) cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 340, 'right', COL.cyan);
+}
+
+/* Power & torque: two bars filling from the bottom up to the value, the most this drive marked, the value under each. */
+function drawPower(cv, p) {
+    const mx = 194, top = 160, bottom = 384, bw = 64;
+    outlined(cv, 'POWER & TORQUE', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
+    cv.fillRect(48, 134, 292, 2, COL.divider);
+    [[mx - 80, 'POWER', p.power, p.powerUnit || 'kW', p.powerMax, p.powerPeak, [69, 214, 255, 255]],
+        [mx + 80, 'TORQUE', p.torque, p.torqueUnit || 'Nm', p.torqueMax, p.torquePeak, [179, 92, 255, 255]]].forEach(([cx, label, v, unit, max, peak, col]) => {
+        const x = cx - bw / 2, h = bottom - top;
+        cv.roundRect(x, top, bw, h, 8, COL.track);
+        if (isNum(v) && v > 0 && max > 0) {
+            const fh = Math.max(8, Math.round(h * clamp(v / max, 0, 1)));
+            cv.roundRect(x, bottom - fh, bw, fh, 8, v / max > 0.85 ? [239, 68, 68, 255] : col);
+        }
+        if (isNum(peak) && peak > 0 && max > 0) cv.fillRect(x - 6, bottom - Math.round(h * clamp(peak / max, 0, 1)) - 1, bw + 12, 3, COL.white);
+        outlined(cv, isNum(v) ? String(Math.round(v)) : '--', cx, bottom + 40, 32, COL.white, { font: 'num', align: 'center' });
+        outlined(cv, label + ' ' + unit, cx, bottom + 64, 15, COL.tag, { font: 'bold', align: 'center' });
     });
 }
 
-/* A labelled bar: its value on the right, a fill from zero up to max, the highest this drive marked. */
-function drawBar(cv, x, y, w, label, value, unit, max, peak, colours) {
-    cv.text(label, x, y, 26, GREY, { font: 'label', literal: true });
-    cv.text(isNum(value) ? String(Math.round(value)) : '--', x + w - cv.textWidth(' ' + unit, 26, { font: 'label', literal: true }), y + 4, 48, WHITE,
-        { font: 'bold', align: 'right', literal: true });
-    cv.text(' ' + unit, x + w, y + 4, 26, GREY, { font: 'label', align: 'right', literal: true });
-    const by = y + 26, bh = 22;
-    cv.roundRect(x, by, w, bh, bh / 2, TRACK);
-    if (isNum(value) && value > 0) {
-        const f = clamp(value / max, 0, 1), len = Math.max(bh, w * f);
-        cv.roundRect(x, by, len, bh, bh / 2, f > 0.7 ? colours[1] : colours[0]);
-    }
-    if (isNum(peak) && peak > 0) cv.fillRect(x + clamp(peak / max, 0, 1) * (w - 3), by - 5, 3, bh + 10, WHITE);
-}
-
-/* Power and torque now, each against the most this car made (learned, at least the floor). */
-function drawPower(cv, w, p) {
-    drawBar(cv, 24, 72, w - 48, 'Power', p.power, p.powerUnit || 'kW', p.powerMax, p.powerPeak, [BLUE, PURPLE]);
-    drawBar(cv, 24, 182, w - 48, 'Torque', p.torque, p.torqueUnit || 'Nm', p.torqueMax, p.torquePeak, [BLUE, PURPLE]);
-    if (isNum(p.rpm)) cv.text(Math.round(p.rpm / 50) * 50 + ' rpm', w / 2, 290, 26, GREY, { font: 'label', align: 'center', literal: true });
-}
-
-/* The fuel used now: l/100 km while moving (l/h standing), a bar to FUEL_MAX as BMW's own, the average under it. */
-const FUEL_MAX = 20;
-function drawFuel(cv, w, f) {
-    const now = f.now, moving = now && isNum(now.per100);
-    const v = !now ? '--' : moving ? now.per100.toFixed(1) : now.lph.toFixed(1);
-    cv.text('Fuel now', w / 2, 34, 24, GREY, { font: 'label', align: 'center', literal: true });
-    cv.text(v, w / 2, 120, 90, WHITE, { font: 'num', align: 'center', literal: true });
-    cv.text(!now ? (f.learned ? 'l/100 km' : 'Open Live Data once to learn it') : moving ? 'l/100 km' : 'l/h', w / 2, 156, 24, GREY,
-        { font: 'label', align: 'center', literal: true });
-    const bx = 28, bw = w - 56, by = 178, bh = 16;
-    cv.roundRect(bx, by, bw, bh, bh / 2, TRACK);
-    if (moving) {
-        const fr = clamp(now.per100 / FUEL_MAX, 0, 1);
-        cv.roundRect(bx, by, Math.max(bh, bw * fr), bh, bh / 2, fr > 0.6 ? AMBER : BLUE);
-    }
-    const avg = f.average;
-    if (avg && avg.unit === 'l/100km' && isNum(avg.value)) cv.fillRect(bx + clamp(avg.value / FUEL_MAX, 0, 1) * (bw - 3), by - 6, 3, bh + 12, WHITE);
-    cv.text('Average', 28, 246, 24, GREY, { font: 'label', literal: true });
-    cv.text(avg ? avg.value.toFixed(1) + ' ' + avg.unit : '--', w - 28, 246, 28, WHITE, { font: 'bold', align: 'right', literal: true });
-    cv.text('Range', 28, 290, 24, GREY, { font: 'label', literal: true });
-    cv.text(isNum(f.range) ? Math.round(f.range) + ' km' : '--', w - 28, 290, 28, WHITE, { font: 'bold', align: 'right', literal: true });
-}
-
-/* The widget on its card, the page's dots under it (which of the pages chosen it is). */
-function drawWidget(cv, page, pages, data) {
-    const w = WIDGET_RECT.w, h = WIDGET_RECT.h;
-    cv.roundRect(0, 0, w, h, 24, CARD);
+/* The page on the right. */
+function drawWidget(cv, page, data, alert) {
     const d = data || {};
-    if (page === 'media') drawMedia(cv, w, d.media);
-    else if (page === 'tyres') drawTyres(cv, w, d.tyres || {});
-    else if (page === 'power') drawPower(cv, w, d.power || {});
-    else if (page === 'fuel') drawFuel(cv, w, d.fuel || {});
-    if (pages && pages.length > 1) {
-        const gap = 18, x0 = w / 2 - (pages.length - 1) * gap / 2;
-        pages.forEach((p, i) => cv.circle(x0 + i * gap, h - 16, p === page ? 5 : 4, p === page ? WHITE : '#4a5262'));
-    }
+    if (alert) drawTyres(cv, d.tyres || {}, alert);
+    else if (page === 'media') drawMedia(cv, d.media);
+    else if (page === 'tyres') drawTyres(cv, d.tyres || {}, null);
+    else if (page === 'trip') drawTrip(cv, d.trip || {});
+    else if (page === 'power') drawPower(cv, d.power || {});
 }
 
 class FullMap {
@@ -199,14 +297,12 @@ class FullMap {
     /* A layer of `name` at rect (z), its pixels from draw(cv) when key changed. */
     _layer(name, rect, key, draw, z) {
         let l = this.layers[name];
-        if (l && l.key === key && l.x === rect.x && l.y === rect.y && l.w === rect.w) return l;
-        if (l && (l.x !== rect.x || l.y !== rect.y || l.w !== rect.w || l.h !== rect.h)) { this.cr.drop(l.ref); l = null; }
+        if (l && l.key === key) return l;
         if (!l) {
             const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: z === undefined ? 10 : z,
                 x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.w, ih: rect.h, fps: 25, sampling: 'nearest' });
-            l = this.layers[name] = { ref, x: rect.x, y: rect.y, w: rect.w, h: rect.h, key: null };
+            l = this.layers[name] = { ref, key: null };
         }
-        if (l.key === key) return l;
         l.key = key;
         const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
         draw(cv);
@@ -233,12 +329,20 @@ class FullMap {
         const w = this.want;
         if (!w || !this.connected) return;
         this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));
-        if (w.page) this._paced('widget', WIDGET_HZ, WIDGET_RECT, JSON.stringify([w.page, w.pages, w.widgetKey]), JSON.stringify([w.page, w.pages]),
-            (cv) => drawWidget(cv, w.page, w.pages, w.widget));
+        if (w.gear) this._layer('gear', GEAR_RECT, String(w.gear), (cv) => drawGear(cv, w.gear));
+        else this._drop('gear');
+        const r = (v) => (isNum(v) ? Math.round(v) : null);
+        if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));
+        else this._drop('corner');
+        if (isNum(w.soc)) this._layer('soc', SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
+        else this._drop('soc');
+        const page = w.alert ? 'alert' : w.page;
+        if (page) this._paced('widget', WIDGET_HZ, WIDGET_RECT, JSON.stringify([page, w.widgetKey, w.alert]), page,
+            (cv) => drawWidget(cv, w.page, w.widget, w.alert));
         else this._drop('widget');
-        // the song's timeline over the media page, drawn again each second it moves
-        const song = w.page === 'media' && w.song && w.song.total > 0 ? w.song : null;
-        if (song) this._layer('timeline', TIMELINE, Math.floor(song.elapsed) + '/' + Math.round(song.total), (cv) => drawTimeline(cv, song), 11);
+        // the song's timeline under Now Playing, drawn again each second it moves
+        const song = page === 'media' && w.song && w.song.total > 0 ? w.song : null;
+        if (song) this._layer('timeline', TIMELINE, Math.floor(song.elapsed) + '/' + Math.round(song.total) + (song.paused ? 'p' : ''), (cv) => drawTimeline(cv, song), 11);
         else this._drop('timeline');
     }
 
@@ -252,5 +356,5 @@ class FullMap {
     }
 }
 
-module.exports = { FullMap, WIDGETS, W, H, SPEED_RECT, WIDGET_RECT, TIMELINE, drawSpeed, drawWidget, drawTimeline, drawMedia, drawTyres,
-    drawPower, drawFuel };
+module.exports = { FullMap, WIDGETS, W, H, SPEED_RECT, GEAR_RECT, CORNER_RECT, SOC_RECT, WIDGET_RECT, TIMELINE, drawSpeed, drawGear,
+    drawCorner, drawSoc, drawWidget, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

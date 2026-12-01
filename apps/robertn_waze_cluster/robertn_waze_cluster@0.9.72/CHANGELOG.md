@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.9.72
+
+- Fullscreen map, in Cluster+'s design (chyiz/idrive7-cluster-plus): the pages the BC button changes are Now playing
+  (the album art over a blurred backdrop of it, the time left over a slanted bar), Tyre pressure and alerts (the four
+  tyres round the car; a low tyre or a hot gearbox shows its alert until the BC button dismisses it), Trip and
+  powertrain (fuel now and on average, ranges, gearbox oil, drive time) and Power and torque (bars filling upwards),
+  drawn over the map with no card. Also the gear next to BMW's D, the oil and coolant bottom left and a hybrid's
+  charge bottom right. None of it shows with the fullscreen map off.
+
 ## 0.9.71
 
 - Fullscreen map, over the cluster's Map view with BMW's own dials, turn signals and bottom strip: the car's real speed

@@ -63,10 +63,12 @@ const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPane
 /* The icon in front of each switch (icons.js), by its setting. */
 const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
-    fullMedia: 'music', fullTyres: 'tyre', fullPower: 'bolt', fullFuel: 'fuel' };
+    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
-const FULL_ITEMS = [['media', 'fullMedia', 'Song and album art'], ['tyres', 'fullTyres', 'Tyres against target'], ['power', 'fullPower', 'Power and torque'],
-    ['fuel', 'fullFuel', 'Fuel use']];
+const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
+    ['power', 'fullPower', 'Power and torque']];
+/* A tyre this far under its target (bar), or under FULL_RED_BAR, makes the fullscreen map's tyre alert red (else amber). */
+const FULL_RED_UNDER = 0.5, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
  * button press counts once in BC_MS. */
 const FULL_HOLD_MS = 4000, BC_MS = 220;
@@ -381,10 +383,11 @@ async function background(bg) {
     };
     /* The fullscreen map (setting clusterFull, full_map.js): over the cluster's Map view while the map shows on the
      * cluster (FULL_HOLD_MS more), the real speed in place of BMW's on the left and on the right a page of FULL_ITEMS
-     * in place of BMW's widget, the BC button going to the next. What a page
+     * in place of BMW's widget, the BC button going to the next; a low tyre or the gearbox hot shows over the page
+     * until the BC button dismisses it. What a page
      * needs is read only while it shows: the album art once a song, the fuel used (fuel_use.js). */
     const full = { map: null, since: 0, page: null, bc: null, bcBase: null, bcAt: 0, fuel: null, art: new CoverArt({ log }), artKey: null, pic: null,
-        picN: 0, peak: { kw: 0, nm: 0 }, tick: null };
+        picN: 0, peak: { kw: 0, nm: 0 }, tick: null, alert: null, dismissed: null };
     const fullPages = () => FULL_ITEMS.filter(([, key]) => settings.get(key) !== false).map(([p]) => p);
     const fullOn = () => {
         if (settings.get('clusterFull') !== true) return false;
@@ -404,6 +407,7 @@ async function background(bg) {
                 full.bcBase = sig;
                 if (was === null || sig === was || now - full.bcAt < BC_MS) return;
                 full.bcAt = now;
+                if (full.alert) { full.dismissed = full.alert.id; log.info('fullscreen map: BC button, alert dismissed'); toFull(); return; }
                 const pages = fullPages();
                 full.page = pages[(pages.indexOf(full.page) + 1) % pages.length];
                 log.info('fullscreen map: BC button, ' + full.page);
@@ -442,11 +446,28 @@ async function background(bg) {
                 torque: q.value, torqueUnit: q.unit, torqueMax: top(full.peak.nm, 300) * qf, torquePeak: full.peak.nm * qf, rpm };
             return { data: { power: data }, key: [Math.round(p.value), Math.round(q.value), Math.round(full.peak.kw), Math.round(full.peak.nm), p.unit, q.unit, rpm] };
         }
-        if (page === 'fuel') {
-            const f = full.fuel, now = f && f.now(), average = f && f.average(), range = more.range(), r1 = (v) => (G.isNum(v) ? Math.round(v * 10) / 10 : null);
-            return { data: { fuel: { now, learned: !!(f && f.k), average, range } }, key: [now && r1(now.lph), now && r1(now.per100), average, G.isNum(range) ? Math.round(range) : null, !!(f && f.k)] };
+        if (page === 'trip') {
+            const f = full.fuel, now = f && f.now(), average = f && f.average(), r1 = (v) => (G.isNum(v) ? Math.round(v * 10) / 10 : null), r = (v) => (G.isNum(v) ? Math.round(v) : null);
+            const trip = { fuel: { now, learned: !!(f && f.k), average }, range: more.range(), gearbox: more.gearbox(), drive: more.driveTime(),
+                hybrid: hv.installed(), evRange: hv.range() };
+            return { data: { trip }, key: [now && r1(now.lph), now && r1(now.per100), average, !!(f && f.k), r(trip.range), r(trip.gearbox), trip.drive, trip.hybrid, r(trip.evRange)] };
         }
         return { data: null, key: null };
+    };
+    /* The alert over the page: a low tyre (red when FULL_RED_UNDER under its target or under FULL_RED_BAR), else the
+     * gearbox oil at HOT.gearbox; none once the BC button dismissed that one. */
+    const fullAlert = () => {
+        const low = more.lowTyre(), p = more.tyres() || {}, tg = more.targets() || {}, gb = more.gearbox();
+        let a = null;
+        if (low.length) {
+            const red = low.some((w) => p[w] < FULL_RED_BAR || (G.isNum(tg[w]) && p[w] <= tg[w] - FULL_RED_UNDER));
+            a = { id: 'tyres:' + low.slice().sort().join(','), kind: 'tyres', severity: red ? 'red' : 'amber', title: low.length > 1 ? 'Low tyre pressure' : 'Low tyre pressure ' + low[0],
+                detail: red ? 'Stop and check the tyres' : 'Check the tyre pressure' };
+        } else if (G.isNum(gb) && gb >= HOT.gearbox) {
+            a = { id: 'gearbox', kind: 'gearbox', severity: 'red', title: 'Gearbox hot', hero: Math.round(gb) + '°C', advice: 'Gearbox oil', detail: 'Drive gently to cool it' };
+        }
+        if (!a) full.dismissed = null;
+        return a && a.id !== full.dismissed ? a : null;
     };
     /* The fullscreen map drawn (or closed); true while it is on. */
     function toFull() {
@@ -460,20 +481,24 @@ async function background(bg) {
         }
         if (!full.map) { full.map = new FullMap({ log }); log.info('fullscreen map: on'); }
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
-        fuelWatch(full.page === 'fuel');
+        fuelWatch(full.page === 'trip');
         const d = car.data(), real = d && !d.demo ? d : {};
+        full.alert = fullAlert();
         // the engine's power (torque x rpm) and on a hybrid what the battery gives the motor, as the HUD's; the most this drive
         const nm = real.torque, rpm = real.rpm, engineKw = G.isNum(nm) && G.isNum(rpm) ? Math.max(0, nm * rpm / 9549) : null, kwB = hv.power();
         full.kw = engineKw === null && !G.isNum(kwB) ? null : (engineKw || 0) + (G.isNum(kwB) ? Math.max(0, kwB) : 0);
         full.nm = G.isNum(nm) ? Math.max(0, nm) : null;
         if (G.isNum(full.kw)) full.peak.kw = Math.max(full.peak.kw, full.kw);
         if (G.isNum(full.nm)) full.peak.nm = Math.max(full.peak.nm, full.nm);
-        const wd = fullWidget(full.page, real);
+        const wd = fullWidget(full.alert ? 'tyres' : full.page, real);
         // the song's timeline moves on its own: drawn again each second while the media page shows a song playing
-        const song = full.page === 'media' ? nowPlaying.progress() : null;
+        const song = full.page === 'media' && !full.alert ? nowPlaying.progress() : null;
         if (song && nowPlaying.playing && !full.tick) full.tick = setInterval(toFull, 1000);
         else if (!(song && nowPlaying.playing) && full.tick) { clearInterval(full.tick); full.tick = null; }
-        full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', page: full.page, pages, widget: wd.data,
+        // the gear next to BMW's D (D3: 3); a hybrid's battery charge in BMW's battery gauge
+        const gear = /^D\d$/.test(gearText(real) || '') ? gearText(real).slice(1) : null;
+        full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', gear, oil: real.oil, coolant: real.coolant,
+            soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song });
         return true;
     }
@@ -592,7 +617,7 @@ async function background(bg) {
     hv.on('change', () => { toHud(); changed(); });
     more.on('change', () => { toHud(); toPanel(); changed(); });
     const gearWanted = () => more.wantGearbox((settings.get('hudOn') !== false && hudOk() && dataChoices().indexOf('gearbox') >= 0) ||
-        (settings.get('clusterPanel') !== false && panelKinds().indexOf('gearbox') >= 0));
+        (settings.get('clusterPanel') !== false && panelKinds().indexOf('gearbox') >= 0) || !!full.map);
     gearWanted();
     settings.onChange(gearWanted);
     /* Fullscreen map (setting clusterFull): Waze's map in BMW's Map view, between BMW's own dials; the logo cover
@@ -943,7 +968,7 @@ mgu.run({
             realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
             hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 15 s', hudKeep: 'Calls and lists leave the map shown',
             clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
-            fullPower: 'Bars up to the most this drive', fullFuel: 'Fuel now with Live Data\'s learned figure' };
+            fullPower: 'Bars up to the most this drive', fullTrip: 'Fuel now with Live Data\'s learned figure' };
         const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',
             rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer' };
         // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
