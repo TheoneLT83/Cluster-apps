@@ -15,6 +15,7 @@ const zlib = require('zlib');
 const SIZE = 176;
 const MAX_BYTES = 1536 * 1024;
 const MAX_PIXELS = 1600 * 1600;
+const RETRY_MS = [300, 700, 1500, 3000];
 
 const isJpeg = (b) => b.length > 4 && b[0] === 0xff && b[1] === 0xd8;
 const isPng = (b) => b.length > 33 && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a;
@@ -96,15 +97,30 @@ class CoverArt {
         const seq = ++this.seq;
         this.key = key; this.pic = null;
         if (!file || typeof file !== 'string' || file.length > 400) { setImmediate(() => done(null)); return; }
+        this._read(file, done, seq, 0);
+    }
+
+    /* CarPlay names the file before it writes it: a missing or empty file is read again, RETRY_MS apart */
+    _read(file, done, seq, tries) {
+        const fail = (why, again) => {
+            if (seq !== this.seq) return;
+            if (again && tries < RETRY_MS.length) { setTimeout(() => this._read(file, done, seq, tries + 1), RETRY_MS[tries]); return; }
+            if (this.log) this.log.warn('album art ' + file + ': ' + why);
+            done(null);
+        };
         fs.stat(file, (e, st) => {
             if (seq !== this.seq) return;
-            if (e || !st.isFile() || st.size > MAX_BYTES) { done(null); return; }
+            if (e) { fail(e.code || e.message, e.code === 'ENOENT'); return; }
+            if (!st.isFile() || !st.size) { fail(st.isFile() ? 'empty' : 'not a file', true); return; }
+            if (st.size > MAX_BYTES) { fail(st.size + ' bytes'); return; }
             fs.readFile(file, (e2, buf) => {
                 if (seq !== this.seq) return;
+                if (e2) { fail(e2.code || e2.message); return; }
                 // decoded on a later turn, so a burst of signals is handled first
                 setImmediate(() => {
                     if (seq !== this.seq) return;
-                    try { this.pic = e2 ? null : decode(buf); } catch (x) { this.pic = null; if (this.log) this.log.warn('album art: ' + (x && x.message || x)); }
+                    try { this.pic = decode(buf); } catch (x) { this.pic = null; }
+                    if (!this.pic) { fail('not a picture (' + buf.length + ' bytes)', true); return; }
                     done(this.pic);
                 });
             });

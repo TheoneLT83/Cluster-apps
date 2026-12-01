@@ -30,7 +30,7 @@ fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_rende
 const F = require(path.join(STAGE, 'full_map.js'));
 const { ClusterRender } = require(path.join(STAGE, 'cluster_render_client.js'));
 const { FuelUse, learnedK } = require(path.join(STAGE, 'fuel_use.js'));
-const { decode, SIZE } = require(path.join(STAGE, 'cover_art.js'));
+const { decode, SIZE, CoverArt } = require(path.join(STAGE, 'cover_art.js'));
 const { fromCarPlay } = require(path.join(STAGE, 'now_playing.js'));
 
 let checks = 0;
@@ -121,8 +121,24 @@ function offline() {
     [{ elapsed: 0, total: 200 }, { elapsed: 144, total: 210 }, { elapsed: 900, total: 200 }].forEach((t) => F.drawTimeline(new Canvas(F.TIMELINE.w, F.TIMELINE.h).clear([0, 0, 0, 0]), t));
 }
 
+/* The art's file named before CarPlay writes it: read once it is there; a file that never comes: null, the reason logged. */
+async function coverLater() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-cover-')), file = path.join(dir, 'cover_1.png'), warned = [];
+    const art = new CoverArt({ log: { warn: (m) => warned.push(m) } });
+    let got;
+    art.load(file, (p) => { got = p; }, 'song a');
+    setTimeout(() => fs.writeFileSync(file, png(40, 20, () => [200, 10, 10])), 500);
+    ok(await until(() => got !== undefined, 4000) && got && got.w === SIZE, 'the art written after its name: read when it is there');
+    got = undefined;
+    art.load(path.join(dir, 'never.jpg'), (p) => { got = p; }, 'song b');
+    ok(await until(() => got !== undefined, 8000) && got === null, 'a file that never comes: no picture');
+    ok(warned.length === 1 && /ENOENT/.test(warned[0]), 'and one line of why: ' + warned[0]);
+    fs.rmSync(dir, { recursive: true, force: true });
+}
+
 async function main() {
     offline();
+    await coverLater();
     const bin = process.argv[2] || path.join(REPO, 'native', 'cluster-render', 'build', 'host', 'host_service');
     const sock = path.join(os.tmpdir(), `woc-full-${process.pid}.sock`);
     const svc = spawn(bin, [sock], { stdio: ['pipe', 'pipe', 'ignore'] });

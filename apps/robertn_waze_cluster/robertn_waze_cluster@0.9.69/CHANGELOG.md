@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.69
+
+- Album art: CarPlay names the art's file before it writes it, so the file is read again until it is there (up to
+  about 5 s); when it never comes, the reason is in the log.
+
 ## 0.9.68
 
 - Fullscreen map (Display page, Cluster): the Waze map over the whole cluster in place of BMW's gauges and widgets,
