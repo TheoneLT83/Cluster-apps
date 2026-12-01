@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.82
+
+- Full-screen map: Waze fills a lens from dial to dial whose edges fade softly into BMW's picture (with Cluster
+  renderer 0.6.27; hard edges with an older one), in place of the windows cut in it.
+- Full-screen map: turns on waze-on-cluster's packed upload for the hosted map (its features.conf, never over a line
+  the owner set), so it moves more smoothly from waze-on-cluster's next start.
+- Full-screen map: the log says each gear shown and whether its number is drawn.
+
 ## 0.9.81
 
 - 0.9.78 to 0.9.80 went out with 0.9.77's code: this one carries their changes.

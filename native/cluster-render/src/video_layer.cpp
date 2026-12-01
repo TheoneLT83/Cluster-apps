@@ -447,6 +447,7 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
     if (g_) {
         drop_edge_quads();
         make_edge_quads();
+        set_opacity();
     }
     return true;
 }
@@ -558,10 +559,12 @@ void VideoLayer::set_opacity()
 {
     const LayerParams &dp = drawn_params();
     const float a = opaque_ ? dp.opacity * fade_ : 0.0f;
-    /* the feather as a share of the rect, at most half of it: the sides', the top's, the bottom's */
-    const float fb = dp.feather_bottom >= 0 ? dp.feather_bottom : dp.feather;
-    const float f[2] = {dp.rect.w ? std::min(0.5f, dp.feather / (float)dp.rect.w) : 0.0f,
-                        dp.rect.h ? std::min(0.5f, dp.feather / (float)dp.rect.h) : 0.0f};
+    /* the feather as a share of the rect, at most half of it: the sides', the top's, the bottom's; a host's
+     * feather where it is the larger */
+    const float hf = (float)edge_.feather, fs = std::max(dp.feather, hf);
+    const float fb = std::max(dp.feather_bottom >= 0 ? dp.feather_bottom : dp.feather, hf);
+    const float f[2] = {dp.rect.w ? std::min(0.5f, fs / (float)dp.rect.w) : 0.0f,
+                        dp.rect.h ? std::min(0.5f, fs / (float)dp.rect.h) : 0.0f};
     const float b = dp.rect.h ? std::min(0.5f, fb / (float)dp.rect.h) : 0.0f;
     if (atlas_quad_) {
         g_->uniform(atlas_quad_, "u_opacity", &a, 1);

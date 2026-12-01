@@ -502,6 +502,7 @@ async function background(bg) {
         else if (!(song && nowPlaying.playing) && full.tick) { clearInterval(full.tick); full.tick = null; }
         // the gear next to BMW's D (D3: 3), none in S or M; a hybrid's battery charge bottom right
         const shown = gearText(Object.assign({}, real, { program })) || '', gear = /^D\d$/.test(shown) ? shown.slice(1) : null;
+        if (shown !== full.gearLog) { full.gearLog = shown; log.info('fullscreen map: gear ' + JSON.stringify(shown) + (gear ? ', number ' + gear : ', no number') + ' (stage ' + real.stage + ', gear ' + real.gear + ', programme ' + program + ')'); }
         full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', gear, oil: real.oil, coolant: real.coolant,
             soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song });

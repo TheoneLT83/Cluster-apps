@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.6.27
+
+A host can fade the hosted picture's edges (`feather`), so a map laid over the cluster blends into the dials instead of ending in hard lines.
+
 ## 0.6.26
 
 On iDrive 7, apps can open windows through every layer on the cluster with the new `cutout` op (robertnisipeanu/idrive-apps' #307), so the cluster's own pop-ups (Check Control messages) show through a layout that covers the panel.

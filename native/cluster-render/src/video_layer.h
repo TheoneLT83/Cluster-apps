@@ -87,10 +87,13 @@ struct VideoParams {
  * inside the rect. top and bottom 0: none. */
 struct VideoEdge {
     uint32_t top = 0, bottom = 0, fade = 0, dim = 0, blur = 0;
+    /* the host's fade of the picture's own edges, px each side (with the layer's own feather, the larger) */
+    uint32_t feather = 0;
     bool on() const { return top || bottom; }
     bool operator==(const VideoEdge &o) const
     {
-        return top == o.top && bottom == o.bottom && fade == o.fade && dim == o.dim && blur == o.blur;
+        return top == o.top && bottom == o.bottom && fade == o.fade && dim == o.dim && blur == o.blur &&
+               feather == o.feather;
     }
     bool operator!=(const VideoEdge &o) const { return !(*this == o); }
 };

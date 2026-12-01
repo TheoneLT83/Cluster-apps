@@ -772,6 +772,8 @@ class ClusterRender extends EventEmitter {
         }
         if (opts.edge_top || opts.edge_bottom)
             ['edge_top', 'edge_bottom', 'edge_fade', 'edge_dim', 'edge_blur'].forEach((k) => { m[k] = opts[k] || 0; });
+        /* the picture's own edges faded, px each side (an older service ignores it) */
+        if (opts.feather) m.feather = opts.feather;
         return m;
     }
 

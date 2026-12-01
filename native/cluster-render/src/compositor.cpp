@@ -2172,7 +2172,7 @@ void Compositor::arrange(int64_t now_ms)
             if (e.layer->layer_kind() == LayerKind::Video) {
                 VideoEdge ed = edge_for((int)ti, e);
                 if (ed.on() && !edge_effects())
-                    ed = VideoEdge();
+                    ed.top = ed.bottom = 0;   /* no edge drawn; a feather still fades the picture */
                 if (static_cast<VideoLayer *>(e.layer.get())->set_edge(ed, edge_fx_[0], edge_fx_[1])) {
                     t.dirty = true;
                     mark(e, t.arr.order[pos], t);
@@ -2254,14 +2254,14 @@ VideoEdge Compositor::edge_for(int ti, const Entry &e) const
             continue;
         for (const auto &hk : s.hosts) {
             const Host &h = hk.second;
-            if (!h.shown || !h.edge.on() || x0 < h.rect.x || y0 < h.rect.y || x1 > (int64_t)h.rect.x + h.rect.w ||
+            if (!h.shown || !(h.edge.on() || h.edge.feather) || x0 < h.rect.x || y0 < h.rect.y || x1 > (int64_t)h.rect.x + h.rect.w ||
                 y1 > (int64_t)h.rect.y + h.rect.h)
                 continue;
             return clamped(h.edge);
         }
     }
     const LayerHost *lh = layer_hosts_.empty() ? nullptr : layer_host_of(ti, e);
-    return lh && lh->host.edge.on() ? clamped(lh->host.edge) : VideoEdge();
+    return lh && (lh->host.edge.on() || lh->host.edge.feather) ? clamped(lh->host.edge) : VideoEdge();
 }
 
 void Compositor::fade(int ti, Target &t, int64_t now_ms)

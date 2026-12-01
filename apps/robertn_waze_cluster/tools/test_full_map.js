@@ -165,7 +165,7 @@ async function main() {
     const layer = {};
     cr.on('layer', (ref, state) => { layer[ref] = state; });
     cr.on('error', (e) => errors.push(e));
-    const fm = new F.FullMap({ log: quiet, cr });
+    const fm = new F.FullMap({ log: quiet, cr, features: null });
     const base = { speed: 87.4, unit: 'km/h', page: 'tyres', pages: F.WIDGETS, widget: {}, widgetKey: 'a' };
     try {
         fm.update(base);
@@ -178,7 +178,9 @@ async function main() {
         eq([placed.x, placed.y, placed.w, placed.h], [F.MAP_HOST.x, F.MAP_HOST.y, F.MAP_HOST.w, F.MAP_HOST.h], 'at MAP_HOST');
         const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
         ok(F.MAP_HOST.y >= 80, 'clear of the turn signals');
-        ok(F.CUTS.length <= 8 && F.CUTS.every((c) => !overlap(c, F.SPEED_RECT) && !overlap(c, F.GEAR_RECT) && !overlap(c, F.TIMELINE)), 'the windows miss the speed, the gear and the timeline');
+        ok(!overlap(F.MAP_HOST, F.GEAR_RECT) && F.MAP_HOST.y + F.MAP_HOST.h <= 590, 'clear of the gear and BMW\'s Check Control pop-up');
+        ok([F.MAP_HOST.w, F.MAP_HOST.h, F.MAP_SRC.src_w, F.MAP_SRC.src_h].every((v) => v % 4 === 0), 'sizes a multiple of 4: it can go packed');
+        ok(Math.abs(F.MAP_HOST.w / F.MAP_HOST.h - F.MAP_SRC.src_w / F.MAP_SRC.src_h) < 0.05, 'Waze not stretched');
         const once = Object.assign({}, drawn);
         fm.update(Object.assign({}, base));
         eq(drawn, once, 'nothing changed: nothing drawn again');
@@ -228,6 +230,12 @@ async function main() {
         svc.kill();
         fs.rmSync(STAGE, { recursive: true, force: true });
     }
+    // waze-on-cluster's upload settings: the missing ones added, the owner's kept
+    const conf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'woc-feat-')), 'sub', 'features.conf');
+    ok(F.mapFeatures(null, conf) && fs.readFileSync(conf, 'utf8') === 'always_packed = 1\nhosted_vpp_scale = 1\n', 'both written into a new file');
+    fs.writeFileSync(conf, '# mine\nhosted_vpp_scale = 0');
+    ok(F.mapFeatures(null, conf) && fs.readFileSync(conf, 'utf8') === '# mine\nhosted_vpp_scale = 0\nalways_packed = 1\n', 'the owner\'s 0 kept, the other added');
+    ok(!F.mapFeatures(null, conf), 'nothing more once both are there');
     console.log(`full map: ${checks} checks pass`);
 }
 
