@@ -29,7 +29,7 @@ const { Canvas } = require('./kit/canvas');
 const W = 1920, H = 720;
 /* BMW's speed number: the number's right end at NUM_RIGHT, its baseline at BASE, the unit after it. */
 const SPEED_RECT = { x: 380, y: 330, w: 340, h: 112 }, NUM_RIGHT = 180, BASE = 100;
-const GEAR_RECT = { x: 1461, y: 650, w: 26, h: 56 };
+const GEAR_RECT = { x: 1436, y: 650, w: 26, h: 56 };
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
@@ -40,7 +40,7 @@ const SPEED_HZ = 8, WIDGET_HZ = 2;
 const COL = {
     white: '#f2f5fa', cyan: '#38c7ff', icy: '#5bc8ff', soft: '#9ec5eb', tag: '#7fb8f0', grey: '#b4bcc6', amber: '#ffb347',
     red: '#ef4444', outline: [2, 6, 12, 242], divider: [80, 125, 175, 105], track: [36, 56, 78, 175], tile: [16, 28, 46, 235],
-    rim: [68, 112, 160, 180], back: [8, 12, 18, 240], purple: '#b35cff',
+    rim: [68, 112, 160, 180], purple: '#b35cff',
 };
 /* The pages the BC button goes through, in this order (each on with its setting, main.js). */
 const WIDGETS = ['media', 'tyres', 'trip', 'power'];
@@ -92,9 +92,8 @@ function slantBar(cv, x0, y, w, h, fill, col) {
 /* The speed on a dark tile over BMW's number: the number right-aligned to where BMW's ends, the unit after it. */
 function drawSpeed(cv, s) {
     const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--';
-    cv.roundRect(0, 0, SPEED_RECT.w, SPEED_RECT.h, 16, COL.back);
-    cv.text(txt, NUM_RIGHT, BASE, 100, COL.white, { font: 'num', align: 'right', literal: true });
-    cv.text(s.unit || 'km/h', NUM_RIGHT + 14, BASE - 46, 30, COL.white, { font: 'label', literal: true });
+    outlined(cv, txt, NUM_RIGHT, BASE, 100, COL.white, { font: 'num', align: 'right' });
+    outlined(cv, s.unit || 'km/h', NUM_RIGHT + 14, BASE - 46, 30, COL.white, { font: 'label' });
 }
 /* The gear engaged, next to BMW's D. */
 function drawGear(cv, g) { if (g) outlined(cv, String(g), 1, 46, 38, COL.white, { font: 'bold' }); }

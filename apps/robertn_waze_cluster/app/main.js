@@ -408,6 +408,7 @@ async function background(bg) {
                 if (!v || typeof v !== 'object') return;
                 const sig = v.statusActivationInstrumentPackContent + ':' + v.statusActivationInstrumentPackBC, was = full.bcBase, now = Date.now();
                 full.bcBase = sig;
+                if (sig !== was) log.info('BC button: KombiSelection ' + sig);
                 if (was === null || sig === was || now - full.bcAt < BC_MS) return;
                 full.bcAt = now;
                 if (full.alert) { full.dismissed = full.alert.id; log.info('fullscreen map: BC button, alert dismissed'); toFull(); return; }
@@ -475,7 +476,8 @@ async function background(bg) {
     /* The fullscreen map drawn (or closed); true while it is on. */
     function toFull() {
         const on = fullOn(), pages = on ? fullPages() : [];
-        bcWatch(pages.length > 1);
+        // watched from the first time the map shows until the setting is off, so no press is missed
+        bcWatch(on || (!!full.bc && settings.get('clusterFull') === true));
         if (!on) {
             fuelWatch(false);
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
@@ -498,8 +500,8 @@ async function background(bg) {
         const song = full.page === 'media' && !full.alert ? nowPlaying.progress() : null;
         if (song && nowPlaying.playing && !full.tick) full.tick = setInterval(toFull, 1000);
         else if (!(song && nowPlaying.playing) && full.tick) { clearInterval(full.tick); full.tick = null; }
-        // the gear next to BMW's D (D3: 3); a hybrid's battery charge bottom right
-        const gear = /^D\d$/.test(gearText(real) || '') ? gearText(real).slice(1) : null;
+        // the gear next to BMW's D (D3: 3), none in S or M; a hybrid's battery charge bottom right
+        const shown = gearText(Object.assign({}, real, { program })) || '', gear = /^D\d$/.test(shown) ? shown.slice(1) : null;
         full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', gear, oil: real.oil, coolant: real.coolant,
             soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song });

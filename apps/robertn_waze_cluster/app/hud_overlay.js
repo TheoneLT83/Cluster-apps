@@ -209,7 +209,7 @@ function cutTo(cv, s, size, w) {
     s = String(s || '');
     if (cv.textWidth(s, size, { font: 'bold' }) <= w) return s;
     while (s.length > 1 && cv.textWidth(s + '…', size, { font: 'bold' }) > w) s = s.slice(0, -1);
-    return s.trimEnd() + '…';
+    return s.replace(/\s+$/, '') + '…';
 }
 
 function drawValue(cv, at, y, it, k, size, align) {
