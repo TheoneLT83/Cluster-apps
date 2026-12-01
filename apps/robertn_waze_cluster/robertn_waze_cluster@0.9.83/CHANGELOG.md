@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.83
 
 - Full-screen map: no gear number by BMW's D any more. Any layer there left a black box over the right-side page
   in D (and sometimes S or M) until the next D/S change; BMW's own gear and the HUD's still show it.

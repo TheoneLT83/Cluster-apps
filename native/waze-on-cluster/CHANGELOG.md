@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.28
+
 - The root helper takes a `features` request: Cluster functions' full-screen map asks for `always_packed` and
   `hosted_vpp_scale` in features.conf, each added only when missing (a line the owner set, 0 included, is kept),
   from the render's next start.
