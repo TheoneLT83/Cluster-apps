@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.9.71
+
+- Fullscreen map, over the cluster's Map view with BMW's own dials, turn signals and bottom strip: the car's real speed
+  (the info bar's) in place of BMW's speed on the left, and in place of BMW's widget on the right a card the BC button
+  changes: the song with its album art and timeline, the tyres against their target, power and torque bars, and the
+  fuel used now (with Live Data's learned figure) and on average. The info bar stays.
+
 ## 0.9.70
 
 - Fullscreen map: the Waze map in the cluster's Map view, between BMW's own dials (speed, engine speed, fuel and

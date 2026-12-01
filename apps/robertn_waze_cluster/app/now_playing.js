@@ -12,13 +12,16 @@
  *
  *   const np = new NowPlaying({ signals, log, now });  np.start();
  *   np.on('song', ({ title, artist }) => ...)          np.current() -> { title, artist, at } | null
+ *   np.cover() -> the album art's file CarPlay names for the song playing, or ''
+ *   np.progress() -> { elapsed, total } seconds into the song playing, or null: the HMI's trackProgress and CarPlay's
+ *              currentItemTime ({ elapsed, total }: seconds, or ms over 6 h), counted on while playing (playerState)
  */
 const EventEmitter = require('events');
 
 const HMI = ['de.bmw.infotainment.hmi.hmimediastate.HmiMediaState', 'HMI_CID'];
 const CARPLAY = ['de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer', 'CarPlayMedia'];
 const UNTITLED_MS = 1500, TITLED_MS = 60000;
-const ROLE = { TITLE: 'title', 3: 'title', ARTIST: 'artist', 5: 'artist', ALBUM: 'album', 7: 'album' };
+const ROLE = { TITLE: 'title', 3: 'title', ARTIST: 'artist', 5: 'artist', ALBUM: 'album', 7: 'album', COVER_FILE: 'cover', 17: 'cover' };
 
 const en = (v) => { if (v && typeof v === 'object' && !Array.isArray(v)) v = v.name !== undefined ? v.name : v.value; return v === undefined || v === null ? '' : String(v); };
 const text = (x) => {
@@ -43,10 +46,14 @@ function fromHmi(v) {
     return out;
 }
 
-/* currentItemMetadata -> { title, artist } */
+/* currentItemMetadata -> { title, artist, cover } (cover: the album art's file, CarPlay's COVER_FILE, or '') */
 function fromCarPlay(v) {
-    const out = { title: '', artist: '' };
-    (Array.isArray(v) ? v : []).forEach((e) => { const r = ROLE[en(e && e.key)]; if ((r === 'title' || r === 'artist') && !out[r]) out[r] = clean(text(e.value)); });
+    const out = { title: '', artist: '', cover: '' };
+    (Array.isArray(v) ? v : []).forEach((e) => {
+        const r = ROLE[en(e && e.key)];
+        if ((r === 'title' || r === 'artist') && !out[r]) out[r] = clean(text(e.value));
+        if (r === 'cover' && !out.cover) out.cover = text(e.value).replace(/\0/g, '').trim();
+    });
     return out;
 }
 
@@ -60,6 +67,9 @@ class NowPlaying extends EventEmitter {
         this.first = true;
         this.titledAt = -Infinity;
         this.wait = null;
+        this.coverFile = '';
+        this.time = null;          // { elapsed, total, at }
+        this.playing = true;
     }
 
     async start() {
@@ -68,16 +78,21 @@ class NowPlaying extends EventEmitter {
             const h = {};
             h[field] = (v) => {
                 if (!logged[name]) { logged[name] = true; this.log.info('song: first ' + name + ': ' + JSON.stringify(v).slice(0, 300)); }
-                this.got(read(v));
+                const m = read(v);
+                if (m !== undefined) this.got(m);
             };
             const s = await this.signals.watch(iface, inst, h, this.log);
             if (s && s.error) this.log.warn('song: ' + name + ': ' + s.error);
         };
-        await Promise.all([watch(HMI, 'playerMetadata', fromHmi, 'media lines'), watch(CARPLAY, 'currentItemMetadata', fromCarPlay, 'CarPlay')]
+        const time = (v) => this.gotTime(v);
+        await Promise.all([watch(HMI, 'playerMetadata', fromHmi, 'media lines'), watch(CARPLAY, 'currentItemMetadata', fromCarPlay, 'CarPlay'),
+            watch(HMI, 'trackProgress', time, 'track progress'), watch(CARPLAY, 'currentItemTime', time, 'CarPlay time'),
+            watch(CARPLAY, 'playerState', (v) => this.gotState(v), 'CarPlay state')]
             .map((p) => p.catch((e) => this.log.warn('song: ' + (e && e.message || e)))));
     }
 
     got(m) {
+        if (m && 'cover' in m && m.cover !== this.coverFile && (m.title || m.artist || !m.cover)) this.coverFile = m.cover;
         if (!m || (!m.title && !m.artist)) return;
         const t = this.now();
         if (!m.title) {
@@ -92,8 +107,35 @@ class NowPlaying extends EventEmitter {
         this.take(m);
     }
 
+    /* { elapsed, total } (seconds, or ms when either is over 6 h; hasProgress false: none) */
+    gotTime(v) {
+        const e = v && Number(v.elapsed), tot = v && Number(v.total);
+        if (!v || v.hasProgress === false || !isFinite(e) || !isFinite(tot) || tot <= 0 || e < 0 || tot >= 0xfffffff0) { if (v && v.hasProgress === false) this.time = null; return undefined; }
+        const k = tot > 21600 || e > 21600 ? 1000 : 1;
+        if (tot / k > 21600 || e / k > tot / k + 2) return undefined;
+        this.time = { elapsed: Math.min(e, tot) / k, total: tot / k, at: this.now() };
+        return undefined;
+    }
+
+    /* CarPlay's playerState: PLAY (1) counts on, PAUSE or STOP (2, 3) holds */
+    gotState(v) {
+        const raw = en(v);
+        const playing = /(^|_)PLAY$/i.test(raw) || raw === '1' ? true : /PAUSE|STOP/i.test(raw) || raw === '2' || raw === '3' ? false : this.playing;
+        if (playing !== this.playing && this.time) this.time = Object.assign({}, this.progress(), { at: this.now() });
+        this.playing = playing;
+        return undefined;
+    }
+
+    progress() {
+        const t = this.time;
+        if (!t) return null;
+        const run = this.playing ? (this.now() - t.at) / 1000 : 0;
+        return { elapsed: Math.min(t.total, t.elapsed + run), total: t.total };
+    }
+
     take(m) {
         if (this.last && this.last.title === m.title && this.last.artist === m.artist) return;
+        if (this.last) this.time = null;
         this.last = { title: m.title, artist: m.artist, at: this.now() };
         if (this.first) { this.first = false; return; }
         this.log.info('song: ' + m.title + (m.artist ? ' - ' + m.artist : ''));
@@ -101,6 +143,8 @@ class NowPlaying extends EventEmitter {
     }
 
     current() { return this.last; }
+
+    cover() { return this.coverFile; }
 }
 
 module.exports = { NowPlaying, fromHmi, fromCarPlay, UNTITLED_MS, TITLED_MS };

@@ -80,9 +80,27 @@ switch is set; the arrows blink on the overlay's own 330 ms.
 ## The fullscreen map
 
 **Fullscreen map** (Display page, Cluster; off unless switched on) is for the cluster's Map view (the car's display
-settings: Instrument cluster, Map view): the Waze map in BMW's map, between BMW's own dials, range, clock and status
-strip. While it is on, **Hide logo on the cluster** is switched off and can't be switched on: its cover holds a slot
-of that view, which shows as a black box over the map's edge.
+settings: Instrument cluster, Map view): the Waze map in BMW's map, between BMW's own dials, turn signals, range,
+clock and bottom strip, with two things of ours where BMW's own sit in that view (`app/full_map.js`, image layers on
+target `panel`):
+
+- on the left, over the map, the car's real speed (`Vehicle2` `statusCarSpeed2`, the info bar's KM/H) on a dark tile
+  in place of BMW's number;
+- on the right, inside the engine speed's dial, a card in place of BMW's widget with one of the pages switched on
+  under it, the steering wheel's BC button going to the next (`KombiIF` `statusKombiSelection`: its first value is
+  where it stands, then each change a press): **Song and album art** (CarPlay's `COVER_FILE`, a JPEG or PNG read and
+  decoded once a song, `app/cover_art.js`, read again until CarPlay has written it; under it the song's timeline, from
+  `HmiMediaState` `trackProgress` or CarPlay's `currentItemTime` and `playerState`, counted on while it plays),
+  **Tyres against target** (each tyre's pressure on a track about its target, `TPMS` `statusTargetTyrePressure`),
+  **Power and torque** (bars up to the most this drive, at least 150 kW and 300 Nm) and **Fuel use**
+  (`app/fuel_use.js`: the fuel used now from the engine's injection counter, `CDS2` `statusInjectionVolume`, times the
+  litres a count Live Data learned, its `data/signals.json` `fuelK`; the board computer's average, `KombiIF`
+  `statusBordcomputerAverage`; the range).
+
+The info bar stays where it is. While the fullscreen map is on, **Hide logo on the cluster** is switched off and can't
+be switched on: its cover holds a slot of that view, which shows as a black box. A layer is drawn again only when what
+it shows changed: the speed at most 8 times a second, the page's values twice, the timeline once a second (a layer of
+its own). A page's data is read only while it shows (the BC button only with two pages or more).
 
 ## Started with the car
 
