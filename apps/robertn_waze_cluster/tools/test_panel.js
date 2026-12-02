@@ -32,6 +32,20 @@ const lit = (cv) => { let n = 0; for (let i = 3; i < cv.d.length; i += 4) if (cv
     ok(lit(cv) > s.w * s.h * 0.5, 'drawn with ' + kw + ' kW');
 });
 ok(P.panelSize([{ kind: 'value', label: 'OIL', text: '90°' }]).w < P.panelSize(items).w, 'narrower with fewer items');
+// a gauge (engine speed, boost) as wide as the power's cell, its dashes lit to frac, red past redFrom
+{
+    const g = { kind: 'gauge', text: '6600', unit: 'rpm', frac: 0.85, amberFrom: 0.6, redFrom: 0.75 };
+    eq(P.panelSize([g]).w, P.GAUGE_W + 24, 'a gauge\'s cell');
+    const px = (it) => { const s = P.panelSize([it]), cv = new Canvas(s.w, s.h).clear([0, 0, 0, 0]); P.drawPanel(cv, 0, 0, [it]); return cv; };
+    const red = (cv) => { let n = 0; for (let i = 0; i < cv.d.length; i += 4) if (cv.d[i] > 200 && cv.d[i + 1] < 110 && cv.d[i + 3] > 200) n++; return n; };
+    ok(red(px(g)) > 200 && red(px(Object.assign({}, g, { text: '3000', frac: 0.4 }))) === 0, 'red in the red zone only');
+    // too hot: red, its cell lit red while it pulses; warming: an arrow beside the value
+    const oil = { kind: 'value', label: 'OIL', text: '132°', hot: true };
+    ok(red(px(Object.assign({ pulse: true }, oil))) > red(px(oil)) && red(px(oil)) > 100, 'hot: red, more while it pulses');
+    const cold = { kind: 'value', label: 'OIL', text: '48°', cold: true };
+    const blue = (cv) => { let n = 0; for (let i = 0; i < cv.d.length; i += 4) if (cv.d[i + 2] > 200 && cv.d[i] < 150) n++; return n; };
+    ok(blue(px(Object.assign({ warming: true }, cold))) > blue(px(cold)) + 20, 'warming: an arrow up');
+}
 
 const file = path.join(STAGE, 'edrive.json');
 fs.writeFileSync(file, JSON.stringify({ t: Date.now(), kw: 20, soc: 64.5, rangeKm: 30 }));

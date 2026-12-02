@@ -5,6 +5,10 @@
 - Info bar: a new look: thin values (Inter Light) over small letter-spaced labels, thin dividers between the cells, a
   subtle edge round the pill; the kW over a dashed bar (blue, purple near the battery's limit, green recuperating).
   Its size is unchanged. The battery's charge is labelled **BATTERY**.
+- Info bar: **Engine speed** and **Boost** are gauges like the kW: the value over a dashed bar (the engine speed's
+  amber and red where the shift point and the redline are).
+- Info bar: oil, coolant and gearbox oil have a small arrow up while warming up (cold, the engine running); too hot,
+  the value is red and its cell pulses red for the first 6 s (a warning taking the bar over too).
 
 ## 0.9.87
 

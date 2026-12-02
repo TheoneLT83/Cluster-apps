@@ -88,6 +88,8 @@ const HUD_DATA_MAX = 4;
 /* Auto's choice held at least this long before a lower one takes over; a warning shown this long when it starts; what is
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
 const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 50;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
+/* A value too hot pulses on the cluster's info bar this long when it gets there, PULSE_MS a beat. */
+const HOT_PULSE_MS = 6000, PULSE_MS = 500;
 const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 10000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
 const HUD_DATA = [['kw', 'hudKw', 'Battery kW usage'], ['ev', 'hudEv', 'Electric range'], ['soc', 'hudSoc', 'Battery charge'],
     ['oil', 'hudOil', 'Oil'], ['coolant', 'hudCoolant', 'Coolant'], ['boost', 'hudBoost', 'Boost'], ['rpm', 'hudRpm', 'Engine speed'],
@@ -364,25 +366,45 @@ async function background(bg) {
     };
     // nothing of ours on the cluster while the car is locked and left: a layer held there keeps the cluster awake
     const panelOn = () => settings.get('clusterPanel') !== false && !more.left() && ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing';
+    // when each value got too hot (oil, coolant, gearbox): it pulses HOT_PULSE_MS from then
+    const hotAt = {};
+    const pulseNow = (since, now) => since !== undefined && now - since < HOT_PULSE_MS && Math.floor((now - since) / PULSE_MS) % 2 === 0;
     const panelItems = (kinds) => {
-        const d = car.data(), real = d && !d.demo ? d : {};
+        const d = car.data(), real = d && !d.demo ? d : {}, now = Date.now();
         const val = (label, v, text, cold) => ({ kind: 'value', label, text: G.isNum(v) ? text : '--', cold: G.isNum(v) && !!cold });
+        // a temperature: cold (an arrow up while the engine runs: warming up), or too hot (red, pulsing a moment)
+        const temp = (key, label, v) => {
+            const it = val(label, v, Math.round(v) + '°', v < PANEL.COLD_C);
+            if (it.cold && G.isNum(real.rpm) && real.rpm > 0) it.warming = true;
+            if (G.isNum(v) && v >= HOT[key]) {
+                if (hotAt[key] === undefined) hotAt[key] = now;
+                it.hot = true;
+                if (pulseNow(hotAt[key], now)) it.pulse = true;
+            } else delete hotAt[key];
+            return it;
+        };
         return (kinds || panelKinds()).map((k) => {
             // in the steps shown (0.1 kW under 10, else 1 kW): the bar is drawn again only when its number changes
             if (k === 'power') { const kw = hv.powerShown(); return { kind: 'power', kw: !G.isNum(kw) ? null : Math.abs(kw) < 10 ? Math.round(kw * 10) / 10 : Math.round(kw), limits: hv.limits() }; }
             if (k === 'soc') { const soc = hv.soc(); return val(t('BATTERY'), soc, Math.round(soc) + '%'); }
-            if (k === 'oil') return val(t('OIL'), real.oil, Math.round(real.oil) + '°', real.oil < PANEL.COLD_C);
-            if (k === 'coolant') return val(t('COOLANT'), real.coolant, Math.round(real.coolant) + '°', real.coolant < PANEL.COLD_C);
-            if (k === 'rpm') return val('RPM', real.rpm, String(Math.round(real.rpm / 50) * 50));
+            if (k === 'oil') return temp('oil', t('OIL'), real.oil);
+            if (k === 'coolant') return temp('coolant', t('COOLANT'), real.coolant);
+            if (k === 'rpm') {
+                // a gauge to the scale's top, amber and red where the revs' zones are (revs.js)
+                const top = engine.scaleMax(), z = revZones(real), has = G.isNum(real.rpm);
+                return { kind: 'gauge', unit: 'rpm', text: has ? String(Math.round(real.rpm / 50) * 50) : '--',
+                    frac: has ? Math.round(real.rpm / 50) * 50 / top : null, amberFrom: z.yellow / top, redFrom: z.red / top };
+            }
             if (k === 'speed') return val('KM/H', real.speed, String(Math.round(real.speed)));
             if (k === 'tyres') return { kind: 'tyres', bar: more.tyres() || {}, low: more.lowTyre() };
-            if (k === 'gearbox') { const g = more.gearbox(); return val(t('GEARBOX'), g, Math.round(g) + '°', g < PANEL.COLD_C); }
+            if (k === 'gearbox') return temp('gearbox', t('GEARBOX'), more.gearbox());
             if (k === 'fuel') { const r = more.range(); return val(t('RANGE'), r, String(Math.round(r))); }
             if (k === 'clock') return { kind: 'value', label: t('TIME'), text: more.clock() };
             if (k === 'drive') return { kind: 'value', label: t('DRIVE'), text: more.driveTime() };
             if (k === 'boost') {
                 const b = units.boost(G.isNum(boost) && !(d && d.demo) ? boost : NaN);
-                return val(b.unit.toUpperCase(), b.value, b.unit === 'bar' ? (b.value || 0).toFixed(1) : String(Math.round(b.value)));
+                const has = G.isNum(b.value), text = !has ? '--' : b.unit === 'bar' ? b.value.toFixed(1) : String(Math.round(b.value));
+                return { kind: 'gauge', unit: b.unit, text, frac: has ? Math.max(0, Number(text) / b.max) : null };
             }
             const q = units.torque(G.isNum(real.torque) ? real.torque : NaN);
             return val(q.unit.toUpperCase(), q.value, String(Math.round(q.value)));
@@ -391,7 +413,7 @@ async function background(bg) {
     // a warning takes the cluster's info bar over too, as long as the HUD's: a low tyre as its message alone
     const panelWarn = () => {
         const w = settings.get('hudWarn') === false ? [] : warningNow(), tyre = w.find((x) => x.key === 'tyres');
-        return tyre ? [{ kind: 'tyrewarn', label: tyre.label, wheels: tyre.wheels }] : w.map((x) => ({ kind: 'value', label: x.label, text: x.text, warn: true }));
+        return tyre ? [{ kind: 'tyrewarn', label: tyre.label, wheels: tyre.wheels }] : w.map((x) => ({ kind: 'value', label: x.label, text: x.text, warn: true, pulse: pulseNow(warnSeen[x.key], Date.now()) }));
     };
     /* The fullscreen map (setting clusterFull, full_map.js): over the cluster's Map view while the map shows on the
      * cluster (FULL_HOLD_MS more), the real speed in place of BMW's on the left and on the right a page of FULL_ITEMS
