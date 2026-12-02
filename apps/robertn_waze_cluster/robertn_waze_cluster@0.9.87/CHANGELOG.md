@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Info bar: a new look: thin values (Inter Light) over small letter-spaced labels, thin dividers between the cells, a
+  subtle edge round the pill; the kW over a dashed bar (blue, purple near the battery's limit, green recuperating).
+  Its size is unchanged. The battery's charge is labelled **BATTERY**.
+
 ## 0.9.87
 
 - Requires Waze on cluster 0.14.29 and with it the Cluster renderer 0.9.0 (this repository's, with the full-screen

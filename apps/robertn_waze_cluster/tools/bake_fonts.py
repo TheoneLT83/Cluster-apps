@@ -11,6 +11,10 @@ with the ASCII range, so a line in that script draws whole from one atlas.
   cjk-sc    zh-CN    Noto Sans SC         japanese  ja    Noto Sans JP
   cjk-tc    zh-TW    Noto Sans TC         korean    ko    Noto Sans KR
 
+The info bar's own two (fonts/woc-panel.json, woc-panel-caps.json): Inter Light for its values, Inter SemiBold for
+its labels, ASCII only (Inter-Light.otf, Inter-SemiBold.otf from the Inter family, rsms/inter, in FONTDIR; the script
+'panel').
+
 ar, he and th are drawn in English (they need shaping or right-to-left the kit does not have); their words show on
 the tile and the HMI's own screens. Needs Pillow and the fonts (Ubuntu-Regular.ttf, Ubuntu-Bold.ttf from the
 Ubuntu font family, NotoSans[wdth,wght].ttf and NotoSans{SC,TC,JP,KR}[wght].ttf from Google Fonts) in FONTDIR:
@@ -38,6 +42,8 @@ SCRIPTS = {
     'japanese': (['ja'], ('NotoSansJP[wght].ttf', 400), ('NotoSansJP[wght].ttf', 700), 1),
     'korean': (['ko'], ('NotoSansKR[wght].ttf', 400), ('NotoSansKR[wght].ttf', 700), 1),
 }
+# the info bar's: family -> (font, sizes)
+PANEL = {'woc-panel': ('Inter-Light.otf', [36, 48]), 'woc-panel-caps': ('Inter-SemiBold.otf', [14])}
 
 
 def load(fontdir, spec, size):
@@ -88,6 +94,13 @@ def main():
     fontdir = sys.argv[1] if len(sys.argv) > 1 else '.'
     only = sys.argv[2:]
     os.makedirs(OUT, exist_ok=True)
+    if not only or 'panel' in only:
+        for fam, (src, sizes) in PANEL.items():
+            data = {'family': fam, 'source': src, 'cacheKey': fam + ':' + str(len(ASCII)),
+                    'sizes': [bake(load(fontdir, (src, None), s), s, ASCII, 1) for s in sizes]}
+            p = os.path.join(OUT, fam + '.json')
+            json.dump(data, open(p, 'w', encoding='utf-8', newline='\n'), separators=(',', ':'), sort_keys=True)
+            print(f'{fam}: {len(ASCII)} characters -> {os.path.getsize(p) // 1024} KiB')
     for script, (codes, regular, bold, narrow) in SCRIPTS.items():
         if only and script not in only:
             continue

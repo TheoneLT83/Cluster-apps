@@ -370,7 +370,7 @@ async function background(bg) {
         return (kinds || panelKinds()).map((k) => {
             // in the steps shown (0.1 kW under 10, else 1 kW): the bar is drawn again only when its number changes
             if (k === 'power') { const kw = hv.powerShown(); return { kind: 'power', kw: !G.isNum(kw) ? null : Math.abs(kw) < 10 ? Math.round(kw * 10) / 10 : Math.round(kw), limits: hv.limits() }; }
-            if (k === 'soc') { const soc = hv.soc(); return val('SOC', soc, Math.round(soc) + '%'); }
+            if (k === 'soc') { const soc = hv.soc(); return val(t('BATTERY'), soc, Math.round(soc) + '%'); }
             if (k === 'oil') return val(t('OIL'), real.oil, Math.round(real.oil) + '°', real.oil < PANEL.COLD_C);
             if (k === 'coolant') return val(t('COOLANT'), real.coolant, Math.round(real.coolant) + '°', real.coolant < PANEL.COLD_C);
             if (k === 'rpm') return val('RPM', real.rpm, String(Math.round(real.rpm / 50) * 50));
