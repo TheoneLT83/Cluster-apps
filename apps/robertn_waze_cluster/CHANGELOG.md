@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.87
+
+- Requires Waze on cluster 0.14.29 and with it the Cluster renderer 0.9.0 (this repository's, with the full-screen
+  map's shape and faded edges): a car with robertnisipeanu's 0.8.x renderer gets it with this update.
 - Battery kW usage: a light touch of the pedal or the brake no longer shows a jump (100 kW, or 50-70 kW recuperating)
   for a second: a value far from the battery's last reading shows once a reading agrees or it holds 1.5 s.
 - Fullscreen map: **Hide logo on the cluster** works with it on: the car's badge (M60i, eDrive) is covered, and the

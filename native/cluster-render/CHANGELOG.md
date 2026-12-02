@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.0
+
+Numbered above robertnisipeanu/idrive-apps' 0.8.21, so the Store installs this repository's renderer (shaped, faded hosts) over his on every car.
+
 robertnisipeanu/idrive-apps' 0.8.19, 0.8.20 and 0.8.21 (its `cutout` op is in 0.6.26 already):
 - On iDrive 7, the HUD map works with the F Series HUD (seen on a 1 Series F40) without any setting. With the new default `hud_slot = auto`, the HUD starts on slot 0x323 and moves to 0x373 (480x240, giving way to 0x371 and 0x372) when the cluster reports 0x373 in use and 0x323 not for 10 s. Cars with the standard HUD stay on 0x323 as before. The move is logged once and shown in the status. The HUD's clients reconnect once and get the new size. The three lines `hud_slot = 0x373`, `hud_size = 480x240` and `hud_yield_slots = 0x371,0x372` in the local conf still force it, and `hud_slot = 0x323` forces the standard HUD.
 - When the cluster's display service goes away while the map or another app's layers are shown, the log keeps the 30 s before it second by second, as it does for a removal.
