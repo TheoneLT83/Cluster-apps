@@ -112,6 +112,12 @@ function withAuto(auto, chosen, max) {
     }
     return out.concat(missing).slice(0, max);
 }
+/* Auto's eDrive situation: the car has eDrive, the engine is stopped and there is electric range left (an empty
+ * battery, under 1 km, drives nothing on electric; a range not known yet counts as some). */
+function onBattery(hv, rpm) {
+    const km = hv.range();
+    return hv.installed() && (!G.isNum(rpm) || rpm < 300) && !(G.isNum(km) && km < 1);
+}
 /* An info bar item the car and the settings offer: the battery's only with eDrive, Real speed only with its setting. */
 const offers = (k, hv, settings) => (k !== 'power' && k !== 'soc' || hv.installed()) && (k !== 'speed' || !!settings.get('realSpeedCluster'));
 /* The HUD's readings this car has: the battery's with eDrive. */
@@ -297,7 +303,7 @@ async function background(bg) {
     /* Auto (setting hudAuto): the readings for what the car is doing, the first that holds -
      *   revving (from the yellow zone): engine speed, and boost where the car gives it;
      *   oil or coolant under PANEL.COLD_C: oil and coolant;
-     *   driving on the battery (eDrive, the engine stopped): the electric range;
+     *   driving on the battery (eDrive, the engine stopped, electric range left): the electric range;
      *   else the readings chosen by hand (none: nothing).
      * Its readings join those chosen by hand, taking the places of the last of them (withAuto).
      * A choice higher in the list takes over at once; a lower one only after AUTO_HOLD_MS, so it doesn't flicker. */
@@ -309,7 +315,7 @@ async function background(bg) {
         const st = G.isNum(real.rpm) ? revs.stage(real.rpm, revZones(real)) : 'white';
         const pick = st !== 'white' ? 'rev'
             : (G.isNum(real.oil) && real.oil < PANEL.COLD_C) || (G.isNum(real.coolant) && real.coolant < PANEL.COLD_C) ? 'cold'
-            : hv.installed() && (!G.isNum(real.rpm) || real.rpm < 300) ? 'ev' : 'manual';
+            : onBattery(hv, real.rpm) ? 'ev' : 'manual';
         if (autoNow === null || (pick !== autoNow && (AUTO_ORDER.indexOf(pick) < AUTO_ORDER.indexOf(autoNow) || now - autoSince >= AUTO_HOLD_MS))) {
             if (pick !== autoNow) { autoNow = pick; autoSince = now; }
         } else if (pick === autoNow) autoSince = now;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.86
+
+- Auto readings (HUD and cluster info bar): the eDrive readings (kW and electric range) come in only while there is
+  electric range left; with an empty battery the readings chosen by hand stay, so the last of them (e.g. Coolant) is no
+  longer replaced by "EV 0 km".
+
 ## 0.9.85
 
 - Full-screen map: the map's picture is cut from Waze 1052 px wide (was 1054), a multiple of 4, so waze-on-cluster can send it

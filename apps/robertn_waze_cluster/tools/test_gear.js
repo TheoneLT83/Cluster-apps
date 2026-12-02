@@ -35,4 +35,12 @@ const auto = [
     [[['temps'], ['speed', 'fuel', 'clock'], 3], ['speed', 'fuel', 'temps']],
     [[[], ['speed'], 4], ['speed']], [[['ev'], [], 3], ['ev']]];
 auto.forEach(([a, want]) => assert.deepStrictEqual(withAuto(...a), want, JSON.stringify(a)));
-console.log(`gear: ${cases.length + 1 + auto.length} checks pass`);
+
+// Auto's eDrive situation (onBattery): engine stopped and electric range left; an empty battery keeps the chosen readings
+const onBattery = new Function('G', src.match(/function onBattery[\s\S]*?\n}\n/)[0] + '; return onBattery;')(G);   // eslint-disable-line no-new-func
+const hvOf = (installed, km) => ({ installed: () => installed, range: () => km });
+const battery = [
+    [hvOf(true, 12), 0, true], [hvOf(true, 12), undefined, true], [hvOf(true, null), 0, true],
+    [hvOf(true, 0), 0, false], [hvOf(true, 0.6), 0, false], [hvOf(true, 12), 800, false], [hvOf(false, 12), 0, false]];
+battery.forEach(([hv, rpm, want]) => assert.strictEqual(onBattery(hv, rpm), want, JSON.stringify([hv.installed(), hv.range(), rpm])));
+console.log(`gear: ${cases.length + 1 + auto.length + battery.length} checks pass`);
