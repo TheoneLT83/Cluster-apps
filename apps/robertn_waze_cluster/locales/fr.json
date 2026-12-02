@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Non pris en charge — cette version de CarPlay",
     "Not supported — this Android Auto version": "Non pris en charge — cette version d’Android Auto",
     "Removed": "Retiré",
-    "Failed — press Patch to try again": "Échec — appuyez sur Appliquer le correctif pour réessayer"
+    "Failed — press Patch to try again": "Échec — appuyez sur Appliquer le correctif pour réessayer",
+    "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route"
   }
 }

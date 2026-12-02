@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Não compatível — esta versão do CarPlay",
     "Not supported — this Android Auto version": "Não compatível — esta versão do Android Auto",
     "Removed": "Removida",
-    "Failed — press Patch to try again": "Falhou — prima Aplicar correção para tentar novamente"
+    "Failed — press Patch to try again": "Falhou — prima Aplicar correção para tentar novamente",
+    "Allow map downloads for Road page": "Permitir transferir mapas para a página Estrada"
   }
 }

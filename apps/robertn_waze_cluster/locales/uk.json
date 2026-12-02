@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Не підтримується — ця версія CarPlay",
     "Not supported — this Android Auto version": "Не підтримується — ця версія Android Auto",
     "Removed": "Видалено",
-    "Failed — press Patch to try again": "Помилка — натисніть «Застосувати патч», щоб повторити"
+    "Failed — press Patch to try again": "Помилка — натисніть «Застосувати патч», щоб повторити",
+    "Allow map downloads for Road page": "Дозволити завантаження мап для сторінки «Дорога»"
   }
 }

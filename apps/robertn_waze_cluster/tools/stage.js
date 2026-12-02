@@ -50,8 +50,9 @@ function main() {
         fs.readdirSync(path.join(HERE, 'fonts')).forEach((f) => fs.copyFileSync(path.join(HERE, 'fonts', f), path.join(tree, 'javascript', 'kit', 'fonts', f)));
         const pj = path.join(tree, 'package.json');
         const pkg = JSON.parse(fs.readFileSync(pj, 'utf8'));
-        // as the kit's packages: no files[] (every file of the tree is the package)
-        Object.assign(pkg, { mguLocalOnly: true, mguAppStartType: 'autostart' });
+        // as the kit's packages: no files[] (every file of the tree is the package); the internet (the Store's uplink)
+        // for the Road page's map squares alone (road_mapnet.js)
+        Object.assign(pkg, { mguLocalOnly: true, mguInternet: true, mguAppStartType: 'autostart' });
         fs.writeFileSync(pj, JSON.stringify(pkg, null, 2) + '\n');
         // the HMI's strings (the tile's name, the bar's buttons, the HMI's settings screen) in each language: every
         // one the app has the words for

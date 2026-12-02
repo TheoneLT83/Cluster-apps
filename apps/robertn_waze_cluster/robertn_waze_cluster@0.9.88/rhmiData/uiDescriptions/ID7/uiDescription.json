@@ -132,6 +132,28 @@
      ]
     },
     "12": {
+     "type": "checkBox",
+     "name": "SET_ROADMAP",
+     "properties": {
+      "Visible": {
+       "value": 1,
+       "type": "UInt"
+      },
+      "Focusable": {
+       "value": 2,
+       "type": "UInt"
+      }
+     },
+     "rows": [
+      {
+       "Text": {
+        "value": "SID_ROBERTN_WAZE_CLUSTER_SET_ROADMAP",
+        "type": "StringId"
+       }
+      }
+     ]
+    },
+    "13": {
      "type": "dropDownMenu",
      "name": "SET_POWERUNIT",
      "rows": [
@@ -165,7 +187,7 @@
       }
      }
     },
-    "13": {
+    "14": {
      "type": "dropDownMenu",
      "name": "SET_TORQUEUNIT",
      "rows": [
@@ -199,7 +221,7 @@
       }
      }
     },
-    "14": {
+    "15": {
      "type": "dropDownMenu",
      "name": "SET_PRESSUNIT",
      "rows": [
@@ -233,7 +255,7 @@
       }
      }
     },
-    "15": {
+    "16": {
      "type": "dropDownMenu",
      "name": "SET_THEME",
      "rows": [
@@ -273,7 +295,7 @@
       }
      }
     },
-    "16": {
+    "17": {
      "type": "dropDownMenu",
      "name": "SET_LAYOUT",
      "rows": [
@@ -301,7 +323,7 @@
       }
      }
     },
-    "17": {
+    "18": {
      "type": "dropDownMenu",
      "name": "SET_DEMO",
      "rows": [
@@ -335,7 +357,7 @@
       }
      }
     },
-    "18": {
+    "19": {
      "type": "button",
      "name": "REPO_CREDITS",
      "properties": {
@@ -361,7 +383,7 @@
       }
      ]
     },
-    "19": {
+    "20": {
      "type": "title",
      "name": "SETTINGS_TITLE",
      "rows": [

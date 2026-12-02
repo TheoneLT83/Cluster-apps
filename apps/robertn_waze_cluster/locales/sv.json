@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Stöds inte — den här versionen av CarPlay",
     "Not supported — this Android Auto version": "Stöds inte — den här versionen av Android Auto",
     "Removed": "Borttagen",
-    "Failed — press Patch to try again": "Misslyckades — tryck på Patcha för att försöka igen"
+    "Failed — press Patch to try again": "Misslyckades — tryck på Patcha för att försöka igen",
+    "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg"
   }
 }

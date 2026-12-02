@@ -836,8 +836,8 @@ async function background(bg) {
     ctl.on('change', toCluster);
     settings.onChange((key) => { if (key === 'hudInstalled') toCluster(); });
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
-    // map squares kept in the data folder; none fetched: this app has no internet (mguLocalOnly)
-    const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, codes: () => (settings.get('greenLightCodes') === 'b' ? 'b' : 'a') });
+    // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
+    const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, mapOnline: () => settings.get('roadMap') !== false, codes: () => (settings.get('greenLightCodes') === 'b' ? 'b' : 'a') });
     return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn) };
 }
 

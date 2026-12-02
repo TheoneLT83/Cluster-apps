@@ -6,7 +6,7 @@
 const path = require('path');
 const osm = require('./road_osm.js');
 const KEEP = 8;                          // squares held open at once
-const MOST_BYTES = 96 * 1024 * 1024;     // the app never keeps more map than this
+const MOST_BYTES = 12 * 1024 * 1024;     // the app never keeps more map than this (Cluster functions: within its 20 MB of disk)
 const NAME = /^(-?\d{1,4}_-?\d{1,4})\.json\.gz$/;
 // An error by its kind only (ENOSPC, EACCES, Z_DATA_ERROR, SyntaxError). Its text would hold the file's path, and a
 // square's file is named after the square: shown on the Map data page, that would say where the car is.

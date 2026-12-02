@@ -161,6 +161,7 @@
     "Not supported — this CarPlay version": "不支援 — 此 CarPlay 版本",
     "Not supported — this Android Auto version": "不支援 — 此 Android Auto 版本",
     "Removed": "已移除",
-    "Failed — press Patch to try again": "失敗 — 按「套用修補」重試"
+    "Failed — press Patch to try again": "失敗 — 按「套用修補」重試",
+    "Allow map downloads for Road page": "允許為道路頁面下載地圖"
   }
 }

@@ -13,8 +13,12 @@
   second), and this app's own functions by the time they took.
 - Road page: Raslin777's Road Sight 0.9.3: the gap to the car ahead in place of the camera's number, the camera's
   cars ahead only, the lane row as the cluster shows it, and the car's own position for the road ahead from a
-  downloaded map (OpenStreetMap). No map is downloaded (this app has no internet), so the map's lanes, side roads and
-  lights show only once squares are on the head unit.
+  downloaded map (OpenStreetMap): its lanes and arrows, side roads, traffic lights and stop signs.
+- Road page map: downloaded by itself while the Road page is open, through the Store's internet (the uplink): the
+  squares round the car (about 5.5 by 4 km each, about 50 KB kept) once its position is known, then those the road
+  leads into while driving, one at a time; a line at the bottom says how it goes. Nothing runs with the page closed.
+  At most 12 MB kept. Only the square asked for is sent, never the car's place. **Allow map downloads for Road page**
+  (Settings, on) turns it off.
 - Info bar: a new look: thin values (Inter Light) over small letter-spaced labels, thin dividers between the cells, a
   subtle edge round the pill; the kW over a dashed bar (blue, purple near the battery's limit, green recuperating).
   Its size is unchanged. The battery's charge is labelled **BATTERY**.

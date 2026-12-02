@@ -44,6 +44,12 @@
    "default": false
   },
   {
+   "key": "roadMap",
+   "label": "Allow map downloads for Road page",
+   "type": "bool",
+   "default": true
+  },
+  {
    "key": "hudOn",
    "label": "Displays on HUD",
    "type": "bool",

@@ -8,8 +8,10 @@
  * The downloaded map (road_maps.js, OpenStreetMap squares kept in the app's data folder): the lanes, their arrows, side
  * roads, traffic lights and stop signs along the road the car is on, worked out from the car's own position
  * (road_position.js) and that map; the map's lanes are the road drawn, the camera overriding them where it is sure.
- * Squares are fetched only while mapOnline() is true; then once a second (and only while the page is open) the
- * squares the car drives into are asked for with mapFetch().
+ * Squares are fetched only while mapOnline() is true (the setting Allow map downloads for Road page), and only while
+ * the page is open: the squares round the car once its position is known (the nearest AROUND not on the head unit),
+ * then, while driving, those the road leads into; at most one at a time, a pause between two. A line at the bottom
+ * says how a download goes. With the page closed nothing runs.
  *
  *   const road = new RoadPage({ signals, log, codes, dataDir, mapOnline, mapFetch });
  *   codes() -> 'a' | 'b': green_light.js's colour codes
@@ -33,7 +35,6 @@ class RoadPage {
         this.codes = o.codes || (() => 'a');   // the camera's traffic-light colour codes: green_light.js CODES
         this.dataDir = o.dataDir || null;
         this.mapOnline = o.mapOnline || (() => false);
-        this.mapFetch = o.mapFetch || (() => false);
         this.collector = null;
         this.trail = null;
         this.steady = null;
@@ -64,9 +65,14 @@ class RoadPage {
                 else if (where.reads(service, member)) where.note(service, member, value, now);
             },
         });
-        const get = (k) => (k === 'mapOnline' ? this.mapOnline() === true : k === 'mapFetch' ? this.mapFetch() === true : undefined);
+        const get = (k) => (k === 'mapOnline' || k === 'mapFetch' ? this.mapOnline() === true : undefined);
         this.maps = new Maps({ dir: this.dataDir, get, log: this.log });
-        this.ticking = setInterval(() => { const now = Date.now(); this._careful(() => this.maps.tick(this._road(now), this._spot(now)), null); }, TICK_MS);
+        this.around = false;   // the squares round the car asked for, this time the page is open
+        this.ticking = setInterval(() => {
+            const now = Date.now(), road = this._road(now), pos = this._spot(now);
+            if (!this.around && pos && this.mapOnline() === true) { this.around = true; this._careful(() => this.maps.press(road, pos), null); }
+            this._careful(() => this.maps.tick(road, pos), null);
+        }, TICK_MS);
         c.start().then(() => {
             const snap = c.snapshot();
             this.log.info('road: ' + snap.filter((s) => /subscribed/.test(s.state)).length + ' of ' + snap.length + ' services subscribed');
@@ -112,6 +118,18 @@ class RoadPage {
         picture.guided = seen ? seen.guided : null;
         if (seen) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s), things: osm ? osm.things : [] }), now, false);
         else scene.drawScene(cv, picture, now);
+        const line = this._mapLine();
+        if (line) cv.text(line, 24, cv.h - 14, 16, [190, 198, 210, 220], { literal: true });
+    }
+
+    /* the bottom line while the map downloads, or why it can't */
+    _mapLine() {
+        if (this.mapOnline() !== true || !this.maps) return '';
+        const d = this._careful(() => this.maps.down.status(), null);
+        if (!d) return '';
+        if (d.state === 'working' || d.state === 'waiting') return 'Map: downloading ' + (d.done + 1) + ' of ' + d.total;
+        if (d.state === 'failed' || (d.failed && d.note)) return 'Map: ' + d.note;
+        return '';
     }
 
     /* the downloaded map's state, for the log and a future Map data page */

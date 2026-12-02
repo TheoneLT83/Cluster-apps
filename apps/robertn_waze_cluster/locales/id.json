@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Tidak didukung — versi CarPlay ini",
     "Not supported — this Android Auto version": "Tidak didukung — versi Android Auto ini",
     "Removed": "Dihapus",
-    "Failed — press Patch to try again": "Gagal — tekan Terapkan patch untuk mencoba lagi"
+    "Failed — press Patch to try again": "Gagal — tekan Terapkan patch untuk mencoba lagi",
+    "Allow map downloads for Road page": "Izinkan unduhan peta untuk halaman Jalan"
   }
 }

@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Ei tuettu — tämä CarPlay-versio",
     "Not supported — this Android Auto version": "Ei tuettu — tämä Android Auto -versio",
     "Removed": "Poistettu",
-    "Failed — press Patch to try again": "Epäonnistui — yritä uudelleen valitsemalla Asenna korjaus"
+    "Failed — press Patch to try again": "Epäonnistui — yritä uudelleen valitsemalla Asenna korjaus",
+    "Allow map downloads for Road page": "Salli karttojen lataus Tie-sivulle"
   }
 }

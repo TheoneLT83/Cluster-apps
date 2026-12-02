@@ -22,5 +22,6 @@
     "someipManifest": "manifest.json"
   },
   "mguLocalOnly": true,
+  "mguInternet": true,
   "mguAppStartType": "autostart"
 }

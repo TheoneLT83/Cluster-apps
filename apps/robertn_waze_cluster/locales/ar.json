@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "غير مدعوم — إصدار CarPlay هذا",
     "Not supported — this Android Auto version": "غير مدعوم — إصدار Android Auto هذا",
     "Removed": "أُزيل",
-    "Failed — press Patch to try again": "فشل — اضغط «تطبيق التصحيح» للمحاولة مجددًا"
+    "Failed — press Patch to try again": "فشل — اضغط «تطبيق التصحيح» للمحاولة مجددًا",
+    "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق"
   }
 }

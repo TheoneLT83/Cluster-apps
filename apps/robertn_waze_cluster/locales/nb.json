@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Støttes ikke — denne versjonen av CarPlay",
     "Not supported — this Android Auto version": "Støttes ikke — denne versjonen av Android Auto",
     "Removed": "Fjernet",
-    "Failed — press Patch to try again": "Mislyktes — trykk Bruk patch for å prøve igjen"
+    "Failed — press Patch to try again": "Mislyktes — trykk Bruk patch for å prøve igjen",
+    "Allow map downloads for Road page": "Tillat kartnedlasting for Vei-siden"
   }
 }

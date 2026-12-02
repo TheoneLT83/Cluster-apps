@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Nepodporováno — tato verze CarPlay",
     "Not supported — this Android Auto version": "Nepodporováno — tato verze Android Auto",
     "Removed": "Odebráno",
-    "Failed — press Patch to try again": "Selhalo — zkuste znovu „Použít opravu“"
+    "Failed — press Patch to try again": "Selhalo — zkuste znovu „Použít opravu“",
+    "Allow map downloads for Road page": "Povolit stahování mapy pro stránku Silnice"
   }
 }

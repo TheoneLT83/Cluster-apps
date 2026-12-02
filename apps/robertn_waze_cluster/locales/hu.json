@@ -159,6 +159,7 @@
     "Not supported — this CarPlay version": "Nem támogatott — ez a CarPlay-verzió",
     "Not supported — this Android Auto version": "Nem támogatott — ez az Android Auto-verzió",
     "Removed": "Eltávolítva",
-    "Failed — press Patch to try again": "Sikertelen — próbálja újra a Javítás alkalmazása gombbal"
+    "Failed — press Patch to try again": "Sikertelen — próbálja újra a Javítás alkalmazása gombbal",
+    "Allow map downloads for Road page": "Térképletöltés engedélyezése az Út oldalhoz"
   }
 }
