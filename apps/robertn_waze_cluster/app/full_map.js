@@ -10,6 +10,8 @@
  *   speed      the car's real speed (the info bar's KM/H) on a tile in place of BMW's number on the left
  *   corner     the engine oil and coolant temperatures in the bottom left corner
  *   soc        a hybrid's battery charge in the bottom right corner
+ *   logo       with Hide logo on the cluster, black round BMW's badge (top middle): the cover cluster-render holds over
+ *              the badge is black, and this makes the map round it black too, so the cover shows as part of the edge
  *   widget     in the engine speed's dial on the right, one of the pages chosen (WIDGETS), the BC button going to the
  *              next: Now Playing (the album art, the title, the artist; its timeline a layer of
  *              its own), Tyre pressure & alerts (the four tyres against their targets; while a tyre is low or the
@@ -20,7 +22,7 @@
  * the page's values WIDGET_HZ (another page at once), the song's timeline once a second.
  *
  *   const fm = new FullMap({ log });
- *   fm.update({ speed, unit, oil, coolant, soc, page, pages, alert, widget: { ... }, widgetKey, song });
+ *   fm.update({ speed, unit, oil, coolant, soc, hideLogo, page, pages, alert, widget: { ... }, widgetKey, song });
  *   fm.close();
  */
 const { ClusterRender } = require('./cluster_render_client.js');
@@ -45,6 +47,9 @@ const SPEED_SHADE_RECT = { x: 232, y: 232, w: 520, h: 336 };
 const SPEED_DARK = { x: 392, y: 366, w: 200, h: 68 };
 const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 5, hi: 0.35 });
 const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
+/* The black round the badge's cover: LOGO_RECT, black inside LOGO_CORE (its px) and fading out over LOGO_FADE px
+ * (the badge measured from the owner's photo of an M60i, 2026-12-02). */
+const LOGO_RECT = { x: 740, y: 0, w: 440, h: 132 }, LOGO_CORE = { x: 28, y: 0, w: 384, h: 100, r: 24 }, LOGO_FADE = 28;
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
@@ -252,6 +257,20 @@ function drawSpeed(cv, s) {
     // bold, as BMW's own number
     outlined(cv, txt, NUM_RIGHT, BASE, NUM_SIZE, COL.white, { font: 'bold', align: 'right' });
     outlined(cv, s.unit || 'km/h', NUM_RIGHT + UNIT_DX, BASE - UNIT_UP, UNIT_SIZE, COL.white, { font: 'bold' });
+}
+/* Black inside LOGO_CORE, fading out round it over LOGO_FADE px. */
+function drawLogoCover(cv) {
+    const c = LOGO_CORE, d = cv.d;
+    for (let y = 0; y < cv.h; y++) {
+        for (let x = 0; x < cv.w; x++) {
+            // distance from the core's rounded rect (0 inside)
+            const qx = Math.max(Math.abs(x + 0.5 - (c.x + c.w / 2)) - (c.w / 2 - c.r), 0);
+            const qy = Math.max(Math.abs(y + 0.5 - (c.y + c.h / 2)) - (c.h / 2 - c.r), 0);
+            const dist = Math.max(0, Math.hypot(qx, qy) - c.r), a = Math.max(0, 1 - dist / LOGO_FADE);
+            const i = (y * cv.w + x) * 4;
+            d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = Math.round(255 * a * a * (3 - 2 * a));
+        }
+    }
 }
 /* The engine oil over the coolant, bottom left. */
 function drawCorner(cv, c) {
@@ -488,6 +507,8 @@ class FullMap {
         }
         this._layer('speedshade', SPEED_SHADE_RECT, 'shade', (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [SPEED_DARK]), undefined, SPEED_GLOW), 9);
         this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));
+        if (w.hideLogo) this._layer('logo', LOGO_RECT, '1', drawLogoCover, 8);
+        else this._drop('logo');
         const r = (v) => (isNum(v) ? Math.round(v) : null);
         if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));
         else this._drop('corner');
@@ -540,5 +561,5 @@ class FullMap {
     }
 }
 
-module.exports = { FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, WIDGET_RECT, TIMELINE, drawSpeed,
-    drawCorner, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
+module.exports = { FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+    drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

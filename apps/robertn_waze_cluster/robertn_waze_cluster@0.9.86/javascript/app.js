@@ -570,6 +570,7 @@ async function background(bg) {
         // by BMW's D leaves a black box, full_map.js)
         const corner = settings.get('fullCorner') !== false;
         full.map.update({ speed: G.isNum(real.speed) ? real.speed : null, unit: 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
+            hideLogo: ctl.hideGuidance() === true,
             soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows() });
         return true;
@@ -692,14 +693,7 @@ async function background(bg) {
         (settings.get('clusterPanel') !== false && panelKinds().indexOf('gearbox') >= 0) || !!full.map);
     gearWanted();
     settings.onChange(gearWanted);
-    /* Fullscreen map (setting clusterFull): Waze's map in BMW's Map view, between BMW's own dials; the logo cover
-     * (Hide logo on the cluster) off while it is on, as it holds a slot of that view */
-    const logoOff = () => {
-        if (settings.get('clusterFull') !== true || ctl.hideGuidance() !== true || ctl.guidanceUnavailable()) return;
-        log.info('fullscreen map: Hide logo on the cluster off');
-        ctl.toggleGuidance();
-    };
-    ctl.on('change', () => { logoOff(); toHud(); changed(); });
+    ctl.on('change', () => { toHud(); toPanel(); changed(); });
     // Turn View (IterioDev's, native/turn-view): its tool's switch and calibration, the front camera asked of the camera
     // unit (BMW's SDK on the car; none in a preview), the Waze map out of the cluster while it is on
     // BMW's SDK as the deploy tool makes it for this package: require('oap-sdk')'s someipBuilders (no inner paths)
@@ -730,7 +724,7 @@ async function background(bg) {
     tv.on('change', sideNow);
     fullCam.tv = tv;
     tv.on('change', () => toFull());
-    settings.onChange(() => { logoOff(); hvWanted(); claims(); toHud(); toPanel(); dimNow(); sideNow(); changed(); });
+    settings.onChange(() => { hvWanted(); claims(); toHud(); toPanel(); dimNow(); sideNow(); changed(); });
     // its copy off the camera's stream from the start (sideNow listens while a turn signal is on)
     ctl.sideListen(false);
     // boost, torque, the temperatures and the programme come without a sample of their own: the HUD looks again every
@@ -1146,8 +1140,7 @@ mgu.run({
                 ['map', t('Map'), clusterNow, () => ctl.showOn(clusterNow ? 'hud' : ctl.hudOn() === true ? 'both' : 'cluster'),
                     !ctl.canChooseShownOn() || (clusterNow && ctl.hudOn() !== true)],
                 ['guide', t('Hide logo on the cluster'), !!ctl.hideGuidance(), () => ctl.toggleGuidance(),
-                    ctl.guidanceUnavailable() || ctl.hideGuidance() === null || settings.get('clusterFull') === true,
-                    settings.get('clusterFull') === true ? t('Off while Fullscreen map is on') : null],
+                    ctl.guidanceUnavailable() || ctl.hideGuidance() === null],
                 ['greenLightCluster', t('Green light alert'), settings.get('greenLightCluster') !== false, flip('greenLightCluster'), false],
                 ['sideView', t('Side view'), settings.get('sideView') === true && !tv.enabled(), flip('sideView'), tv.enabled() || !ctl.sideReady(),
                     !ctl.sideReady() ? t('Update Waze on cluster') : tv.enabled() ? t('Off while Turn View is on') : null],

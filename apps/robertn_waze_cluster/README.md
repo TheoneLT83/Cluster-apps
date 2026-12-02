@@ -105,8 +105,9 @@ an app draws there.
 A tyre under its target (red at 0.5 bar under it or under 1.5 bar) or the gearbox oil at 120 °C shows its alert in
 place of the page until the BC button dismisses it; a new one shows again.
 
-The info bar stays where it is. While the fullscreen map is on, **Hide logo on the cluster** is switched off and can't
-be switched on: its cover holds a slot of that view, which shows as a black box. A layer is drawn again only when what
+The info bar stays where it is. **Hide logo on the cluster** covers the car's badge (top middle) with a black box
+there too; the map round it is made black (a soft-edged patch, `drawLogoCover`) so the box shows as part of the map's
+top edge. A layer is drawn again only when what
 it shows changed: the speed at most 8 times a second, the page's values twice, the timeline once a second (a layer of
 its own). A page's data is read only while it shows (the BC button only with two pages or more). With the fullscreen
 map off, none of these show.

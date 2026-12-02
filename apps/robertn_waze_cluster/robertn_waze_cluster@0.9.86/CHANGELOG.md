@@ -4,6 +4,8 @@
 
 - Battery kW usage: a light touch of the pedal or the brake no longer shows a jump (100 kW, or 50-70 kW recuperating)
   for a second: a value far from the battery's last reading shows once a reading agrees or it holds 1.5 s.
+- Fullscreen map: **Hide logo on the cluster** works with it on: the car's badge (M60i, eDrive) is covered, and the
+  map round its cover is black, so the cover no longer shows as a black box over the map.
 - Fullscreen map: **Oil and coolant** (Display, Cluster) switches the oil and coolant temperatures in the corner off.
 
 ## 0.9.86

@@ -217,6 +217,17 @@ async function main() {
         eq(Object.keys(L).sort(), ['corner', 'soc', 'speed', 'speedshade', 'widget', 'wshade'], 'the corner and the charge shown, no gear');
         fm.update(Object.assign({}, media, { page: 'trip', gear: null, oil: 95, coolant: 90, soc: null }));
         eq(Object.keys(L).sort(), ['corner', 'speed', 'speedshade', 'widget', 'wshade'], 'no battery: the charge dropped');
+        // Hide logo on the cluster: black round the badge's cover, top middle, clear of the speed, the page and the corners
+        fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, hideLogo: true }));
+        ok(L.logo && made[L.logo.ref].target === 'panel', 'hidden logo: the black round its cover');
+        ok([F.SPEED_RECT, F.WIDGET_RECT, F.CORNER_RECT, F.SOC_RECT].every((r) => !overlap(F.LOGO_RECT, r)) && F.LOGO_RECT.x + F.LOGO_RECT.w / 2 === F.W / 2,
+            'the logo\'s black in the top middle, clear of the rest');
+        const lc = new (require(path.join(STAGE, 'kit', 'canvas')).Canvas)(F.LOGO_RECT.w, F.LOGO_RECT.h);
+        F.drawLogoCover(lc);
+        const px = (x, y) => lc.d[(y * lc.w + x) * 4 + 3];
+        ok(px(F.LOGO_RECT.w / 2, 10) === 255 && px(0, 10) === 0 && px(F.LOGO_RECT.w / 2, F.LOGO_RECT.h - 1) === 0, 'black in its core, gone at its edges');
+        fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90 }));
+        ok(!L.logo, 'the logo shown: its black dropped');
         // an alert: over the page at once, the page back when it is dismissed
         const w2 = drawn[L.widget.ref];
         fm.update(Object.assign({}, media, { page: 'trip', alert: { kind: 'tyres', severity: 'amber', title: 'Low tyre pressure' } }));
