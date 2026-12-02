@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+robertnisipeanu/idrive-apps' 0.14.26:
+- The HUD map fits the F Series HUD (480x240) once the cluster renderer finds it: the map is placed again for the HUD size the renderer reports when it reconnects.
+
 ## 0.14.28
 
 - The root helper takes a `features` request: Cluster functions' full-screen map asks for `always_packed` and
