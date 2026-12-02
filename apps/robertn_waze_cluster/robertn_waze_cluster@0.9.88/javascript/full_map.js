@@ -27,6 +27,7 @@
  */
 const { ClusterRender } = require('./cluster_render_client.js');
 const { Canvas } = require('./kit/canvas');
+const { count } = require('./cpu_report.js');
 
 const W = 1920, H = 720;
 /* The speed left in the map, as BMW's Map view has it: BMW's line (LINE: its row, height, the gap's start, its end)
@@ -53,10 +54,53 @@ const LOGO_RECT = { x: 740, y: 0, w: 440, h: 132 }, LOGO_CORE = { x: 28, y: 0, w
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
-/* Power & torque: its bars' middle, top, bottom (in the page) and width; each bar's fill a layer of one colour moved and
- * sized at every car sample (no pixels sent), the values under them POWER_VALUES (at most POWER_HZ a second), the rest
- * with the page. */
-const POWER = { mx: 194, top: 160, bottom: 384, bw: 64 }, POWER_HZ = 10;
+/* Power & torque, as BMW's sport display has them: two crescents curved like ")", filling from the bottom up. Their
+ * middle (mx), top and bottom in the page; each band's box (ARC, in the page at its x) and its shape (arcAt): a circle's
+ * arc of radius R through the box's right side at its middle, half as thick as HALF at the bottom and the top. The
+ * empty band is drawn with the page; the fill and the drive's most a shader on the renderer (an effect layer, ARC_FS),
+ * given only the fraction at every car sample (no pixels sent). The values under them POWER_VALUES (at most POWER_HZ a
+ * second). */
+const POWER = { mx: 194, top: 160, bottom: 384 }, POWER_HZ = 10;
+const ARC = { w: 130, h: 224, R: 200, right: 30, end: 6, half: [18, 12] };
+/* Where a point (px in the band's box) is on the band: t along it (0 the bottom, 1 the top), off its middle line (px),
+ * the band's half width there, and its length. */
+function arcAt(x, y) {
+    const cx = ARC.w - ARC.right - ARC.R, cy = ARC.h / 2, A = Math.asin((ARC.h / 2 - ARC.end) / ARC.R);
+    const a = Math.atan2(y - cy, x - cx), t = (A - a) / (2 * A);
+    return { t, off: Math.hypot(x - cx, y - cy) - ARC.R, half: ARC.half[0] + (ARC.half[1] - ARC.half[0]) * clamp(t, 0, 1), len: 2 * A * ARC.R };
+}
+/* The fill and the most this drive, on the renderer: u_fill and u_peak (0 to 1, the peak < 0: none); the fill coloured
+ * by its place on the scale (revColour), red near the top; the same shape as arcAt, edges smoothed over a pixel. */
+const ARC_FS = `#version 100
+precision mediump float;
+varying vec2 v_uv;
+uniform float u_fill;
+uniform float u_peak;
+/* BMW's rev band: blue, light blue, purple, pink, red at the top of the scale */
+vec3 revColour(float t) {
+    vec3 c = mix(vec3(0.23, 0.42, 0.88), vec3(0.36, 0.63, 1.0), smoothstep(0.0, 0.35, t));
+    c = mix(c, vec3(0.55, 0.45, 0.95), smoothstep(0.35, 0.6, t));
+    c = mix(c, vec3(0.78, 0.33, 0.8), smoothstep(0.6, 0.8, t));
+    c = mix(c, vec3(0.88, 0.27, 0.45), smoothstep(0.8, 0.92, t));
+    return mix(c, vec3(0.94, 0.2, 0.22), smoothstep(0.92, 1.0, t));
+}
+void main() {
+    vec2 p = v_uv * vec2(${ARC.w}.0, ${ARC.h}.0);
+    vec2 c = vec2(${ARC.w - ARC.right - ARC.R}.0, ${ARC.h / 2}.0);
+    float A = asin(${(ARC.h / 2 - ARC.end).toFixed(1)} / ${ARC.R}.0);
+    float a = atan(p.y - c.y, p.x - c.x);
+    float t = (A - a) / (2.0 * A);
+    float len = 2.0 * A * ${ARC.R}.0;
+    float hw = mix(${ARC.half[0]}.0, ${ARC.half[1]}.0, clamp(t, 0.0, 1.0)) - 2.0;
+    float off = abs(length(p - c) - ${ARC.R}.0);
+    float band = clamp(hw - off + 0.5, 0.0, 1.0) * clamp(t * len + 0.5, 0.0, 1.0);
+    float fill = band * clamp((u_fill - t) * len + 0.5, 0.0, 1.0);
+    vec3 col = revColour(clamp(t, 0.0, 1.0));
+    float pk = u_peak < 0.0 ? 0.0 : clamp(1.6 - abs(t - u_peak) * len, 0.0, 1.0) * clamp(hw + 4.0 - off + 0.5, 0.0, 1.0);
+    vec4 o = vec4(col, fill);
+    o = mix(o, vec4(0.95, 0.96, 0.98, 1.0), pk);
+    gl_FragColor = o;
+}`;
 const POWER_VALUES = { x: WIDGET_RECT.x + 40, y: WIDGET_RECT.y + POWER.bottom + 4, w: 312, h: 68 };
 /* Now Playing's art and the middle of what is under it; the timeline under the artist. */
 const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
@@ -389,21 +433,35 @@ function drawTrip(cv, p) {
     if (p.hybrid) cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 226, 'right', COL.cyan);
 }
 
-/* Power & torque: two bars filling from the bottom up to the value, the most this drive marked, the value under each. */
+/* Power & torque: the two empty crescents (their fill and the drive's most on the renderer: FullMap._arc), each
+ * scale's top over its top end, 0 by its bottom end, its unit under it; the values under them (drawPowerValues). */
 function drawPower(cv, p) {
-    const { mx, top, bottom, bw } = POWER;
+    const { mx, top } = POWER;
     outlined(cv, 'POWER & TORQUE', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
     cv.fillRect(48, 134, 292, 2, COL.divider);
     powerBars(p).forEach((b) => {
-        const x = b.cx - bw / 2, h = bottom - top;
-        cv.roundRect(x, top, bw, h, 8, COL.track);
-        if (isNum(b.peak) && b.peak > 0 && b.max > 0) cv.fillRect(x - 6, bottom - Math.round(h * clamp(b.peak / b.max, 0, 1)) - 1, bw + 12, 3, COL.white);
+        const x0 = b.cx - ARC.w / 2;
+        for (let y = 0; y < ARC.h; y++) {
+            for (let x = 0; x < ARC.w; x++) {
+                const q = arcAt(x + 0.5, y + 0.5), off = Math.abs(q.off), along = q.t * q.len, rest = (1 - q.t) * q.len;
+                const inside = clamp(q.half - off + 0.5, 0, 1) * clamp(along + 0.5, 0, 1) * clamp(rest + 0.5, 0, 1);
+                if (inside <= 0) continue;
+                // a light rim round a dark band, as BMW's
+                const rim = clamp(off - (q.half - 2) + 0.5, 0, 1) || clamp(1.5 - along, 0, 1) || clamp(1.5 - rest, 0, 1);
+                const c = rim ? [200, 206, 214, Math.round(235 * inside)] : [26, 30, 38, Math.round(215 * inside)];
+                cv.fillRect(x0 + x, top + y, 1, 1, c);
+            }
+        }
+        const topEnd = ARC.w - ARC.right - ARC.R + Math.sqrt(ARC.R * ARC.R - Math.pow(ARC.h / 2 - ARC.end, 2));
+        if (b.max > 0) outlined(cv, String(Math.round(b.max)), x0 + topEnd + 6, top + 4, 15, COL.white, { font: 'bold', align: 'center' });
+        outlined(cv, '0', x0 + topEnd + 30, top + ARC.h - 2, 15, COL.grey, { font: 'bold', align: 'center' });
+        outlined(cv, b.unit, x0 + topEnd - 24, top + ARC.h + 4, 15, COL.grey, { font: 'bold', align: 'right' });
     });
 }
-/* Each bar of Power & torque: its middle, value, unit, top of its scale, the most this drive, its colour. */
+/* Each crescent of Power & torque: its middle, value, unit, top of its scale, the most this drive. */
 function powerBars(p) {
-    return [{ cx: POWER.mx - 80, label: 'POWER', v: p.power, unit: p.powerUnit || 'kW', max: p.powerMax, peak: p.powerPeak, col: [69, 214, 255, 255] },
-        { cx: POWER.mx + 80, label: 'TORQUE', v: p.torque, unit: p.torqueUnit || 'Nm', max: p.torqueMax, peak: p.torquePeak, col: [179, 92, 255, 255] }];
+    return [{ cx: POWER.mx + 80, label: 'POWER', v: p.power, unit: p.powerUnit || 'kW', max: p.powerMax, peak: p.powerPeak },
+        { cx: POWER.mx - 80, label: 'TORQUE', v: p.torque, unit: p.torqueUnit || 'Nm', max: p.torqueMax, peak: p.torquePeak }];
 }
 /* The value under each bar and its name (a layer of its own, POWER_VALUES, drawn more often than the page). */
 function drawPowerValues(cv, p) {
@@ -456,6 +514,7 @@ class FullMap {
         const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
         draw(cv);
         this.cr.pixels(l.ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
+        count('full.' + name, cv.d.length);
         return l;
     }
 
@@ -472,27 +531,22 @@ class FullMap {
         } else if (!this.wait[name]) this.wait[name] = setTimeout(() => { delete this.wait[name]; this._draw(); }, due);
     }
 
-    /* A bar's fill: a layer of one colour, its top and height set (only its colour drawn), hidden at 0. */
-    _bar(name, b) {
-        const { top, bottom, bw } = POWER, full = bottom - top, f = isNum(b.v) && b.v > 0 && b.max > 0 ? clamp(b.v / b.max, 0, 1) : 0;
-        const fh = f > 0 ? Math.max(8, Math.round(full * f)) : 0, col = f > 0.85 ? [239, 68, 68, 255] : b.col;
+    /* A crescent's fill and the drive's most: an effect layer over its empty band (ARC_FS), its uniforms sent when they
+     * change (the fill in steps of a pixel along the band). */
+    _arc(name, b) {
+        const len = arcAt(0, 0).len, step = (v) => Math.round(v * len) / len;
+        const f = isNum(b.v) && b.v > 0 && b.max > 0 ? step(clamp(b.v / b.max, 0, 1)) : 0;
+        const peak = isNum(b.peak) && b.peak > 0 && b.max > 0 ? step(clamp(b.peak / b.max, 0, 1)) : -1;
         let l = this.layers[name];
-        const x = WIDGET_RECT.x + b.cx - bw / 2, y = WIDGET_RECT.y + bottom - Math.max(fh, 8), h = Math.max(fh, 8);
         if (!l) {
-            const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: 11, x, y, w: bw, h, iw: 4, ih: 4, fps: 25, sampling: 'nearest', visible: fh > 0 });
-            l = this.layers[name] = { ref, key: null, y, h, shown: fh > 0 };
+            const ref = this.cr.effect({ target: 'panel', klass: 'overlay', z: 11, x: WIDGET_RECT.x + b.cx - ARC.w / 2, y: WIDGET_RECT.y + POWER.top, w: ARC.w, h: ARC.h, fs: ARC_FS });
+            l = this.layers[name] = { ref, key: null, u: {} };
         }
-        const key = col.join(',');
-        if (l.key !== key) {
-            l.key = key;
-            const px = Buffer.alloc(4 * 4 * 4);
-            for (let i = 0; i < 16; i++) { px[i * 4] = col[0]; px[i * 4 + 1] = col[1]; px[i * 4 + 2] = col[2]; px[i * 4 + 3] = col[3]; }
-            this.cr.pixels(l.ref, null, px);
-        }
-        if (l.y !== y || l.h !== h || l.shown !== (fh > 0)) {
-            l.y = y; l.h = h; l.shown = fh > 0;
-            this.cr.set(l.ref, { y, h, visible: fh > 0 });
-        }
+        const u = { u_fill: [f], u_peak: [peak] };
+        Object.keys(u).forEach((k) => {
+            const v = u[k].join(' ');
+            if (l.u[k] !== v) { l.u[k] = v; this.cr.uniform(l.ref, k, u[k]); count('full.' + name, 0); }
+        });
     }
 
     _drop(name) { if (this.layers[name]) { this.cr.drop(this.layers[name].ref); delete this.layers[name]; } }
@@ -538,7 +592,7 @@ class FullMap {
         if (pw) {
             this._paced('pvals', POWER_HZ, POWER_VALUES, JSON.stringify(powerBars(pw).map((b) => [isNum(b.v) ? Math.round(b.v) : null, b.unit])), '',
                 (cv) => drawPowerValues(cv, pw), 11);
-            powerBars(pw).forEach((b, i) => this._bar('pbar' + i, b));
+            powerBars(pw).forEach((b, i) => this._arc('pbar' + i, b));
         } else ['pvals', 'pbar0', 'pbar1'].forEach((n) => this._drop(n));
         // the song's timeline under Now Playing, drawn again each second it moves
         const song = page === 'media' && w.song && w.song.total > 0 ? w.song : null;
@@ -561,5 +615,5 @@ class FullMap {
     }
 }
 
-module.exports = { FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

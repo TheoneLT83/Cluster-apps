@@ -25,7 +25,7 @@ const REPO = path.join(HERE, '..', '..');
 // the app's modules as the package has them: javascript/ with kit/ beside them
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-full-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['full_map.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
+['full_map.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 const F = require(path.join(STAGE, 'full_map.js'));
 const { ClusterRender } = require(path.join(STAGE, 'cluster_render_client.js'));
@@ -121,7 +121,7 @@ function offline() {
     F.drawWidget(pw, 'power', { power: { power: 100, powerMax: 200, torque: 0, torqueMax: 500 } }, null);
     const at = (x, y) => pw.d[(y * pw.w + x) * 4 + 2];
     // the bars' fill is a layer of its own (FullMap._bar): the page draws only their empty tracks
-    ok(pw.d[(300 * pw.w + 114) * 4 + 3] > 0, 'power: the bar tracks drawn');
+    ok(pw.d[(300 * pw.w + 142) * 4 + 3] > 0 && pw.d[(300 * pw.w + 100) * 4 + 3] === 0, 'power: the crescents drawn, curved');
     [[{ oil: 96, coolant: 90 }, F.CORNER_RECT, F.drawCorner], [64, F.SOC_RECT, F.drawSoc]].forEach(([v, r, fn]) => {
         const cv = new Canvas(r.w, r.h).clear([0, 0, 0, 0]); fn(cv, v); ok(lit(cv) > 40, fn.name + ' drawn');
     });

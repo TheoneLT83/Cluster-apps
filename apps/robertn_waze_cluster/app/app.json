@@ -2,7 +2,7 @@
   "id": "robertn_waze_cluster",
   "title": "Cluster functions",
   "description": "The phone's map on the instrument cluster and the HUD (CarPlay and Android Auto), with the HUD map's size, place and brightness; turn signals, the gear, the real speed and readings on the HUD and the cluster: electric range, oil and coolant, boost, power and torque, engine speed, tyre pressures, gearbox oil, fuel range, the clock and the drive time",
-  "version": "0.9.87",
+  "version": "0.9.88",
   "vendor": "Robert Nisipeanu",
   "loggingId": "WOCA",
   "memoryKB": 153600,
@@ -277,6 +277,39 @@
     "de.bmw.infotainment.vehicle.CDS2": {
       "_optional": "the fuel used now on the fullscreen map (with Live Data's figure)",
       "statusInjectionVolume": "rs"
+    },
+    "de.bmw.infotainment.navigation.positioning.Positioning": {
+      "_instances": "Main_Instance",
+      "_optional": "the Road page: Positioning",
+      "currentLocation": "s",
+      "rawPositionData": "s"
+    },
+    "de.bmw.infotainment.navigation.PositioningCAN": {
+      "_instances": "1",
+      "_optional": "the Road page: PositioningCAN",
+      "statusGpsPosition": "s",
+      "statusGpsPositionExtension": "s"
+    },
+    "de.bmw.infotainment.GPSData": {
+      "_instances": "1",
+      "_optional": "the Road page: GPSData",
+      "GPSPositionCAN": "s",
+      "GPSPositionExtendedCAN": "s"
+    },
+    "de.bmw.infotainment.navigation.externalize.adasng.Positioning": {
+      "_instances": "1",
+      "_optional": "the Road page: AssistPositioning",
+      "_broadcasts": [
+        "deadReckoningPosition",
+        "gPSPosition"
+      ]
+    },
+    "de.bmw.sensors.gnss.GnssPositioning": {
+      "_instances": "1",
+      "_optional": "the Road page: GnssPositioning",
+      "_broadcasts": [
+        "positioning"
+      ]
     }
   },
   "screens": [

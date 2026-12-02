@@ -407,6 +407,40 @@
       "attributes": {
         "statusInjectionVolume": "rs"
       }
+    },
+    "de.bmw.infotainment.navigation.positioning.Positioning": {
+      "instances": "Main_Instance",
+      "attributes": {
+        "currentLocation": "s",
+        "rawPositionData": "s"
+      }
+    },
+    "de.bmw.infotainment.navigation.PositioningCAN": {
+      "instances": "1",
+      "attributes": {
+        "statusGpsPosition": "s",
+        "statusGpsPositionExtension": "s"
+      }
+    },
+    "de.bmw.infotainment.GPSData": {
+      "instances": "1",
+      "attributes": {
+        "GPSPositionCAN": "s",
+        "GPSPositionExtendedCAN": "s"
+      }
+    },
+    "de.bmw.infotainment.navigation.externalize.adasng.Positioning": {
+      "instances": "1",
+      "broadcasts": [
+        "deadReckoningPosition",
+        "gPSPosition"
+      ]
+    },
+    "de.bmw.sensors.gnss.GnssPositioning": {
+      "instances": "1",
+      "broadcasts": [
+        "positioning"
+      ]
     }
   },
   "services": {

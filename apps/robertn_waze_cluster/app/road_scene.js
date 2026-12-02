@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.8.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.3 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The scene page: a picture of what the front camera reports, redrawn from the
 // latest values the collector holds. Read-only.
@@ -107,6 +107,14 @@ function given(value, flags, bit) { return invalid(flags, bit) ? null : num(valu
 // its two lane "rails". The rule is this app's own: the distance from the car's side to the line.
 // The car's width is the one BMW's scene service gives; without it, the test car's body (ownCar).
 const CAR = { len: 5, wid: 1.9 };   // metres, used until the car says otherwise
+// Where the camera's list of road users counts from. The number it sends is not the gap to the road
+// user. Read off three photos that show the app's number and the vehicle itself through the
+// windscreen (2026-11-28 and 2026-12-01): 11 was sent with about 4 m between the bumpers, 14 with
+// about 6 m, and a car crossing some 30 m off was sent as 30, which rules out feet. That fits
+// metres counted from the middle of the own car's rear axle (BMW's usual zero point) to the middle
+// of the road user: on the test car 4.1 m from the axle to the nose, plus half the other vehicle.
+// Good to about a metre and a half; no number of the list itself has been photographed.
+const AXLE = { nose: 4.1, share: 0.78 };   // rear axle to the nose: on the test car (G12), and as a share of a length the car sends
 const NEAR_LINE = 0.3;   // the car's side closer than this to the line: amber
 const ON_LINE = 0.05;    // closer than this, or over it: red
 // What a line must keep to before it is drawn as a lane line: one the car drives along is within
@@ -363,7 +371,7 @@ function warn(bmw, lines) {
 
 /* ---------- road users ---------- */
 function within(v, low, high, fallback) { const n = num(v); return n !== null && n > low && n < high ? n : fallback; }
-function objects(snapshot) {
+function objects(snapshot, car) {
     const event = (member, key) => fresh(latest(snapshot, OBJECTS, member), FRESH_MS, key) || {};
     const pos = event('ObjectPosition', 'objectPositionInfo');
     const places = list(pos.objectPositionInfo);
@@ -377,6 +385,8 @@ function objects(snapshot) {
     const probs = list(event('ObjectProbability', 'objectProbabilityInfo').objectProbabilityInfo);
     let count = num(pos.numberOfObjects);
     count = Math.min(count === null ? places.length : count, places.length, MAX_LIST);
+    // the list counts from the rear axle; this app from EGO_NOSE behind the car's nose
+    const shift = (car && car.sent ? AXLE.share * car.len : AXLE.nose) - EGO_NOSE;
     const out = [];
     for (let i = 0; i < count; i++) {
         const p = places[i] || {}, px = num(p.positionX), py = num(p.positionY);
@@ -388,12 +398,16 @@ function objects(snapshot) {
         const oncoming = /ONCOM/.test(movement), moving = /^MOVING/.test(movement);
         const len = within(d.length, 0.3, 30, dflt[0]), wid = within(d.width, 0.2, 4, dflt[1]), hgt = within(d.heigth, 0.3, 5, dflt[2]);
         const yaw = within(m.yawAngle, -7, 7, oncoming ? Math.PI : 0);
-        const at = REFERENCE_AT[name(r.referencePoint, REFERENCE)] || [0, 0];
+        // the point of the road user its position refers to: a member of the position entry in the older form of this list, which the
+        // test car does not send (its form has none: the position is then taken as the road user's middle)
+        const at = REFERENCE_AT[name(p.referencePoint !== undefined ? p.referencePoint : r.referencePoint, REFERENCE)] || [0, 0];
         const cos = Math.cos(yaw), sin = Math.sin(yaw), fx = at[0] * len / 2, fy = at[1] * wid / 2;
         const vx = num(m.speedAbsoluteX), vy = num(m.speedAbsoluteY);
         const flash = name(cam.statusFlashlight, FLASH), brake = name(cam.statusBrakingLight, BRAKE);
         const sent = num((probs[i] || {}).existenceProbability), sure = sent === null || sent === 255 || sent < 0 ? null : sent > 1 ? Math.min(sent, 100) / 100 : sent;
-        out.push({ id: num(r.objectID), kind: kind, x: px - (fx * cos - fy * sin), y: py - (fx * sin + fy * cos), dist: px, side: py,
+        // its middle in this app's frame, and the gap: from the car's nose to the nearest part of it
+        const x = px - (fx * cos - fy * sin) - shift, reach = (Math.abs(cos) * len + Math.abs(sin) * wid) / 2;
+        out.push({ id: num(r.objectID), kind: kind, x: x, y: py - (fx * sin + fy * cos), dist: x - EGO_NOSE - reach, sent: px, side: py,
             yaw: yaw, len: len, wid: wid, hgt: hgt, tube: name(r.drivingTubeMapping, TUBE),
             state: moving ? 'moving' : /^STOPPED/.test(movement) ? 'stopped' : /^STATIONARY/.test(movement) ? 'parked' : '',
             oncoming: oncoming, crossing: /CROSSING/.test(movement),
@@ -406,7 +420,7 @@ function objects(snapshot) {
 }
 // The road user ahead in the car's own lane, nearest first.
 function leadOf(items) {
-    const ahead = items.filter(o => o.dist > 0);
+    const ahead = items.filter(o => o.x > EGO_NOSE);
     let own = ahead.filter(o => o.tube === 'OBJECT_IN_EGO_LANE');
     if (!own.length && !ahead.some(o => /LANE/.test(o.tube))) own = ahead.filter(o => Math.abs(o.side) < 1.3 && !o.oncoming);
     return own.sort((a, b) => a.dist - b.dist)[0] || null;
@@ -566,18 +580,27 @@ const MARKER = ['', 'SOLID', 'DASHED'];
 function laneRow(snapshot) {
     const m = latest(snapshot, 'Guidance', 'currentLaneGuiding'), v = m && holder(m.value, 'rows');
     if (!v) return null;
-    const row = list(v.rows).filter(r => r && typeof r === 'object' && list(r.lanes).length)[0];
-    if (!row) return null;   // the field is there and empty: no lane row is shown just now
+    const sent = list(v.rows).filter(r => r && typeof r === 'object' && list(r.lanes).length).slice(0, 3);
+    if (!sent.length) return null;   // the field is there and empty: no lane row is shown just now
     const turns = d => (Array.isArray(d) ? d : d === undefined || d === null ? [] : [d]).map(x => name(x, TURN)).filter(x => TURN.indexOf(x) > 0);
-    const all = list(row.lanes).slice(0, 14).map(l => {
-        const o = l && typeof l === 'object' ? l : {}, take = turns(o.directionsToFollow).concat(turns(o.directionToFollow)).filter((d, i, a) => a.indexOf(d) === i);
-        return { take: take, other: turns(o.otherDirections).filter(d => take.indexOf(d) < 0), on: flag(o.isHighlighted), info: name(o.additionalLaneInfo, LANE_INFO) };
-    });
-    const moreLeft = all.length > 1 && all[0].info === 'ELLIPSIS', moreRight = all.length > 1 && all[all.length - 1].info === 'ELLIPSIS';
-    const lanes = all.slice(moreLeft ? 1 : 0, all.length - (moreRight ? 1 : 0)), sentCar = num(v.carPositionLaneIndex), sentBest = num(row.recommendedCarPositionLaneIndex);
-    const place = n => (n === null ? null : n - (moreLeft ? 1 : 0)), inRow = n => (n !== null && n >= 0 && n < lanes.length && Math.round(n) === n ? n : null);
-    return { lanes: lanes, markers: list(row.laneMarkers).map(x => name(x, MARKER)), car: inRow(place(sentCar)), best: inRow(place(sentBest)),
-        moreLeft: moreLeft, moreRight: moreRight, sentCar: sentCar, sentBest: sentBest, rows: list(v.rows).length };
+    // one row: its lanes without the "more lanes" entries, the lines between them, and the stretch of the route it holds for, as sent
+    const one = row => {
+        const all = list(row.lanes).slice(0, 14).map(l => {
+            const o = l && typeof l === 'object' ? l : {}, take = turns(o.directionsToFollow).concat(turns(o.directionToFollow)).filter((d, i, a) => a.indexOf(d) === i);
+            return { take: take, other: turns(o.otherDirections).filter(d => take.indexOf(d) < 0), on: flag(o.isHighlighted), info: name(o.additionalLaneInfo, LANE_INFO) };
+        });
+        const moreLeft = all.length > 1 && all[0].info === 'ELLIPSIS', moreRight = all.length > 1 && all[all.length - 1].info === 'ELLIPSIS';
+        const lanes = all.slice(moreLeft ? 1 : 0, all.length - (moreRight ? 1 : 0)), sentBest = num(row.recommendedCarPositionLaneIndex);
+        const inRow = n => (n !== null && n - (moreLeft ? 1 : 0) >= 0 && n - (moreLeft ? 1 : 0) < lanes.length && Math.round(n) === n ? n - (moreLeft ? 1 : 0) : null);
+        return { lanes: lanes, markers: list(row.laneMarkers).map(x => name(x, MARKER)), best: inRow(sentBest), moreLeft: moreLeft, moreRight: moreRight, sentBest: sentBest,
+            len: num(row.length), toGo: num(row.distanceToDestination), inRow: inRow };
+    };
+    // The first row is the road the car is on: the car's lane is a place in it. The rows after it are the lanes further
+    // along the route (the instrument cluster stacks them above the first), kept as `next`.
+    const rows = sent.map(one), first = rows[0], sentCar = num(v.carPositionLaneIndex);
+    const out = Object.assign({}, first, { car: first.inRow(sentCar), sentCar: sentCar, rows: list(v.rows).length, next: rows.slice(1) });
+    rows.forEach(r => { delete r.inRow; }); delete out.inRow;
+    return out;
 }
 // The row in a few letters, for the small print: S straight on, L and R left and right (s slight, h hard), U a U-turn;
 // a star marks a lane to take, brackets the lane the car is in, dots more lanes than the row shows.
@@ -585,6 +608,12 @@ const TURN_LETTER = { STRAIGHT_ON: 'S', LEFT: 'L', SLIGHT_LEFT: 'sL', HARD_LEFT:
 function rowText(row) {
     const lane = (l, i) => { const t = l.take.concat(l.other).map(d => TURN_LETTER[d]).join('+') || '-', mark = t + (l.on ? '*' : '') + (l.info && l.info !== 'NONE' ? ' ' + pretty(l.info) : ''); return i === row.car ? '[' + mark + ']' : mark; };
     return (row.moreLeft ? '... ' : '') + row.lanes.map(lane).join(' | ') + (row.moreRight ? ' ...' : '');
+}
+// The same with the direction of the route in each lane kept apart from the other arrows: "S/R" is straight on for the
+// route, with a right arrow that is not the route's. For the rows further along, where it matters which arrows are grey.
+function nextText(row) {
+    const say = l => (l.take.map(d => TURN_LETTER[d]).join('+') || '-') + (l.other.length ? '/' + l.other.map(d => TURN_LETTER[d]).join('+') : '') + (l.on ? '*' : '');
+    return (row.moreLeft ? '... ' : '') + row.lanes.map(say).join(' | ') + (row.moreRight ? ' ...' : '');
 }
 // Two older signals about the same thing, shown as sent and not used. The head unit sends its lane row to the
 // instrument cluster in a short form (which lanes are shown, which are best, the car's lane); and the catalog has a
@@ -642,7 +671,7 @@ function ageOf(snapshot, service, member) { const m = latest(snapshot, service, 
 // Everything the picture needs, as plain values.
 function build(snapshot) {
     const car = ownCar(snapshot), road = lanes(snapshot, car.wid / 2), seen = signs(snapshot), bmw = bmwScene(snapshot);
-    const camera = objects(snapshot), users = mergeUsers(camera, bmw, bend(road.lines));
+    const camera = objects(snapshot, car), users = mergeUsers(camera, bmw, bend(road.lines));
     return { lanes: road.lines, lanesOut: road.out, lanesRaw: road.raw, model: roadModel(snapshot), bmw: bmw, car: car, warned: bmw ? warn(bmw, road.lines) : [],
         change: bmw && bmw.change ? { dir: bmw.change, kind: bmw.searching ? 'LOOKING_FOR_A_GAP' : 'LANE_CHANGE', sure: null, shown: true } : laneChange(snapshot),
         beside: beside(snapshot),
@@ -878,7 +907,7 @@ function drawUser(cv, o, lead, now, tags, unit) {
     const top = project(o.x, o.y, o.hgt + 0.5), wide = Math.abs(k.low[2][0] - k.low[3][0]) + Math.abs(k.low[0][0] - k.low[1][0]);
     // The tag: how far ahead (not for one beside the car) and, while it moves, how fast. The speed is
     // left off a road user too small in the picture for the longer tag (a car beyond about 50 m).
-    const text = [o.dist >= 1 ? Math.round(o.dist) + ' m' : '', o.state === 'moving' && o.speed !== null && (lead || wide > 70) ? speedText(o.speed, unit) : '']
+    const text = [o.dist >= 1 ? lengthText(o.dist, unit) : '', o.state === 'moving' && o.speed !== null && (lead || wide > 70) ? speedText(o.speed, unit) : '']
         .filter(Boolean).join(', ');
     if (!text || !top || !(lead || wide > 26) || top[0] < VIEW.x + 30 || top[0] > VIEW.x + VIEW.w - 30 || top[1] < VIEW.y + 44) return;
     // one beside the car would put its tag under the plates on the left: the tag moves right, onto the road user itself
@@ -938,6 +967,9 @@ function speedText(metresPerSecond, unit) {
     if (metresPerSecond === null) return '';
     return unit === 'mph' ? Math.round(metresPerSecond * 2.23694) + ' mph' : Math.round(metresPerSecond * 3.6) + ' km/h';
 }
+// A distance for the driver: in feet where the car counts in miles, to the nearest foot or metre.
+function lengthParts(metres, unit) { return unit === 'mph' ? [Math.round(Math.max(0, metres) * 3.28084), 'ft'] : [Math.round(Math.max(0, metres)), 'm']; }
+function lengthText(metres, unit) { return lengthParts(metres, unit).join(' '); }
 function ageText(ms) {
     if (ms === null || ms === undefined || !isFinite(ms)) return '';
     return ms < 1000 ? Math.round(ms) + ' ms' : ms < 60000 ? Math.round(ms / 1000) + ' s' : Math.round(ms / 60000) + ' min';
@@ -1012,9 +1044,9 @@ function drawPanel(cv, m) {
     const x = PANEL.x + 16, max = PANEL.w - 32, lead = m.lead;
     card(cv, 40, 110, 'AHEAD IN YOUR LANE');
     if (lead) {
-        const big = String(Math.round(lead.dist)), w = width(cv, big, 54, { font: 'num' });
+        const far = lengthParts(lead.dist, m.unit), big = String(far[0]), w = width(cv, big, 54, { font: 'num' });
         label(cv, big, x, 122, 54, C.text, { font: 'num' });
-        label(cv, 'm', x + w + 8, 122, 22, C.dim);
+        label(cv, far[1], x + w + 8, 122, 22, C.dim);
         const state = lead.brake === 2 ? 'braking hard' : lead.brake ? 'braking' : lead.state;
         label(cv, fit(cv, (lead.label || LABEL[lead.kind]) + (state ? ', ' + state : ''), 19, max - 190), x + 190, 90, 19, lead.brake ? C.warn : C.text);
         // Its speed, and against the own speed from BMW's scene: whether the gap is closing, and
@@ -1126,6 +1158,10 @@ function rawText(m) {
     const side = (where, l) => where + ' ' + two(l && l.sure) + (l && l.kind ? ' ' + l.kind : '');
     const four = b => [side('2nd left', b.leftNext), side('left', b.left), side('right', b.right), side('2nd right', b.rightNext)].join(' | ');
     const besideRows = m.beside ? ['lanes beside: ' + four(m.beside)].concat(m.beside.ahead ? ['further ahead: ' + four(m.beside.ahead)] : []) : [];
+    // the road user ahead: the camera's number as sent (rear axle to its middle), its length, and the gap made of the two;
+    // beside them the cruise control's own distance and the older signal, to check the gap from one photo
+    if (m.lead && typeof m.lead.sent === 'number') rows.push('ahead as sent: ' + two(m.lead.sent) + ', long ' + two(m.lead.len) + ' | gap ' + two(Math.max(0, m.lead.dist)) + ' m' +
+        (m.bmw && m.bmw.actual !== null ? ' | cruise control ' + two(m.bmw.actual) : '') + (m.ahead && m.ahead.seen && m.ahead.gap !== null ? ' | older signal ' + m.ahead.gap : ''));
     // BMW's finished scene takes the place of its raw inputs: the road model
     if (m.bmw) {
         const b = m.bmw, one = v => (typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10) / 10) : '--');
@@ -1148,8 +1184,9 @@ function rawText(m) {
 // What the navigation, the map service and the road pieces of newer cars sent, and how the question to the
 // map service went (m.asked, from mapask.js): one row each, only for what is there.
 function navText(m) {
-    const rows = [], n = m.nav, a = m.asked;
-    if (n) rows.push('navigation: ' + [n.street ? pretty(n.street) : '', n.road, n.next ? 'next ' + n.next : '', n.onRoad === false ? 'off the map' : ''].filter(Boolean).join(' | '));
+    const rows = [], n = m.nav, a = m.asked, one = v => (typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10) / 10) : '--');
+    const said = n ? [n.street ? pretty(n.street) : '', n.road, n.next ? 'next ' + n.next : '', n.onRoad === false ? 'off the map' : ''].filter(Boolean) : [];
+    if (n && (said.length || !(n.row && n.row.source === 'map'))) rows.push('navigation: ' + said.join(' | '));
     if (m.map || a) rows.push('map: ' + [m.map ? m.map.links + ' links ahead, ' + Math.round(m.map.length) + ' long, ' + m.map.side + ' beside' : 'no path sent',
         a ? 'asked ' + a.asked + ', answered ' + a.answered + (a.note ? ' (' + a.note + ')' : a.state ? ' (' + a.state + ')' : '') : ''].filter(Boolean).join(' | '));
     // what the map says of this stretch (m.road, from ahead.js), and what the drive view draws from it (m.mapped, from steady.js)
@@ -1157,17 +1194,46 @@ function navText(m) {
     if (here && here.known) rows.push('map road: ' + [roadText(here), here.street ? pretty(here.street) : '', here.to !== null && here.to !== undefined ? 'for ' + Math.round(here.to) + ' m' : '',
         r.place && r.place.into !== null ? Math.round(r.place.into) + ' m into the stretch' : 'place not known'].filter(Boolean).join(' | '));
     if (r && d) {
-        const drawn = [d.divider ? 'a divider' : '', d.line ? 'the line of the road' : ''].filter(Boolean);
-        rows.push('drawn from the map: ' + (drawn.length ? drawn.join(', ') : 'nothing') + (!d.divider && d.why ? ' | no divider: ' + d.why : '') + (!d.line && d.lineWhy ? ' | no line: ' + d.lineWhy : ''));
+        const drawn = [d.divider ? 'a divider' : '', d.line ? 'the course of the road' : ''].filter(Boolean);
+        rows.push('drawn from the map: ' + (drawn.length ? drawn.join(', ') : 'nothing') + (!d.divider && d.why ? ' | no divider: ' + d.why : '') + (!d.line && d.lineWhy ? ' | no course: ' + d.lineWhy : ''));
+    }
+    // where the road's course is from when the navigation sends none: the downloaded map, by the car's own position (maps.own)
+    if (r && r.own) rows.push('road ahead: worked out from the downloaded map and the car\'s position' + (r.line && r.s !== null && r.s !== undefined ? ', ' + Math.round(r.line.len - r.s) + ' m of it' : ''));
+    // the road itself, from 0.9.3: the downloaded map's lanes here, and whether they are the road drawn or the camera's
+    // are, with what the camera saw (m.laidOut, from steady.js)
+    const o = m.laidOut, lanes = k => k + (k === 1 ? ' lane' : ' lanes');
+    if (o) {
+        const has = lanes(o.n) + ' your way' + (o.guess ? ' (the usual: the map gives no count)' : '') + (o.oneway ? ', one-way' : ', ' + o.against + ' against') + (o.middle ? ', ' + o.middle + ' between' : '');
+        // short rows: a row that does not fit the picture is cut in its middle
+        if (o.used) {
+            rows.push('road from the map: ' + has);
+            rows.push('car in lane ' + (o.car + 1) + ' of ' + o.n + ' from the left, ' + o.how);
+            if (o.blind) rows.push('no lines seen: the car is taken to be in the middle of its lane');
+            if (o.doubt) rows.push((o.unsure ? 'the map stays (camera not sure): ' : 'the map stays for now: ') + o.doubt);
+        } else {
+            rows.push('road from the camera: ' + o.why);
+            rows.push(o.past ? 'the two agree again: the map\'s lanes return in a moment' : 'the map has ' + has + ' here');
+        }
     }
     // the navigation's lane row as sent, and what the drive view makes of it (m.guided, from steady.js)
     if (n && n.row) {
         const g = m.guided;
-        rows.push('navigation lanes: ' + rowText(n.row) + ' (car ' + code(n.row.sentCar) + ', best ' + code(n.row.sentBest) + ' as sent)');
-        if (g) rows.push(g.used ? 'lane row drawn: +' + g.added + (g.added === 1 ? ' lane' : ' lanes') + ' your way, car in lane ' + (g.car + 1) + ' of ' + n.row.lanes.length + ' from the left, ' + g.how
+        // the downloaded map's lanes stand in where the navigation shows no row: the same form, another source
+        const fromMap = n.row.source === 'map';
+        if (fromMap) rows.push('map lanes (OpenStreetMap): ' + rowText(n.row) + (n.row.how ? ' (' + n.row.how + ')' : '') + ', for ' + one(n.row.len) + ' m');
+        else rows.push('navigation lanes: ' + rowText(n.row) + ' (car ' + code(n.row.sentCar) + ', best ' + code(n.row.sentBest) + ' as sent)');
+        // the rows further along the route, with the stretch each holds for as sent (length, and distance to the destination)
+        list(n.row.next).forEach((r, i) => rows.push(fromMap ? 'then, in ' + one(r.toGo) + ' m: ' + rowText(r)
+            : 'then: ' + nextText(r) + ' (length ' + one(r.len) + ', ' + one(r.toGo) + ' to go; this row ' + one(n.row.len) + ', ' + one(n.row.toGo) + ')'));
+        // where the map's lanes are the road, a row adds no lane: its arrows go onto the lanes drawn, where it has one for each
+        if (g && o && o.used) { if (!fromMap || !g.used) rows.push(g.used ? 'lane row: its arrows are on the map\'s lanes' : 'lane row: no arrows on the road: ' + g.why); }
+        else if (g) rows.push(g.used ? 'lane row drawn: +' + g.added + (g.added === 1 ? ' lane' : ' lanes') + ' your way, car in lane ' + (g.car + 1) + ' of ' + n.row.lanes.length + ' from the left, ' + g.how
             : 'lane row not drawn: ' + g.why);
     }
     if (n) list(n.laneSignals).forEach(t => rows.push(t));
+    // what the downloaded map places ahead (maps.js): side roads, traffic lights and stop signs, the nearest first
+    if (m.osm && list(m.osm.things).length) rows.push('map ahead' + (m.osmDraw === false ? ' (not drawn: switched off)' : '') + ': ' + m.osm.things.filter(t => t.x > 0).slice(0, 5).map(t =>
+        (t.kind === 'road' ? 'road ' + t.side : t.kind === 'light' ? 'light' : t.kind === 'stop' ? 'stop sign' : t.kind === 'yield' ? 'give way' : t.kind) + ' in ' + Math.round(t.x) + ' m').join(', '));
     // how BMW's list of road users was used (steady.js): how many are the camera's, how many were left out, and BMW's distances against the camera's
     if (m.twins) m.twins.split(' | ').forEach((t, i) => rows.push(i ? t : 'BMW road users: ' + t));
     if (m.pieces) rows.push('road pieces: ' + m.pieces.pieces + ', lines ' + m.pieces.lines + ', own ' + code(m.pieces.own) +
@@ -1236,4 +1302,4 @@ function drawScene(cv, m, now) {
 }
 
 module.exports = { build, drawScene, project, laneY, fit, pretty, signText, readLight, lightTrail, trailText, rawText, navText, navigation, laneRow, rowText,
-    signIcon, isLimit, signal, colourOf, setLamps, drawParking, speedText, lookOf, FRESH_MS, SIGN_HOLD_MS };
+    signIcon, isLimit, signal, colourOf, setLamps, drawParking, speedText, lengthText, lookOf, FRESH_MS, SIGN_HOLD_MS, AXLE };

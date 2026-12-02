@@ -41,6 +41,7 @@ const { Diag } = require('./kit/diag');
 const { TurnView, CAL: TV_CAL } = require('./turn_view.js');
 const turnviewCamreq = require('./turnview_camreq.js');
 const PANEL = require('./cluster_panel.js');
+const { CpuReport } = require('./cpu_report.js');
 const { HudClaim } = require('./kit/hud_claim');
 const { GreenLight } = require('./green_light.js');
 const { Units } = require('./units.js');
@@ -194,6 +195,8 @@ async function background(bg) {
     // the HUD map's brightness as chosen, kept here: at night the render shows it darker (hudNight)
     const ctl = new WazeClusterControl({ log, dayBright: { get: () => settings.get('hudDayBright'), set: (v) => settings.set('hudDayBright', v) } });
     const logs = new LogsControl({ log });
+    // the Log page's CPU report (cpu_report.js): 60 s measured, written to this log
+    const cpu = new CpuReport({ log, onChange: () => changed() });
     const turns = new TurnSignals({ signals: bg.signals, log });
     // the map settings per driver profile (the head unit's user account), page shown or not
     let readProfile = null;
@@ -833,8 +836,9 @@ async function background(bg) {
     ctl.on('change', toCluster);
     settings.onChange((key) => { if (key === 'hudInstalled') toCluster(); });
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
-    const road = new RoadPage({ signals: bg.signals, log, codes: () => (settings.get('greenLightCodes') === 'b' ? 'b' : 'a') });
-    return { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn) };
+    // map squares kept in the data folder; none fetched: this app has no internet (mguLocalOnly)
+    const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, codes: () => (settings.get('greenLightCodes') === 'b' ? 'b' : 'a') });
+    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn) };
 }
 
 mgu.run({
@@ -843,7 +847,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings } = ctx;
         const b = ctx.background || await background(ctx);
-        const { tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
+        const { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
         let page = 0, version = 0, drawn = -1, blink = true, phone = 'carplay';
         // the kit's header and Settings tab in the display language too
         const changed = () => {
@@ -1310,14 +1314,18 @@ mgu.run({
             line(cv, th, logs.urlText(), 1068, 250, 484, th.dim);
             G.button(cv, th, 1068, 440, 0, 50, t('Save logs'), () => logs.save(), { primary: true, busy: !logs.canSave(), key: 'save' });
             const url = logs.url();
+            let textW = 484;   // the lines left of the QR code, while it shows
             if (url) {
                 const q = qrcodegen.QrCode.encodeText(url, qrcodegen.QrCode.Ecc.LOW), n2 = q.size, k = Math.floor(150 / (n2 + 2));
                 const qx = 1552 - k * (n2 + 2), qy = 276;
+                textW = qx - 1088;
                 cv.fillRect(qx, qy, k * (n2 + 2), k * (n2 + 2), '#ffffff');
                 for (let yy = 0; yy < n2; yy++) for (let xx = 0; xx < n2; xx++) if (q.getModule(xx, yy)) cv.fillRect(qx + k * (xx + 1), qy + k * (yy + 1), k, k, '#000000');
                 line(cv, th, t('Scan on a phone on the hotspot'), 1068, 310, qx - 1088, th.dim);
             }
-            line(cv, th, t('Cluster functions') + ' ' + ctx.spec.version, 1068, 400, 300, th.dim);
+            line(cv, th, cpu.statusText(), 1068, 380, textW, th.dim);
+            G.button(cv, th, 1310, 440, 0, 50, t('CPU report'), () => cpu.start(), { busy: cpu.busy(), key: 'cpu' });
+            line(cv, th, t('Cluster functions') + ' ' + ctx.spec.version, 1068, 416, 300, th.dim);
         }
 
         let logsOpen = false;

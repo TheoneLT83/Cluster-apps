@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/**
+ * road_page - the Road page: the road as the car's cameras and sensors see it (lanes, road users, signs, the traffic
+ * light, parking sensors), drawn by Raslin777's Road Sight 0.9.3 (road_*.js, MIT). Read-only: it subscribes to the
+ * driver-assistance and position services of road_services.js while the page is open, and to nothing once it closes.
+ *
+ * The downloaded map (road_maps.js, OpenStreetMap squares kept in the app's data folder): the lanes, their arrows, side
+ * roads, traffic lights and stop signs along the road the car is on, worked out from the car's own position
+ * (road_position.js) and that map; the map's lanes are the road drawn, the camera overriding them where it is sure.
+ * Squares are fetched only while mapOnline() is true; then once a second (and only while the page is open) the
+ * squares the car drives into are asked for with mapFetch().
+ *
+ *   const road = new RoadPage({ signals, log, codes, dataDir, mapOnline, mapFetch });
+ *   codes() -> 'a' | 'b': green_light.js's colour codes
+ *   road.open()    road.close()    road.draw(cv, now)   the scene over the whole canvas
+ */
+const SERVICES = require('./road_services.js');
+const { Collector } = require('./road_collector.js');
+const scene = require('./road_scene.js');
+const drive = require('./road_drive.js');
+const { Steady } = require('./road_steady.js');
+const { Place, speedOf } = require('./road_ahead.js');
+const { Maps } = require('./road_maps.js');
+const { Position } = require('./road_position.js');
+
+const TICK_MS = 1000;
+
+class RoadPage {
+    constructor(o) {
+        this.signals = o.signals;
+        this.log = o.log;
+        this.codes = o.codes || (() => 'a');   // the camera's traffic-light colour codes: green_light.js CODES
+        this.dataDir = o.dataDir || null;
+        this.mapOnline = o.mapOnline || (() => false);
+        this.mapFetch = o.mapFetch || (() => false);
+        this.collector = null;
+        this.trail = null;
+        this.steady = null;
+        this.maps = null;
+        this.mapFailed = false;
+    }
+
+    get isOpen() { return !!this.collector; }
+
+    /* what the map's own failure would stop: the road is then left out, and the log says why once */
+    _careful(what, fallback) {
+        try { return what(); } catch (e) {
+            if (!this.mapFailed) { this.mapFailed = true; this.log.warn('road: map data: ' + (e && e.message || e)); }
+            return fallback;
+        }
+    }
+
+    open() {
+        if (this.collector) return;
+        const trail = this.trail = scene.lightTrail(), place = this.place = new Place();
+        this.steady = new Steady();
+        const where = this.where = new Position({ offered: (name) => (this.collector ? this.collector.offered(name) : null) });
+        const c = this.collector = new Collector(this.signals, SERVICES, this.log, {
+            logFirst: () => true,
+            onValue: (service, member, value, now) => {
+                if (member === 'RecognitionTrafficLightCamera') trail.note(scene.readLight(value), now);
+                else if (member === 'cyclicSceneUpdate') place.move(speedOf(value), now);
+                else if (where.reads(service, member)) where.note(service, member, value, now);
+            },
+        });
+        const get = (k) => (k === 'mapOnline' ? this.mapOnline() === true : k === 'mapFetch' ? this.mapFetch() === true : undefined);
+        this.maps = new Maps({ dir: this.dataDir, get, log: this.log });
+        this.ticking = setInterval(() => { const now = Date.now(); this._careful(() => this.maps.tick(this._road(now), this._spot(now)), null); }, TICK_MS);
+        c.start().then(() => {
+            const snap = c.snapshot();
+            this.log.info('road: ' + snap.filter((s) => /subscribed/.test(s.state)).length + ' of ' + snap.length + ' services subscribed');
+        }, (e) => this.log.warn('road: ' + (e && e.message || e)));
+    }
+
+    close() {
+        if (!this.collector) return;
+        clearInterval(this.ticking);
+        this.collector.stop();
+        this._careful(() => this.maps.stop(), null);
+        this.collector = this.maps = this.where = null;
+    }
+
+    _spot(now) { return this._careful(() => this.where.best(now), null); }
+
+    /* the road ahead from the downloaded map and the car's own position (the speed from BMW's scene, else the position's) */
+    _road(now) {
+        const pos = this._spot(now), p = this.place;
+        const speed = p.speed !== null && now - p.speedAt <= 3000 ? Math.max(0, p.speed) / p.scale : pos ? pos.speed : null;
+        return this._careful(() => this.maps.own(pos, now, speed), null);
+    }
+
+    /* The drive view (the memory between frames, road_steady.js) once it holds a picture, else the plain scene; the
+     * downloaded map's lanes, side roads and signs where it has the road (Road Sight's view.js). */
+    draw(cv, now) {
+        if (!this.collector) return;
+        scene.setLamps(this.codes() === 'b' ? { 0: 'red', 2: 'green' } : { 1: 'red', 2: 'red', 3: 'green' });
+        const picture = scene.build(this.collector.snapshot());
+        picture.trail = this.trail ? this.trail.list() : [];
+        picture.asked = null; picture.frame = '';
+        const ahead = this._road(now), osm = ahead ? this._careful(() => this.maps.look(ahead), null) : null;
+        picture.road = ahead; picture.ahead = ahead;
+        // the navigation's lane row where route guidance shows one, else the downloaded map's lanes for this road
+        const navRow = picture.nav ? picture.nav.row : null, use = navRow || (osm && osm.row ? osm.row : null);
+        picture.osm = osm; picture.osmDraw = true;
+        if (picture.nav || use) picture.nav = Object.assign({}, picture.nav, { row: use });
+        picture.laid = osm && osm.road ? osm.road : null;
+        const memory = this.steady, seen = memory.update(picture, now);
+        picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : '';
+        picture.laidOut = seen ? seen.laid : null;
+        picture.rowShown = true;
+        picture.guided = seen ? seen.guided : null;
+        if (seen) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s), things: osm ? osm.things : [] }), now, false);
+        else scene.drawScene(cv, picture, now);
+    }
+
+    /* the downloaded map's state, for the log and a future Map data page */
+    mapStatus() { return this.maps ? this._careful(() => this.maps.status(null, this._spot(Date.now())), null) : null; }
+}
+
+module.exports = { RoadPage };

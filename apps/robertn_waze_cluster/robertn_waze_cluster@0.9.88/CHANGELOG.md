@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.9.88
+
+- Fullscreen map, Power and torque: BMW's sport-display style: two crescents curved like ")", torque on the left and
+  power on the right, filling from the bottom up blue, light blue, purple, pink and red near the top of the scale, the
+  drive's most a white mark, the scale's top over each. Drawn by the renderer's GPU (a shader given only the fill), so
+  the head unit's processor draws no pixels for them.
+- Log page: **CPU report**: 60 s measured, then written to the log (Save logs takes it): every process's and its
+  busiest threads' share of a core, what this app drew for the cluster and the HUD (each layer's draws and KB a
+  second), and this app's own functions by the time they took.
+- Road page: Raslin777's Road Sight 0.9.3: the gap to the car ahead in place of the camera's number, the camera's
+  cars ahead only, the lane row as the cluster shows it, and the car's own position for the road ahead from a
+  downloaded map (OpenStreetMap). No map is downloaded (this app has no internet), so the map's lanes, side roads and
+  lights show only once squares are on the head unit.
 - Info bar: a new look: thin values (Inter Light) over small letter-spaced labels, thin dividers between the cells, a
   subtle edge round the pill; the kW over a dashed bar (blue, purple near the battery's limit, green recuperating).
   Its size is unchanged. The battery's charge is labelled **BATTERY**.

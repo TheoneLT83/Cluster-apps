@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.8.0 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.3 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The road ahead as the navigation's map has it.
 //
@@ -316,7 +316,7 @@ function layout(book, path, stamp) {
     // everything that was sent about the current link, for the Map page
     const entry = links.length ? book.get(links[0].id) : null, rows = [];
     if (entry) Object.keys(ATTRIBUTE).map(Number).forEach(n => rows.push([n + ' ' + ATTRIBUTE[n], sent(entry, links[0].positive, n)]));
-    book.laid = { key: key, links: links, unit: unit, byShape: ratios.length > 0, total: sum / unit, line: lineOf(links), sent: rows };
+    book.laid = { key: key, links: links, unit: unit, byShape: ratios.length > 0, total: sum / unit, line: lineOf(links), sent: rows, origin: origin };
     return book.laid;
 }
 function same(a, b) { return a.known && b.known && a.oneway === b.oneway && a.divided === b.divided && a.street === b.street; }
@@ -332,9 +332,11 @@ function sent(entry, positive, number) {
 //   here       this stretch: { oneway, divided, street, travel, limit, known, to } - `to`: metres this holds on for
 //   stretches  the stretches ahead for the Map page
 //   line, s    the road's line in metres and where the car is on it (null when not known)
+//   origin     the place the line's metres count from, [longitude, latitude]; key: a name that changes when the line does.
+//              For laying the downloaded map onto the line (maps.js). Never shown and never logged: it says where the car is.
 function read(book, place, path, now, more) {
     const extra = more || {};
-    const out = { state: 'no path', links: path.length, total: null, unit: '', byShape: false, place: null, here: null, stretches: [], line: null, s: null,
+    const out = { state: 'no path', links: path.length, total: null, unit: '', byShape: false, place: null, here: null, stretches: [], line: null, s: null, origin: null, key: '',
         sent: [], numbers: book.numbers, asked: extra.asked || null, offered: extra.offered === undefined ? null : extra.offered };
     if (!path.length) return out;
     const laid = layout(book, path, extra.stamp), L = laid.links, len = i => (L[i].raw !== null ? L[i].raw / laid.unit : null);
@@ -363,7 +365,7 @@ function read(book, place, path, now, more) {
     });
     // the line, and the car's place on it (the line's own measure, which may differ a little from the map's lengths)
     if (laid.line) {
-        out.line = laid.line;
+        out.line = laid.line; out.origin = laid.origin; out.key = laid.key;
         if (at.into !== null) {
             const first = laid.line.starts.length > 1 ? laid.line.starts[1] : laid.line.len;
             out.s = len0 !== null && len0 > 0 ? clamp(at.into * first / len0, 0, first) : Math.min(at.into, first);

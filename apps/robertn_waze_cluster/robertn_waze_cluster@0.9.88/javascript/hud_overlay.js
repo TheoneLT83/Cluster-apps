@@ -34,6 +34,7 @@
 const { ClusterRender } = require('./cluster_render_client.js');
 const PANEL = require('./cluster_panel.js');
 const { Canvas, withAlpha } = require('./kit/canvas');
+const { count } = require('./cpu_report.js');
 
 const HUD_W = 800, HUD_H = 480;
 /* BMW's own indicator's pace: about 1.5 flashes a second */
@@ -376,7 +377,9 @@ class HudOverlay {
         l.px = px;
         if (!box) return;
         // only the box that changed (a moving knob, a digit) goes to the renderer, unless it is most of the layer
-        if (box === 'all' || box.w * box.h * 2 > rect.w * rect.h || !this.cr.pixels(l.ref, [box], boxPixels(px, rect.w, box))) this.cr.pixels(l.ref, null, px);
+        const whole = box === 'all' || box.w * box.h * 2 > rect.w * rect.h || !this.cr.pixels(l.ref, [box], boxPixels(px, rect.w, box));
+        if (whole) this.cr.pixels(l.ref, null, px);
+        count('hud.' + name, whole ? px.length : box.w * box.h * 4);
     }
 
     _drop(name) {
