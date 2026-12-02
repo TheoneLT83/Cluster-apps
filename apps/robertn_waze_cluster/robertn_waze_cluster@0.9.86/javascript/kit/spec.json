@@ -323,6 +323,13 @@
    "hidden": true
   },
   {
+   "key": "fullCorner",
+   "label": "Oil and coolant",
+   "type": "bool",
+   "default": true,
+   "hidden": true
+  },
+  {
    "key": "clusterKw",
    "label": "kW",
    "type": "bool",

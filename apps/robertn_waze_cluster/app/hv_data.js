@@ -22,6 +22,10 @@
  *   hv.installed()             eDrive is on the unit
  *   hv.power(), hv.range()     kW (+ the battery gives power, - it takes it) and km, or null (eDrive not running,
  *                              or not read lately)
+ *
+ * eDrive's fast kW is worked out from the cluster's eDRIVE needle, which flicks on a light touch of the pedal or the
+ * brake (100 kW for a moment, then back). A fast kW more than SPIKE_KW from the battery's last reading (kwRead) is
+ * shown only once a reading comes near it or it has held CONFIRM_MS; meanwhile power() is the reading.
  *   hv.soc()                   the battery's charge, %, or null
  *   hv.powerShown()            the power eased toward the last reading (for a bar that moves smoothly)
  *   hv.limits()                { out, in }: the kW the battery allows now (eDrive 2.9: its limits), or null
@@ -34,6 +38,7 @@ const EventEmitter = require('events');
 
 const SHARED = '/tmp/mgu-edrive.json', WANTED = '/tmp/mgu-edrive-wanted.json';
 const WANT_MS = 1000, EASE_MS = 80;
+const SPIKE_KW = 25, CONFIRM_MS = 1500;
 const READ_MS = 1000, POWER_FRESH_MS = 5000, RANGE_FRESH_MS = 120000, LOOK_MS = 60000;
 const EDRIVE = 'edrive';
 const PROBES = [15000, 30000, 60000, 120000, 240000], PROBE_MS = 12000;
@@ -57,6 +62,7 @@ class HvData extends EventEmitter {
         this.wanted = { power: false, soc: false };
         this.wantedAt = 0;
         this.shownKw = null; this.shownAt = 0;
+        this.jumpAt = 0;
     }
 
     start() {
@@ -163,7 +169,11 @@ class HvData extends EventEmitter {
 
     power() {
         const l = this._fresh(POWER_FRESH_MS);
-        return l && num(l.kw) ? l.kw : null;
+        if (!l || !num(l.kw)) return null;
+        if (!l.fast || !num(l.kwRead) || Math.abs(l.kw - l.kwRead) <= SPIKE_KW) { this.jumpAt = 0; return l.kw; }
+        const now = Date.now();
+        if (!this.jumpAt) this.jumpAt = now;
+        return now - this.jumpAt >= CONFIRM_MS ? l.kw : l.kwRead;
     }
 
     limits() {
@@ -177,4 +187,4 @@ class HvData extends EventEmitter {
     }
 }
 
-module.exports = { HvData, SHARED, WANTED };
+module.exports = { HvData, SHARED, WANTED, SPIKE_KW, CONFIRM_MS };

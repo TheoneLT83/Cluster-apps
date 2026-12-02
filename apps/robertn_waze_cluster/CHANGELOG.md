@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Battery kW usage: a light touch of the pedal or the brake no longer shows a jump (100 kW, or 50-70 kW recuperating)
+  for a second: a value far from the battery's last reading shows once a reading agrees or it holds 1.5 s.
+- Fullscreen map: **Oil and coolant** (Display, Cluster) switches the oil and coolant temperatures in the corner off.
+
 ## 0.9.86
 
 - Auto readings (HUD and cluster info bar): the eDrive readings (kW and electric range) come in only while there is

@@ -44,7 +44,7 @@ const ENGLISH_ONLY = ['Oil, coolant, gearbox; average and range', 'The map alone
     // the fullscreen map's switches
     'Fullscreen map', 'Now playing', 'Tyre pressure and alerts', 'Trip and powertrain', 'Power and torque',
     'BMW\'s own dials around the map: Map view in the car', 'Off while Fullscreen map is on', 'Album art with CarPlay; the BC button shows the next',
-    'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure'];
+    'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure', 'Bottom left corner'];
 
 /* ---- the words the app shows ---- */
 const used = new Set();
