@@ -123,6 +123,7 @@ uniform vec4 u_rect;
 uniform vec4 u_shape;
 uniform vec4 u_shape_r;
 uniform vec4 u_bite;
+uniform vec4 u_bite2;
 uniform vec2 u_shape_b;
 varying vec2 v_uv;
 /* A rounded box's signed distance (px, negative inside): centre c, half size h, elliptic corners of radii r (x,
@@ -138,8 +139,8 @@ float round_box(vec2 p, vec2 c, vec2 h, vec2 r) {
     return max(q.x - r.x, q.y - r.y);
 }
 /* A host's shape (u_shape_r.y > 0: its feather in px): the hosted picture shown in the rounded box u_shape (x, y, w,
- * h in the target's pixels, corners u_shape_r.x across and u_shape_r.z down), less the box u_bite (corners
- * u_shape_r.w), faded over the feather at every edge; the bottom corners u_shape_b (across, down) where set, else as
+ * h in the target's pixels, corners u_shape_r.x across and u_shape_r.z down), less the boxes u_bite and u_bite2
+ * (corners u_shape_r.w), faded over the feather at every edge; the bottom corners u_shape_b (across, down) where set, else as
  * the top's. u_rect is the layer's own rect there. */
 float shape_fade() {
     vec2 p = u_rect.xy + v_uv * u_rect.zw;
@@ -149,11 +150,22 @@ float shape_fade() {
         r = vec2(u_shape_b.x, u_shape_b.y > 0.0 ? u_shape_b.y : u_shape_b.x);
     r = min(r, h);
     float a = smoothstep(0.0, u_shape_r.y, -round_box(p, u_shape.xy + h, h, r));
+    /* the bites together: the distance to the nearer */
+    bool bit = false;
+    float d = 0.0;
     if (u_bite.z > 0.0 && u_bite.w > 0.0) {
         vec2 bh = u_bite.zw * 0.5;
-        vec2 br = min(vec2(u_shape_r.w), bh);
-        a *= smoothstep(0.0, u_shape_r.y, round_box(p, u_bite.xy + bh, bh, br));
+        d = round_box(p, u_bite.xy + bh, bh, min(vec2(u_shape_r.w), bh));
+        bit = true;
     }
+    if (u_bite2.z > 0.0 && u_bite2.w > 0.0) {
+        vec2 bh = u_bite2.zw * 0.5;
+        float d2 = round_box(p, u_bite2.xy + bh, bh, min(vec2(u_shape_r.w), bh));
+        d = bit ? min(d, d2) : d2;
+        bit = true;
+    }
+    if (bit)
+        a *= smoothstep(0.0, u_shape_r.y, d);
     return a;
 }
 /* The edges faded out: the sides over u_feather.x, the top over u_feather.y, the bottom over u_feather_bottom (a

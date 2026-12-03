@@ -1986,15 +1986,15 @@ static void forced_skipped()
 
 /* Expected video_trace.h tuples: hash, calls, write bytes, flushes, failed
  * flushes, failed writes. */
-static const uint64_t kBaseTranslucent[6] = {0x6be5a49ed3ff2a69ull, 3021, 40754688, 379, 4, 30};
-static const uint64_t kBaseTurned[6] = {0x5f2e2735b1e5ab39ull, 3021, 40754688, 379, 4, 30};
-static const uint64_t kBaseHud[6] = {0x9d58c7713d268998ull, 1507, 30050304, 334, 0, 0};
-static const uint64_t kBaseOverlay[6] = {0xdffdd3f02a524cc0ull, 709, 99647488, 168, 0, 0};
+static const uint64_t kBaseTranslucent[6] = {0x81e9de53327c60fbull, 3041, 40754688, 379, 4, 30};
+static const uint64_t kBaseTurned[6] = {0xa5e870afab592e87ull, 3041, 40754688, 379, 4, 30};
+static const uint64_t kBaseHud[6] = {0x417c836135ec70b3ull, 1514, 30050304, 334, 0, 0};
+static const uint64_t kBaseOverlay[6] = {0xdfc2098c913ee2bdull, 714, 99647488, 168, 0, 0};
 /* A minute (camera_minute_trace), kinds 0 to 4: the trace, then the map's
  * frames, bytes and packed frames and the camera's. */
 static const uint64_t kBaseMinute[5][12] = {
     {0x016bbe52e74c744aull, 8905, 187145216, 1363, 0, 0, 896, 146554880, 370, 846, 40590336, 208},
-    {0x4dfe35c5944eb33full, 8955, 187145216, 1363, 0, 0, 896, 146554880, 370, 846, 40590336, 208},
+    {0xc4c82e15eb806dd9ull, 8965, 187145216, 1363, 0, 0, 896, 146554880, 370, 846, 40590336, 208},
     {0x016bbe52e74c744aull, 8905, 187145216, 2533, 0, 0, 896, 146554880, 370, 846, 40590336, 208},
     {0xfffc61acf2fc7cf1ull, 8239, 336015360, 1061, 0, 0, 540, 74789888, 261, 1058, 261225472, 912},
     {0x1d2b2dcf75e6169bull, 12066, 309237760, 1394, 0, 0, 683, 105604096, 284, 1380, 203633664, 339},

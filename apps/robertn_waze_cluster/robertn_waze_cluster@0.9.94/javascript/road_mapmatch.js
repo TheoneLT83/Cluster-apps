@@ -35,9 +35,10 @@ function wrap(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a 
 function flat(p, origin, k) { return [(p[0] - origin[0]) * EAST * k, (p[1] - origin[1]) * NORTH]; }
 function nameOf(p) { return Math.round(p[0] * 1e6) + ',' + Math.round(p[1] * 1e6); }
 
-// The roads of some squares, laid out flat round `origin` and sorted for looking up by place.
+// The roads of some squares, laid out flat round `origin` and sorted for looking up by place; with `reach` (metres),
+// only those with a corner within that far of it (less to hold).
 class Roads {
-    constructor(tiles, origin) {
+    constructor(tiles, origin, reach) {
         this.origin = origin; this.k = Math.cos(origin[1] * Math.PI / 180);
         this.ways = []; this.cells = {}; this.joins = {}; this.signs = [];
         const have = {};
@@ -46,8 +47,10 @@ class Roads {
             tile.ways.forEach(w => {
                 const id = w.id || ('n' + this.ways.length);
                 if (have[id]) return;      // a road that crosses a square's edge is in both squares
+                const xy = w.pts.map(p => flat(p, origin, this.k));
+                if (reach && !xy.some(p => Math.abs(p[0]) <= reach && Math.abs(p[1]) <= reach)) return;
                 have[id] = true;
-                const at = this.ways.length, xy = w.pts.map(p => flat(p, origin, this.k)), names = w.pts.map(nameOf);
+                const at = this.ways.length, names = w.pts.map(nameOf);
                 this.ways.push({ way: w, xy: xy, names: names });
                 names.forEach((n, i) => { (this.joins[n] = this.joins[n] || []).push([at, i]); });
                 for (let i = 0; i + 1 < xy.length; i++) {

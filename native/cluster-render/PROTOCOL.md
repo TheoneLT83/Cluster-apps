@@ -929,12 +929,15 @@ A host with a `feather` can also give the shape the hosted picture shows in
 the elliptic corners across and down of a rounded box over the host's rect;
 `radius_bottom` and `radius_bottom_y`, the bottom corners' when they differ
 (0: as the top's); and a rounded box left out of it, `bite_x`, `bite_y`,
-`bite_w`, `bite_h` (in the target's pixels) with corners `bite_radius`.
+`bite_w`, `bite_h` (in the target's pixels) with corners `bite_radius`, and
+a second, `bite2_x`, `bite2_y`, `bite2_w`, `bite2_h`, with the same corners
+(the two together make a stepped bite).
 Every edge of the shape fades out over `feather` px, so what lies under
 (the cluster's own picture, its pop-ups) shows through outside it. A shape
 with no `feather` is ignored. Sent again with the host, the shape changes in
-place. Send them only to a service whose hello has `host_shape` 1 (an older
-one ignores them and fades a plain rectangle).
+place. Send them only to a service whose hello has `host_shape` 1 or more
+(an older one ignores them and fades a plain rectangle); the second bite
+only to one with `host_shape` 2 (one with 1 leaves it out).
 
 ### Hosting from layers
 

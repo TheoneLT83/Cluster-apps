@@ -82,7 +82,7 @@ class RoadPage {
         this.ticking = setInterval(() => {
             const now = Date.now(), road = this._road(now), pos = this._spot(now);
             if (pos && this.mapOnline() === true) this._careful(() => this._nearest(osm.keyOf(pos.lat, pos.lon)), null);
-            const wrong = !!pos && typeof pos.speed === 'number' && pos.speed > WRONG_MPS && this._careful(() => wrongWay(this.maps.store, pos.lat, pos.lon, pos.heading), false);
+            const wrong = !!pos && typeof pos.speed === 'number' && pos.speed > WRONG_MPS && this._careful(() => wrongWay(this.maps.ownLaid ? this.maps.ownLaid.roads : this.maps.laid ? this.maps.laid.roads : null, pos.lat, pos.lon, pos.heading), false);
             this.wrongSince = wrong ? (this.wrongSince || now) : 0;
             this._careful(() => this.maps.tick(road, pos), null);
         }, TICK_MS);

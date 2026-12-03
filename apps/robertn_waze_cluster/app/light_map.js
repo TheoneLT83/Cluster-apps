@@ -14,7 +14,7 @@
  *   m.ahead(now) -> true (a mapped light ahead), false (the car's square is on the head unit and has none ahead),
  *                   null (no position, no direction, or the square is not downloaded: nothing known)
  *
- *   wrongWay(store, lat, lon, heading) -> true: the car on a motorway's carriageway against its direction (within
+ *   wrongWay(roads, lat, lon, heading) -> true: the car on a motorway's carriageway against its direction (within
  *   WRONG_NEAR m of it, heading within WRONG_ANGLE of the other way) with no road its own way within WRONG_MARGIN m more
  *   (the other carriageway beside it, the position off by a few metres): driving-assistant's wrong-way warning.
  */
@@ -37,6 +37,16 @@ const SPECS = SERVICES.filter((s) => USED.some((u) => u.service === s.name)).map
     return Object.assign({}, s, { fields: members(s.fields || []), events: members(s.events || []), methods: [] });
 });
 
+// a square's lights ([longitude, latitude]) by its version, so the squares need not be held open
+const LIGHTS = new Map(), LIGHTS_KEPT = 16;
+function lightsOf(store, key) {
+    const v = store.version ? store.version(key) : key;
+    if (LIGHTS.has(v)) return LIGHTS.get(v);
+    const tile = store.read ? store.read(key) : store.load(key), list = (tile ? tile.nodes : []).filter((n) => n.kind === 'light').map((n) => n.at);
+    LIGHTS.set(v, list);
+    if (LIGHTS.size > LIGHTS_KEPT) LIGHTS.delete(LIGHTS.keys().next().value);
+    return list;
+}
 /* The lights in the squares round a place, as [east, north] metres from it. */
 function lightsNear(store, lat, lon) {
     const out = [], k = Math.cos(lat * Math.PI / 180), own = osm.keyOf(lat, lon);
@@ -46,8 +56,7 @@ function lightsNear(store, lat, lon) {
     [-1, 1].forEach((a) => [-1, 1].forEach((b) => { const key = osm.keyOf(lat + a * dLat, lon + b * dLon); if (keys.indexOf(key) < 0) keys.push(key); }));
     keys.forEach((key) => {
         if (!store.has(key)) return;
-        const tile = store.load(key);
-        (tile ? tile.nodes : []).forEach((n) => { if (n.kind === 'light') out.push([(n.at[0] - lon) * EAST * k, (n.at[1] - lat) * NORTH]); });
+        lightsOf(store, key).forEach((at) => out.push([(at[0] - lon) * EAST * k, (at[1] - lat) * NORTH]));
     });
     return out;
 }
@@ -61,26 +70,21 @@ function lightAhead(lights, heading) {
     });
 }
 
-/* The car on a motorway against its direction (see the top of this file). heading: radians, east 0, counted to the left. */
-function wrongWay(store, lat, lon, heading) {
-    if (typeof heading !== 'number') return false;
-    const own = osm.keyOf(lat, lon);
-    if (!store.has(own)) return false;
-    const tile = store.load(own);
-    if (!tile) return false;
-    const k = Math.cos(lat * Math.PI / 180), turn = (a) => Math.abs(Math.atan2(Math.sin(a - heading), Math.cos(a - heading)));
+/* The car on a motorway against its direction (see the top of this file), on `roads`, a layout of the squares round
+ * the car (road_mapmatch.js Roads, the Road page's); heading: radians, east 0, counted to the left. */
+function wrongWay(roads, lat, lon, heading) {
+    if (!roads || typeof heading !== 'number') return false;
+    const p = roads.lay([[lon, lat]])[0], turn = (a) => Math.abs(Math.atan2(Math.sin(a - heading), Math.cos(a - heading)));
     let wrong = Infinity, right = Infinity;
-    tile.ways.forEach((w) => {
-        for (let i = 0; i + 1 < w.pts.length; i++) {
-            const ax = (w.pts[i][0] - lon) * EAST * k, ay = (w.pts[i][1] - lat) * NORTH, bx = (w.pts[i + 1][0] - lon) * EAST * k, by = (w.pts[i + 1][1] - lat) * NORTH;
-            const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
-            if (len2 < 0.01 || Math.min(Math.abs(ax), Math.abs(bx)) > 400 || Math.min(Math.abs(ay), Math.abs(by)) > 400) continue;
-            const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)), d = Math.hypot(ax + t * dx, ay + t * dy);
-            if (d > WRONG_NEAR + WRONG_MARGIN + 10) continue;
-            const along = Math.atan2(dy, dx), fwd = turn(along) <= WRONG_ANGLE, back = turn(along + Math.PI) <= WRONG_ANGLE;
-            if ((w.one >= 0 && fwd) || (w.one <= 0 && back)) right = Math.min(right, d);
-            if (w.cls === 'motorway' && ((w.one === 1 && back) || (w.one === -1 && fwd))) wrong = Math.min(wrong, d);
-        }
+    roads.round(p).forEach(([at, i]) => {
+        const w = roads.ways[at].way, a = roads.ways[at].xy[i], b = roads.ways[at].xy[i + 1];
+        const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+        if (len2 < 0.01) return;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)), d = Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+        if (d > WRONG_NEAR + WRONG_MARGIN + 10) return;
+        const along = Math.atan2(dy, dx), fwd = turn(along) <= WRONG_ANGLE, back = turn(along + Math.PI) <= WRONG_ANGLE;
+        if ((w.one >= 0 && fwd) || (w.one <= 0 && back)) right = Math.min(right, d);
+        if (w.cls === 'motorway' && ((w.one === 1 && back) || (w.one === -1 && fwd))) wrong = Math.min(wrong, d);
     });
     return wrong <= WRONG_NEAR && right > wrong + WRONG_MARGIN;
 }

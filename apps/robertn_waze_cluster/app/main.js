@@ -85,7 +85,7 @@ const PEAK_HOLD_MS = 3000, PEAK_FILE = 'power_top.json', SCALE_TOP = { power: 40
 /* The sport display's power counts this long after it came (the car sends it while the engine runs). */
 const SPORT_MS = 2000;
 /* The Road page's scene: frames a second (the car's sensors send about 10 to 25). */
-const ROAD_FPS = 15;
+const ROAD_FPS = 10;   // a picture takes 40 to 75 ms on the head unit: more would take the maps' processor time
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
 const SIDE_HOLD_MS = 1500;

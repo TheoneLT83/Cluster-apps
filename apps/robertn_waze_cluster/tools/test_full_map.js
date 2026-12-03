@@ -173,8 +173,9 @@ async function main() {
         fm.update(base);
         const L = fm.layers;
         ok(await until(() => L.speed && layer[L.speed.ref] === 'shown' && L.widget && layer[L.widget.ref] === 'shown', 3000), 'its layers shown on the panel');
-        eq(Object.keys(L).sort(), ['speed', 'speedshade', 'widget', 'wshade'], 'the speed and the page with their shades alone: no timeline off the media page');
-        ok(Object.keys(L).every((n) => made[L[n].ref].target === 'panel' && !made[L[n].ref].exclusive), 'on the panel, nothing of BMW\'s hidden');
+        eq(Object.keys(L).sort(), ['cover', 'speed', 'speedshade', 'widget', 'wshade'], 'the speed and the page with their shades alone: no timeline off the media page');
+        ok(await until(() => layer[L.cover.ref] === 'shown', 3000), 'the map slot covered black: BMW\'s map kept behind it');
+        ok(Object.keys(L).filter((n) => n !== 'cover').every((n) => made[L[n].ref].target === 'panel' && !made[L[n].ref].exclusive), 'on the panel, nothing of BMW\'s hidden');
         await sleep(300);
         ok(await until(() => placed && placed.into === 'panel', 2000), 'Waze hosted on the panel between the dials');
         eq([placed.x, placed.y, placed.w, placed.h], [F.MAP_HOST.x, F.MAP_HOST.y, F.MAP_HOST.w, F.MAP_HOST.h], 'at MAP_HOST');
@@ -214,9 +215,9 @@ async function main() {
         ok(!L.timeline, 'another page: the timeline dropped');
         // the corners: a hybrid's charge; gone with it; a gear asked for draws nothing
         fm.update(Object.assign({}, media, { page: 'trip', gear: '4', oil: 95, coolant: 90, soc: 55 }));
-        eq(Object.keys(L).sort(), ['corner', 'soc', 'speed', 'speedshade', 'widget', 'wshade'], 'the corner and the charge shown, no gear');
+        eq(Object.keys(L).sort(), ['corner', 'cover', 'soc', 'speed', 'speedshade', 'widget', 'wshade'], 'the corner and the charge shown, no gear');
         fm.update(Object.assign({}, media, { page: 'trip', gear: null, oil: 95, coolant: 90, soc: null }));
-        eq(Object.keys(L).sort(), ['corner', 'speed', 'speedshade', 'widget', 'wshade'], 'no battery: the charge dropped');
+        eq(Object.keys(L).sort(), ['corner', 'cover', 'speed', 'speedshade', 'widget', 'wshade'], 'no battery: the charge dropped');
         // Hide logo on the cluster: black round the badge's cover, top middle, clear of the speed, the page and the corners
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, hideLogo: true }));
         ok(L.logo && made[L.logo.ref].target === 'panel', 'hidden logo: the black round its cover');

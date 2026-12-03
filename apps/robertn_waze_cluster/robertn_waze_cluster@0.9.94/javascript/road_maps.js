@@ -27,7 +27,8 @@ const FETCH_MS = 5000;        // how often the path is looked at for squares to 
 const REACH_MS = 60000;       // how often the server is tried while the Map data page is open
 const CONFIRM_MS = 6000;      // a second press within this removes the map
 // The road worked out from the map itself (own):
-const OWN_REACH = 2600;       // metres round the car within which a square is taken in
+const OWN_REACH = 2600;       // metres round the car within which a square is taken in (and its roads laid out, 500 m more)
+const LAID_REACH = 3500;      // metres round a path's start within which its squares' roads are laid out (it is matched for MOST, 2400)
 const OWN_MS = 900;           // how often the car's place on that road is taken from a new position
 const OWN_ASIDE = 25;         // metres the car may lie beside that road before the road is looked for again
 const OWN_TURNED = 1.2;       // radians the car may point away from it
@@ -102,8 +103,8 @@ class Maps {
         if (this.ownAt && now - this.ownAt < OWN_MS && this.ownSaved === this.saved) return this.route ? this._ownRoad(now, speed) : null;
         this.ownAt = now; this.ownSaved = this.saved;
         if (!this.store.has(osm.keyOf(pos.lat, pos.lon))) { this.route = null; this.ownLaid = null; this.ownWhy = 'the square the car is in is not on the head unit'; return null; }
-        const have = this._near(pos).filter(k => this.store.has(k)), id = have.join('|') + '#' + this.saved;
-        if (!this.ownLaid || this.ownLaid.id !== id) { this.ownLaid = { id: id, roads: new mm.Roads(have.map(k => this.store.load(k)), [pos.lon, pos.lat]) }; this.route = null; }
+        const have = this._near(pos).filter(k => this.store.has(k)), id = have.map(k => this.store.version(k)).join('|');
+        if (!this.ownLaid || this.ownLaid.id !== id) { this.ownLaid = { id: id, roads: new mm.Roads(have.map(k => this.store.load(k)), [pos.lon, pos.lat], OWN_REACH + 500) }; this.route = null; }
         const roads = this.ownLaid.roads, r = this.route;
         if (r && pos.at === r.at) return this._ownRoad(now, speed);
         const p = roads.lay([[pos.lon, pos.lat]])[0];
@@ -145,9 +146,9 @@ class Maps {
         if (!keys.length) { this.found = null; return mm.view(null); }
         const have = keys.filter(k => this.store.has(k));
         if (!have.length) { this.found = null; return mm.view(null); }
-        const id = have.join('|') + '#' + this.saved;
+        const id = have.map(k => this.store.version(k)).join('|');
         if (!this.laid || this.laid.id !== id) {
-            this.laid = { id: id, roads: new mm.Roads(have.map(k => this.store.load(k)), road.origin) };
+            this.laid = { id: id, roads: new mm.Roads(have.map(k => this.store.load(k)), road.origin, LAID_REACH) };
             this.found = null;
         }
         if (!this.found || this.found.key !== road.key || this.found.id !== id) {

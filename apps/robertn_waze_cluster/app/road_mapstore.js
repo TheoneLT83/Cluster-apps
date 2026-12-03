@@ -5,7 +5,7 @@
 // data folder. Reading and writing only; what a square holds is osm.js's business.
 const path = require('path');
 const osm = require('./road_osm.js');
-const KEEP = 8;                          // squares held open at once
+const KEEP = 2;                          // squares held open at once (a layout of roads is built from them once)
 const MOST_BYTES = 12 * 1024 * 1024;     // the app never keeps more map than this (Cluster functions: within its 20 MB of disk)
 const NAME = /^(-?\d{1,4}_-?\d{1,4})\.json\.gz$/;
 // An error by its kind only (ENOSPC, EACCES, Z_DATA_ERROR, SyntaxError). Its text would hold the file's path, and a
@@ -17,6 +17,7 @@ class Store {
         this.fs = d.fs || require('fs'); this.zlib = d.zlib || require('zlib');
         // without a data folder (the app outside the head unit) nothing is kept
         this.dir = dir ? path.join(dir, 'map') : null; this.open = {}; this.order = []; this.known = null; this.bytes = 0; this.error = '';
+        this.writes = {};   // square -> how often it was written since the app started
     }
     // The squares on the head unit, read once and kept up as squares are written.
     _list() {
@@ -33,20 +34,24 @@ class Store {
         });
         return this.known;
     }
+    // What changes when the square is written again: a layout of squares names its squares by this.
+    version(key) { return key + '.' + (this.writes[key] || 0); }
     has(key) { return this._list()[key] !== undefined; }
     count() { return Object.keys(this._list()).length; }
     size() { this._list(); return this.bytes; }
     // A square as the app uses it (osm.open), or null where there is none or it cannot be read.
     load(key) {
         if (this.open[key] !== undefined) return this.open[key];
-        let tile = null;
-        if (this.has(key)) {
-            try { tile = osm.open(JSON.parse(this.zlib.gunzipSync(this.fs.readFileSync(path.join(this.dir, key + '.json.gz'))).toString('utf8'))); }
-            catch (e) { tile = null; this.error = 'a square could not be read (' + kind(e) + ')'; }
-        }
+        const tile = this.read(key);
         this.open[key] = tile; this.order.push(key);
         while (this.order.length > KEEP) delete this.open[this.order.shift()];
         return tile;
+    }
+    // A square read from the head unit, not held open (for a look at it once).
+    read(key) {
+        if (!this.has(key)) return null;
+        try { return osm.open(JSON.parse(this.zlib.gunzipSync(this.fs.readFileSync(path.join(this.dir, key + '.json.gz'))).toString('utf8'))); }
+        catch (e) { this.error = 'a square could not be read (' + kind(e) + ')'; return null; }
     }
     // Writes a slim square (osm.slim). Returns '' or why it was not written.
     save(key, tile) {
@@ -64,6 +69,7 @@ class Store {
         } catch (e) { this.error = 'writing failed (' + kind(e) + ')'; return this.error; }
         list[key] = packed.length; this.bytes += packed.length - before;
         delete this.open[key]; this.order = this.order.filter(k => k !== key);
+        this.writes[key] = (this.writes[key] || 0) + 1;
         return '';
     }
     // Removes every square. Returns how many went.

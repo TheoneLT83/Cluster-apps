@@ -121,10 +121,17 @@ const MAP_HOST = { x: 184, y: 68, w: 1512, h: 556 }, MAP_SRC = { src_x: 18, src_
  * map's shape. */
 const CAM_SRC = { src_x: 38, src_y: 0, src_w: 1012, src_h: 372 };
 const MAP_FEATHER = 64, SHADE_TOP = 140;
-// the top corners wide (clear of the dials' top numbers), the bottom ones tight (more map by Power %), the bite round BMW's
-// speed limit signs: the limit now, the next one and its distance beside it (the owner's photo, 2026-12-03)
-const MAP_SHAPE = { radius: 700, radius_y: 278, radius_bottom: 280, radius_bottom_y: 250, bite_x: 498, bite_y: 540, bite_w: 170, bite_h: 140,
-    bite_radius: 40 };
+/* The cluster's map slot (target `map`, 1088 x 480) kept black under the hosted map, so BMW's own map stays parked
+ * behind it instead of showing round Waze's faded edges (an effect layer: nothing uploaded). */
+const COVER = { x: 0, y: 0, w: 1088, h: 480 };
+const COVER_FS = `#version 100
+precision mediump float;
+void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }`;
+// the top corners wide (clear of the dials' top numbers), the bottom ones tight (more map by Power %), a stepped bite
+// bottom left in the owner's outline (photo, 2026-12-03): round BMW's speed limit signs and over to the info bar (bite),
+// higher over the speedometer's foot (bite2, cluster-render 0.9.2; an older one leaves it out)
+const MAP_SHAPE = { radius: 700, radius_y: 278, radius_bottom: 280, radius_bottom_y: 250, bite_x: 498, bite_y: 540, bite_w: 262, bite_h: 140,
+    bite_radius: 40, bite2_x: 498, bite2_y: 466, bite2_w: 142, bite2_h: 214 };
 /* waze-on-cluster's settings that send a hosted map with less upload (its README, "Experimental"): asked of its patchd
  * (it owns features.conf) when the fullscreen map turns on, main.js. */
 const MAP_FEATURES = { always_packed: 1, hosted_vpp_scale: 1 };
@@ -559,6 +566,10 @@ class FullMap {
         if (this.hosted !== (cam ? 'cam' : 'map')) {
             this.hosted = cam ? 'cam' : 'map';
             this.cr.host('panel', Object.assign({ target: 'map', feather: MAP_FEATHER }, MAP_HOST, cam ? CAM_SRC : MAP_SRC, MAP_SHAPE));
+        }
+        if (!this.layers.cover) {
+            const ref = this.cr.effect(Object.assign({ target: 'map', klass: 'ambient', z: -1000, contend: 1, fs: COVER_FS }, COVER));
+            this.layers.cover = { ref, key: null, u: {} };
         }
         this._layer('speedshade', SPEED_SHADE_RECT, 'shade', (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [SPEED_DARK]), undefined, SPEED_GLOW), 9);
         this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));

@@ -188,6 +188,21 @@ const ok = (c, m) => { checks += 1; assert(c, m); };
         ok(kinds(line).join() === 'rail@71,railopen@142,round@216', 'a crossing each, then the roundabout where it begins: ' + kinds(line));
         const back = mm.lineOf(roads.lay([[lon + 3 * d, lat], [lon, lat]]));
         ok(kinds(back).join() === 'railopen@71,rail@142', 'the crossings the other way too: ' + kinds(back));
+        // with a reach, only the roads within it are laid out
+        const far = { ways: tile.ways.concat([{ id: 99, cls: 'primary', rank: 2, one: 0, pts: [[lon + 0.2, lat], [lon + 0.21, lat]] }]), nodes: [] };
+        ok(new mm.Roads([far], [lon, lat]).ways.length === 3 && new mm.Roads([far], [lon, lat], 3000).ways.length === 2, 'a road 15 km off left out with a reach of 3 km');
+        // a layout is named by its squares' versions: another square written leaves it as it is
+        const { Store } = require(path.join(HERE, 'app', 'road_mapstore.js'));
+        const files = {}, fsFake = { readdirSync: () => Object.keys(files), statSync: (f) => ({ size: files[path.basename(f)].length }), mkdirSync() {},
+            writeFileSync: (f, b) => { files[path.basename(f)] = b; }, renameSync: (a, b) => { files[path.basename(b)] = files[path.basename(a)]; delete files[path.basename(a)]; },
+            readFileSync: (f) => files[path.basename(f)] };
+        const st = new Store('/data', { fs: fsFake });
+        st.save('900_150', { v: 1, ways: [], nodes: [] });
+        const v = st.version('900_150');
+        st.save('900_151', { v: 1, ways: [], nodes: [] });
+        ok(st.version('900_150') === v && st.version('900_151') !== st.version('900_152'), 'another square written: this one\'s version kept');
+        st.save('900_150', { v: 1, ways: [], nodes: [] });
+        ok(st.version('900_150') !== v, 'the square written again: a new version');
     }
     console.log('road: ' + checks + ' checks pass');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.9.94
+
+- Road page: less memory (the head unit has ended the app at about 180 MB, each time soon after the page opened). It lays out only the roads
+  within 3 km of the car, not every road of the squares round it; a square downloaded nearby no longer lays them all
+  out again (that was the lag while squares came in); the green light keeps only the squares' traffic lights; the
+  wrong-way check uses the roads laid out already.
+- Road page: drawn 10 times a second, so the maps keep their share of the head unit's processor.
+- Fullscreen map: the bite bottom left follows the owner's outline: higher over the speedometer's foot, and across to
+  the info bar (Cluster renderer 0.9.2).
+- Fullscreen map: BMW's own map no longer shows round Waze's edges: the cluster's map slot is kept black under it.
+
 ## 0.9.93
 
 - The Display page opens again (it stopped at the green light's line about the camera codes).
