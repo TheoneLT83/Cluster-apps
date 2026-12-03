@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.3
+
+- Shaped hosts: `bite_feather`, the fade from the bites on its own (0: `feather`), so a bite can end close to its
+  edge while the rest of the shape fades softly; the hello says `host_shape` 3.
+
 ## 0.9.2
 
 - Shaped hosts: a second bite (`bite2_x`, `bite2_y`, `bite2_w`, `bite2_h`, with the first's corners), so the hosted

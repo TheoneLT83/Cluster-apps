@@ -948,7 +948,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"always_packed", "1"},
                                  {"host_edge", "1"},
                                  {"host_feather", "1"},
-                                 {"host_shape", "2"},
+                                 {"host_shape", "3"},
                                  {"preload", "1"},
                                  {"others_fps", "1"},
                                  {"render_state", "1"},
@@ -1605,10 +1605,10 @@ void Server::op_host(Client &c, uint32_t ref, const cr::Json &j)
     h.edge.feather = (uint32_t)fe;
     /* the optional shape the hosted picture is shown in (PROTOCOL.md "Shaped hosts") */
     static const char *const shape_keys[] = {"radius", "radius_y", "bite_x", "bite_y", "bite_w", "bite_h", "bite_radius",
-                                                "radius_bottom", "radius_bottom_y", "bite2_x", "bite2_y", "bite2_w", "bite2_h"};
-    static const double shape_max[] = {1024, 1024, 65535, 65535, 65535, 65535, 1024, 1024, 1024, 65535, 65535, 65535, 65535};
-    double sv[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    for (size_t i = 0; i < 13; i++)
+                                                "radius_bottom", "radius_bottom_y", "bite2_x", "bite2_y", "bite2_w", "bite2_h", "bite_feather"};
+    static const double shape_max[] = {1024, 1024, 65535, 65535, 65535, 65535, 1024, 1024, 1024, 65535, 65535, 65535, 65535, 256};
+    double sv[14] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    for (size_t i = 0; i < 14; i++)
         if (!num(j, shape_keys[i], 0, shape_max[i], &sv[i], &err)) {
             refuse(err);
             return;
@@ -1620,6 +1620,7 @@ void Server::op_host(Client &c, uint32_t ref, const cr::Json &j)
     h.edge.radius_bottom = (uint32_t)sv[7];
     h.edge.radius_bottom_y = (uint32_t)sv[8];
     h.edge.bite2 = Rect{(int32_t)sv[9], (int32_t)sv[10], (uint32_t)sv[11], (uint32_t)sv[12]};
+    h.edge.bite_feather = (uint32_t)sv[13];
     if (from_layers ? !comp_->host_layers(c.id, into, hosted, h, &err) : !comp_->host(c.id, scene, hosted, h, &err)) {
         refuse(err);
         return;

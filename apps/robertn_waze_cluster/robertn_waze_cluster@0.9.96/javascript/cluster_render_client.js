@@ -775,7 +775,7 @@ class ClusterRender extends EventEmitter {
         /* the picture's own edges faded, px each side (an older service ignores it) */
         if (opts.feather) m.feather = opts.feather;
         /* the shape it is shown in, with a feather: rounded corners, less one or two bites (an older service ignores them) */
-        ['radius', 'radius_y', 'radius_bottom', 'radius_bottom_y', 'bite_x', 'bite_y', 'bite_w', 'bite_h', 'bite_radius', 'bite2_x', 'bite2_y', 'bite2_w', 'bite2_h'].forEach((k) => { if (opts[k]) m[k] = opts[k]; });
+        ['radius', 'radius_y', 'radius_bottom', 'radius_bottom_y', 'bite_x', 'bite_y', 'bite_w', 'bite_h', 'bite_radius', 'bite2_x', 'bite2_y', 'bite2_w', 'bite2_h', 'bite_feather'].forEach((k) => { if (opts[k]) m[k] = opts[k]; });
         return m;
     }
 

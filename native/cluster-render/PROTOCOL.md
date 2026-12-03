@@ -932,12 +932,15 @@ the elliptic corners across and down of a rounded box over the host's rect;
 `bite_w`, `bite_h` (in the target's pixels) with corners `bite_radius`, and
 a second, `bite2_x`, `bite2_y`, `bite2_w`, `bite2_h`, with the same corners
 (the two together make a stepped bite).
-Every edge of the shape fades out over `feather` px, so what lies under
+Every edge of the shape fades out over `feather` px, the bites' over
+`bite_feather` px where it is given (0: `feather`), so what lies under
 (the cluster's own picture, its pop-ups) shows through outside it. A shape
 with no `feather` is ignored. Sent again with the host, the shape changes in
 place. Send them only to a service whose hello has `host_shape` 1 or more
 (an older one ignores them and fades a plain rectangle); the second bite
-only to one with `host_shape` 2 (one with 1 leaves it out).
+only to one with `host_shape` 2 (one with 1 leaves it out), `bite_feather`
+only to one with `host_shape` 3 (an older one fades the bites over
+`feather`).
 
 ### Hosting from layers
 

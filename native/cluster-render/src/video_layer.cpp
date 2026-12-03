@@ -418,7 +418,7 @@ bool VideoLayer::make_atlas_quads(Graph *g)
            g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
            g->uniform(atlas_quad_, "u_feather", none, 2) && g->uniform(atlas_quad_, "u_feather_bottom", &zero, 1) &&
            g->uniform(atlas_quad_, "u_rect", none4, 4) && g->uniform(atlas_quad_, "u_shape", none4, 4) &&
-           g->uniform(atlas_quad_, "u_shape_r", none4, 4) && g->uniform(atlas_quad_, "u_bite", none4, 4) && g->uniform(atlas_quad_, "u_bite2", none4, 4) && g->uniform(atlas_quad_, "u_shape_b", none, 2) &&
+           g->uniform(atlas_quad_, "u_shape_r", none4, 4) && g->uniform(atlas_quad_, "u_bite", none4, 4) && g->uniform(atlas_quad_, "u_bite2", none4, 4) && g->uniform(atlas_quad_, "u_shape_b", none4, 3) &&
            g->show(atlas_quad_, false) && g->order(atlas_quad_, order_);
 }
 
@@ -430,7 +430,7 @@ bool VideoLayer::make_block_quads(Graph *g)
            g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
            g->uniform(block_quad_, "u_feather", none, 2) && g->uniform(block_quad_, "u_feather_bottom", &zero, 1) &&
            g->uniform(block_quad_, "u_rect", none4, 4) && g->uniform(block_quad_, "u_shape", none4, 4) &&
-           g->uniform(block_quad_, "u_shape_r", none4, 4) && g->uniform(block_quad_, "u_bite", none4, 4) && g->uniform(block_quad_, "u_bite2", none4, 4) && g->uniform(block_quad_, "u_shape_b", none, 2) &&
+           g->uniform(block_quad_, "u_shape_r", none4, 4) && g->uniform(block_quad_, "u_bite", none4, 4) && g->uniform(block_quad_, "u_bite2", none4, 4) && g->uniform(block_quad_, "u_shape_b", none4, 3) &&
            g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);
 }
 
@@ -578,7 +578,7 @@ void VideoLayer::set_opacity()
     const float shape_r[4] = {(float)e.radius, sh ? hf : 0.0f, (float)e.radius_y, (float)e.bite_radius};
     const float bite[4] = {(float)e.bite.x, (float)e.bite.y, (float)e.bite.w, (float)e.bite.h};
     const float bite2[4] = {(float)e.bite2.x, (float)e.bite2.y, (float)e.bite2.w, (float)e.bite2.h};
-    const float shape_b[2] = {(float)e.radius_bottom, (float)e.radius_bottom_y};
+    const float shape_b[3] = {(float)e.radius_bottom, (float)e.radius_bottom_y, (float)(e.bite_feather ? e.bite_feather : e.feather)};
     for (int q : {atlas_quad_, block_quad_}) {
         if (!q)
             continue;
@@ -590,7 +590,7 @@ void VideoLayer::set_opacity()
         g_->uniform(q, "u_shape_r", shape_r, 4);
         g_->uniform(q, "u_bite", bite, 4);
         g_->uniform(q, "u_bite2", bite2, 4);
-        g_->uniform(q, "u_shape_b", shape_b, 2);
+        g_->uniform(q, "u_shape_b", shape_b, 3);
     }
     for (auto &kind : edge_quad_)
         for (int q : kind)

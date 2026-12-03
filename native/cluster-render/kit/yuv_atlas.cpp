@@ -124,7 +124,7 @@ uniform vec4 u_shape;
 uniform vec4 u_shape_r;
 uniform vec4 u_bite;
 uniform vec4 u_bite2;
-uniform vec2 u_shape_b;
+uniform vec3 u_shape_b;
 varying vec2 v_uv;
 /* A rounded box's signed distance (px, negative inside): centre c, half size h, elliptic corners of radii r (x,
  * y; the ellipse's distance taken to first order, exact along the sides). */
@@ -140,7 +140,7 @@ float round_box(vec2 p, vec2 c, vec2 h, vec2 r) {
 }
 /* A host's shape (u_shape_r.y > 0: its feather in px): the hosted picture shown in the rounded box u_shape (x, y, w,
  * h in the target's pixels, corners u_shape_r.x across and u_shape_r.z down), less the boxes u_bite and u_bite2
- * (corners u_shape_r.w), faded over the feather at every edge; the bottom corners u_shape_b (across, down) where set, else as
+ * (corners u_shape_r.w), faded over the feather at every edge (from the bites over u_shape_b.z); the bottom corners u_shape_b (across, down) where set, else as
  * the top's. u_rect is the layer's own rect there. */
 float shape_fade() {
     vec2 p = u_rect.xy + v_uv * u_rect.zw;
@@ -165,7 +165,7 @@ float shape_fade() {
         bit = true;
     }
     if (bit)
-        a *= smoothstep(0.0, u_shape_r.y, d);
+        a *= smoothstep(0.0, u_shape_b.z, d);
     return a;
 }
 /* The edges faded out: the sides over u_feather.x, the top over u_feather.y, the bottom over u_feather_bottom (a

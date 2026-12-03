@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.96
+
+- Fullscreen map: the cut-out bottom left follows the owner's line: from the speedometer's km/h up over BMW's speed
+  limit sign, then a step lower to the info bar, and the map ends close to it instead of fading out far around it
+  (Cluster renderer 0.9.3).
+
 ## 0.9.95
 
 - Turn View and Side view: the camera asked of the car's camera unit is given back when the head unit shuts the app
