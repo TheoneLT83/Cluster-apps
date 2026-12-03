@@ -4,6 +4,9 @@
 
 ## 0.9.89
 
+- CPU report: no longer restarts the app. It measures without Node's profiler, which could take the app down; the
+  busiest processes' threads, this app's own time and how late its timers ran instead of its functions. A tap while a
+  report runs does nothing.
 - Display page: opens again. Its preview of the info bar stopped it opening in 0.9.88.
 - Road page map: the 12 squares nearest the car are kept; the page opened again fetches only those missing (not 12
   more further out each time), and the car entering another square tops up its nearest 12.

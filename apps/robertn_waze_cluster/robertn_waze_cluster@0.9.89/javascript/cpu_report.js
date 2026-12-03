@@ -4,21 +4,21 @@
  * cpu_report - the CPU report (the Log page's CPU report button): for MS, where the head unit's processor time goes,
  * written to the app's log (so Save logs takes it along) as lines starting "cpu report:".
  *
- *   - every process's and its busiest threads' share of one core (from /proc: names and numbers only), the apps by
- *     their name (their folder's package.json);
- *   - this app's own functions by the time they took themselves (Node's sampling profiler, inspector), and its time
- *     in the garbage collector;
+ *   - every process's share of one core over MS (from /proc: names and numbers only), the apps by their name (their
+ *     folder's package.json); then the busiest processes' busiest threads over THREAD_MS;
+ *   - this app's own time (process.cpuUsage) and how late its timers ran (the event loop's lag, every LAG_MS);
  *   - what this app drew for the cluster and the HUD: each layer's draws a second and the KB a second it sent
  *     (count(), called by hud_overlay.js and full_map.js).
  *
  *   const r = new CpuReport({ log });   r.start()   r.statusText()   r.busy()   CpuReport.count(layer, bytes)
  *
- * Nothing runs until start(); the profiler samples every SAMPLE_US while it does, and stops with the report.
+ * Nothing runs until start(), and a start while one runs does nothing. No profiler: Node's inspector can take the
+ * app down on the head unit.
  */
 const fs = require('fs');
 const path = require('path');
 
-const MS = 60000, SAMPLE_US = 4000, TOP_PROCS = 12, TOP_THREADS = 4, TOP_FUNCS = 25;
+const MS = 60000, THREAD_MS = 1000, LAG_MS = 100, TOP_PROCS = 12, TOP_THREADS = 4;
 const PROC = '/proc', OAP = '/var/opt/public/oap';
 
 const counts = {};
@@ -55,7 +55,7 @@ function apps() {
     });
     return out;
 }
-/* every process and thread: { pid: { name, uid, ticks, threads: { tid: { name, ticks } } } } */
+/* every process: { pid: { name, uid, ticks } } */
 function snapshot() {
     const out = {};
     let pids = [];
@@ -64,42 +64,40 @@ function snapshot() {
         const p = stat(PROC + '/' + pid + '/stat');
         if (!p) return;
         const uid = (/^Uid:\s+(\d+)/m.exec(read(PROC + '/' + pid + '/status') || '') || [])[1];
-        const threads = {};
-        let tids = [];
-        try { tids = fs.readdirSync(PROC + '/' + pid + '/task'); } catch (e) { tids = []; }
-        if (tids.length > 1) tids.forEach((tid) => { const t = stat(PROC + '/' + pid + '/task/' + tid + '/stat'); if (t) threads[tid] = t; });
-        out[pid] = { name: p.name, uid, ticks: p.ticks, threads };
+        out[pid] = { name: p.name, uid, ticks: p.ticks };
     });
     return out;
 }
-/* the processes' and threads' shares of one core (%) between two snapshots, busiest first */
+/* the threads of pids: { pid: { tid: { name, ticks } } } */
+function threads(pids) {
+    const out = {};
+    pids.forEach((pid) => {
+        const t = out[pid] = {};
+        let tids = [];
+        try { tids = fs.readdirSync(PROC + '/' + pid + '/task'); } catch (e) { tids = []; }
+        tids.forEach((tid) => { const x = stat(PROC + '/' + pid + '/task/' + tid + '/stat'); if (x) t[tid] = x; });
+    });
+    return out;
+}
+const pctOf = (ticks, ms) => Math.round(ticks * 10 * 1000 / ms) / 10;   // ticks are 1/100 s
+/* the processes' shares of one core (%) between two snapshots, busiest first */
 function shares(a, b, ms) {
-    const byUid = apps(), pct = (t) => Math.round(t * 10 * 1000 / ms) / 10;   // ticks are 1/100 s
+    const byUid = apps();
     const rows = Object.keys(b).filter((pid) => a[pid]).map((pid) => {
-        const p = b[pid], q = a[pid];
+        const p = b[pid];
         const name = (p.name === 'node' || /^oap/.test(p.name)) && byUid[p.uid] ? byUid[p.uid] : p.name;
-        const threads = Object.keys(p.threads).filter((tid) => q.threads[tid])
-            .map((tid) => ({ name: p.threads[tid].name, pct: pct(p.threads[tid].ticks - q.threads[tid].ticks) }))
-            .filter((t) => t.pct >= 0.5).sort((x, y) => y.pct - x.pct);
-        return { name, pid, pct: pct(p.ticks - q.ticks), threads };
+        return { name, pid, pct: pctOf(p.ticks - a[pid].ticks, ms), threads: [] };
     });
     return rows.filter((r) => r.pct >= 0.5).sort((x, y) => y.pct - x.pct);
 }
-/* the profile's functions by self time: [{ name, where, ms }], and the total ms profiled */
-function functions(profile) {
-    const nodes = {}, self = {};
-    (profile.nodes || []).forEach((n) => { nodes[n.id] = n; });
-    const samples = profile.samples || [], deltas = profile.timeDeltas || [];
-    let total = 0;
-    samples.forEach((id, i) => {
-        const n = nodes[id], d = (deltas[i] || 0) / 1000;
-        if (!n) return;
-        const cf = n.callFrame || {}, file = String(cf.url || '').split('/').pop();
-        const key = (cf.functionName || '(anonymous)') + (file ? ' ' + file + ':' + (cf.lineNumber + 1) : '');
-        self[key] = (self[key] || 0) + d;
-        total += d;
+/* each row's busiest threads between two thread snapshots */
+function threadShares(rows, a, b, ms) {
+    rows.forEach((r) => {
+        const x = a[r.pid] || {}, y = b[r.pid] || {};
+        if (Object.keys(y).length < 2) return;
+        r.threads = Object.keys(y).filter((tid) => x[tid]).map((tid) => ({ name: y[tid].name, pct: pctOf(y[tid].ticks - x[tid].ticks, ms) }))
+            .filter((t) => t.pct >= 0.5).sort((p, q) => q.pct - p.pct);
     });
-    return { total, rows: Object.keys(self).map((k) => ({ key: k, ms: self[k] })).sort((x, y) => y.ms - x.ms) };
 }
 
 class CpuReport {
@@ -126,52 +124,50 @@ class CpuReport {
         this.until = Date.now() + this.ms;
         Object.keys(counts).forEach((k) => delete counts[k]);
         counting = true;
-        const before = snapshot(), t0 = Date.now();
-        let session = null;
-        try {
-            const inspector = require('inspector');
-            session = new inspector.Session();
-            session.connect();
-            session.post('Profiler.enable');
-            session.post('Profiler.setSamplingInterval', { interval: SAMPLE_US });
-            session.post('Profiler.start');
-        } catch (e) { session = null; this.log.info('cpu report: no profiler here (' + (e && e.message || e) + '): processes only'); }
+        const before = snapshot(), t0 = Date.now(), cpu0 = process.cpuUsage();
+        // the event loop's lag: how late a LAG_MS timer runs
+        const lag = { n: 0, sum: 0, max: 0 };
+        let due = Date.now() + LAG_MS;
+        const lagTimer = setInterval(() => {
+            const late = Math.max(0, Date.now() - due);
+            lag.n += 1; lag.sum += late; lag.max = Math.max(lag.max, late);
+            due = Date.now() + LAG_MS;
+        }, LAG_MS);
         this.log.info('cpu report: measuring for ' + Math.round(this.ms / 1000) + ' s');
         const tick = setInterval(() => this.onChange(), 1000);
         setTimeout(() => {
             clearInterval(tick);
+            clearInterval(lagTimer);
             counting = false;
-            const done = (profile) => {
-                try { this._write(shares(before, snapshot(), Date.now() - t0), profile, Date.now() - t0); this.state = 'done'; } catch (e) {
-                    this.log.warn('cpu report: ' + (e && e.message || e)); this.state = 'failed';
-                }
-                if (session) try { session.disconnect(); } catch (e) { /* gone */ }
+            const ms = Date.now() - t0, cpu = process.cpuUsage(cpu0);
+            let rows = [];
+            try { rows = shares(before, snapshot(), ms).slice(0, TOP_PROCS); } catch (e) { this.log.warn('cpu report: ' + (e && e.message || e)); }
+            const pids = rows.map((r) => r.pid), th0 = threads(pids), t1 = Date.now();
+            setTimeout(() => {
+                try {
+                    threadShares(rows, th0, threads(pids), Date.now() - t1);
+                    this._write(rows, ms, cpu, lag);
+                    this.state = 'done';
+                } catch (e) { this.log.warn('cpu report: ' + (e && e.message || e)); this.state = 'failed'; }
                 this.onChange();
-            };
-            if (!session) return done(null);
-            session.post('Profiler.stop', (err, r) => done(err ? null : r && r.profile));
+            }, Math.min(THREAD_MS, this.ms));
         }, this.ms);
         this.onChange();
     }
 
-    _write(procs, profile, ms) {
+    _write(procs, ms, cpu, lag) {
         const L = (s) => this.log.info('cpu report: ' + s);
-        L('over ' + Math.round(ms / 1000) + ' s; ' + read(PROC + '/loadavg').trim().split(' ').slice(0, 3).join(' ') + ' load; % of one core:');
-        procs.slice(0, TOP_PROCS).forEach((p) => {
+        L('over ' + Math.round(ms / 1000) + ' s; ' + (read(PROC + '/loadavg') || '? ? ?').trim().split(' ').slice(0, 3).join(' ') + ' load; % of one core:');
+        procs.forEach((p) => {
             L('  ' + p.pct + '% ' + p.name + (p.threads.length ? '  [' + p.threads.slice(0, TOP_THREADS).map((t) => t.name + ' ' + t.pct + '%').join(', ') + ']' : ''));
         });
         const layers = Object.keys(counts).map((k) => ({ k, n: counts[k].n, kb: counts[k].bytes / 1024 })).sort((x, y) => y.kb - x.kb);
         if (layers.length) {
             L('layers drawn (a second): ' + layers.map((l) => l.k + ' ' + (l.n * 1000 / ms).toFixed(1) + 'x ' + Math.round(l.kb * 1000 / ms) + ' KB').join(', '));
         }
-        if (!profile) return;
-        const f = functions(profile), pct = (v) => (f.total ? Math.round(v * 1000 / f.total) / 10 : 0);
-        const special = (k) => /^\((idle|program|garbage collector|root)\)/.test(k);
-        const idle = f.rows.filter((r) => /^\(idle\)/.test(r.key)).reduce((s, r) => s + r.ms, 0);
-        const gc = f.rows.filter((r) => /^\(garbage collector\)/.test(r.key)).reduce((s, r) => s + r.ms, 0);
-        L('this app: busy ' + pct(f.total - idle) + '% of its time, garbage collector ' + pct(gc) + '%; its functions by their own time:');
-        f.rows.filter((r) => !special(r.key)).slice(0, TOP_FUNCS).forEach((r) => L('  ' + pct(r.ms) + '% ' + r.key));
+        L('this app: ' + Math.round((cpu.user + cpu.system) / (ms * 10)) + '% of one core (user ' + Math.round(cpu.user / (ms * 10)) +
+            '%, system ' + Math.round(cpu.system / (ms * 10)) + '%); its timers late ' + (lag.n ? Math.round(lag.sum / lag.n) : 0) + ' ms on average, ' + lag.max + ' ms at most');
     }
 }
 
-module.exports = { CpuReport, count, functions, shares };
+module.exports = { CpuReport, count, shares };
