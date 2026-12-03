@@ -18,6 +18,14 @@
  *   node logs_fw.js close   removes every rule tagged COMMENT (the unit's
  *                           ExecStopPost, however the watch ended)
  *
+ * While it watches it also takes the root snapshot again (logs_extra.js
+ * snapshot, into /run/waze-on-cluster-logs) each time the logs service asks
+ * for one: a file named SNAP_ASK in SAVED, made by the logs service before a
+ * save, removed here once the snapshot is in place (or failed), so a save
+ * carries the apps' logs as they are then, not as the Log page opened. The
+ * file is only looked for, never read; at most one snapshot at a time, each
+ * stopped after SNAP_MS.
+ *
  * The unit's firewall (firewalldz) drops what its input chain does not
  * accept; replies leave through its output chain's accept of established
  * connections. A unit without that table or chain gets nothing and is no
@@ -33,6 +41,11 @@ var IFACE = 'wlan_bridge';
 var PORT = 8475;
 var SAVED = process.env.WOC_LOGS_DIR || '/var/opt/waze-on-cluster/saved';
 var CHECK_MS = Number(process.env.WOC_FW_CHECK_MS) || 30000;
+var SNAP_ASK = '.snapshot-asked';
+var ASK_MS = Number(process.env.WOC_FW_ASK_MS) || 1000;
+var SNAP_MS = 60000;
+var path = require('path');
+var fs = require('fs');
 var RULE = ['iifname', '"' + IFACE + '"', 'tcp', 'dport', String(PORT), 'accept', 'comment', '"' + COMMENT + '"'];
 
 function execNft(args) {
@@ -93,15 +106,40 @@ function logsAlive() {
     });
 }
 
+/* Takes the snapshot again: cb(err). */
+function snapshotNow(cb) {
+    var cmd = process.env.WOC_SNAPSHOT_CMD ? [process.env.WOC_SNAPSHOT_CMD] : [process.execPath, path.join(__dirname, 'logs_extra.js'), 'snapshot'];
+    cp.execFile(cmd[0], cmd.slice(1), { timeout: SNAP_MS, maxBuffer: 1 << 20 }, function (err) { cb(err); });
+}
+
+/* Each ASK_MS: SNAP_ASK in dir there -> a snapshot, then the file removed.
+ * Returns a function that stops it. */
+function answerAsks(dir, log, take) {
+    take = take || snapshotNow;
+    var busy = false, ask = path.join(dir, SNAP_ASK);
+    var timer = setInterval(function () {
+        if (busy) return;
+        try { fs.lstatSync(ask); } catch (e) { return; }
+        busy = true;
+        take(function (err) {
+            if (err) log('snapshot: ' + err.message);
+            try { fs.unlinkSync(ask); } catch (e) { /* gone */ }
+            busy = false;
+        });
+    }, ASK_MS);
+    return function () { clearInterval(timer); };
+}
+
 /* The watch: resolves once its close is done, at SIGTERM (signals: process,
  * or another emitter of 'SIGTERM') or when alive() resolves false. At its
  * start the logs service is still queued behind this unit, so the first
  * check does not ask. */
-function watch(nft, log, signals, alive) {
+function watch(nft, log, signals, alive, asks) {
     signals = signals || process;
     alive = alive || logsAlive;
     log = log || function (line) { console.log('logs_fw: ' + line); };
     var timer = null, chain = Promise.resolve(), stopping = false, last = '', checks = 0, stop = null;
+    var stopAsks = (asks || answerAsks)(SAVED, log);
     function check() {
         var ask = checks++ > 0;
         chain = chain.then(function () { return stopping || !ask ? true : alive(); }).then(function (up) {
@@ -125,6 +163,7 @@ function watch(nft, log, signals, alive) {
             if (stopping) return;
             stopping = true;
             clearInterval(timer);
+            stopAsks();
             setImmediate(function () {
                 chain.then(function () { return close(nft); }).then(function () { log('rule removed'); },
                     function (err) { log(err.message); }).then(resolve);
@@ -151,4 +190,5 @@ if (require.main === module) {
     }
 }
 
-module.exports = { ensure: ensure, close: close, watch: watch, logsAlive: logsAlive, COMMENT: COMMENT, IFACE: IFACE, PORT: PORT };
+module.exports = { ensure: ensure, close: close, watch: watch, logsAlive: logsAlive, answerAsks: answerAsks, COMMENT: COMMENT, IFACE: IFACE, PORT: PORT,
+    SNAP_ASK: SNAP_ASK };

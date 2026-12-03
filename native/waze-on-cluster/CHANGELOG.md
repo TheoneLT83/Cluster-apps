@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.14.30
+
+- Save logs takes the apps' own logs (Cluster functions' CPU report among them), BMW's records and perf-open.txt
+  afresh at each save. Each save waits up to 30 s for the root helper to take them.
+
 ## 0.14.29
 
 robertnisipeanu/idrive-apps' 0.14.26:

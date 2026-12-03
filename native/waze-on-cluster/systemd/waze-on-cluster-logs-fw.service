@@ -24,7 +24,8 @@ RestartSec=10
 TimeoutStopSec=60
 Nice=10
 CPUQuota=50%
-MemoryLimit=64M
+# its watch and, at a save, the snapshot (a second node)
+MemoryLimit=128M
 TasksMax=8
 # No core dump goes to the crash handler, so a crash restarts this service
 # and never the head unit.

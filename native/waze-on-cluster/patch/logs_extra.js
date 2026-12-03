@@ -34,7 +34,8 @@
  *
  *   node logs_extra.js snapshot [dir]
  *       as root (waze-on-cluster-logs-fw.service before the logs service
- *       starts, or collect-logs.sh run by root): BMW's records under
+ *       starts and at each save it asks for, logs_fw.js, or collect-logs.sh
+ *       run by root): BMW's records under
  *       /var/opt/public, which only root reads, into dir (default SNAPSHOT,
  *       made group systemd-journal, mode 2750; files 0640; written into
  *       SNAPSHOT.new and renamed into place whole):

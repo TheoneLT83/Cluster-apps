@@ -10,6 +10,7 @@ var assert = require('assert'), fs = require('fs'), path = require('path'), cp =
 var tmp = require('./tmp.js');
 var EventEmitter = require('events');
 process.env.WOC_FW_CHECK_MS = '50';
+process.env.WOC_FW_ASK_MS = '20';
 var fw = require('../logs_fw.js');
 var gd = require('../group_dir.js');
 function delay(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -144,5 +145,26 @@ var RULE = 'iifname "wlan_bridge" tcp dport 8475 accept comment "waze-on-cluster
     assert.strictEqual(cp.spawnSync(process.execPath, [path.join(__dirname, '..', 'logs_fw.js'), 'open']).status, 2);
     cp.execFileSync('rm', ['-rf', dir]);
     console.log('ok   logs_fw.js close removes the tagged rule; an unknown action is refused');
+    /* the snapshot on the logs service's ask: taken, then the ask removed; one at a time; a failed one removes it too */
+    var sd = tmp.dir(), askF = path.join(sd, fw.SNAP_ASK), took = 0, finish = null, said = [];
+    var stopAsks = fw.answerAsks(sd, function (l) { said.push(l); }, function (cb) { took++; finish = cb; });
+    await delay(80);
+    assert.strictEqual(took, 0, 'nothing without an ask');
+    fs.writeFileSync(askF, '');
+    await delay(80);
+    assert.strictEqual(took, 1, 'taken once, not again while it runs');
+    assert(fs.existsSync(askF), 'the ask stays until the snapshot is in place');
+    finish(null);
+    assert(!fs.existsSync(askF), 'the ask removed once it is');
+    fs.writeFileSync(askF, '');
+    await delay(80);
+    finish(new Error('no room'));
+    assert(!fs.existsSync(askF) && said[0] === 'snapshot: no room', 'a failed snapshot: the ask removed, the log says why');
+    stopAsks();
+    fs.writeFileSync(askF, '');
+    await delay(80);
+    assert.strictEqual(took, 2, 'nothing once stopped');
+    cp.execFileSync('rm', ['-rf', sd]);
+    console.log('ok   the snapshot taken again at the logs service\'s ask, the ask removed after it');
     console.log('logs_fw: all passed');
 })().catch(function (e) { console.error('FAIL', e && e.stack); process.exit(1); });

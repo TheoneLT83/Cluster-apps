@@ -14,7 +14,10 @@
  *                  "archives":[{"name","size","mtime"}]}   (newest first)
  *                 on connect and on every change
  *
- * Save: with MIN_FREE free in DIR, collect-logs.sh -o DIR writes
+ * Save: first a fresh root snapshot (the apps' own logs, BMW's records):
+ * the file SNAP_ASK made in DIR, which logs_fw.js answers by taking it and
+ * removing the file; waited for at most SNAP_WAIT_MS (then the snapshot
+ * there is used). Then, with MIN_FREE free in DIR, collect-logs.sh -o DIR writes
  * woc-logs-<UTC>.tar.gz there. One larger than ARCHIVE_MAX is deleted; then
  * the oldest go until at most ARCHIVES are left, together at most TOTAL_MAX
  * bytes. One save at a time, at most one every SAVE_GAP_MS.
@@ -53,6 +56,8 @@ var IDLE_MS = Number(env.WOC_LOGS_IDLE_MS) || 10000;
 var POLL_MS = Number(env.WOC_LOGS_POLL_MS) || 5000;
 var SAVE_GAP_MS = Number(env.WOC_LOGS_SAVE_GAP_MS) || 10000;
 var SAVE_TIMEOUT_MS = Number(env.WOC_LOGS_SAVE_TIMEOUT_MS) || 120000;
+var SNAP_WAIT_MS = Number(env.WOC_LOGS_SNAP_WAIT_MS) || 30000;
+var SNAP_ASK = require('./logs_fw.js').SNAP_ASK;
 
 var ARCHIVES = 5;
 var TOTAL_MAX = 20 * 1024 * 1024;
@@ -312,23 +317,42 @@ function main() {
         broadcast();
         freeBytes(DIR, function (free) {
             if (free === null || free < MIN_FREE) { say('not saved: ' + (free === null ? 'free space unknown' : free + ' B free')); return finish('no-space'); }
-            run('/bin/sh', [COLLECT, '-o', DIR], SAVE_TIMEOUT_MS, function (err, out, stderr) {
-                var file = String(out || '').trim().split('\n').pop(), name = path.basename(file);
-                if (err || path.dirname(file) !== DIR || !NAME.test(name)) {
-                    say('save failed: ' + String(stderr || (err && err.message) || out).trim().slice(0, 200));
-                    return finish('failed');
-                }
-                var st = null;
-                try { st = fs.lstatSync(file); } catch (e) { /* gone */ }
-                if (!st || !st.isFile() || st.size > ARCHIVE_MAX) {
-                    try { fs.unlinkSync(file); } catch (e) { /* gone */ }
-                    say('not saved: ' + name + (st ? ' is ' + st.size + ' B' : ' is missing'));
-                    return finish(st ? 'too-large' : 'failed');
-                }
-                try { fs.chmodSync(file, 0o640); } catch (e) { /* the group reads it through the folder's mode */ }
-                say('saved ' + name + ' (' + Math.ceil(st.size / 1024) + ' KB)');
-                finish(null, name);
-            });
+            freshSnapshot(collect);
+        });
+    }
+    /* SNAP_ASK made, then cb once logs_fw.js removed it or SNAP_WAIT_MS passed */
+    function freshSnapshot(cb) {
+        var ask = path.join(DIR, SNAP_ASK), since = Date.now();
+        try { fs.writeFileSync(ask, ''); } catch (e) { say('snapshot not asked for: ' + e.message); return cb(); }
+        (function wait() {
+            var there = true;
+            try { fs.lstatSync(ask); } catch (e) { there = false; }
+            if (!there) return cb();
+            if (Date.now() - since >= SNAP_WAIT_MS) {
+                say('no fresh snapshot in ' + SNAP_WAIT_MS + ' ms: the one there is saved');
+                try { fs.unlinkSync(ask); } catch (e) { /* gone */ }
+                return cb();
+            }
+            setTimeout(wait, 250);
+        })();
+    }
+    function collect() {
+        run('/bin/sh', [COLLECT, '-o', DIR], SAVE_TIMEOUT_MS, function (err, out, stderr) {
+            var file = String(out || '').trim().split('\n').pop(), name = path.basename(file);
+            if (err || path.dirname(file) !== DIR || !NAME.test(name)) {
+                say('save failed: ' + String(stderr || (err && err.message) || out).trim().slice(0, 200));
+                return finish('failed');
+            }
+            var st = null;
+            try { st = fs.lstatSync(file); } catch (e) { /* gone */ }
+            if (!st || !st.isFile() || st.size > ARCHIVE_MAX) {
+                try { fs.unlinkSync(file); } catch (e) { /* gone */ }
+                say('not saved: ' + name + (st ? ' is ' + st.size + ' B' : ' is missing'));
+                return finish(st ? 'too-large' : 'failed');
+            }
+            try { fs.chmodSync(file, 0o640); } catch (e) { /* the group reads it through the folder's mode */ }
+            say('saved ' + name + ' (' + Math.ceil(st.size / 1024) + ' KB)');
+            finish(null, name);
         });
     }
 

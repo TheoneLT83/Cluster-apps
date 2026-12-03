@@ -6,7 +6,8 @@
  * socket, the archive caps, the free-space check, the page's token, Host,
  * method and traversal refusals and its limits, the download, requests in
  * absolute or malformed form, aborted downloads, a save that outlasts its
- * time, and the service stopping by itself. */
+ * time, the fresh snapshot asked for before each save, and the service
+ * stopping by itself. */
 var assert = require('assert'), fs = require('fs'), os = require('os'), net = require('net');
 var http = require('http'), path = require('path'), cp = require('child_process');
 var logs = require('../logs.js');
@@ -39,7 +40,7 @@ function start(name, extra) {
     var child = cp.spawn(process.execPath, [path.join(__dirname, '..', 'logs.js')], {
         env: Object.assign({}, process.env, { WOC_LOGS_DIR: dir, WOC_LOGS_SOCK: sock, WOC_LOGS_COLLECT: collect,
             WOC_LOGS_DF: df, WOC_LOGS_IFACE: LO, WOC_LOGS_PORT: '0', WOC_LOGS_IDLE_MS: '300',
-            WOC_LOGS_AFTER_SAVE_MS: '1500', WOC_LOGS_POLL_MS: '200', WOC_LOGS_SAVE_GAP_MS: '1' }, extra || {}),
+            WOC_LOGS_AFTER_SAVE_MS: '1500', WOC_LOGS_POLL_MS: '200', WOC_LOGS_SAVE_GAP_MS: '1', WOC_LOGS_SNAP_WAIT_MS: '100' }, extra || {}),
         stdio: ['ignore', 'pipe', 'inherit'] });
     var out = '';
     child.stdout.on('data', function (d) { out += d; });
@@ -287,6 +288,26 @@ function get(url, opts) {
     await until('no window', function () { return cold.exited; });
     assert.strictEqual(cold.exited.code, 0);
     console.log('ok   a start with no app: on for what is left of the last save\'s window, else it exits');
+
+    /* the fresh snapshot: asked for (logs_fw.js's file), the save waiting until it is taken; unanswered, saved after the wait */
+    var sn = start('snap', { WOC_LOGS_SNAP_WAIT_MS: '5000' }), ask = path.join(sn.dir, require('../logs_fw.js').SNAP_ASK);
+    var sa = await connect(sn.sock);
+    var runsBefore = fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').length : 0;
+    sa.send({ cmd: 'save' });
+    await until('the ask', function () { return fs.existsSync(ask); });
+    await delay(400);
+    assert.strictEqual(fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').length : 0, runsBefore, 'no collect before the snapshot');
+    var t1 = Date.now();
+    fs.unlinkSync(ask);
+    await until('saved after the snapshot', function () { return sa.state.saved && !sa.state.saving; });
+    assert(Date.now() - t1 < 2000, 'saved once the snapshot was taken');
+    sa.close();
+    var late = start('snap-late', { WOC_LOGS_SNAP_WAIT_MS: '300' }), la = await connect(late.sock);
+    la.send({ cmd: 'save' });
+    await until('saved without an answer', function () { return la.state.saved && !la.state.saving; });
+    assert(!fs.existsSync(path.join(late.dir, require('../logs_fw.js').SNAP_ASK)), 'the unanswered ask removed');
+    la.close();
+    console.log('ok   each save asks for a fresh snapshot and waits for it; unanswered, it saves the one there');
 
     cp.execFileSync('rm', ['-rf', tmp]);
     console.log('logs: all passed');
