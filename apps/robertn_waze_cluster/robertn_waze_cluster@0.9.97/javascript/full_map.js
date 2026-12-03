@@ -127,13 +127,11 @@ const COVER = { x: 0, y: 0, w: 1088, h: 480 };
 const COVER_FS = `#version 100
 precision mediump float;
 void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }`;
-// the top corners wide (clear of the dials' top numbers), the bottom ones tight (more map by Power %), a stepped bite
-// bottom left on the owner's red line (photo, 2026-12-03): from the speedometer's km/h up over BMW's speed limit sign
-// (bite2, cluster-render 0.9.2; an older one leaves it out), a step lower towards the info bar (bite); the map ends
-// close to the bites, faded over BITE_FEATHER (cluster-render 0.9.3; an older one fades them over MAP_FEATHER)
-const BITE_FEATHER = 12;
-const MAP_SHAPE = { radius: 700, radius_y: 278, radius_bottom: 280, radius_bottom_y: 250, bite_x: 474, bite_y: 548, bite_w: 210, bite_h: 132,
-    bite_radius: 24, bite2_x: 474, bite2_y: 512, bite2_w: 107, bite2_h: 168, bite_feather: BITE_FEATHER };
+// the top corners wide (clear of the dials' top numbers), the bottom ones tight (more map by Power %), the soft bite
+// round BMW's speed limit signs: the limit now, the next one just under the map's edge, and its distance beside it
+// (the owner's photos, 2026-12-03)
+const MAP_SHAPE = { radius: 700, radius_y: 278, radius_bottom: 280, radius_bottom_y: 250, bite_x: 498, bite_y: 520, bite_w: 230, bite_h: 160,
+    bite_radius: 40 };
 /* waze-on-cluster's settings that send a hosted map with less upload (its README, "Experimental"): asked of its patchd
  * (it owns features.conf) when the fullscreen map turns on, main.js. */
 const MAP_FEATURES = { always_packed: 1, hosted_vpp_scale: 1 };

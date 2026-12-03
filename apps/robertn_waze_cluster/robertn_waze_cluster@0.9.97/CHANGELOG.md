@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.97
+
+- Fullscreen map: the soft bite round BMW's speed limit signs again, a little higher and wider than before 0.9.96, so
+  the next sign is only just under the map's edge and its distance beside it shows.
+
 ## 0.9.96
 
 - Fullscreen map: the cut-out bottom left follows the owner's line: from the speedometer's km/h up over BMW's speed
