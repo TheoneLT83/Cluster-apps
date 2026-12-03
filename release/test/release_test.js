@@ -188,8 +188,9 @@ test('the Waze chain: app -> waze-on-cluster -> cluster-render and a hook-runnin
     assert.ok(app && tool && renderer, 'all three are releasable');
     assert.deepStrictEqual(app.mguHmi, ['ID7']);
     // the app draws on the Store's renderer, with the iDrive controller through the controller gate; Turn View's tool
-    // comes with it
-    assert.deepStrictEqual(Object.keys(app.requires), ['waze-on-cluster', 'mgu-render', 'mgu-inputgate', 'turn-view']);
+    // comes with it; the cluster renderer for the fullscreen map's shape
+    assert.deepStrictEqual(Object.keys(app.requires), ['cluster-render', 'waze-on-cluster', 'mgu-render', 'mgu-inputgate', 'turn-view']);
+    assert.ok(catalog.compareVersions(renderer.version, app.requires['cluster-render']) >= 0, 'the renderer meets the app\'s requirement');
     assert.ok(catalog.compareVersions(byId('turn-view').version, app.requires['turn-view']) >= 0, 'Turn View\'s tool meets it');
     assert.ok(catalog.compareVersions(tool.version, app.requires['waze-on-cluster']) >= 0,
         'the tool meets the app\'s requirement');
