@@ -1198,9 +1198,7 @@ mgu.run({
             if (cl) {
                 const items = panelItems(panelKinds()), ps = PANEL.panelSize(items), k = Math.min((RW - 80) / ps.w, 52 / ps.h);
                 const px = DRX + (RW - ps.w * k) / 2, pyy = py + (ph - ps.h * k) / 2;
-                PANEL.drawPanel({ roundRect: (a, b, w, h, r, c) => cv.roundRect(px + a * k, pyy + b * k, w * k, h * k, r * k, c),
-                    fillRect: (a, b, w, h, c) => cv.fillRect(px + a * k, pyy + b * k, w * k, h * k, c),
-                    text: (s2, a, b, sz, c, o) => cv.text(s2, px + a * k, pyy + b * k, sz * k, c, o) }, 0, 0, items);
+                PANEL.drawPanel(PANEL.scaled(cv, px, pyy, k), 0, 0, items);
             } else {
                 const items = dataNow(true), dw = Math.min(RW - 80, 420);
                 if (items.length) drawData(cv, DRX + (RW - dw) / 2, py + (ph - HUD_ROW_H) / 2, dw, items, 1);

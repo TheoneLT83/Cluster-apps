@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.89
+
+- Display page: opens again. Its preview of the info bar stopped it opening in 0.9.88.
+
 ## 0.9.88
 
 - Fullscreen map, Power and torque: BMW's sport-display style: two crescents curved like ")", torque on the left and

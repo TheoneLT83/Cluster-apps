@@ -119,6 +119,20 @@ function drawLabel(cv, cx, y, w, label) {
 }
 const splitUnit = (text) => { const m = /^(.*?)%$/.exec(text); return m ? [m[1], '%'] : [text, '']; };
 
+/* cv as drawn into at (x, y), k times the size: the info bar drawn smaller on the app's own screen (the Display page's
+ * preview). Every drawing call drawPanel makes. */
+function scaled(cv, x, y, k) {
+    const X = (a) => x + a * k, Y = (b) => y + b * k;
+    return {
+        fillRect: (a, b, w, h, c) => cv.fillRect(X(a), Y(b), w * k, h * k, c),
+        roundRect: (a, b, w, h, r, c) => cv.roundRect(X(a), Y(b), w * k, h * k, r * k, c),
+        strokeRoundRect: (a, b, w, h, r, lw, c) => cv.strokeRoundRect(X(a), Y(b), w * k, h * k, r * k, Math.max(1, lw * k), c),
+        triangle: (pts, c) => cv.triangle(pts.map(([a, b]) => [X(a), Y(b)]), c),
+        text: (str, a, b, size, c, o) => cv.text(str, X(a), Y(b), size * k, c, o) / k,
+        textWidth: (str, size, o) => cv.textWidth(str, size * k, o) / k,
+    };
+}
+
 function drawPanel(cv, x, y, items) {
     const s = panelSize(items);
     cv.roundRect(x, y, s.w, s.h, s.h / 2, PILL);
@@ -161,4 +175,4 @@ function drawPanel(cv, x, y, items) {
     return s;
 }
 
-module.exports = { GAUGE_W, RED, WHITE, YELLOW, warnParts, partsWidth, drawParts, drawPanel, panelSize, panelRect, drawBar, TARGET, COLD_C, AMBER_KW, MAX_OUT: MAX_OUT_DEFAULT, MAX_IN: MAX_IN_DEFAULT, BLUE, GREEN, AMBER, PURPLE, withAlpha };
+module.exports = { scaled, GAUGE_W, RED, WHITE, YELLOW, warnParts, partsWidth, drawParts, drawPanel, panelSize, panelRect, drawBar, TARGET, COLD_C, AMBER_KW, MAX_OUT: MAX_OUT_DEFAULT, MAX_IN: MAX_IN_DEFAULT, BLUE, GREEN, AMBER, PURPLE, withAlpha };

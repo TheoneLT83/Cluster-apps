@@ -32,6 +32,16 @@ const lit = (cv) => { let n = 0; for (let i = 3; i < cv.d.length; i += 4) if (cv
     ok(lit(cv) > s.w * s.h * 0.5, 'drawn with ' + kw + ' kW');
 });
 ok(P.panelSize([{ kind: 'value', label: 'OIL', text: '90°' }]).w < P.panelSize(items).w, 'narrower with fewer items');
+// the Display page's preview: every item drawn smaller through scaled(), which has every call drawPanel makes
+{
+    const all = [{ kind: 'power', kw: 18 }, { kind: 'gauge', text: '4200', unit: 'rpm', frac: 0.5, amberFrom: 0.6, redFrom: 0.75 },
+        { kind: 'value', label: 'OIL', text: '48°', cold: true, warming: true }, { kind: 'value', label: 'COOLANT', text: '120°', hot: true, pulse: true },
+        { kind: 'tyres', bar: { FL: 2.4, FR: 2.4, RL: 2.1, RR: 2.4 }, low: ['RL'] }];
+    const s = P.panelSize(all), cv = new Canvas(Math.ceil(s.w * 0.6) + 20, Math.ceil(s.h * 0.6) + 20).clear([0, 0, 0, 0]);
+    P.drawPanel(P.scaled(cv, 10, 10, 0.6), 0, 0, all);
+    ok(lit(cv) > s.w * s.h * 0.36 * 0.5, 'the preview drawn, smaller');
+    P.drawPanel(P.scaled(cv, 10, 10, 0.6), 0, 0, [{ kind: 'tyrewarn', label: 'Low tyre pressure', wheels: [['RL', 2.1]] }]);
+}
 // a gauge (engine speed, boost) as wide as the power's cell, its dashes lit to frac, red past redFrom
 {
     const g = { kind: 'gauge', text: '6600', unit: 'rpm', frac: 0.85, amberFrom: 0.6, redFrom: 0.75 };
