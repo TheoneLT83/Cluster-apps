@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.14.31
+
+- The map on the cluster at 24 pictures a second, not the phone's 30 (target_fps, picture_fps): a fifth less work
+  for this tool and the cluster renderer while the map moves.
+
 ## 0.14.30
 
 - Save logs takes the apps' own logs (Cluster functions' CPU report among them), BMW's records and perf-open.txt
