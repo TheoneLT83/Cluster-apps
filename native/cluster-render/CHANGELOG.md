@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.1
+
+robertnisipeanu/idrive-apps' 0.8.22: on iDrive 7, the map on the cluster steps aside while the cluster shows BMW's assisted driving view (cruise control, Driving Assistant), as BMW's own map does, and comes back 1.5 s after the view goes. Numbered above his 0.8.22, so the Store installs this repository's renderer over his.
+
 ## 0.9.0
 
 Numbered above robertnisipeanu/idrive-apps' 0.8.21, so the Store installs this repository's renderer (shaped, faded hosts) over his on every car.

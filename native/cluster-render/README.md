@@ -170,7 +170,11 @@ Every client's layers on a target are drawn in that target's scene.
   with `yield` 0 keeps it shown over them. `hud_yield_slots = 0x321,0x322`
   also gives way to calls and other pop-ups. `panel_yield_slots = 0x202`
   (the default conf) does the same on `panel` for the cluster's media and
-  call pop-ups, so a layout over the panel does not hide them.
+  call pop-ups, so a layout over the panel does not hide them. `map` gives
+  way the same way while the cluster shows BMW's assisted driving view (slot
+  0x111), as the stock map does, and comes back `map_yield_ms` (1500) after
+  it goes; `map_yield_slots =` (empty) in the local conf keeps it shown under
+  the view.
 - **Guide hold** (iDrive 7, `guide_hold = 1`, the default). While `map` is
   shown and the stock HMI's CarPlay turn box (content 0x01000310) is in its
   slot (0x105 or 0x103, found by itself with `guide_slots = auto`), the
