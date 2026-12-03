@@ -59,6 +59,8 @@ async function background(bg) {
     let someipBuilders = null;
     try { someipBuilders = require('oap-sdk').someipBuilders; } catch (e) { say('no SOME/IP builders:', e); }
     const rec = recorder.create({ someipBuilders, log: say, settings, saveSettings });
+    // the cameras given back before the app exits (else BMW's own camera views can find the unit still in DR mode)
+    mgu.onShutdown(() => rec.release());
     const player = new Player({ log: say });
     const speed = { kmh: null };
     player.on('up', () => { rec.tool = { up: true, full: player.full }; });

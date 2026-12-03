@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.18
+
+- The cameras asked of the car's camera unit are given back when the head unit shuts the app down (an update, the
+  car switching off), before the app exits, so BMW's own camera views do not find the unit still in DR mode.
+
 ## 1.0.17
 
 - The kit's demo car data runs only while demo is on (Cluster functions 0.9.77); nothing changes here.
