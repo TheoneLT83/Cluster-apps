@@ -22,8 +22,9 @@
  * and nothing else), the camera given back at once. Anything else -> 'refused' with the ECU's state in the text (the
  * ECU still starting, a parking view, no camera service, no view given). 1.1.0 said 'nofront' when the front view
  * did not come or the service was missing: wrong on a BMW XM with cameras (2026-11-12). No more asks until the file
- * goes and comes again (still read: another app may get it on). A parking view taking the cameras shows as
- * camcluster's `video stalled`, the try cap keeps us from fighting it. Not fresh for 15 s (or the file missing): the
+ * goes and comes again (still read: another app may get it on), or the ECU, not ready after the tries, is ready
+ * again. A parking view (reverse, the automatic camera) asks nothing and gives our claim back while it shows; asked
+ * anew once it ends. Not fresh for 15 s (or the file missing): the
  * period ends, attached -> clientDetach ('released', then 'idle'). release() (app shutdown): clientDetach when
  * attached.
  *
@@ -179,10 +180,22 @@ function create(o) {
             const ss = both.filter((x) => x && typeof x === 'object'), s = ss[0], by = camCookie !== null ? '' : ', by another app';
             // no state read yet (the camera service still connecting): read again in 1 s before asking anything
             if (!ss.length && !p.waited) { p.waited = true; schedule(1000); return null; }
+            const watch = side ? SIDE_WATCH_MS : undefined;
+            // a parking view (the reverse camera's) has the cameras: nothing asked and our claim given back, so it
+            // has them alone; asked anew once it ends
+            if (ss.some(parking)) {
+                p.tries = 0; p.fb = 0; p.reclaimedAt = null;
+                set('refused', 'a parking view has the cameras');
+                return camRelease().then(() => { if (period === p) schedule(watch); });
+            }
+            // the cameras ready again after they were not: asked anew
+            if (p.notReady && !notReady(s)) { p.notReady = false; p.tries = 0; p.fb = 0; p.reclaimedAt = null; }
             if (side) {                                     // a side camera alone: no fall-backs
                 const name = side === SIDE.left ? 'left' : 'right';
                 if (ss.some((x) => drView(x) === side)) { set('on', `${name} camera on${by}`); schedule(SIDE_WATCH_MS); return null; }
                 if (p.tries < TRIES) return ask(side);
+                // the ECU not ready (still starting, or its camera service gone): no claims made anew meanwhile
+                if (notReady(s)) { p.notReady = true; set('refused', 'the cameras are not ready'); schedule(watch); return null; }
                 // not given: the claim given back and made anew (the ECU restarted, or ignores it)
                 if (!p.reclaimedAt || now() - p.reclaimedAt >= RECLAIM_MS) {
                     p.reclaimedAt = now(); p.tries = 0;
@@ -199,8 +212,7 @@ function create(o) {
             if (p.rearOnly) { set('rearonly', 'rear camera only'); schedule(); return null; }    // holds for the period (camera given back)
             const rear = ss.some((x) => drView(x) === REAR);
             if (!px.icam) set('refused', /^ERR/.test(link.icam || '') ? 'no camera service' : 'camera service not there yet');
-            else if (notReady(s)) set('refused', 'the cameras are not ready');
-            else if (parking(s)) set('refused', 'a parking view has the cameras');
+            else if (notReady(s)) { p.notReady = true; set('refused', 'the cameras are not ready'); }
             else if (p.fb < FALLBACK.length) {
                 if (FALLBACK[p.fb] === REAR) p.rearBefore = rear;   // the rear view already there: not ours, no proof
                 return ask(FALLBACK[p.fb++]);

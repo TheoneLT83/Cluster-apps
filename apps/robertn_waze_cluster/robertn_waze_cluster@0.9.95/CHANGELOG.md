@@ -7,6 +7,10 @@
 - Turn View and Side view: the camera asked of the car's camera unit is given back when the head unit shuts the app
   down (an update, too much memory, the car switching off), before the app exits, so BMW's own camera views do not find
   the unit still in Turn View's view ("Camera failure").
+- Turn View and Side view: while a parking view shows (reverse, the automatic camera) nothing is asked of the camera
+  unit and Cluster functions' claim on it is given back; the side or front camera is asked again once the parking view
+  ends. While the camera unit is not ready (still starting, or its camera service gone) Side view asks three times and
+  then waits for it, instead of claiming the camera anew every 10 seconds.
 
 ## 0.9.94
 

@@ -97,7 +97,45 @@ const cam = create({ someipBuilders: { buildAndInitTypedProxy: (n) => (/XView3D/
     assert(attaches === 2 && detached.indexOf(51) >= 0 && asked5.length >= 6 && !cam5.sideOn(), 'claimed anew after 3 tries: ' + JSON.stringify([attaches, detached, asked5]));
     assert(fs.readFileSync(path.join(dir, 'cookie5'), 'utf8') === '52', 'the new claim kept for the next start');
     console.log('ok   a stopped copy\'s claim given back; the left camera never given: the camera claimed anew, the new claim kept');
+    // reverse (a parking view) while Side view wants the right camera: nothing asked, our claim given back; asked
+    // once the parking view ends
+    const asked6 = [], detached6 = [];
+    let s6 = { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 1 };
+    const icam6 = { currentState: { getValue: () => s6 }, changeState: (a) => { asked6.push(a.desiredState.perspective); s6 = { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: a.desiredState.perspective }; return Promise.resolve(); },
+        clientAttach: () => Promise.resolve({ cookie: 60 }), clientDetach: (a) => { detached6.push(a.cookie); return Promise.resolve(); } };
+    const cam6 = create({ someipBuilders: { buildAndInitTypedProxy: (n) => (/ICAM2Proxy/.test(n) ? Promise.resolve(icam6) : Promise.reject(new Error('no'))) },
+        showingFile: file, cookieFile: null, now: () => t, setTimer });
+    cam6.start();
+    cam6.side('right');
+    for (let i = 0; i < 30; i++) { run(100); await new Promise((r) => setImmediate(r)); }
+    assert(cam6.sideOn() && asked6.length === 1, 'the right camera on: ' + JSON.stringify(asked6));
+    s6 = { application: 'TOPREARVIEW', mode: 'AUTOMATIC_CAMERA', perspective: 0 };
+    for (let i = 0; i < 100; i++) { run(100); await new Promise((r) => setImmediate(r)); }
+    assert(asked6.length === 1 && detached6[0] === 60 && cam6.status().state === 'refused' && !cam6.status().attached,
+        'nothing asked in reverse, the claim given back: ' + JSON.stringify([asked6, detached6, cam6.status()]));
+    console.log('ok   reverse (a parking view): Side view asks nothing and gives the camera back');
+    s6 = { application: 'DR_STANDBY', mode: 'MODE_MOSAIK', perspective: 7 };
+    for (let i = 0; i < 30; i++) { run(100); await new Promise((r) => setImmediate(r)); }
+    assert(asked6.length === 2 && asked6[1] === 4 && cam6.sideOn(), 'asked again after reverse: ' + JSON.stringify(asked6));
+    console.log('ok   the parking view over: the right camera asked again');
+    // the ECU not ready (SIGNAL_UNFILLED, its camera service gone): 3 tries, then no claims made anew; asked again
+    // once it is ready
+    const asked7 = [];
+    let attaches7 = 0, s7 = { application: 'SIGNAL_UNFILLED', mode: 'SIGNAL_UNFILLED', perspective: 255 };
+    const icam7 = { currentState: { getValue: () => s7 }, changeState: (a) => { asked7.push(a.desiredState.perspective); if (s7.perspective !== 255) s7 = { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: a.desiredState.perspective }; return Promise.resolve(); },
+        clientAttach: () => Promise.resolve({ cookie: 70 + ++attaches7 }), clientDetach: () => Promise.resolve() };
+    const cam7 = create({ someipBuilders: { buildAndInitTypedProxy: (n) => (/ICAM2Proxy/.test(n) ? Promise.resolve(icam7) : Promise.reject(new Error('no'))) },
+        showingFile: file, cookieFile: null, now: () => t, setTimer });
+    cam7.start();
+    cam7.side('left');
+    for (let i = 0; i < 600; i++) { run(100); await new Promise((r) => setImmediate(r)); }
+    assert(asked7.length === 3 && attaches7 === 1 && /not ready/.test(cam7.status().text), 'not ready: 3 tries, one claim: ' + JSON.stringify([asked7, attaches7, cam7.status()]));
+    console.log('ok   the cameras not ready: 3 tries in a minute and no claim made anew');
+    s7 = { application: 'DR_STANDBY', mode: 'MODE_MOSAIK', perspective: 7 };
+    for (let i = 0; i < 20; i++) { run(100); await new Promise((r) => setImmediate(r)); }
+    assert(asked7.length === 4 && asked7[3] === 3 && cam7.sideOn(), 'asked once ready: ' + JSON.stringify(asked7));
+    console.log('ok   the cameras ready again: the left camera asked');
     fs.rmSync(dir, { recursive: true, force: true });
-    console.log('camreq: 6 checks pass');
+    console.log('camreq: 10 checks pass');
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
