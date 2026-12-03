@@ -884,7 +884,7 @@ async function background(bg) {
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
     const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps() });
-    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn) };
+    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn) };
 }
 
 mgu.run({
@@ -893,7 +893,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings } = ctx;
         const b = ctx.background || await background(ctx);
-        const { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
+        const { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
         let page = 0, version = 0, drawn = -1, blink = true, phone = 'carplay';
         // the kit's header and Settings tab in the display language too
         const changed = () => {

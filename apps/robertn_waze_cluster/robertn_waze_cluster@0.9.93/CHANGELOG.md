@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.93
+
+- The Display page opens again (it stopped at the green light's line about the camera codes).
+
 ## 0.9.92
 
 - Road page: level crossings (a gate where they have barriers, a locomotive where they have none) and a roundabout
