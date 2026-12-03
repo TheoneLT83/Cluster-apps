@@ -150,5 +150,21 @@ const ok = (c, m) => { checks += 1; assert(c, m); };
     if (process.argv[2]) fs.writeFileSync(process.argv[2], px);
     road.close();
     ok(!road.isOpen, 'closed');
+    // the map: the nearest squares round the car that are missing, once a square; opened again, only what is missing
+    {
+        const have = new Set(), asked = [];
+        const page = new RoadPage({ signals, log: { info() {}, warn() {} } });
+        page.maps = { store: { has: (k) => have.has(k) }, down: { pending: () => 0, add: (keys) => { asked.push(keys.slice()); keys.forEach((k) => have.add(k)); } } };
+        page.around = ''; page._nearest('1100_480');
+        ok(asked.length === 1 && asked[0].length === 12 && asked[0][0] === '1100_480', 'the car\'s square first, the 12 nearest');
+        page._nearest('1100_480');
+        ok(asked.length === 1, 'the same square: nothing asked again');
+        page.around = ''; page._nearest('1100_480');
+        ok(asked.length === 1, 'the page opened again with all 12 on the head unit: nothing fetched');
+        have.delete('1100_481'); page.around = ''; page._nearest('1100_480');
+        ok(asked.length === 2 && asked[1].join() === '1100_481', 'only the missing one: ' + asked[1]);
+        page._nearest('1100_481');
+        ok(asked.length === 3 && asked[2].length < 12, 'another square: its nearest not there yet (' + asked[2].length + ')');
+    }
     console.log('road: ' + checks + ' checks pass');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

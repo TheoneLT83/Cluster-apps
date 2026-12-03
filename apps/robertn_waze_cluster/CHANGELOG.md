@@ -5,6 +5,8 @@
 ## 0.9.89
 
 - Display page: opens again. Its preview of the info bar stopped it opening in 0.9.88.
+- Road page map: the 12 squares nearest the car are kept; the page opened again fetches only those missing (not 12
+  more further out each time), and the car entering another square tops up its nearest 12.
 - Fullscreen map: the map leaves out BMW's speed limit signs at the bottom, the next limit and its distance too
   (a wider, rounded cut-out).
 - Power and torque: the peak's mark holds 3 s, then follows the value again. The scales go to 400 (power) and 640

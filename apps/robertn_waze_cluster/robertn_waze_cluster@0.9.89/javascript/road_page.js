@@ -9,8 +9,10 @@
  * roads, traffic lights and stop signs along the road the car is on, worked out from the car's own position
  * (road_position.js) and that map; the map's lanes are the road drawn, the camera overriding them where it is sure.
  * Squares are fetched only while mapOnline() is true (the setting Allow map downloads for Road page), and only while
- * the page is open: the squares round the car once its position is known (the nearest AROUND not on the head unit),
- * then, while driving, those the road leads into; at most one at a time, a pause between two. A line at the bottom
+ * the page is open: the NEAREST squares round the car (its own first) that are not on the head unit yet, once its
+ * position is known and again whenever it enters another square; while driving, those the road leads into; at most one
+ * at a time, a pause between two. Squares on the head unit are kept, so a page opened again fetches only what is
+ * missing. A line at the bottom
  * says how a download goes. With the page closed nothing runs.
  *
  *   const road = new RoadPage({ signals, log, codes, dataDir, mapOnline, mapFetch });
@@ -25,8 +27,9 @@ const { Steady } = require('./road_steady.js');
 const { Place, speedOf } = require('./road_ahead.js');
 const { Maps } = require('./road_maps.js');
 const { Position } = require('./road_position.js');
+const osm = require('./road_osm.js');
 
-const TICK_MS = 1000;
+const TICK_MS = 1000, NEAREST = 12;
 
 class RoadPage {
     constructor(o) {
@@ -67,10 +70,10 @@ class RoadPage {
         });
         const get = (k) => (k === 'mapOnline' || k === 'mapFetch' ? this.mapOnline() === true : undefined);
         this.maps = new Maps({ dir: this.dataDir, get, log: this.log });
-        this.around = false;   // the squares round the car asked for, this time the page is open
+        this.around = '';   // the square the car was in when its nearest were last asked for
         this.ticking = setInterval(() => {
             const now = Date.now(), road = this._road(now), pos = this._spot(now);
-            if (!this.around && pos && this.mapOnline() === true) { this.around = true; this._careful(() => this.maps.press(road, pos), null); }
+            if (pos && this.mapOnline() === true) this._careful(() => this._nearest(osm.keyOf(pos.lat, pos.lon)), null);
             this._careful(() => this.maps.tick(road, pos), null);
         }, TICK_MS);
         c.start().then(() => {
@@ -85,6 +88,14 @@ class RoadPage {
         this.collector.stop();
         this._careful(() => this.maps.stop(), null);
         this.collector = this.maps = this.where = null;
+    }
+
+    /* the NEAREST squares round the car's square that are not on the head unit, asked for once each time it enters one */
+    _nearest(key) {
+        if (key === this.around) return;
+        this.around = key;
+        const missing = osm.around(key, NEAREST).filter((k) => !this.maps.store.has(k));
+        if (missing.length) this.maps.down.add(missing, !this.maps.down.pending());
     }
 
     _spot(now) { return this._careful(() => this.where.best(now), null); }
