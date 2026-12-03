@@ -3,7 +3,7 @@
 // Copyright (C) 2026 Robert Nisipeanu
 'use strict';
 /* logs — saves log archives and serves them to a phone on the car's
- * hotspot. waze-on-cluster-logs.service runs it as a dynamic user in the
+ * hotspot, or on the phone's hotspot the car joined. waze-on-cluster-logs.service runs it as a dynamic user in the
  * systemd-journal group when the app connects to its socket
  * (waze-on-cluster-logs.socket, group tm_oap_app).
  *
@@ -22,7 +22,10 @@
  * the oldest go until at most ARCHIVES are left, together at most TOTAL_MAX
  * bytes. One save at a time, at most one every SAVE_GAP_MS.
  *
- * Page: http on IFACE's IPv4 address (looked up every POLL_MS) at PORT.
+ * Page: http at PORT on the IPv4 address of JOINED (wlan0: the car joined a
+ * Wi-Fi, the phone's hotspot, so the phone reaches it there; a phone on the
+ * car's hotspot reaches it too) or else of IFACE (wlan_bridge, the car's
+ * hotspot), looked up every POLL_MS. WOC_LOGS_IFACE names one interface instead.
  * GET or HEAD /<token>/ lists the archives and /<token>/<name> sends one;
  * anything else is 404. The token is 128 random bits, new at each start, in
  * the url only. A request naming another Host than the address gets 421.
@@ -49,7 +52,7 @@ var DIR = env.WOC_LOGS_DIR || '/var/opt/waze-on-cluster/saved';
 var SOCK = env.WOC_LOGS_SOCK || '/dev/shm/waze-on-cluster/logs.sock';
 var COLLECT = env.WOC_LOGS_COLLECT || '/var/opt/waze-on-cluster/current/collect-logs.sh';
 var DF = env.WOC_LOGS_DF || 'df';
-var IFACE = env.WOC_LOGS_IFACE || require('./logs_fw.js').IFACE;
+var IFACES = env.WOC_LOGS_IFACE ? [env.WOC_LOGS_IFACE] : [require('./logs_fw.js').JOINED, require('./logs_fw.js').IFACE];
 var PORT = env.WOC_LOGS_PORT !== undefined ? Number(env.WOC_LOGS_PORT) : require('./logs_fw.js').PORT;
 var AFTER_SAVE_MS = Number(env.WOC_LOGS_AFTER_SAVE_MS) || 15 * 60000;
 var IDLE_MS = Number(env.WOC_LOGS_IDLE_MS) || 10000;
@@ -189,7 +192,7 @@ Web.prototype.at = function (addr) {
     if (addr === this.addr && (this.server || !addr)) return;
     this.stop();
     this.addr = addr;
-    if (!addr) { say('no address on ' + IFACE); return; }
+    if (!addr) { say('no address on ' + IFACES.join(' or ')); return; }
     var server = http.createServer(function (req, res) {
         try {
             self.handle(req, res);
@@ -395,8 +398,9 @@ function main() {
         if (idleSince === null) idleSince = now;
         if (now - idleSince >= IDLE_MS) quit();
     }
-    web.at(ifaceAddr(IFACE));
-    setInterval(function () { web.at(ifaceAddr(IFACE)); }, POLL_MS);
+    var where = function () { return IFACES.map(ifaceAddr).filter(Boolean)[0] || null; };
+    web.at(where());
+    setInterval(function () { web.at(where()); }, POLL_MS);
     setInterval(tick, Math.min(1000, IDLE_MS));
     process.on('SIGTERM', quit);
     process.on('SIGINT', quit);

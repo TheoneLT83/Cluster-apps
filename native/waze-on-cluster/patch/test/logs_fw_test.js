@@ -44,7 +44,7 @@ function fakeNft(chain) {
     return nft;
 }
 
-var RULE = 'iifname "wlan_bridge" tcp dport 8475 accept comment "waze-on-cluster-logs"';
+var RULE = 'iifname { "wlan_bridge", "wlan0" } tcp dport 8475 accept comment "waze-on-cluster-logs"';
 
 (async function () {
     var chain = [{ handle: 5, text: 'ct state established,related accept' },

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 'use strict';
-/* logs_fw — the firewall rule that lets a phone on the car's hotspot reach
- * the logs page. waze-on-cluster-logs-fw.service runs it as root for as long
+/* logs_fw — the firewall rule that lets a phone reach the logs page: on the
+ * car's hotspot (wlan_bridge), or the phone's hotspot (or any Wi-Fi) the car
+ * joined (wlan0). waze-on-cluster-logs-fw.service runs it as root for as long
  * as waze-on-cluster-logs.service runs.
  *
  *   node logs_fw.js prepare makes the archives' folder (SAVED, group
@@ -14,7 +15,7 @@
  *                           check from the second on finds the logs service
  *                           neither active nor starting (its start limit
  *                           refused it): then removes it and exits 0:
- *                           iifname "wlan_bridge" tcp dport 8475 accept comment "waze-on-cluster-logs"
+ *                           iifname { "wlan_bridge", "wlan0" } tcp dport 8475 accept comment "waze-on-cluster-logs"
  *   node logs_fw.js close   removes every rule tagged COMMENT (the unit's
  *                           ExecStopPost, however the watch ended)
  *
@@ -38,6 +39,7 @@ var cp = require('child_process');
 
 var COMMENT = 'waze-on-cluster-logs';
 var IFACE = 'wlan_bridge';
+var JOINED = 'wlan0';           // the car's Wi-Fi station: the phone's hotspot it joined
 var PORT = 8475;
 var SAVED = process.env.WOC_LOGS_DIR || '/var/opt/waze-on-cluster/saved';
 var CHECK_MS = Number(process.env.WOC_FW_CHECK_MS) || 30000;
@@ -46,7 +48,7 @@ var ASK_MS = Number(process.env.WOC_FW_ASK_MS) || 1000;
 var SNAP_MS = 60000;
 var path = require('path');
 var fs = require('fs');
-var RULE = ['iifname', '"' + IFACE + '"', 'tcp', 'dport', String(PORT), 'accept', 'comment', '"' + COMMENT + '"'];
+var RULE = ['iifname', '{', '"' + IFACE + '",', '"' + JOINED + '"', '}', 'tcp', 'dport', String(PORT), 'accept', 'comment', '"' + COMMENT + '"'];
 
 function execNft(args) {
     return new Promise(function (resolve, reject) {
@@ -190,5 +192,5 @@ if (require.main === module) {
     }
 }
 
-module.exports = { ensure: ensure, close: close, watch: watch, logsAlive: logsAlive, answerAsks: answerAsks, COMMENT: COMMENT, IFACE: IFACE, PORT: PORT,
+module.exports = { ensure: ensure, close: close, watch: watch, logsAlive: logsAlive, answerAsks: answerAsks, COMMENT: COMMENT, IFACE: IFACE, JOINED: JOINED, PORT: PORT,
     SNAP_ASK: SNAP_ASK };
