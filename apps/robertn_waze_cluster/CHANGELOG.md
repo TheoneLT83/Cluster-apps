@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Green light alert, from the front camera: the light in front of the car is the one shown, picked by where the
+  camera sees each light (nearest the car's line, a plain light before a turn arrow, none of a cross street's);
+  where the Road page's map is downloaded, a camera light counts only where the map has a traffic light ahead (no
+  more lamps or signs taken for a light). The camera's colour codes are learned on the car (Camera codes: learned on
+  the car, the default): its green and red from the light the car moves off at, twice; until then green 3 as before.
+  Ideas from Raslin777's Road Sight and giuseppesalatino-boop's driving-assistant (both MIT).
+
 ## 0.9.90
 
 - Road page: Raslin777's Road Sight 0.9.6. Vehicles as 3D models (a body with wheel arches, a glass cabin, wheels with

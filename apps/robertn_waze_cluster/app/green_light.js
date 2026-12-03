@@ -8,18 +8,27 @@
  *   - TrafficSignDisplayControl.displayForesight, what BMW's own driver assistance shows: dispForesightEvent
  *     AMPEL_ROT (red), AMPEL_ROT_GELB (red and yellow), AMPEL_GELB (yellow), AMPEL_GRUEN... (green). On cars and
  *     countries where BMW shows traffic lights.
- *   - TrafficLightRecognitionFrontCameraLegacy.RecognitionTrafficLightCamera, the camera's own light objects. Its
- *     trafficLightColor codes are not documented and differ from car to car, so the car's set is a setting (codes()):
- *     'a' (default): RAW_GREEN (3) green, RAW_OFF (0) and RAW_NONE (15) no light (a car with a steady red as 2 or 1);
- *     'b': 2 green, 0 red, RAW_NONE (15) no light (a G12's, matched on the car by Raslin777's Road Sight).
- *     Any other lit code shows as red, not yellow: a car's true yellow / red+yellow comes from the foresight source
- *     above. Each code seen is logged once and listed by seen().
- *     A camera light counts only while the car is slow, once the same colour came
- *     again CAM_CONFIRM_MS or more after its first report (a glint, a car's lamp far ahead, is gone by then), and for
- *     CAM_KEEP_MS after its last report; none until the car has driven since start (a parked car's camera, just
- *     started, reports lights that are not there).
- * Values come as numbers, enum names or { value } objects (num()). The camera numbers a light anew as it tracks it,
- * so any light counts, not only the same trafficLightID.
+ *   - TrafficLightRecognitionFrontCameraLegacy.RecognitionTrafficLightCamera, the camera's own light objects, one
+ *     report for each light in view (other lanes', turn arrows, the cross street's), each with its trafficLightID,
+ *     its place (trafficLightPositionX ahead, Y to the left, metres) and whether it is an arrow. The light ahead is
+ *     the one nearest the car's line among those reported within OBJECT_MS (ahead()): a plain light before an arrow,
+ *     none more than ASIDE_M beside the car's line. Where the camera sends no usable place, the light ahead is the
+ *     last one reported, a green kept for CAM_MIX_MS against the others.
+ *     Its trafficLightColor codes are not documented and differ from car to car, so the car's set is a setting
+ *     (codes()): 'auto' (default): learned on the car (learn()), CODES.a until then; 'a': RAW_GREEN (3) green, RAW_OFF
+ *     (0) and RAW_NONE (15) no light; 'b': 2 green, 0 red, RAW_NONE (15) no light (a G12's, matched on the car by
+ *     Raslin777's Road Sight). Any other lit code shows as red, a learned red and yellow as that. Each code seen is logged
+ *     once and listed by seen().
+ *     A camera light counts only while the car is slow, where the downloaded map (light_map.js) has a light ahead or
+ *     has no word on it, once the same colour came again CAM_CONFIRM_MS or more after its first report (a glint, a
+ *     car's lamp far ahead, is gone by then), and for CAM_KEEP_MS after its last report; none until the car has driven
+ *     since start (a parked car's camera, just started, reports lights that are not there).
+ *
+ * Learning the codes (learn()): when the car moves off after standing at a light, the light ahead's code then is its
+ * green and the code it showed while the car stood (STOOD_MS or longer) its red; a code between the two shown at most
+ * BETWEEN_MS is its red and yellow. A code is taken once it has been seen so VOTES times more than any other, and kept
+ * (o.learned) from start to start.
+ * Values come as numbers, enum names or { value } objects (num()).
  *
  * Shown only while the car's speed is known and at most SLOW_KMH: the last light seen, within RED_KEEP_MS (a camera light CAM_KEEP_MS), unless the
  * car drove on (over SLOW_KMH for PASSED_MS) after it. A green within RED_KEEP_MS of a red: "GO" and the gong for
@@ -41,7 +50,16 @@ const RAW_OFF = 0, RAW_GREEN = 3, RAW_NONE = 15;
 const CODES = { a: { green: RAW_GREEN, off: [RAW_OFF, RAW_NONE] }, b: { green: 2, off: [RAW_NONE] } };
 const CAM_CONFIRM_MS = 300;      // a camera colour counts once reported again this long after its first report
 const CAM_KEEP_MS = 5000;         // and is shown this long after its last report
-const CAM_MIX_MS = 1500;          // a non-green camera object this soon after a green is another light in view (its own ID), not the one ahead
+const CAM_MIX_MS = 1500;          // no place sent: a non-green camera object this soon after a green is another light in view
+const OBJECT_MS = 1000;           // a light object counts this long after its last report
+const ASIDE_M = 12;               // farther beside the car's line: another road's light
+const FAR_M = 150;                // a place nearer than this (and farther than NEAR_M) ahead is usable
+const NEAR_M = 0.5;
+const NO_ARROW = [0, 255];        // trafficLightArrow: a plain light
+const STOOD_MS = 4000;            // learning: the car stood this long at the red
+const BETWEEN_MS = 3500;          // learning: a code shown at most this long between red and green is red and yellow
+const VOTES = 2;                  // learning: a code is taken once seen so this many times more than any other
+const RUNS_KEPT = 8;
 const SLOW_KMH = 10;
 const RED_KEEP_MS = 120000;
 const GO_MS = 4000;
@@ -80,7 +98,15 @@ class GreenLight extends EventEmitter {
         this.signals = o.signals;
         this.log = o.log;
         this.speed = o.speed || (() => null);
-        this.codes = o.codes || (() => 'a');
+        this.codes = o.codes || (() => 'auto');
+        this.map = o.map || null;           // light_map.js: ahead(now) -> true | false | null
+        this.store = o.learned || null;     // { get() -> learned codes, set(v) }: kept from start to start
+        this.learned = this._read();        // { green, red: [], yellow: [] }, codes learned on this car
+        this.votes = { green: {}, red: {}, yellow: {} };
+        this.objects = new Map();           // trafficLightID -> { code, arrow, x, y, at }
+        this.runs = [];                     // the light ahead's codes, oldest first: { code, from, to }
+        this.stoodSince = null;             // the car stands still since
+        this.placed = false;                // the camera sent a usable place (logged once)
         this.now = o.now || Date.now;
         this.redAt = -Infinity;    // when a light was last red (or red and yellow)
         this.last = null;          // { colour, at }: the last red, red and yellow or yellow light
@@ -113,37 +139,137 @@ class GreenLight extends EventEmitter {
         try { this.gong = await this.signals.proxy(GONG, '1'); } catch (e) { this.log.warn('green light: the gong: ' + (e && e.message || e)); }
     }
 
+    /* The camera's codes in use: { green, off: [], yellow: [] }. */
+    table() {
+        const pick = this.codes(), l = this.learned;
+        if (pick === 'a' || pick === 'b') return Object.assign({ yellow: [] }, CODES[pick]);
+        if (l.green === null) return Object.assign({ yellow: [] }, CODES.a);
+        const off = [RAW_NONE].concat(l.red.indexOf(RAW_OFF) < 0 && l.yellow.indexOf(RAW_OFF) < 0 && l.green !== RAW_OFF ? [RAW_OFF] : []);
+        return { green: l.green, off, yellow: l.yellow.slice() };
+    }
+
+    /* A code's colour under the codes in use: 'green', 'redyellow', 'red', or null (no light). */
+    colourOf(code) {
+        const set = this.table();
+        if (code === null || set.off.indexOf(code) >= 0) return null;
+        return code === set.green ? 'green' : set.yellow.indexOf(code) >= 0 ? 'redyellow' : 'red';
+    }
+
+    /* Each code with its lamp ('red', 'yellow', 'green'), for the Road page's light. */
+    lamps() {
+        const out = {}, set = this.table();
+        [0, 1, 2, 3, 4, 5, 6, 7].forEach((c) => { const k = this.colourOf(c); if (k) out[c] = k === 'redyellow' ? 'yellow' : k; });
+        out[set.green] = 'green';
+        return out;
+    }
+
     /* One light object of the camera. */
     camera(v) {
         if (!v) return;
         this.cameraUp = true;
-        const code = num(v.trafficLightColor), set = CODES[this.codes()] || CODES.a;
-        if (code === null || set.off.indexOf(code) >= 0) return;
+        const t = this.now(), id = num(v.trafficLightID), code = num(v.trafficLightColor);
+        if (code === null || code === RAW_NONE) { if (id !== null) this.objects.delete(id); return; }
         // a parked car's camera, just started, can report a light that is not there: none counts before it drives
         if (!this._moved()) return;
         if (this.rawSeen.length < 16 && this.rawSeen.indexOf(code) < 0) {
             this.rawSeen.push(code);
-            this.log.info('green light: camera colour code ' + code + ' (light ' + num(v.trafficLightID) + ')');
+            this.log.info('green light: camera colour code ' + code + ' (light ' + id + ', arrow ' + num(v.trafficLightArrow) + ')');
         }
+        const x = num(v.trafficLightPositionX), y = num(v.trafficLightPositionY), arrow = num(v.trafficLightArrow);
+        const placed = x !== null && y !== null && x > NEAR_M && x <= FAR_M && Math.abs(y) <= 60;
+        if (placed && !this.placed) { this.placed = true; this.log.info('green light: the camera sends where its lights are'); }
+        this.objects.set(id === null ? -1 : id, { code, arrow, x: placed ? x : null, y: placed ? y : null, at: t });
         // far lights (and lamps taken for them) are seen while driving: only a slow car's count
         if (!this._slow()) { this.cam = null; return; }
-        const colour = code === set.green ? 'green' : 'red', t = this.now();
-        // the camera reports every light object in view, other lanes' and turn arrows among them, each with its own
-        // trafficLightID. A non-green object seen while a green is still fresh is one of those others, not the light
-        // ahead: keep the green (prefer green within CAM_KEEP_MS), so a green light does not flicker to red.
-        if (colour === 'green') this.greenAt = t;
-        else if (t - this.greenAt <= CAM_MIX_MS) return;
+        const ahead = this.ahead(t);
+        if (!ahead) return;
+        this._run(ahead.code, t);
+        const colour = this.colourOf(ahead.code);
+        if (!colour) return;
+        // no place sent: the camera's objects come one after another, the light ahead among other lanes' and arrows.
+        // A non-green object seen while a green is still fresh is one of those others: keep the green.
+        if (!ahead.placed) {
+            if (colour === 'green') this.greenAt = t;
+            else if (t - this.greenAt <= CAM_MIX_MS) return;
+        }
+        // the downloaded map knows the light: none where it has none ahead (a lamp, a sign taken for a light)
+        if (this.map && this.map.ahead(t) === false) return;
         const c = this.cam && this.cam.colour === colour && t - this.cam.last <= CAM_KEEP_MS ? this.cam : (this.cam = { colour, first: t, last: t });
         c.last = t;
         if (t - c.first >= CAM_CONFIRM_MS) this.light(colour, 'camera');
     }
 
+    /* The light ahead among the objects reported within OBJECT_MS: { code, placed }, or null. */
+    ahead(t) {
+        let best = null, last = null, lastLit = null;
+        this.objects.forEach((o, id) => {
+            if (t - o.at > OBJECT_MS) { this.objects.delete(id); return; }
+            if (!last || o.at >= last.at) last = o;
+            if (this.colourOf(o.code) && (!lastLit || o.at >= lastLit.at)) lastLit = o;
+            if (o.x === null || Math.abs(o.y) > ASIDE_M) return;
+            const plain = o.arrow === null || NO_ARROW.indexOf(o.arrow) >= 0;
+            const score = Math.abs(o.y) + o.x * 0.02 + (plain ? 0 : 100);
+            if (!best || score < best.score) best = { code: o.code, placed: true, score };
+        });
+        if (best) return best;
+        const anyPlaced = [...this.objects.values()].some((o) => o.x !== null);
+        const one = lastLit || last;
+        return one && !anyPlaced ? { code: one.code, placed: false } : null;
+    }
+
+    /* The light ahead's codes as runs, for learning. */
+    _run(code, t) {
+        const r = this.runs[this.runs.length - 1];
+        if (r && r.code === code && t - r.to <= 2000) { r.to = t; return; }
+        this.runs.push({ code, from: t, to: t });
+        while (this.runs.length > RUNS_KEPT) this.runs.shift();
+    }
+
+    /* The car moved off after standing: what the light ahead showed is learned from (see the top of this file). */
+    learn(t) {
+        const runs = this.runs, n = runs.length, go = runs[n - 1];
+        if (!go || t - go.to > 1500) return;
+        if (this.map && this.map.ahead(t) === false) return;
+        let i = n - 2;
+        const between = i >= 0 && runs[i].to - runs[i].from <= BETWEEN_MS && runs[i].code !== go.code ? runs[i--] : null;
+        const red = i >= 0 ? runs[i] : null;
+        if (!red || red.code === go.code || red.to - red.from < STOOD_MS || this.stoodSince === null || red.to < this.stoodSince) return;
+        const vote = (kind, code) => { this.votes[kind][code] = (this.votes[kind][code] || 0) + 1; };
+        vote('green', go.code); vote('red', red.code); if (between) vote('yellow', between.code);
+        const winner = (kind) => {
+            const v = this.votes[kind], codes = Object.keys(v).sort((a, b) => v[b] - v[a]);
+            return codes.length && v[codes[0]] - (v[codes[1]] || 0) >= VOTES ? Number(codes[0]) : null;
+        };
+        const g = winner('green'), r = winner('red'), y = winner('yellow'), l = this.learned;
+        const next = { green: g !== null ? g : l.green, red: l.red.slice(), yellow: l.yellow.slice() };
+        if (r !== null && r !== next.green && next.red.indexOf(r) < 0) next.red.push(r);
+        if (y !== null && y !== next.green && next.red.indexOf(y) < 0 && next.yellow.indexOf(y) < 0) next.yellow.push(y);
+        if (JSON.stringify(next) === JSON.stringify(l)) return;
+        this.learned = next;
+        this.log.info('green light: learned the camera\'s codes: green ' + next.green + ', red ' + (next.red.join(' ') || '-') + ', red and yellow ' + (next.yellow.join(' ') || '-'));
+        if (this.store) { try { this.store.set(next); } catch (e) { this.log.warn('green light: keeping the codes: ' + (e && e.message || e)); } }
+    }
+
+    _read() {
+        const v = this.store ? this.store.get() : null, ok = (c) => typeof c === 'number' && c >= 0 && c < RAW_NONE;
+        return v && typeof v === 'object' && ok(v.green)
+            ? { green: v.green, red: (Array.isArray(v.red) ? v.red : []).filter(ok), yellow: (Array.isArray(v.yellow) ? v.yellow : []).filter(ok) }
+            : { green: null, red: [], yellow: [] };
+    }
+
+    /* What was learned: { green, red, yellow } (green null: nothing yet). */
+    codesLearned() { return this.learned; }
+
     /* The camera's colour codes seen since start, lit ones only (the set's no-light codes left out). */
     seen() { return this.rawSeen.slice(); }
 
     _moved() {
-        const kmh = this.speed();
-        if (typeof kmh === 'number' && kmh > MOVED_KMH) this.moved = true;
+        const kmh = this.speed(), t = this.now();
+        if (typeof kmh === 'number' && isFinite(kmh)) {
+            if (kmh < 1) { if (this.stoodSince === null) this.stoodSince = t; }
+            else if (kmh > MOVED_KMH && this.stoodSince !== null) { if (t - this.stoodSince >= STOOD_MS) this.learn(t); this.stoodSince = null; }
+            if (kmh > MOVED_KMH) this.moved = true;
+        }
         return this.moved;
     }
 
@@ -212,4 +338,5 @@ class GreenLight extends EventEmitter {
     stop() { clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { GreenLight, foresightColour, num, RAW_GREEN, CODES, CAM_CONFIRM_MS, CAM_KEEP_MS, CAM_MIX_MS, SLOW_KMH, GO_MS, QUIET_MS, LOOK_MS, RED_KEEP_MS };
+module.exports = { GreenLight, foresightColour, num, RAW_GREEN, CODES, CAM_CONFIRM_MS, CAM_KEEP_MS, CAM_MIX_MS, SLOW_KMH, GO_MS, QUIET_MS, LOOK_MS, RED_KEEP_MS,
+    OBJECT_MS, ASIDE_M, STOOD_MS, BETWEEN_MS, VOTES };

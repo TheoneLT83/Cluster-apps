@@ -542,8 +542,12 @@
       "key": "greenLightCodes",
       "label": "Green light alert",
       "type": "choice",
-      "default": "a",
+      "default": "auto",
       "options": [
+        [
+          "auto",
+          "Camera codes: learned on the car"
+        ],
         [
           "a",
           "Camera codes: green 3"

@@ -2,7 +2,9 @@
 /**
  * app/green_light.js: "GO" for a green after a red while the car stands, from BMW's traffic-light display or the
  * camera's lights (the same light), not while moving, not for a green without a red, not twice within QUIET_MS;
- * app/hud_overlay.js puts it on the HUD and the cluster as alerts. Node 8+.
+ * app/hud_overlay.js puts it on the HUD and the cluster as alerts. The camera's light ahead among several by their
+ * place, none where the downloaded map has no light ahead (app/light_map.js), and the camera's codes learned at a light
+ * the car moved off from. Node 8+.
  *
  *   node tools/test_green_light.js
  */
@@ -14,10 +16,13 @@ const HERE = path.join(__dirname, '..');
 const REPO = path.join(HERE, '..', '..');
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-green-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['green_light.js', 'hud_overlay.js', 'cpu_report.js', 'cluster_panel.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
+['green_light.js', 'hud_overlay.js', 'cpu_report.js', 'cluster_panel.js', 'light_map.js'].concat(fs.readdirSync(path.join(HERE, 'app')).filter((f) => /^road_.*\.js$/.test(f)))
+    .forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 const { GreenLight, foresightColour, QUIET_MS, LOOK_MS, GO_MS, RED_KEEP_MS, CAM_CONFIRM_MS, CAM_KEEP_MS, CAM_MIX_MS } = require(path.join(STAGE, 'green_light.js'));
 const { HudOverlay } = require(path.join(STAGE, 'hud_overlay.js'));
+const { LightMap, lightAhead, lightsNear } = require(path.join(STAGE, 'light_map.js'));
+const osm = require(path.join(STAGE, 'road_osm.js'));
 
 let checks = 0;
 const eq = (got, want, msg) => { checks += 1; assert.deepStrictEqual(got, want, msg); };
@@ -104,6 +109,81 @@ eq([foresightColour('AMPEL_ROT'), foresightColour(13), foresightColour('AMPEL_GE
     kmh = 0; t += RED_KEEP_MS + 1; g.tick();
     eq(shown[shown.length - 1], 'none', 'a light seen long ago: gone');
     g.stop();
+
+    // several lights in view, each with its place: the one in front of the car, a plain light before an arrow
+    {
+        let t2 = 0, kmh2 = 0, cam2 = null, mapSays = null;
+        const sig2 = { watch: async () => ({}), proxy: async () => ({}), on: async (p, n, fn) => { cam2 = fn; }, call: async () => {} };
+        const kept = [];
+        const g2 = new GreenLight({ signals: sig2, log, speed: () => kmh2, now: () => t2, codes: () => 'auto',
+            map: { ahead: () => mapSays }, learned: { get: () => null, set: (v) => kept.push(v) } });
+        const seen2 = [];
+        g2.on('show', (s) => seen2.push(name(s)));
+        await g2.start(); clearInterval(g2.timer);
+        kmh2 = 20; g2.tick(); kmh2 = 0;
+        const frame = (objs) => { objs.forEach((o) => cam2(o)); };
+        const lights = (ahead, other, arrow) => [
+            { trafficLightID: 1, trafficLightColor: ahead, trafficLightPositionX: 25, trafficLightPositionY: -1.5, trafficLightArrow: 0 },
+            { trafficLightID: 2, trafficLightColor: other, trafficLightPositionX: 24, trafficLightPositionY: 4, trafficLightArrow: 0 },
+            { trafficLightID: 3, trafficLightColor: arrow, trafficLightPositionX: 25, trafficLightPositionY: -0.5, trafficLightArrow: 2 },
+            { trafficLightID: 4, trafficLightColor: 3, trafficLightPositionX: 40, trafficLightPositionY: 30, trafficLightArrow: 0 }];
+        for (let i = 0; i < 6; i++) { t2 += 100; frame(lights(1, 3, 3)); }
+        eq(seen2[seen2.length - 1], 'red', 'the light in front red, the next lane\'s green, a green arrow, the cross street\'s green: red');
+        eq(g2.ahead(t2).code, 1, 'the light ahead: the plain one nearest the car\'s line');
+        mapSays = false; g2.cam = null; g2.last = null; g2.tick();
+        for (let i = 0; i < 6; i++) { t2 += 100; frame(lights(1, 1, 1)); }
+        eq(seen2[seen2.length - 1], 'none', 'the downloaded map has no light ahead: the camera\'s light left out');
+        mapSays = null;
+        for (let i = 0; i < 6; i++) { t2 += 100; frame(lights(1, 1, 1)); }
+        eq(seen2[seen2.length - 1], 'red', 'no word from the map: counted');
+        g2.stop();
+
+        // learning a car's codes (red 0, green 2): twice standing at the red, then off at its green
+        let t3 = 0, kmh3 = 0, cam3 = null;
+        const sig3 = { watch: async () => ({}), proxy: async () => ({}), on: async (p, n, fn) => { cam3 = fn; }, call: async () => {} };
+        const keep = [];
+        const g3 = new GreenLight({ signals: sig3, log, speed: () => kmh3, now: () => t3, learned: { get: () => null, set: (v) => keep.push(v) } });
+        await g3.start(); clearInterval(g3.timer);
+        kmh3 = 20; g3.tick();
+        const one = (code) => cam3({ trafficLightID: 7, trafficLightColor: code, trafficLightPositionX: 15, trafficLightPositionY: -1 });
+        const stop = () => {
+            kmh3 = 0; g3.tick();
+            for (let i = 0; i < 80; i++) { t3 += 100; one(0); }       // 8 s red
+            for (let i = 0; i < 15; i++) { t3 += 100; one(1); }       // 1.5 s red and yellow
+            for (let i = 0; i < 20; i++) { t3 += 100; one(2); }       // green
+            kmh3 = 8; g3.tick(); t3 += 100; one(2); kmh3 = 30; t3 += 20000; g3.tick();
+        };
+        eq(g3.colourOf(0), null, 'before learning: the default codes (0 no light)');
+        stop();
+        eq(keep.length, 0, 'once: not taken yet');
+        stop();
+        eq(g3.codesLearned(), { green: 2, red: [0], yellow: [1] }, 'twice: green 2, red 0, red and yellow 1');
+        eq(keep[keep.length - 1], g3.codesLearned(), 'kept for the next start');
+        eq([g3.colourOf(0), g3.colourOf(1), g3.colourOf(2), g3.colourOf(15)], ['red', 'redyellow', 'green', null], 'the learned codes in use');
+        const g4 = new GreenLight({ signals: sig3, log, speed: () => 0, now: () => 0, learned: { get: () => keep[keep.length - 1], set() {} } });
+        eq(g4.colourOf(2), 'green', 'the next start: learned already');
+        const g5 = new GreenLight({ signals: sig3, log, speed: () => 0, now: () => 0, codes: () => 'a', learned: { get: () => keep[keep.length - 1], set() {} } });
+        eq([g5.colourOf(2), g5.colourOf(3)], ['red', 'green'], 'a set picked by hand wins');
+        g3.stop();
+
+        // the map: a light ahead within 150 m in front, 18 m beside the line; one behind or to the side does not count
+        const E = Math.PI / 2 * 0;  // heading east
+        eq([lightAhead([[100, 5]], E), lightAhead([[-40, 0]], E), lightAhead([[60, 40]], E), lightAhead([[-10, 2]], E), lightAhead([[0, 120]], Math.PI / 2)],
+            [true, false, false, true, true], 'lights ahead, behind, beside, just passed, ahead to the north');
+        const lat = 45.07, lon = 7.68, key = osm.keyOf(lat, lon);
+        const node = (dLat, dLon) => ({ kind: 'light', facing: 0, at: [lon + dLon, lat + dLat] });
+        const store = { has: (k) => k === key, load: () => ({ nodes: [node(0.0009, 0), { kind: 'stop', at: [lon, lat] }] }) };
+        const near = lightsNear(store, lat, lon);
+        eq(near.length === 1 && Math.round(near[0][1]) === 99 && Math.abs(near[0][0]) < 1, true, 'the square\'s light, 99 m north');
+        eq(lightsNear({ has: () => false }, lat, lon), null, 'no square on the head unit: nothing known');
+        let posNow = { lat, lon, at: 0, heading: Math.PI / 2 };
+        const lm = new LightMap({ log, store, where: { best: () => posNow }, now: () => 0 });
+        eq(lm.ahead(0), true, 'driving north toward it: a light ahead');
+        posNow = { lat, lon, at: 10000, heading: -Math.PI / 2 };
+        eq(lm.ahead(10000), false, 'driving south: none ahead');
+        posNow = { lat, lon, at: 20000, heading: null };
+        eq(lm.ahead(20000), null, 'no direction: nothing known');
+    }
 
     // the overlay: alert layers on the HUD and in the cluster's middle
     const made = [], dropped = [];
