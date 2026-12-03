@@ -14,8 +14,16 @@ const SCALE = 1e6;      // places are kept as whole millionths of a degree (11 c
 // The roads a car drives on, in the order of their weight. No service roads, tracks or paths.
 const ROADS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street',
     'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link'];
-const CONTROLS = { traffic_signals: 'light', stop: 'stop', give_way: 'yield', mini_roundabout: 'circle' };
+// A node's tag value -> what it is. Level crossings (railway=level_crossing) by giuseppesalatino-boop's driving-assistant
+// (mgu-apps, MIT): with barriers unless crossing:barrier=no. New kinds go at the end: a square keeps the place in this list.
+const CONTROLS = { traffic_signals: 'light', stop: 'stop', give_way: 'yield', mini_roundabout: 'circle', level_crossing: 'rail', level_crossing_open: 'railopen' };
 const CONTROL_KEYS = Object.keys(CONTROLS);
+const HIGHWAY_KEYS = ['traffic_signals', 'stop', 'give_way', 'mini_roundabout'];
+// The control a node's tags make it, by its name in CONTROLS, or ''.
+function controlOf(t) {
+    if (t.railway === 'level_crossing') return t['crossing:barrier'] === 'no' ? 'level_crossing_open' : 'level_crossing';
+    return HIGHWAY_KEYS.indexOf(t.highway) >= 0 ? t.highway : '';
+}
 
 function index(v) { return Math.floor(v / TILE + 1e-9); }
 // The square a place is in, by name: two whole numbers.
@@ -38,10 +46,10 @@ function around(key, count) {
     return out;
 }
 // The question for one square, in the Overpass server's own language: the roads with their tags and their
-// line, and the traffic lights, stop signs and give-way signs.
+// line, and the traffic lights, stop signs, give-way signs and level crossings.
 function query(key) {
     const b = boxOf(key).join(',');
-    return '[out:json][timeout:25];(way["highway"~"^(' + ROADS.join('|') + ')$"](' + b + ');node["highway"~"^(' + CONTROL_KEYS.join('|') + ')$"](' + b + '););out tags geom qt;';
+    return '[out:json][timeout:25];(way["highway"~"^(' + ROADS.join('|') + ')$"](' + b + ');node["highway"~"^(' + HIGHWAY_KEYS.join('|') + ')$"](' + b + ');node["railway"="level_crossing"](' + b + '););out tags geom qt;';
 }
 
 function whole(v, low, high) { const n = typeof v === 'string' && /^\d{1,2}$/.test(v.trim()) ? Number(v) : typeof v === 'number' ? v : NaN; return n >= low && n <= high && Math.round(n) === n ? n : 0; }
@@ -92,8 +100,8 @@ function slim(reply, key, day) {
             const layer = typeof t.layer === 'string' && /^-?\d$/.test(t.layer) ? Number(t.layer) : t.bridge && t.bridge !== 'no' ? 1 : t.tunnel && t.tunnel !== 'no' ? -1 : 0;
             if (layer) w.y = layer;
             ways.push(w);
-        } else if (e.type === 'node' && CONTROLS[t.highway] && typeof e.lat === 'number' && typeof e.lon === 'number') {
-            nodes.push([CONTROL_KEYS.indexOf(t.highway), facing(t), Math.round(e.lat * SCALE), Math.round(e.lon * SCALE)]);
+        } else if (e.type === 'node' && controlOf(t) && typeof e.lat === 'number' && typeof e.lon === 'number') {
+            nodes.push([CONTROL_KEYS.indexOf(controlOf(t)), facing(t), Math.round(e.lat * SCALE), Math.round(e.lon * SCALE)]);
         }
     });
     return { v: 1, key: key, day: day, ways: ways, nodes: nodes };

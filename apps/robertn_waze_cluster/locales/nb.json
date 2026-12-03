@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "Støttes ikke — denne versjonen av Android Auto",
     "Removed": "Fjernet",
     "Failed — press Patch to try again": "Mislyktes — trykk Bruk patch for å prøve igjen",
-    "Allow map downloads for Road page": "Tillat kartnedlasting for Vei-siden"
+    "Allow map downloads for Road page": "Tillat kartnedlasting for Vei-siden",
+    "Wrong way": "Feil kjøreretning"
   }
 }

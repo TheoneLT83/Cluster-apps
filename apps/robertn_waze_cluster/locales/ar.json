@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "غير مدعوم — إصدار Android Auto هذا",
     "Removed": "أُزيل",
     "Failed — press Patch to try again": "فشل — اضغط «تطبيق التصحيح» للمحاولة مجددًا",
-    "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق"
+    "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق",
+    "Wrong way": "اتجاه خاطئ"
   }
 }

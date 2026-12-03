@@ -30,8 +30,10 @@ const { Place, speedOf } = require('./road_ahead.js');
 const { Maps } = require('./road_maps.js');
 const { Position } = require('./road_position.js');
 const osm = require('./road_osm.js');
+const { wrongWay } = require('./light_map.js');
 
 const TICK_MS = 1000, NEAREST = 12, PACE_MS = 3000;
+const WRONG_MS = 3000, WRONG_MPS = 5.5;   // wrong way on a motorway this long, faster than this (20 km/h), before the warning
 
 class RoadPage {
     constructor(o) {
@@ -45,6 +47,7 @@ class RoadPage {
         this.steady = null;
         this.maps = null;
         this.mapFailed = false;
+        this.wrongSince = 0;       // the car on a motorway against its direction since (0: not)
         this.detail = pacing();
         this.spent = { ms: 0, n: 0, since: 0 };
     }
@@ -78,6 +81,8 @@ class RoadPage {
         this.ticking = setInterval(() => {
             const now = Date.now(), road = this._road(now), pos = this._spot(now);
             if (pos && this.mapOnline() === true) this._careful(() => this._nearest(osm.keyOf(pos.lat, pos.lon)), null);
+            const wrong = !!pos && typeof pos.speed === 'number' && pos.speed > WRONG_MPS && this._careful(() => wrongWay(this.maps.store, pos.lat, pos.lon, pos.heading), false);
+            this.wrongSince = wrong ? (this.wrongSince || now) : 0;
             this._careful(() => this.maps.tick(road, pos), null);
         }, TICK_MS);
         c.start().then(() => {
@@ -135,6 +140,7 @@ class RoadPage {
         if (seen) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s), things: osm ? osm.things : [], marks: true, less: this.detail.less }), now, true);
         else scene.drawScene(cv, picture, now);
         this._pace(Date.now() - t0, now);
+        if (this.wrongSince && now - this.wrongSince >= WRONG_MS) this._wrongWay(cv);
         const line = this._mapLine();
         if (line) cv.text(line, 24, cv.h - 14, 16, [190, 198, 210, 220], { literal: true });
     }
@@ -149,6 +155,15 @@ class RoadPage {
         pace(this.detail, t.ms / t.n, now);
         if (this.detail.less !== before) this.log.info('road: ' + Math.round(t.ms / t.n) + ' ms a picture: models ' + this.detail.less + ' steps simpler');
         t.ms = 0; t.n = 0; t.since = now;
+    }
+
+    /* Wrong way on a motorway (light_map.js wrongWay): the no-entry sign and the words, over the top of the picture. */
+    _wrongWay(cv) {
+        const cx = cv.w / 2, cy = 70;
+        cv.roundRect(cx - 230, cy - 46, 460, 92, 18, [120, 10, 10, 230]);
+        cv.circle(cx - 168, cy, 34, [255, 255, 255, 255]); cv.circle(cx - 168, cy, 31, [210, 20, 20, 255]);
+        cv.fillRect(cx - 190, cy - 7, 44, 14, [255, 255, 255, 255]);
+        cv.text('Wrong way', cx + 30, cy + 13, 38, [255, 255, 255, 255], { align: 'center', font: 'bold' });
     }
 
     /* the bottom line while the map downloads, or why it can't */

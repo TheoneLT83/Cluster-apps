@@ -13,6 +13,10 @@
  *   const m = new LightMap({ signals, log, dataDir });   m.start();
  *   m.ahead(now) -> true (a mapped light ahead), false (the car's square is on the head unit and has none ahead),
  *                   null (no position, no direction, or the square is not downloaded: nothing known)
+ *
+ *   wrongWay(store, lat, lon, heading) -> true: the car on a motorway's carriageway against its direction (within
+ *   WRONG_NEAR m of it, heading within WRONG_ANGLE of the other way) with no road its own way within WRONG_MARGIN m more
+ *   (the other carriageway beside it, the position off by a few metres): driving-assistant's wrong-way warning.
  */
 const SERVICES = require('./road_services.js');
 const { Collector } = require('./road_collector.js');
@@ -24,6 +28,7 @@ const AHEAD = 150, ASIDE = 18, BEHIND = 15;   // metres
 const NORTH = 110540, EAST = 111320;          // metres to a degree of latitude, and of longitude at the equator
 const STALE_MS = 5000;                        // a position older than this is not where the car is
 const HOLD_MS = 4000;                         // the answer is worked out this often at most
+const WRONG_NEAR = 8, WRONG_MARGIN = 6, WRONG_ANGLE = Math.PI / 6;
 
 // the position services Road Sight reads that hold their value (the navigation's, the receivers'), only their members
 const USED = SOURCES.filter((s) => s.held);
@@ -54,6 +59,30 @@ function lightAhead(lights, heading) {
         const along = x * c + y * s, aside = Math.abs(-x * s + y * c);
         return along <= AHEAD && along >= -BEHIND && aside <= ASIDE;
     });
+}
+
+/* The car on a motorway against its direction (see the top of this file). heading: radians, east 0, counted to the left. */
+function wrongWay(store, lat, lon, heading) {
+    if (typeof heading !== 'number') return false;
+    const own = osm.keyOf(lat, lon);
+    if (!store.has(own)) return false;
+    const tile = store.load(own);
+    if (!tile) return false;
+    const k = Math.cos(lat * Math.PI / 180), turn = (a) => Math.abs(Math.atan2(Math.sin(a - heading), Math.cos(a - heading)));
+    let wrong = Infinity, right = Infinity;
+    tile.ways.forEach((w) => {
+        for (let i = 0; i + 1 < w.pts.length; i++) {
+            const ax = (w.pts[i][0] - lon) * EAST * k, ay = (w.pts[i][1] - lat) * NORTH, bx = (w.pts[i + 1][0] - lon) * EAST * k, by = (w.pts[i + 1][1] - lat) * NORTH;
+            const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+            if (len2 < 0.01 || Math.min(Math.abs(ax), Math.abs(bx)) > 400 || Math.min(Math.abs(ay), Math.abs(by)) > 400) continue;
+            const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)), d = Math.hypot(ax + t * dx, ay + t * dy);
+            if (d > WRONG_NEAR + WRONG_MARGIN + 10) continue;
+            const along = Math.atan2(dy, dx), fwd = turn(along) <= WRONG_ANGLE, back = turn(along + Math.PI) <= WRONG_ANGLE;
+            if ((w.one >= 0 && fwd) || (w.one <= 0 && back)) right = Math.min(right, d);
+            if (w.cls === 'motorway' && ((w.one === 1 && back) || (w.one === -1 && fwd))) wrong = Math.min(wrong, d);
+        }
+    });
+    return wrong <= WRONG_NEAR && right > wrong + WRONG_MARGIN;
 }
 
 class LightMap {
@@ -97,4 +126,4 @@ class LightMap {
     stop() { if (this.collector) this.collector.stop(); this.collector = null; }
 }
 
-module.exports = { LightMap, lightAhead, lightsNear, AHEAD, ASIDE, BEHIND, HOLD_MS };
+module.exports = { LightMap, lightAhead, lightsNear, wrongWay, AHEAD, ASIDE, BEHIND, HOLD_MS };

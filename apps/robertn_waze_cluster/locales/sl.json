@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "Ni podprto — ta različica Android Auto",
     "Removed": "Odstranjen",
     "Failed — press Patch to try again": "Ni uspelo — za ponovni poskus pritisnite Uveljavi popravek",
-    "Allow map downloads for Road page": "Dovoli prenos zemljevidov za stran Cesta"
+    "Allow map downloads for Road page": "Dovoli prenos zemljevidov za stran Cesta",
+    "Wrong way": "Napačna smer"
   }
 }

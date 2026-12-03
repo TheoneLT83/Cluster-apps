@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "ไม่รองรับ — Android Auto เวอร์ชันนี้",
     "Removed": "ลบแล้ว",
     "Failed — press Patch to try again": "ไม่สำเร็จ — กด ใช้แพตช์ เพื่อลองอีกครั้ง",
-    "Allow map downloads for Road page": "อนุญาตให้ดาวน์โหลดแผนที่สำหรับหน้าถนน"
+    "Allow map downloads for Road page": "อนุญาตให้ดาวน์โหลดแผนที่สำหรับหน้าถนน",
+    "Wrong way": "ขับย้อนศร"
   }
 }

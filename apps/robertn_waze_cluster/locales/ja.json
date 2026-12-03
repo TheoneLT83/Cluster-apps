@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "非対応 — このAndroid Autoバージョン",
     "Removed": "解除",
     "Failed — press Patch to try again": "失敗 — 「パッチを適用」で再試行",
-    "Allow map downloads for Road page": "道路ページの地図ダウンロードを許可"
+    "Allow map downloads for Road page": "道路ページの地図ダウンロードを許可",
+    "Wrong way": "逆走"
   }
 }

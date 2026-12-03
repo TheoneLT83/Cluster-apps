@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "לא נתמך — גרסת Android Auto זו",
     "Removed": "הוסר",
     "Failed — press Patch to try again": "נכשל — הקש על החלת תיקון כדי לנסות שוב",
-    "Allow map downloads for Road page": "אפשר הורדת מפות לדף הכביש"
+    "Allow map downloads for Road page": "אפשר הורדת מפות לדף הכביש",
+    "Wrong way": "כיוון נסיעה שגוי"
   }
 }

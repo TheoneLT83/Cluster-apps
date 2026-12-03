@@ -152,7 +152,7 @@ function drawSideRoad(cv, road, t) {
         }
     });
 }
-// A traffic light or a sign on its post, at the road's right edge where the map has it. `lit`: the colour the camera
+// A traffic light or a sign on its post (stop, give way, level crossing, roundabout), at the road's right edge where the map has it. `lit`: the colour the camera
 // reports for the light it follows ('red', 'green' or ''), shown on the nearest light ahead only.
 function drawPost(cv, road, t, lit) {
     if (!(t.x > 2) || t.x > depth - 2) return;
@@ -169,6 +169,28 @@ function drawPost(cv, road, t, lit) {
     } else if (t.kind === 'stop') {
         const r = Math.max(6, 0.7 * k);
         cv.circle(top[0], top[1] - r * 0.6, r, dim('#e9edf2')); cv.circle(top[0], top[1] - r * 0.6, r * 0.8, dim('#c8281e'));
+    } else if (t.kind === 'rail' || t.kind === 'railopen' || t.kind === 'round') {
+        // a warning triangle, point up: the level crossing with barriers (a gate), without (a locomotive), a roundabout
+        const r = Math.max(6, 0.7 * k), cx = top[0], cy = top[1] - r * 0.7, ink = dim('#11161d');
+        const tri = (f, c) => quad(cv, [[cx, cy - r * 0.95 * f], [cx, cy - r * 0.95 * f], [cx + r * f, cy + r * 0.75 * f], [cx - r * f, cy + r * 0.75 * f]], c);
+        tri(1, dim('#c8281e')); tri(0.66, dim('#e9edf2'));
+        const u = r * 0.12, by = cy + r * 0.3;
+        if (t.kind === 'rail') {
+            cv.fillRect(cx - u * 2.6, by - u * 2.2, u * 5.2, u * 0.7, ink);
+            [-2, 0, 2].forEach(i => cv.fillRect(cx + i * u - u * 0.35, by - u * 3, u * 0.7, u * 3.2, ink));
+        } else if (t.kind === 'railopen') {
+            cv.fillRect(cx - u * 2.4, by - u * 1.6, u * 4, u * 1.6, ink);
+            cv.fillRect(cx + u * 0.6, by - u * 3, u * 1.2, u * 1.5, ink);
+            cv.fillRect(cx - u * 2, by - u * 2.8, u * 0.8, u * 1.3, ink);
+            [-1.4, 0.8].forEach(i => cv.circle(cx + i * u, by + u * 0.25, u * 0.6, ink));
+        } else {
+            const ry = by - u * 1.2;
+            cv.circle(cx, ry, u * 2.2, ink); cv.circle(cx, ry, u * 1.4, dim('#e9edf2'));
+            [0, 2.094, 4.189].forEach(a => {
+                const px = cx + Math.cos(a) * u * 1.8, py = ry + Math.sin(a) * u * 1.8, tx = -Math.sin(a), ty = Math.cos(a);
+                quad(cv, [[px + tx * u * 1.1, py + ty * u * 1.1], [px + tx * u * 1.1, py + ty * u * 1.1], [px + Math.cos(a) * u * 0.9, py + Math.sin(a) * u * 0.9], [px - Math.cos(a) * u * 0.9, py - Math.sin(a) * u * 0.9]], ink);
+            });
+        }
     } else if (t.kind === 'yield') {
         const r = Math.max(6, 0.7 * k), cy = top[1] - r * 0.5;
         quad(cv, [[top[0] - r, cy - r * 0.8], [top[0] + r, cy - r * 0.8], [top[0], cy + r * 0.9], [top[0], cy + r * 0.9]], dim('#c8281e'));

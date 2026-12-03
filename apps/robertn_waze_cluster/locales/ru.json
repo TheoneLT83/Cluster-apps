@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "Не поддерживается — эта версия Android Auto",
     "Removed": "Удалён",
     "Failed — press Patch to try again": "Ошибка — нажмите «Применить патч», чтобы повторить",
-    "Allow map downloads for Road page": "Разрешить загрузку карт для страницы «Дорога»"
+    "Allow map downloads for Road page": "Разрешить загрузку карт для страницы «Дорога»",
+    "Wrong way": "Встречное направление"
   }
 }

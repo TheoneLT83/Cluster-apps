@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "Δεν υποστηρίζεται — αυτή η έκδοση του Android Auto",
     "Removed": "Καταργήθηκε",
     "Failed — press Patch to try again": "Απέτυχε — πατήστε «Εφαρμογή διόρθωσης» για νέα προσπάθεια",
-    "Allow map downloads for Road page": "Λήψη χάρτη για τη σελίδα Δρόμος"
+    "Allow map downloads for Road page": "Λήψη χάρτη για τη σελίδα Δρόμος",
+    "Wrong way": "Λάθος κατεύθυνση"
   }
 }

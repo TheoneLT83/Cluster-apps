@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "Stöds inte — den här versionen av Android Auto",
     "Removed": "Borttagen",
     "Failed — press Patch to try again": "Misslyckades — tryck på Patcha för att försöka igen",
-    "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg"
+    "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg",
+    "Wrong way": "Fel körriktning"
   }
 }

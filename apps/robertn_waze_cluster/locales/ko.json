@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "지원 안 됨 — 이 Android Auto 버전",
     "Removed": "제거됨",
     "Failed — press Patch to try again": "실패 — 다시 하려면 패치 적용을 누르세요",
-    "Allow map downloads for Road page": "도로 페이지 지도 다운로드 사용"
+    "Allow map downloads for Road page": "도로 페이지 지도 다운로드 사용",
+    "Wrong way": "역주행"
   }
 }

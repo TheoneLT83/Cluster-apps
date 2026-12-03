@@ -166,5 +166,28 @@ const ok = (c, m) => { checks += 1; assert(c, m); };
         page._nearest('1100_481');
         ok(asked.length === 3 && asked[2].length < 12, 'another square: its nearest not there yet (' + asked[2].length + ')');
     }
+    {
+        // level crossings and roundabouts from the map (after giuseppesalatino-boop's driving-assistant, MIT)
+        const osm = require(path.join(HERE, 'app', 'road_osm.js'));
+        const mm = require(path.join(HERE, 'app', 'road_mapmatch.js'));
+        const lat = 45.07, lon = 7.68, key = osm.keyOf(lat, lon), d = 0.0009;   // ~70 m east, 100 m north
+        const way = (id, tags, pts) => ({ type: 'way', id, tags, geometry: pts.map(([a, b]) => ({ lat: a, lon: b })) });
+        const node = (id, tags, a, b) => ({ type: 'node', id, tags, lat: a, lon: b });
+        const tile = osm.open(osm.slim({ elements: [
+            way(1, { highway: 'primary' }, [[lat, lon], [lat, lon + d], [lat, lon + 2 * d], [lat, lon + 3 * d]]),
+            way(2, { highway: 'primary', junction: 'roundabout' }, [[lat, lon + 3 * d], [lat + 0.0002, lon + 3.3 * d], [lat, lon + 3.6 * d], [lat - 0.0002, lon + 3.3 * d], [lat, lon + 3 * d]]),
+            node(3, { railway: 'level_crossing' }, lat, lon + d),
+            node(4, { railway: 'level_crossing', 'crossing:barrier': 'no' }, lat, lon + 2 * d),
+            node(5, { railway: 'level_crossing', 'crossing:barrier': 'yes' }, lat + 0.01, lon),
+            node(6, { highway: 'traffic_signals' }, lat + 0.01, lon + 0.01),
+        ] }, key, 1));
+        ok(tile.nodes.map((n) => n.kind).join() === 'rail,railopen,rail,light', 'crossings with and without barriers, the lights as before: ' + tile.nodes.map((n) => n.kind));
+        const roads = new mm.Roads([tile], [lon, lat]);
+        const line = mm.lineOf(roads.lay([[lon, lat], [lon + 3 * d, lat], [lon + 3.3 * d, lat + 0.0002]]));
+        const kinds = (l) => mm.match(roads, l).things.filter((t) => t.kind !== 'road').map((t) => t.kind + '@' + Math.round(t.s));
+        ok(kinds(line).join() === 'rail@71,railopen@142,round@216', 'a crossing each, then the roundabout where it begins: ' + kinds(line));
+        const back = mm.lineOf(roads.lay([[lon + 3 * d, lat], [lon, lat]]));
+        ok(kinds(back).join() === 'railopen@71,rail@142', 'the crossings the other way too: ' + kinds(back));
+    }
     console.log('road: ' + checks + ' checks pass');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

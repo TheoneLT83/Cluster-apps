@@ -85,6 +85,9 @@ list('PAGES').forEach((w) => used.add(w));
 Function(`return ${/const PANEL_ITEMS = (\[[\s\S]*?\]\]);/.exec(MAIN)[1]};`)().forEach((it) => used.add(it[2]));
 ['HUD_ITEMS', 'HUD_DATA', 'FULL_ITEMS'].forEach((n) => Function(`return ${new RegExp(`const ${n} = (\\[[\\s\\S]*?\\]\\]);`).exec(MAIN)[1]};`)().forEach((it) => used.add(it[it.length - 1])));
 ['Cluster', 'HUD', 'Cluster + HUD'].forEach((w) => { ok(MAIN.indexOf(`'${w}']`) >= 0, `app/main.js: ${w}`); used.add(w); });
+// the Road page's words, drawn on the canvas (which translates them)
+const ROAD = fs.readFileSync(path.join(HERE, 'app', 'road_page.js'), 'utf8');
+['Wrong way'].forEach((w) => { ok(ROAD.indexOf(`cv.text('${w}'`) >= 0, `app/road_page.js: ${w}`); used.add(w); });
 // the settings' labels and choices (translated at a language change), and the HMI's strings the kit writes
 const APP = JSON.parse(fs.readFileSync(path.join(HERE, 'app', 'app.json'), 'utf8'));
 APP.settings.forEach((s) => { used.add(s.label); if (s.group) used.add(s.group); (s.options || []).forEach((o) => used.add(o[1])); });

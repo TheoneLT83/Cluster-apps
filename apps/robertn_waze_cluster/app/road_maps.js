@@ -131,7 +131,11 @@ class Maps {
         if (road && road.own) {
             const r = this.route;
             if (!r || r.key !== road.key || !this.ownLaid) { this.found = null; return mm.view(null); }
-            if (!r.found) r.found = mm.match(this.ownLaid.roads, r.line);
+            if (!r.found) {
+                r.found = mm.match(this.ownLaid.roads, r.line);
+                // the road worked out stops where a roundabout begins: its sign there
+                if (r.end === 'a roundabout') r.found.things.push({ s: r.line.len, kind: 'round' });
+            }
             this.laid = null;
             this.found = { key: r.key, id: 'own', result: r.found, squares: 0, have: 0 };
             return mm.view(r.found, road.s === null || road.s === undefined ? null : road.s);

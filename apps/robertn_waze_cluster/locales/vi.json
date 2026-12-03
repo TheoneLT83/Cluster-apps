@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "Không hỗ trợ — phiên bản Android Auto này",
     "Removed": "Đã gỡ",
     "Failed — press Patch to try again": "Thất bại — nhấn Áp dụng bản vá để thử lại",
-    "Allow map downloads for Road page": "Cho phép tải bản đồ cho trang Đường"
+    "Allow map downloads for Road page": "Cho phép tải bản đồ cho trang Đường",
+    "Wrong way": "Đi ngược chiều"
   }
 }

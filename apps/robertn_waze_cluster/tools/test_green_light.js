@@ -21,7 +21,7 @@ fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursiv
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 const { GreenLight, foresightColour, QUIET_MS, LOOK_MS, GO_MS, RED_KEEP_MS, CAM_CONFIRM_MS, CAM_KEEP_MS, CAM_MIX_MS } = require(path.join(STAGE, 'green_light.js'));
 const { HudOverlay } = require(path.join(STAGE, 'hud_overlay.js'));
-const { LightMap, lightAhead, lightsNear } = require(path.join(STAGE, 'light_map.js'));
+const { LightMap, lightAhead, lightsNear, wrongWay } = require(path.join(STAGE, 'light_map.js'));
 const osm = require(path.join(STAGE, 'road_osm.js'));
 
 let checks = 0;
@@ -183,6 +183,17 @@ eq([foresightColour('AMPEL_ROT'), foresightColour(13), foresightColour('AMPEL_GE
         eq(lm.ahead(10000), false, 'driving south: none ahead');
         posNow = { lat, lon, at: 20000, heading: null };
         eq(lm.ahead(20000), null, 'no direction: nothing known');
+
+        // wrong way: a one-way motorway carriageway eastward through the car, the other carriageway 30 m north going west
+        const mway = (dLat, from, to, one) => ({ cls: 'motorway', one, pts: [[lon + from, lat + dLat], [lon + to, lat + dLat]] });
+        const tileW = { ways: [mway(0, -0.003, 0.003, 1), mway(0.00027, 0.003, -0.003, 1)], nodes: [] };
+        const sw = { has: (k) => k === key, load: () => tileW };
+        eq([wrongWay(sw, lat, lon, 0), wrongWay(sw, lat, lon, Math.PI), wrongWay(sw, lat + 0.00027, lon, Math.PI), wrongWay(sw, lat + 0.00027, lon, 0)],
+            [false, true, false, true], 'with the traffic: fine; against it on either carriageway: wrong way');
+        eq(wrongWay(sw, lat + 0.000135, lon, Math.PI), false, 'between the carriageways (15 m from each): not sure, no warning');
+        eq(wrongWay({ has: (k) => k === key, load: () => ({ ways: [{ cls: 'primary', one: 1, pts: tileW.ways[0].pts }], nodes: [] }) }, lat, lon, Math.PI), false, 'a one-way town street: not warned');
+        eq(wrongWay({ has: (k) => k === key, load: () => ({ ways: [tileW.ways[0], { cls: 'service', one: 0, pts: [[lon - 0.003, lat + 0.00002], [lon + 0.003, lat + 0.00002]] }], nodes: [] }) }, lat, lon, Math.PI), false, 'a two-way road beside it: not warned');
+        eq(wrongWay(sw, lat, lon, null), false, 'no direction: no warning');
     }
 
     // the overlay: alert layers on the HUD and in the cluster's middle

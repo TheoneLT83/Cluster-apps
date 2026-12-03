@@ -162,6 +162,7 @@
     "Not supported — this Android Auto version": "不支持 — 此 Android Auto 版本",
     "Removed": "已移除",
     "Failed — press Patch to try again": "失败 — 按“应用补丁”重试",
-    "Allow map downloads for Road page": "允许为道路页面下载地图"
+    "Allow map downloads for Road page": "允许为道路页面下载地图",
+    "Wrong way": "逆行"
   }
 }

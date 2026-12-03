@@ -87,7 +87,8 @@ function headingAt(line, s) { const a = pointAt(line, s - 6), b = pointAt(line, 
 
 // The path laid onto the map. `line`: the path in the layout's metres ({ pts, at, len }).
 //   stretches  [{ from, to, way, forward, lanes: { n, arrows, how } }]: the road the path is on, by distance along the path
-//   things     [{ s, kind: 'road' | 'light' | 'stop' | 'yield' | 'circle', side, angle, wide }]: what stands or joins along it
+//   things     [{ s, kind: 'road' | 'light' | 'stop' | 'yield' | 'circle' | 'rail' | 'railopen' | 'round', side, angle, wide }]: what
+//              stands or joins along it (rail: a level crossing with barriers, railopen: without; round: a roundabout begins)
 //   matched    metres of the path that lie on a road of the map, of `looked` metres looked at
 function match(roads, line) {
     const most = Math.min(line.len, MOST), samples = [];
@@ -177,7 +178,7 @@ function thingsOf(roads, samples, stretches) {
         if (!c) return;
         const w = roads.ways[c.at];
         if (sign.facing && (sign.facing === 1) !== c.forward) return;
-        if (!sign.facing && sign.kind !== 'light') {
+        if (!sign.facing && sign.kind !== 'light' && sign.kind !== 'rail' && sign.kind !== 'railopen') {
             // a stop or give-way sign with no direction mapped stands before the junction it is for: it is for the direction
             // in which the nearest joining road lies ahead of it
             // (a place where the map merely cuts one road in two is no junction: the other road must leave to a side)
@@ -196,6 +197,11 @@ function thingsOf(roads, samples, stretches) {
             }
         }
         things.push({ s: c.s, kind: sign.kind });
+    });
+    // a roundabout the path enters (after giuseppesalatino-boop's driving-assistant, MIT): its sign where it begins
+    stretches.forEach((st, i) => {
+        const before = stretches[i - 1];
+        if (st.way && st.way.round && before && before.way && !before.way.round) things.push({ s: st.from, kind: 'round' });
     });
     return things.sort((a, b) => a.s - b.s);
 }

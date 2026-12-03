@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "Desteklenmiyor — bu Android Auto sürümü",
     "Removed": "Kaldırıldı",
     "Failed — press Patch to try again": "Başarısız — yeniden denemek için Yamala’ya basın",
-    "Allow map downloads for Road page": "Yol sayfası için harita indirmeye izin ver"
+    "Allow map downloads for Road page": "Yol sayfası için harita indirmeye izin ver",
+    "Wrong way": "Ters yön"
   }
 }

@@ -160,6 +160,7 @@
     "Not supported — this Android Auto version": "Nieobsługiwane — ta wersja Android Auto",
     "Removed": "Usunięta",
     "Failed — press Patch to try again": "Niepowodzenie — naciśnij Zastosuj poprawkę, aby ponowić",
-    "Allow map downloads for Road page": "Zezwól na pobieranie mapy dla strony Droga"
+    "Allow map downloads for Road page": "Zezwól na pobieranie mapy dla strony Droga",
+    "Wrong way": "Jazda pod prąd"
   }
 }

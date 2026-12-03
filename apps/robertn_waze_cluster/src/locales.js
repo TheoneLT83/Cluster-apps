@@ -164,7 +164,8 @@ module.exports = [
    "Not supported — this Android Auto version": "غير مدعوم — إصدار Android Auto هذا",
    "Removed": "أُزيل",
    "Failed — press Patch to try again": "فشل — اضغط «تطبيق التصحيح» للمحاولة مجددًا",
-   "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق"
+   "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق",
+   "Wrong way": "اتجاه خاطئ"
   }
  },
  {
@@ -330,7 +331,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Nepodporováno — tato verze Android Auto",
    "Removed": "Odebráno",
    "Failed — press Patch to try again": "Selhalo — zkuste znovu „Použít opravu“",
-   "Allow map downloads for Road page": "Povolit stahování mapy pro stránku Silnice"
+   "Allow map downloads for Road page": "Povolit stahování mapy pro stránku Silnice",
+   "Wrong way": "Jízda v protisměru"
   }
  },
  {
@@ -496,7 +498,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Understøttes ikke — denne version af Android Auto",
    "Removed": "Fjernet",
    "Failed — press Patch to try again": "Mislykkedes — tryk på Anvend patch for at prøve igen",
-   "Allow map downloads for Road page": "Tillad kortdownload til siden Vej"
+   "Allow map downloads for Road page": "Tillad kortdownload til siden Vej",
+   "Wrong way": "Forkert kørselsretning"
   }
  },
  {
@@ -662,7 +665,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Nicht unterstützt — diese Android-Auto-Version",
    "Removed": "Entfernt",
    "Failed — press Patch to try again": "Fehlgeschlagen — zum erneuten Versuch „Patchen“ drücken",
-   "Allow map downloads for Road page": "Kartendownload für Straßenseite erlauben"
+   "Allow map downloads for Road page": "Kartendownload für Straßenseite erlauben",
+   "Wrong way": "Falschfahrer"
   }
  },
  {
@@ -828,7 +832,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Δεν υποστηρίζεται — αυτή η έκδοση του Android Auto",
    "Removed": "Καταργήθηκε",
    "Failed — press Patch to try again": "Απέτυχε — πατήστε «Εφαρμογή διόρθωσης» για νέα προσπάθεια",
-   "Allow map downloads for Road page": "Λήψη χάρτη για τη σελίδα Δρόμος"
+   "Allow map downloads for Road page": "Λήψη χάρτη για τη σελίδα Δρόμος",
+   "Wrong way": "Λάθος κατεύθυνση"
   }
  },
  {
@@ -994,7 +999,8 @@ module.exports = [
    "Not supported — this Android Auto version": "No compatible — esta versión de Android Auto",
    "Removed": "Eliminado",
    "Failed — press Patch to try again": "Error — toca Aplicar parche para reintentar",
-   "Allow map downloads for Road page": "Permitir descargar mapas para la página Carretera"
+   "Allow map downloads for Road page": "Permitir descargar mapas para la página Carretera",
+   "Wrong way": "Sentido contrario"
   }
  },
  {
@@ -1160,7 +1166,8 @@ module.exports = [
    "Not supported — this Android Auto version": "No compatible — esta versión de Android Auto",
    "Removed": "Eliminado",
    "Failed — press Patch to try again": "Error — pulsa Aplicar parche para reintentar",
-   "Allow map downloads for Road page": "Permitir descargar mapas para la página Carretera"
+   "Allow map downloads for Road page": "Permitir descargar mapas para la página Carretera",
+   "Wrong way": "Sentido contrario"
   }
  },
  {
@@ -1326,7 +1333,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Ei tuettu — tämä Android Auto -versio",
    "Removed": "Poistettu",
    "Failed — press Patch to try again": "Epäonnistui — yritä uudelleen valitsemalla Asenna korjaus",
-   "Allow map downloads for Road page": "Salli karttojen lataus Tie-sivulle"
+   "Allow map downloads for Road page": "Salli karttojen lataus Tie-sivulle",
+   "Wrong way": "Väärä ajosuunta"
   }
  },
  {
@@ -1492,7 +1500,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Non pris en charge — cette version d’Android Auto",
    "Removed": "Retiré",
    "Failed — press Patch to try again": "Échec — touchez Appliquer le correctif pour réessayer",
-   "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route"
+   "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route",
+   "Wrong way": "Sens interdit"
   }
  },
  {
@@ -1658,7 +1667,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Non pris en charge — cette version d’Android Auto",
    "Removed": "Retiré",
    "Failed — press Patch to try again": "Échec — appuyez sur Appliquer le correctif pour réessayer",
-   "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route"
+   "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route",
+   "Wrong way": "Sens interdit"
   }
  },
  {
@@ -1824,7 +1834,8 @@ module.exports = [
    "Not supported — this Android Auto version": "לא נתמך — גרסת Android Auto זו",
    "Removed": "הוסר",
    "Failed — press Patch to try again": "נכשל — הקש על החלת תיקון כדי לנסות שוב",
-   "Allow map downloads for Road page": "אפשר הורדת מפות לדף הכביש"
+   "Allow map downloads for Road page": "אפשר הורדת מפות לדף הכביש",
+   "Wrong way": "כיוון נסיעה שגוי"
   }
  },
  {
@@ -1990,7 +2001,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Nem támogatott — ez az Android Auto-verzió",
    "Removed": "Eltávolítva",
    "Failed — press Patch to try again": "Sikertelen — próbálja újra a Javítás alkalmazása gombbal",
-   "Allow map downloads for Road page": "Térképletöltés engedélyezése az Út oldalhoz"
+   "Allow map downloads for Road page": "Térképletöltés engedélyezése az Út oldalhoz",
+   "Wrong way": "Rossz irány"
   }
  },
  {
@@ -2156,7 +2168,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Tidak didukung — versi Android Auto ini",
    "Removed": "Dihapus",
    "Failed — press Patch to try again": "Gagal — tekan Terapkan patch untuk mencoba lagi",
-   "Allow map downloads for Road page": "Izinkan unduhan peta untuk halaman Jalan"
+   "Allow map downloads for Road page": "Izinkan unduhan peta untuk halaman Jalan",
+   "Wrong way": "Arah salah"
   }
  },
  {
@@ -2322,7 +2335,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Non supportato — questa versione di Android Auto",
    "Removed": "Rimossa",
    "Failed — press Patch to try again": "Non riuscito — premi Applica patch per riprovare",
-   "Allow map downloads for Road page": "Consenti download mappe per la pagina Strada"
+   "Allow map downloads for Road page": "Consenti download mappe per la pagina Strada",
+   "Wrong way": "Contromano"
   }
  },
  {
@@ -2488,7 +2502,8 @@ module.exports = [
    "Not supported — this Android Auto version": "非対応 — このAndroid Autoバージョン",
    "Removed": "解除",
    "Failed — press Patch to try again": "失敗 — 「パッチを適用」で再試行",
-   "Allow map downloads for Road page": "道路ページの地図ダウンロードを許可"
+   "Allow map downloads for Road page": "道路ページの地図ダウンロードを許可",
+   "Wrong way": "逆走"
   }
  },
  {
@@ -2654,7 +2669,8 @@ module.exports = [
    "Not supported — this Android Auto version": "지원 안 됨 — 이 Android Auto 버전",
    "Removed": "제거됨",
    "Failed — press Patch to try again": "실패 — 다시 하려면 패치 적용을 누르세요",
-   "Allow map downloads for Road page": "도로 페이지 지도 다운로드 사용"
+   "Allow map downloads for Road page": "도로 페이지 지도 다운로드 사용",
+   "Wrong way": "역주행"
   }
  },
  {
@@ -2820,7 +2836,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Støttes ikke — denne versjonen av Android Auto",
    "Removed": "Fjernet",
    "Failed — press Patch to try again": "Mislyktes — trykk Bruk patch for å prøve igjen",
-   "Allow map downloads for Road page": "Tillat kartnedlasting for Vei-siden"
+   "Allow map downloads for Road page": "Tillat kartnedlasting for Vei-siden",
+   "Wrong way": "Feil kjøreretning"
   }
  },
  {
@@ -2988,7 +3005,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Niet ondersteund — deze Android Auto-versie",
    "Removed": "Verwijderd",
    "Failed — press Patch to try again": "Mislukt — druk op Patchen om het opnieuw te proberen",
-   "Allow map downloads for Road page": "Kaartdownloads voor de pagina Weg toestaan"
+   "Allow map downloads for Road page": "Kaartdownloads voor de pagina Weg toestaan",
+   "Wrong way": "Spookrijder"
   }
  },
  {
@@ -3154,7 +3172,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Nieobsługiwane — ta wersja Android Auto",
    "Removed": "Usunięta",
    "Failed — press Patch to try again": "Niepowodzenie — naciśnij Zastosuj poprawkę, aby ponowić",
-   "Allow map downloads for Road page": "Zezwól na pobieranie mapy dla strony Droga"
+   "Allow map downloads for Road page": "Zezwól na pobieranie mapy dla strony Droga",
+   "Wrong way": "Jazda pod prąd"
   }
  },
  {
@@ -3320,7 +3339,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Não compatível — esta versão do Android Auto",
    "Removed": "Removido",
    "Failed — press Patch to try again": "Falhou — toque em Aplicar patch para tentar de novo",
-   "Allow map downloads for Road page": "Permitir download de mapas para a página Estrada"
+   "Allow map downloads for Road page": "Permitir download de mapas para a página Estrada",
+   "Wrong way": "Contramão"
   }
  },
  {
@@ -3486,7 +3506,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Não compatível — esta versão do Android Auto",
    "Removed": "Removida",
    "Failed — press Patch to try again": "Falhou — prima Aplicar correção para tentar novamente",
-   "Allow map downloads for Road page": "Permitir transferir mapas para a página Estrada"
+   "Allow map downloads for Road page": "Permitir transferir mapas para a página Estrada",
+   "Wrong way": "Contramão"
   }
  },
  {
@@ -3652,7 +3673,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Neacceptat — această versiune Android Auto",
    "Removed": "Eliminat",
    "Failed — press Patch to try again": "Eșuat — apăsați Aplicare patch pentru a reîncerca",
-   "Allow map downloads for Road page": "Permite descărcarea hărților pentru pagina Drum"
+   "Allow map downloads for Road page": "Permite descărcarea hărților pentru pagina Drum",
+   "Wrong way": "Sens greșit"
   }
  },
  {
@@ -3818,7 +3840,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Не поддерживается — эта версия Android Auto",
    "Removed": "Удалён",
    "Failed — press Patch to try again": "Ошибка — нажмите «Применить патч», чтобы повторить",
-   "Allow map downloads for Road page": "Разрешить загрузку карт для страницы «Дорога»"
+   "Allow map downloads for Road page": "Разрешить загрузку карт для страницы «Дорога»",
+   "Wrong way": "Встречное направление"
   }
  },
  {
@@ -3984,7 +4007,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Nepodporované — táto verzia Android Auto",
    "Removed": "Odstránené",
    "Failed — press Patch to try again": "Zlyhalo — skúste znova „Použiť opravu“",
-   "Allow map downloads for Road page": "Povoliť sťahovanie mapy pre stránku Cesta"
+   "Allow map downloads for Road page": "Povoliť sťahovanie mapy pre stránku Cesta",
+   "Wrong way": "Jazda v protismere"
   }
  },
  {
@@ -4150,7 +4174,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Ni podprto — ta različica Android Auto",
    "Removed": "Odstranjen",
    "Failed — press Patch to try again": "Ni uspelo — za ponovni poskus pritisnite Uveljavi popravek",
-   "Allow map downloads for Road page": "Dovoli prenos zemljevidov za stran Cesta"
+   "Allow map downloads for Road page": "Dovoli prenos zemljevidov za stran Cesta",
+   "Wrong way": "Napačna smer"
   }
  },
  {
@@ -4316,7 +4341,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Stöds inte — den här versionen av Android Auto",
    "Removed": "Borttagen",
    "Failed — press Patch to try again": "Misslyckades — tryck på Patcha för att försöka igen",
-   "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg"
+   "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg",
+   "Wrong way": "Fel körriktning"
   }
  },
  {
@@ -4482,7 +4508,8 @@ module.exports = [
    "Not supported — this Android Auto version": "ไม่รองรับ — Android Auto เวอร์ชันนี้",
    "Removed": "ลบแล้ว",
    "Failed — press Patch to try again": "ไม่สำเร็จ — กด ใช้แพตช์ เพื่อลองอีกครั้ง",
-   "Allow map downloads for Road page": "อนุญาตให้ดาวน์โหลดแผนที่สำหรับหน้าถนน"
+   "Allow map downloads for Road page": "อนุญาตให้ดาวน์โหลดแผนที่สำหรับหน้าถนน",
+   "Wrong way": "ขับย้อนศร"
   }
  },
  {
@@ -4648,7 +4675,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Desteklenmiyor — bu Android Auto sürümü",
    "Removed": "Kaldırıldı",
    "Failed — press Patch to try again": "Başarısız — yeniden denemek için Yamala’ya basın",
-   "Allow map downloads for Road page": "Yol sayfası için harita indirmeye izin ver"
+   "Allow map downloads for Road page": "Yol sayfası için harita indirmeye izin ver",
+   "Wrong way": "Ters yön"
   }
  },
  {
@@ -4814,7 +4842,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Не підтримується — ця версія Android Auto",
    "Removed": "Видалено",
    "Failed — press Patch to try again": "Помилка — натисніть «Застосувати патч», щоб повторити",
-   "Allow map downloads for Road page": "Дозволити завантаження мап для сторінки «Дорога»"
+   "Allow map downloads for Road page": "Дозволити завантаження мап для сторінки «Дорога»",
+   "Wrong way": "Зустрічний напрямок"
   }
  },
  {
@@ -4980,7 +5009,8 @@ module.exports = [
    "Not supported — this Android Auto version": "Không hỗ trợ — phiên bản Android Auto này",
    "Removed": "Đã gỡ",
    "Failed — press Patch to try again": "Thất bại — nhấn Áp dụng bản vá để thử lại",
-   "Allow map downloads for Road page": "Cho phép tải bản đồ cho trang Đường"
+   "Allow map downloads for Road page": "Cho phép tải bản đồ cho trang Đường",
+   "Wrong way": "Đi ngược chiều"
   }
  },
  {
@@ -5148,7 +5178,8 @@ module.exports = [
    "Not supported — this Android Auto version": "不支持 — 此 Android Auto 版本",
    "Removed": "已移除",
    "Failed — press Patch to try again": "失败 — 按“应用补丁”重试",
-   "Allow map downloads for Road page": "允许为道路页面下载地图"
+   "Allow map downloads for Road page": "允许为道路页面下载地图",
+   "Wrong way": "逆行"
   }
  },
  {
@@ -5316,7 +5347,8 @@ module.exports = [
    "Not supported — this Android Auto version": "不支援 — 此 Android Auto 版本",
    "Removed": "已移除",
    "Failed — press Patch to try again": "失敗 — 按「套用修補」重試",
-   "Allow map downloads for Road page": "允許為道路頁面下載地圖"
+   "Allow map downloads for Road page": "允許為道路頁面下載地圖",
+   "Wrong way": "逆向行駛"
   }
  }
 ];

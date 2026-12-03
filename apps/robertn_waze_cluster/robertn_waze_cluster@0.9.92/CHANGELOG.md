@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.9.92
+
+- Road page: level crossings (a gate where they have barriers, a locomotive where they have none) and a roundabout
+  sign where the road enters one, from the downloaded map. Squares downloaded before show their crossings once
+  they are fetched again.
+- Road page: Wrong way on a motorway: driving against a motorway carriageway's direction for 3 s above 20 km/h,
+  where the map is downloaded, shows a no-entry sign and Wrong way over the top of the picture.
+  Both after giuseppesalatino-boop's driving-assistant (mgu-apps, MIT).
+
 ## 0.9.91
 
 - Green light alert, from the front camera: the light in front of the car is the one shown, picked by where the
