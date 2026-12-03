@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.9.3 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.6 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The scene page: a picture of what the front camera reports, redrawn from the
 // latest values the collector holds. Read-only.
@@ -76,6 +76,8 @@ const LINE_COLOUR = ['UNKNOWN', 'WHITE', 'YELLOW', 'BLUE', 'GREEN', 'RED'];
 const MODEL = ['LANE_BOUNDARY_MODEL_AVAILABLE', 'LANE_BOUNDARY_MODEL_AVAILABLE_REDUCED', 'LANE_BOUNDARY_MODEL_NOT_AVAILABLE'];
 const STATUS = ['ELEMENT_MEASURED_FIRST_TIME_ELEMENT_NEW', 'ELEMENT_MEASURED_FIRST_TIME_ELEMENT_NEW_PARTLY_OCCLUDED', 'ELEMENT_MEASURED',
     'ELEMENT_MEASURED_PARTLY_OCCLUDED', 'ELEMENT_PREDICTED', 'ELEMENT_PREDICTED_PARTLY_OCCLUDED'];
+// ... and of a road user in the camera's list, which has a shorter table of its own (the interface catalog; no value of it has been seen on a car)
+const OBJECT_STATUS = ['ELEMENT_MEASURED_FIRST_TIME_ELEMENT_NEW', 'ELEMENT_MEASURED', 'ELEMENT_PREDICTED'];
 const FORM = { 0: 'INITIALIZATION_STATUS_UNKNOWN', 2: 'ROUND', 3: 'TRIANGLE', 4: 'RECTANGLE', 5: 'DIAMOND' };
 const UNIT = ['INITIALIZATION_STATUS_UNKNOWN', 'KM_H', 'MPH'];
 const WEATHER = ['RAIN', 'SNOW', 'FOG', 'GLARE', 'CLEAR'];
@@ -414,7 +416,9 @@ function objects(snapshot, car) {
             speed: vx === null ? null : Math.sqrt(vx * vx + (vy || 0) * (vy || 0)),
             brake: brake === 'HEAVY_BREAKING' ? 2 : brake === 'REGULAR_BRAKING' ? 1 : 0,
             flash: flash === 'FLASHING_LEFT' ? 'left' : flash === 'FLASHING_RIGHT' ? 'right' : flash === 'HAZARD_FLASHING' ? 'both' : '',
-            sure: sure, sureSent: sent });
+            sure: sure, sureSent: sent,
+            // the camera's own word that it did not measure this road user in this message, and carries it on by itself
+            predicted: /PREDICTED/.test(String(name(r.statusMeasurement, OBJECT_STATUS))) });
     }
     return out;
 }
@@ -1202,14 +1206,16 @@ function navText(m) {
     // the road itself, from 0.9.3: the downloaded map's lanes here, and whether they are the road drawn or the camera's
     // are, with what the camera saw (m.laidOut, from steady.js)
     const o = m.laidOut, lanes = k => k + (k === 1 ? ' lane' : ' lanes');
-    if (o) {
+    // with the map only (a setting, from 0.9.4), and no road of the map here: nothing of the road is drawn
+    if (o && o.none) rows.push('map only (a setting): no road is drawn, ' + o.why);
+    else if (o) {
         const has = lanes(o.n) + ' your way' + (o.guess ? ' (the usual: the map gives no count)' : '') + (o.oneway ? ', one-way' : ', ' + o.against + ' against') + (o.middle ? ', ' + o.middle + ' between' : '');
         // short rows: a row that does not fit the picture is cut in its middle
         if (o.used) {
-            rows.push('road from the map: ' + has);
+            rows.push((o.only ? 'map only (a setting): ' : 'road from the map: ') + has);
             rows.push('car in lane ' + (o.car + 1) + ' of ' + o.n + ' from the left, ' + o.how);
             if (o.blind) rows.push('no lines seen: the car is taken to be in the middle of its lane');
-            if (o.doubt) rows.push((o.unsure ? 'the map stays (camera not sure): ' : 'the map stays for now: ') + o.doubt);
+            if (o.doubt) rows.push((o.only ? 'not used (map only): ' : o.unsure ? 'the map stays (camera not sure): ' : 'the map stays for now: ') + o.doubt);
         } else {
             rows.push('road from the camera: ' + o.why);
             rows.push(o.past ? 'the two agree again: the map\'s lanes return in a moment' : 'the map has ' + has + ' here');
@@ -1236,6 +1242,8 @@ function navText(m) {
         (t.kind === 'road' ? 'road ' + t.side : t.kind === 'light' ? 'light' : t.kind === 'stop' ? 'stop sign' : t.kind === 'yield' ? 'give way' : t.kind) + ' in ' + Math.round(t.x) + ' m').join(', '));
     // how BMW's list of road users was used (steady.js): how many are the camera's, how many were left out, and BMW's distances against the camera's
     if (m.twins) m.twins.split(' | ').forEach((t, i) => rows.push(i ? t : 'BMW road users: ' + t));
+    // the road users drawn from memory after the camera stopped reporting them (steady.js, KEEP)
+    if (m.kept) m.kept.split(' | ').forEach(t => rows.push(t));
     if (m.pieces) rows.push('road pieces: ' + m.pieces.pieces + ', lines ' + m.pieces.lines + ', own ' + code(m.pieces.own) +
         (m.pieces.points ? ', first centre line ' + m.pieces.points + ' points from ' + m.pieces.first + ' to ' + m.pieces.last : ''));
     const first = list(m.camera)[0];

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.9.90
+
+- Road page: Raslin777's Road Sight 0.9.6. Vehicles as 3D models (a body with wheel arches, a glass cabin, wheels with
+  rims, lamps; a van, a bus and a lorry of their own), lit, with their lamps' light on the road; the car's own lane lit
+  ahead; distance marks in its lane every 20 m (50 ft); road users the camera loses for a moment (hidden behind another
+  vehicle, or beside the car) kept and drawn see-through where they probably are. The models are built one or two
+  steps simpler while a picture takes longer than 22 ms to make.
+
 ## 0.9.89
 
 - CPU report: no longer restarts the app. It measures without Node's profiler, which could take the app down; the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.9.3 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.6 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The drive view: the scene page as a calm picture of the road, drawn from what steady.js remembers
 // instead of from one moment's messages. A plain road that fades into the distance, vehicles as
@@ -18,12 +18,19 @@ const FAR_MOST = 260, LANE_FADE = 30;   // with the map's line the road is drawn
 const CAM = { back: 21, up: 5.4, pitch: 0.24, focal: 1400, cx: 800, horizon: 44, near: 2.5 };
 const COS = Math.cos(CAM.pitch), SIN = Math.sin(CAM.pitch), CY = CAM.horizon + CAM.focal * Math.tan(CAM.pitch);
 const EGO_NOSE = 0.6;
-const P = { top: '#05070a', haze: '#151b22', ground: '#0b0e12', road: '#1e242c', own: '#262d37', against: '#231a1d', shoulder: '#14181d', median: '#10151a',
-    line: '#d9dfe6', yellow: '#e4b93d', kerb: '#7f8995', warn: '#ff4b3e', amber: '#ffb62a',
+// From 0.9.4 the picture stands on a ground that is lightest at the horizon, the road has a verge on each side, and
+// the lanes against are asphalt a shade darker than the car's own side (they were tinted red, which read as a warning).
+const P = { top: '#03060d', haze: '#1d2b3f', ground: '#090d13', verge: '#141b25', road: '#222a35', own: '#2b3543', against: '#1a1f28', shoulder: '#171d25', median: '#11161d',
+    line: '#e1e7ee', yellow: '#eabf45', kerb: '#8a94a3', warn: '#ff4b3e', amber: '#ffb62a', mark: '#8fb6ee', rim: '#ffffff26',
     body: '#8f98a3', person: '#cfd5dc', cargo: '#a9b1bb', under: '#090b0e', glass: '#1b222b', ego: '#e3e8ee', egoGlass: '#18202a',
     brake: '#ff3a2f', brakeOff: '#7c211d', head: '#fff1c9', blink: '#ffab1f', follow: '#35c49a', accent: '#4a93ff',
-    text: '#eef2f6', dim: '#9ba5b1', faint: '#66707c', plate: '#0a0d11d0', shadow: '#00000048', lampOff: '#39424f', pole: '#5c6877' };
+    text: '#eef2f6', dim: '#9ba5b1', faint: '#66707c', plate: '#0a0d11d0', plateFull: '#0b0f14ee', shadow: '#00000048', lampOff: '#39424f', pole: '#5c6877' };
 const LIGHT = [-0.64, 0.77];         // where the light comes from, seen from above: behind and to the left
+// A road user keeps one of a few plain body shades for as long as it is followed, through being lost from sight and
+// found again (its tag, from 0.9.5). The camera sends no colour: the shade tells two vehicles apart and shows that one
+// is still the same one. It is not the vehicle's colour.
+const SHADES = ['#8f98a3', '#aab2bd', '#d0d5dc', '#7b8592', '#9ba6b4', '#bfc3c9', '#687280'];
+function shadeOf(u) { return (u.tag || 0) % SHADES.length; }
 
 function clamp(v, low, high) { return v < low ? low : v > high ? high : v; }
 // A point in metres (ahead, left, up) to canvas pixels; null when it is behind the viewpoint.
@@ -49,7 +56,8 @@ function shade(hex, k) { return k >= 1 ? mix(hex, '#ffffff', k - 1) : mix('#0000
 // can see, when that is less than the road drawn: fog and heavy rain close the picture in.
 // `depth` is how far the road is drawn: FAR as the camera sees it, further where the map's line carries it on.
 let sight = FAR, depth = FAR;
-function haze(x) { const from = Math.min(38, sight * 0.3), t = clamp((x - from) / (Math.min(depth - 5, sight) - from), 0, 1); return t * t * (3 - 2 * t) * 0.94; }
+function hazeFor(x, far, see) { const from = Math.min(38, see * 0.3), t = clamp((x - from) / (Math.min(far - 5, see) - from), 0, 1); return t * t * (3 - 2 * t) * 0.94; }
+function haze(x) { return hazeFor(x, depth, sight); }
 function quad(cv, p, colour) {
     let area = 0;
     for (let i = 0; i < 4; i++) { const a = p[i], b = p[(i + 1) % 4]; if (!a || !b) return; area += a[0] * b[1] - b[0] * a[1]; }
@@ -65,8 +73,25 @@ function step(x) { return Math.max(2.5, (x + CAM.back) * 0.11); }
 /* ---------- the road ---------- */
 function drawSky(cv) {
     cv.gradientRect(0, 0, W, CAM.horizon, [[0, P.top], [1, P.haze]]);
-    cv.gradientRect(0, CAM.horizon, W, 110, [[0, P.haze], [1, P.ground]]);
-    cv.fillRect(0, CAM.horizon + 110, W, H - CAM.horizon - 110, P.ground);
+    // The ground has the haze's colour as far down as the far road dissolves into it, and is darker towards the
+    // viewer: its colour at a height in the picture is the one a thing on the road at that distance fades to (haze()
+    // with the road drawn FAR metres). A side road a hundred metres off then no longer stands out as two light lines.
+    const tall = 132, stops = [[0, P.haze]];
+    [58, 70, 82, 94, 106, 118].forEach(d => stops.push([d / tall, mix(P.ground, P.haze, hazeFor(CAM.focal * CAM.up / d - CAM.back, FAR, FAR))]));
+    stops.push([1, P.ground]);
+    cv.gradientRect(0, CAM.horizon, W, tall, stops);
+    cv.fillRect(0, CAM.horizon + tall, W, H - CAM.horizon - tall, P.ground);
+}
+// The verge: a strip of lighter ground along each side of the road, so that the road does not end in a bare edge.
+// It is as wide as a hard shoulder and thins out towards the far end; nothing of it is measured.
+function drawVerges(cv, road) {
+    if (!road.lanes.some(l => l.alpha > 0.3 && l.kind !== 'median')) return;
+    const there = Math.max.apply(null, road.lanes.map(l => l.alpha));
+    [['left', 1], ['right', -1]].forEach(s => {
+        const y0 = edgeOf(road, s[0]);
+        [[0, 1.3, 1], [1.3, 2.6, 0.45]].forEach(b => band(cv, x => y0 + s[1] * b[1] + pathAt(road, x), x => y0 + s[1] * b[0] + pathAt(road, x),
+            x => mix(mix(P.ground, P.verge, there * b[2]), P.haze, haze(x))));
+    });
 }
 // A strip of road surface between two sideways positions, each a function of the distance ahead, up to `end` metres.
 function band(cv, ya, yb, colour, end) {
@@ -116,8 +141,12 @@ function drawSideRoad(cv, road, t) {
         const near = n ? [at(n * ux + out * half * -uy, n * uy + out * half * ux), at(n * ux - out * half * -uy, n * uy - out * half * ux)] : [at(-mouth, 0), at(mouth, 0)];
         const far = [at(f * ux - out * half * -uy, f * uy - out * half * ux), at(f * ux + out * half * -uy, f * uy + out * half * ux)];
         quad(cv, [near[0], near[1], far[0], far[1]], tone(part[2]));
-        // its two edges, as the kerb of the road is drawn
-        if (near[0] && near[1] && far[0] && far[1]) {
+        // its two edges, as the kerb of the road is drawn: not where the stub is so far off that it is a few pixels
+        // thick, where its edges would be all there is of it (two light lines across the picture). Its thickness is
+        // how far its far corner lies from its other edge, in the picture
+        const ex = near[0] && far[1] ? far[1][0] - near[0][0] : 0, ey = near[0] && far[1] ? far[1][1] - near[0][1] : 0, el = Math.sqrt(ex * ex + ey * ey);
+        const thick = far[0] && el > 0 ? Math.abs((far[0][0] - near[0][0]) * ey - (far[0][1] - near[0][1]) * ex) / el : 0;
+        if (near[0] && near[1] && far[0] && far[1] && thick >= 9) {
             const kerb = mix(mix(P.road, P.kerb, 0.55 * part[2]), P.haze, haze(t.x));
             cv.line(near[0][0], near[0][1], far[1][0], far[1][1], 1.5, kerb); cv.line(near[1][0], near[1][1], far[0][0], far[0][1], 1.5, kerb);
         }
@@ -220,6 +249,41 @@ function drawChange(cv, road, change, now) {
         quad(cv, [at(0, 0.8), at(1.5, 0), at(1.5, -0.42), at(0, 0.38)], tone);
         quad(cv, [at(0, 0.8), at(-1.5, 0), at(-1.5, -0.42), at(0, 0.38)], tone);
     });
+}
+// Distance marks on the road ahead, in the car's own lane: the picture's own scale (from 0.9.4).
+// Seen from behind and above the car, a stretch of road is drawn far shorter than it is: 20 m of road ahead of the
+// car take up little more of the picture than the car's own 5 m do, so a road user 70 ft off looks a car's length
+// or two away. The number over it was right and the picture was to scale, and the two still did not agree to the
+// eye. The marks carry the scale into the picture: a tick at each of the lane's two lines with the distance from
+// the car's nose beside it, every 50 ft where the car counts in miles and every 20 m elsewhere, and a shorter tick
+// halfway between. They are measured from the same point as the number over the road user ahead.
+const MARKS = { feet: [50, 300], metres: [20, 100] };
+function drawMarks(cv, road, m) {
+    const own = road.lanes.filter(l => l.own && l.alpha > 0.5)[0];
+    if (!own) return;
+    const feet = m.unit === 'mph', plan = feet ? MARKS.feet : MARKS.metres, each = plan[0], k = feet ? 0.3048 : 1;
+    let lastTick = null, lastText = null;
+    for (let d = each / 2; d <= plan[1] + 0.01; d += each / 2) {
+        const x = EGO_NOSE + d * k, whole = Math.abs(d / each - Math.round(d / each)) < 0.01;
+        if (x > Math.min(depth, sight) - 12) break;
+        const fade = haze(x), tone = mix(mix(P.road, P.mark, own.alpha * (whole ? 0.9 : 0.6)), P.haze, fade), long = whole ? 0.75 : 0.4, inset = 0.14;
+        const at = y => project(x, own.y + y + pathAt(road, x), 0.015), p = at(-(own.wide / 2 + 0.12));
+        // far off the marks would run into one another: they end where two of them come closer than a few pixels
+        if (!p || (lastTick !== null && lastTick - p[1] < 7)) break;
+        lastTick = p[1];
+        // a tick is a stroke: flat on the road it would be thinner than a pixel a little way off
+        [1, -1].forEach(side => {
+            const a = at(side * (own.wide / 2 - inset)), b = at(side * (own.wide / 2 - inset - long));
+            if (a && b) cv.line(a[0], a[1], b[0], b[1], whole ? 2.5 : 1.8, tone);
+        });
+        if (!whole) continue;
+        // the number stands beside the lane, right of its right-hand line, where no road user in the lane covers it:
+        // smaller the further off it is, and left out where it would touch the one before it
+        const size = clamp(Math.round(CAM.focal * 0.6 / p[2]), 11, 17);
+        if (lastText !== null && lastText - p[1] < size + 3) continue;
+        lastText = p[1];
+        label(cv, d + (feet ? ' ft' : ' m'), p[0] + 4, p[1] + size * 0.34, size, mix(mix(P.road, P.mark, own.alpha), P.haze, fade));
+    }
 }
 
 /* ---------- vehicles ---------- */
@@ -331,8 +395,11 @@ function model(cv, o, paint, glass, tint, now, plain) {
 }
 // [red, green, blue] of a '#rrggbb' colour.
 function rgb(hex) { return [part(hex, 1), part(hex, 3), part(hex, 5)]; }
-const RGB = { body: rgb('#a9b1bc'), away: rgb('#8a929d'), person: rgb('#cfd5dc'), glass: rgb('#1a222c'), ego: rgb('#eceff3'), egoGlass: rgb('#161d26'),
-    warn: rgb('#d9695e'), road: rgb(P.road), haze: rgb(P.haze) };
+const RGB = { person: rgb('#cfd5dc'), glass: rgb('#141b24'), ego: rgb('#e4e8ee'), egoGlass: rgb('#10161e'),
+    warn: rgb('#d9695e'), road: rgb(P.road), haze: rgb(P.haze),
+    follow: rgb(P.follow), alarm: rgb(P.warn), accent: rgb(P.accent), amber: rgb(P.blink), head: rgb('#fff0cc'), tail: [255, 46, 36],
+    glow: rgb('#4c7cc2'), glowCore: rgb('#93b7e8'), carpet: rgb('#9cc4ff'), ghost: rgb('#86a5d2'), ghostGlass: rgb('#22324a'), night: [2, 4, 9] };
+const SHADE_RGB = SHADES.map(h => rgb(mix(h, '#ffffff', 0.12))), SHADE_AWAY = SHADES.map(h => rgb(mix('#000000', h, 0.94)));
 const EYE = [-CAM.back, 0, CAM.up];
 // What distance and fading in do to a model's colours: the colour they move to, and how far.
 function fadeOf(there, far) {
@@ -340,33 +407,143 @@ function fadeOf(there, far) {
     if (k <= 0.001) return [0, 0, 0, 0];
     return [0, 1, 2].map(i => (RGB.road[i] * (1 - there) * (1 - far) + RGB.haze[i] * far) / k).concat([k]);
 }
+/* ---------- light (0.9.5, with the head unit's renderer) ---------- */
+// The renderer blends colours that are partly see-through, so light can be drawn as what it is: something without an
+// edge that lies over the picture. All of this is left out where the head unit draws by itself (too slow there).
+// The far end of the road stands in a glow, as a road does that runs towards a lit sky; it follows the road's bend.
+function drawGlow(cv, road) {
+    const end = project(depth, pathAt(road, depth), 0), cx = end ? clamp(end[0], 260, W - 260) : CAM.cx;
+    mesh.spot(cv, cx, CAM.horizon + 8, 820, 76, RGB.glow, 0.3);
+    mesh.spot(cv, cx, CAM.horizon + 5, 330, 26, RGB.glowCore, 0.24);
+}
+// The picture is darker towards its left, right and lower edge, which keeps the eye on the road.
+function drawVignette(cv) {
+    const dark = mesh.pack(RGB.night, 0.6), low = mesh.pack(RGB.night, 0.42), none = mesh.pack(RGB.night, 0), wide = 300, tall = 110;
+    const xy = [], col = [];
+    const four = (a, b, c, d, edge) => { [a, b, c, a, c, d].forEach(q => xy.push(q[0], q[1])); col.push(edge, none, none, edge, none, edge); };
+    four([0, 0], [wide, 0], [wide, H], [0, H], dark);
+    four([W, 0], [W - wide, 0], [W - wide, H], [W, H], dark);
+    four([0, H], [0, H - tall], [W, H - tall], [W, H], low);
+    mesh.triangles(cv, 6, Float32Array.from(xy), Uint32Array.from(col));
+}
+// The car's own lane is lit ahead of it, strongest in front of the car and gone at the lane's lines: faintly white;
+// green as far as the road user ahead while the cruise control follows it (`mode` 'follow'); blue while the car
+// steers itself ('hands'). It says nothing that the picture did not say before: it is light.
+function drawCarpet(cv, road, lead, mode) {
+    const own = road.lanes.filter(l => l.own && l.alpha > 0.5)[0];
+    if (!own) return;
+    const tied = mode === 'follow' && lead && lead.x > EGO_NOSE + 4, tone = mode === 'follow' ? RGB.follow : mode === 'hands' ? RGB.accent : RGB.carpet;
+    const from = EGO_NOSE + 0.3, to = tied ? clamp(lead.x - (lead.len || 4.5) / 2 - 0.4, from + 5, 80) : Math.min(54, Math.min(depth, sight) - 10);
+    if (!(to > from + 3)) return;
+    const N = 14, half = own.wide / 2 - 0.2, soft = Math.min(0.62, half * 0.5), ys = [half, half - soft, soft - half, -half], strong = (mode ? 0.3 : 0.15) * own.alpha, rows = [];
+    for (let i = 0; i <= N; i++) {
+        const t = i / N, x = from + (to - from) * Math.pow(t, 1.5);
+        const a = strong * Math.min(1, t * 7) * Math.min(1, (1 - t) * 8) * (tied ? 0.45 + 0.55 * (1 - t) : Math.pow(1 - t, 1.2)) * (1 - haze(x));
+        const pts = ys.map(y => project(x, own.y + y + pathAt(road, x), 0.008));
+        if (pts.some(q => !q)) return;
+        rows.push({ pts: pts, on: mesh.pack(tone, a), off: mesh.pack(tone, 0) });
+    }
+    const xy = new Float32Array(N * 36), col = new Uint32Array(N * 18);
+    let c = 0;
+    const put = (a, ca, b, cb, d, cd) => { xy.set([a[0], a[1], b[0], b[1], d[0], d[1]], c * 6); col[c * 3] = ca; col[c * 3 + 1] = cb; col[c * 3 + 2] = cd; c++; };
+    for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) {
+        const n = rows[i], f = rows[i + 1], of = (row, k) => (k === 1 || k === 2 ? row.on : row.off);
+        put(n.pts[j], of(n, j), n.pts[j + 1], of(n, j + 1), f.pts[j + 1], of(f, j + 1));
+        put(n.pts[j], of(n, j), f.pts[j + 1], of(f, j + 1), f.pts[j], of(f, j));
+    }
+    mesh.triangles(cv, c, xy, col);
+}
+// Which kinds of road user have lamps. Where they are is the model's own business (mesh.lampsOf).
+const LAMPS = { car: true, van: true, bus: true, truck: true };
+// What a vehicle's lamps do to the road: head lamps turned towards the viewpoint light it in front of the vehicle,
+// brake lamps redden it behind. `k`: how much of the vehicle is there (fading in, distance).
+function lampLight(cv, o, kind, k) {
+    if (!LAMPS[kind] || k < 0.2) return;
+    const pool = (tone, a, hl, hw, ahead) => mesh.onRoad(cv, o, project, hl, hw, [[0, mesh.pack(tone, a)], [0.45, mesh.pack(tone, a * 0.5)], [1, mesh.pack(tone, 0)]], ahead, 14);
+    if (faces(o, 1)) pool(RGB.head, 0.2 * k, 6.5, o.wid / 2 + 0.7, o.len / 2 + 5.2);
+    if (o.brake && faces(o, -1)) pool(RGB.tail, (o.brake === 2 ? 0.36 : 0.26) * k, 2.6, o.wid / 2 + 0.5, -(o.len / 2 + 1.5));
+}
+// The glow round each lamp that is turned towards the viewpoint: tail lamps faintly, brake lamps strongly and the more
+// the harder the braking, head lamps, and a turn signal while it is lit.
+function lampGlow(cv, o, kind, k, now) {
+    if (!LAMPS[kind] || k < 0.15) return;
+    const set = mesh.lampsOf(kind), cos = Math.cos(o.yaw), sin = Math.sin(o.yaw), blink = Math.floor((now || 0) / 350) % 2 === 0;
+    [-1, 1].forEach(end => {
+        if (!faces(o, end)) return;
+        const spec = end < 0 ? set.tail : set.head;
+        ['left', 'right'].forEach((name, i) => {
+            if (!spec[i]) return;
+            const lx = spec[i][0] * o.len / 2, ly = spec[i][1] * o.wid / 2, q = project(o.x + lx * cos - ly * sin, o.y + lx * sin + ly * cos, spec[i][2] * o.hgt);
+            if (!q) return;
+            const flash = blink && (o.flash === name || o.flash === 'both');
+            const size = flash ? 0.5 : end > 0 ? 0.55 : o.brake === 2 ? 0.95 : o.brake ? 0.7 : 0.32, strength = flash ? 0.8 : end > 0 ? 0.5 : o.brake ? 0.85 : 0.42;
+            const r = Math.max(2.5, CAM.focal * size / q[2]);
+            mesh.spot(cv, q[0], q[1], r * 1.3, r, flash ? RGB.amber : end > 0 ? RGB.head : RGB.tail, strength * k);
+        });
+    });
+}
 // One road user as a rounded model, lit smoothly: for the head unit's own renderer (see mesh.js).
+// How many steps simpler than their size in the picture asks for the models are built (0 to 2).
+let less = 0;
+// The models cost time to make, and nobody has measured how much on a car. So the app measures: a picture that takes
+// longer than PACE.heavy ms to make leaves no room in the 31 ms between two pictures, and the models are then built
+// one step simpler (two at most). They go back up when a picture takes less than PACE.light, but not before
+// PACE.hold has passed, and after twice as long each time that going back up proved too much.
+const PACE = { heavy: 22, light: 8, hold: 60000, most: 960000 };
+function pacing() { return { less: 0, hold: PACE.hold, until: 0, raised: false }; }
+// What the last few seconds say: `state` from pacing(), `each` the ms a picture took to make, `now` in ms.
+function pace(state, each, now) {
+    if (each > PACE.heavy && state.less < 2) {
+        if (state.raised) state.hold = Math.min(PACE.most, state.hold * 2);
+        state.less++; state.until = now + state.hold; state.raised = false;
+    } else if (each < PACE.light && state.less > 0 && now >= state.until) { state.less--; state.until = now + state.hold; state.raised = true; }
+    return state;
+}
 function smoothUser(cv, u, now, following) {
     if (u.x < BEHIND + 1 || u.x > depth) return;
+    // one drawn from memory (0.9.5): the camera has stopped reporting it, and this is where it probably is
+    const ghost = u.held > 0, sure = ghost ? clamp(typeof u.sure === 'number' ? u.sure : 1, 0, 1) : 1;
     const there = clamp(u.alpha, 0, 1), far = haze(u.x), mid = project(u.x, u.y, 0), side = project(u.x, u.y + u.wid, 0);
     if (!mid || !side) return;
-    const mark = u.mark === 'WARNING' ? P.warn : u.mark === 'FOLLOWING' || (u.lead && following) ? P.follow : '';
-    if (mark && there > 0.6) {
-        const cos = Math.cos(u.yaw), sin = Math.sin(u.yaw), hl = u.len / 2 + 0.6, hw = u.wid / 2 + 0.45;
-        const at = (lx, ly) => project(u.x + lx * cos - ly * sin, u.y + lx * sin + ly * cos, 0.012);
-        quad(cv, [at(hl, hw), at(hl, -hw), at(-hl, -hw), at(-hl, hw)], mix(P.road, mark, 0.5 * (1 - far)));
+    const k = there * (1 - far), person = u.kind === 'pedestrian' || u.kind === 'cyclist', kind = u.kind === 'other' ? 'car' : u.kind;
+    // the one the cruise control follows, or one BMW warns about, stands in a ring of light: green, or red and beating
+    const mark = ghost ? null : u.mark === 'WARNING' ? RGB.alarm : u.mark === 'FOLLOWING' || (u.lead && following) ? RGB.follow : null;
+    if (mark && there > 0.6) mesh.halo(cv, u, project, mark, (u.mark === 'WARNING' ? 0.72 + 0.24 * Math.sin((now || 0) / 150) : 0.8) * (1 - far));
+    if (ghost) {
+        // a faint ring on the road instead of a shadow, longer along the road the less sure its place is
+        if (k > 0.2) mesh.halo(cv, u, project, RGB.ghost, 0.5 * k * (0.4 + 0.6 * sure), (1 - sure) * 5);
+    } else {
+        if (there > 0.5 && far < 0.85) mesh.shadow(cv, u, project, 0.62 * k);
+        if (!person) lampLight(cv, u, kind, k);
     }
-    if (there > 0.5 && far < 0.85) mesh.shadow(cv, u, project, 0.5 * there * (1 - far));
-    const person = u.kind === 'pedestrian' || u.kind === 'cyclist', paint = u.mark === 'WARNING' ? RGB.warn : person ? RGB.person : u.oncoming ? RGB.away : RGB.body;
-    const kind = u.kind === 'other' ? 'car' : u.kind, fine = Math.abs(mid[0] - side[0]) > 48;
-    mesh.drawModel(cv, mesh.modelOf(kind, fine), u, project, EYE, mesh.paints(paint, RGB.glass, u, Math.floor((now || 0) / 350) % 2 === 0), fadeOf(there, far));
+    const paint = ghost ? RGB.ghost : u.mark === 'WARNING' ? RGB.warn : person ? RGB.person : (u.oncoming ? SHADE_AWAY : SHADE_RGB)[shadeOf(u)];
+    // how much of a model is worth building: by how wide the road user is in the picture
+    const wide = Math.abs(mid[0] - side[0]), fine = Math.max(0, (wide > 100 ? 2 : wide > 38 ? 1 : 0) - less), blink = Math.floor((now || 0) / 350) % 2 === 0;
+    // see-through, the more the less sure its place is, and without lamps
+    mesh.drawModel(cv, mesh.modelOf(kind, fine), u, project, EYE, mesh.paints(paint, ghost ? RGB.ghostGlass : RGB.glass, u, blink, ghost), fadeOf(there, far),
+        ghost ? 0.34 + 0.3 * sure : undefined);
+    if (!ghost && !person) lampGlow(cv, u, kind, k, now);
 }
-function smoothEgo(cv, car, change, now) {
-    const o = { x: EGO_NOSE - car.len / 2, y: 0, yaw: 0, len: car.len, wid: car.wid, hgt: 1.46, brake: 0, flash: change && change.shown ? change.dir : '' };
-    mesh.shadow(cv, o, project, 0.6);
-    mesh.drawModel(cv, mesh.modelOf('car', true), o, project, EYE, mesh.paints(RGB.ego, RGB.egoGlass, o, Math.floor((now || 0) / 350) % 2 === 0), [0, 0, 0, 0]);
+function smoothEgo(cv, car, change, now, mode) {
+    // `band`: its tail lamps are joined by a thin band of light across the rear, which sets the own car apart from every other
+    const o = { x: EGO_NOSE - car.len / 2, y: 0, yaw: 0, len: car.len, wid: car.wid, hgt: 1.46, brake: 0, flash: change && change.shown ? change.dir : '', band: true };
+    // the road round the own car is lit a little, in the colour of what the car is doing (see drawCarpet)
+    const tone = mode === 'hands' ? RGB.accent : mode === 'follow' ? RGB.follow : RGB.carpet, a = mode ? 0.3 : 0.15;
+    mesh.onRoad(cv, o, project, o.len / 2 + 2.4, o.wid / 2 + 1.7, [[0, mesh.pack(tone, a)], [0.55, mesh.pack(tone, a * 0.6)], [1, mesh.pack(tone, 0)]], 0, 18);
+    mesh.shadow(cv, o, project, 0.72);
+    mesh.drawModel(cv, mesh.modelOf('car', less ? 1 : 2), o, project, EYE, mesh.paints(RGB.ego, RGB.egoGlass, o, Math.floor((now || 0) / 350) % 2 === 0), [0, 0, 0, 0]);
+    const lamp = mesh.lampsOf('car').tail[0], rear = o.x + lamp[0] * o.len / 2, out = lamp[1] * o.wid / 2, up = lamp[2] * o.hgt, left = project(rear, out, up), right = project(rear, -out, up);
+    if (left && right) mesh.spot(cv, (left[0] + right[0]) / 2, (left[1] + right[1]) / 2, Math.abs(right[0] - left[0]) * 0.72, 15, RGB.tail, 0.34);
+    lampGlow(cv, o, 'car', 0.95, now);
 }
 function drawUser(cv, u, now, following) {
     if (u.x < BEHIND + 1 || u.x > depth) return;
-    const there = clamp(u.alpha, 0, 1), far = haze(u.x), tint = c => mix(mix(P.road, c, there), P.haze, far);
+    // one drawn from memory (0.9.5) is fainter, the more the less sure its place is, bluish, and has no shadow
+    const ghost = u.held > 0, sure = ghost ? clamp(typeof u.sure === 'number' ? u.sure : 1, 0, 1) : 1;
+    const there = clamp(u.alpha, 0, 1) * (ghost ? 0.38 + 0.22 * sure : 1), far = haze(u.x), tint = c => mix(mix(P.road, c, there), P.haze, far);
     const mid = project(u.x, u.y, 0);
     if (!mid) return;
-    const person = u.kind === 'pedestrian' || u.kind === 'cyclist';
+    const person = u.kind === 'pedestrian' || u.kind === 'cyclist', own = SHADES[shadeOf(u)];
     // the one the cruise control follows, or one BMW warns about, stands on a patch of colour
     const mark = u.mark === 'WARNING' ? P.warn : u.mark === 'FOLLOWING' || (u.lead && following) ? P.follow : '';
     if (mark && there > 0.6) {
@@ -375,7 +552,7 @@ function drawUser(cv, u, now, following) {
         quad(cv, [at(hl, hw), at(hl, -hw), at(-hl, -hw), at(-hl, hw)], mix(P.road, mark, 0.5 * (1 - far)));
     }
     if (there > 0.6 && far < 0.8) shadow(cv, u, 0.12);
-    const paint = u.mark === 'WARNING' ? mix(P.body, P.warn, 0.45) : person ? P.person : u.oncoming ? shade(P.body, 0.82) : P.body;
+    const paint = ghost ? mix(own, P.accent, 0.4) : u.mark === 'WARNING' ? mix(P.body, P.warn, 0.45) : person ? P.person : u.oncoming ? shade(own, 0.82) : own;
     model(cv, u, paint, P.glass, tint, now, mid[2] > 62);
 }
 function drawEgo(cv, car, change, now) {
@@ -386,9 +563,17 @@ function drawEgo(cv, car, change, now) {
 }
 
 /* ---------- what stands on top of the picture ---------- */
+// A plate for what stands on top of the picture: dark, with a thin light rim so that it keeps its shape over the road.
+function plate(cv, x, y, w, h, r) {
+    cv.roundRect(x - 1, y - 1, w + 2, h + 2, r + 1, P.rim);
+    // like dark glass, lighter towards its upper edge, where the drawing surface can blend a card
+    if (typeof cv.card === 'function') cv.card(x, y, w, h, r, [[0, '#1c2633f2'], [0.42, '#0e1319f2'], [1, '#080b10f2']]);
+    else cv.roundRect(x, y, w, h, r, P.plateFull);
+}
+function disc(cv, cx, cy, r) { cv.circle(cx, cy, r + 1, P.rim); cv.circle(cx, cy, r, P.plateFull); }
 function pill(cv, text, x, y, size, colour) {
-    const w = width(cv, text, size) + 18;
-    cv.roundRect(x - w / 2, y - size - 3, w, size + 11, (size + 11) / 2, P.plate);
+    const w = width(cv, text, size) + 22;
+    plate(cv, x - w / 2, y - size - 4, w, size + 13, (size + 13) / 2);
     label(cv, text, x, y, size, colour, { align: 'center' });
 }
 function wheel(cv, cx, cy, r, colour) {
@@ -471,7 +656,7 @@ function drawRow(cv, row, x, top) {
     const above = (row.next || []).filter(r => r.lanes && r.lanes.length).slice(0, 2), w = 34, h = 38, sw = 26, sh = 27, pad = 20;
     const wide = Math.max.apply(null, [row.lanes.length * w].concat(above.map(r => r.lanes.length * sw))) + pad * 2;
     const tall = h + 14 + above.length * (sh + 7) + 12;
-    cv.roundRect(x, top, wide, tall, 12, P.plate);
+    plate(cv, x, top, wide, tall, 12);
     // the furthest row at the top
     above.slice().reverse().forEach((r, i) => rowOf(cv, r, x + (wide - r.lanes.length * sw) / 2, top + 7 + i * (sh + 7), sw, sh, -1, true));
     rowOf(cv, row, x + (wide - row.lanes.length * w) / 2, top + 7 + above.length * (sh + 7), w, h, row.car === null || row.car === undefined ? -1 : row.car, false);
@@ -482,9 +667,9 @@ function drawRow(cv, row, x, top) {
 function drawHud(cv, m, view) {
     let x = 34;
     const limit = [m.lastSign].concat(m.signs || []).filter(s => s && base.isLimit(s))[0];
-    if (limit) { cv.circle(x + 36, 86, 39, P.plate); base.signIcon(cv, x + 36, 86, 34, limit); x += 92; }
+    if (limit) { disc(cv, x + 36, 86, 39); base.signIcon(cv, x + 36, 86, 34, limit); x += 92; }
     if (view.light) {
-        cv.roundRect(x, 46, 50, 86, 12, P.plate);
+        plate(cv, x, 46, 50, 86, 12);
         base.signal(cv, x + 11, 53, 28, view.light.colour);
         x += 62;
     }
@@ -493,17 +678,17 @@ function drawHud(cv, m, view) {
     let rx = W - 34;
     const hands = m.bmw ? m.bmw.hands : '';
     if (hands === 'AVAILABLE' || hands === 'ACTIVE') {
-        cv.circle(rx - 30, 80, 34, P.plate);
+        disc(cv, rx - 30, 80, 34);
         wheel(cv, rx - 30, 80, 23, hands === 'ACTIVE' ? P.accent : P.dim);
         rx -= 76;
     }
-    if (m.sky && m.sky.kind) { cv.circle(rx - 30, 80, 34, P.plate); weatherIcon(cv, m.sky, rx - 30, 80); rx -= 76; }
+    if (m.sky && m.sky.kind) { disc(cv, rx - 30, 80, 34); weatherIcon(cv, m.sky, rx - 30, 80); rx -= 76; }
     const nav = m.nav || {}, lines = [];
     if (nav.road) lines.push([nav.road, 20, P.text]);
     if (nav.next) lines.push([nav.next, 15, P.dim]);
     lines.forEach((l, i) => {
         const text = base.fit(cv, l[0], l[1], 420), y = 500 - (lines.length - 1 - i) * 24, w = width(cv, text, l[1]);
-        cv.roundRect(W - 44 - w, y - l[1] - 3, w + 20, l[1] + 10, 7, P.plate);
+        plate(cv, W - 44 - w, y - l[1] - 3, w + 20, l[1] + 10, 7);
         label(cv, text, W - 34 - w, y, l[1], l[2]);
     });
 }
@@ -525,17 +710,24 @@ function drawLeadTag(cv, m, view) {
 // flat-sided ones, which the head unit can also draw by itself.
 function drawDrive(cv, m, view, now, smooth) {
     const road = view.road;
+    less = clamp(view.less | 0, 0, 2);
     depth = clamp(view.depth || FAR, FAR, FAR_MOST);
     sight = m.sky && m.sky.reach ? clamp(m.sky.reach, 30, depth) : m.sky && m.sky.kind === 'fog' ? 70 : depth;
     drawSky(cv);
     // from the downloaded map: the side roads first, under the road itself
     const mapped = view.things || [];
     mapped.filter(t => t.kind === 'road').forEach(t => drawSideRoad(cv, road, t));
+    drawVerges(cv, road);
     drawLanes(cv, road);
     drawEdges(cv, road, view.travel);
+    const car = m.car || { len: 5, wid: 1.9 }, mid = EGO_NOSE - car.len / 2, following = !!(m.bmw && /FOLLOWING/.test(m.bmw.following || '') && !/NOT_/.test(m.bmw.following || ''));
+    // what the car is doing, for the colour of the light round it: steering itself, following a road user, or neither
+    const mode = m.bmw && m.bmw.hands === 'ACTIVE' ? 'hands' : following && view.lead ? 'follow' : '';
+    if (smooth) drawCarpet(cv, road, view.lead, mode);
+    if (view.marks !== false) drawMarks(cv, road, m);
     drawGuide(cv, road, view.guide);
     drawChange(cv, road, m.change, now);
-    const car = m.car || { len: 5, wid: 1.9 }, mid = EGO_NOSE - car.len / 2, following = !!(m.bmw && /FOLLOWING/.test(m.bmw.following || '') && !/NOT_/.test(m.bmw.following || ''));
+    if (smooth) drawGlow(cv, road);
     // the light the camera follows is taken to be the nearest one the map has ahead: its colour is shown there
     const posts = mapped.filter(t => t.kind !== 'road' && t.kind !== 'circle'), nearest = posts.filter(t => t.kind === 'light' && t.x > 0).sort((a, b) => a.x - b.x)[0] || null;
     const colour = view.light && view.light.present ? base.colourOf(view.light.colour) : '';
@@ -547,12 +739,15 @@ function drawDrive(cv, m, view, now, smooth) {
         else if (smooth) smoothUser(cv, t.user, now || 0, following); else drawUser(cv, t.user, now || 0, following);
     };
     things.filter(t => t.depth >= mid).forEach(paint);
-    if (smooth) smoothEgo(cv, car, m.change, now || 0); else drawEgo(cv, car, m.change, now || 0);
+    if (smooth) smoothEgo(cv, car, m.change, now || 0, mode); else drawEgo(cv, car, m.change, now || 0);
     things.filter(t => t.depth < mid).forEach(paint);   // beside the car's rear half or behind it: nearer to the viewpoint
     drawWeather(cv, m.sky, now);
+    if (smooth) drawVignette(cv);
     drawLeadTag(cv, m, view);
     if (m.parking && m.parking.nearest) base.drawParking(cv, m.parking);
     drawHud(cv, m, view);
     if (!m.live) pill(cv, 'No camera data yet: lanes and cars show while driving', CAM.cx, 250, 20, P.dim);
+    // the map only (a setting), and no road of the downloaded map here: the picture says why it has no road
+    else if (view.laid && view.laid.none) pill(cv, 'Map only: ' + view.laid.why, CAM.cx, 150, 19, P.dim);
 }
-module.exports = { drawDrive, project, mix, haze, ring, CAM, P, FAR, BEHIND };
+module.exports = { drawDrive, project, mix, haze, ring, pace, pacing, CAM, P, FAR, BEHIND, MARKS, EGO_NOSE, SHADES, PACE };

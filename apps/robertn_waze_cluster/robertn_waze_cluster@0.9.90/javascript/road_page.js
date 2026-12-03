@@ -2,7 +2,8 @@
 'use strict';
 /**
  * road_page - the Road page: the road as the car's cameras and sensors see it (lanes, road users, signs, the traffic
- * light, parking sensors), drawn by Raslin777's Road Sight 0.9.3 (road_*.js, MIT). Read-only: it subscribes to the
+ * light, parking sensors), drawn by Raslin777's Road Sight 0.9.6 (road_*.js, MIT): its 3D vehicle models, built one
+ * or two steps simpler while a picture takes too long to make (road_drive.js pace), and distance marks in the car's lane. Read-only: it subscribes to the
  * driver-assistance and position services of road_services.js while the page is open, and to nothing once it closes.
  *
  * The downloaded map (road_maps.js, OpenStreetMap squares kept in the app's data folder): the lanes, their arrows, side
@@ -24,12 +25,13 @@ const { Collector } = require('./road_collector.js');
 const scene = require('./road_scene.js');
 const drive = require('./road_drive.js');
 const { Steady } = require('./road_steady.js');
+const { pace, pacing } = require('./road_drive.js');
 const { Place, speedOf } = require('./road_ahead.js');
 const { Maps } = require('./road_maps.js');
 const { Position } = require('./road_position.js');
 const osm = require('./road_osm.js');
 
-const TICK_MS = 1000, NEAREST = 12;
+const TICK_MS = 1000, NEAREST = 12, PACE_MS = 3000;
 
 class RoadPage {
     constructor(o) {
@@ -43,6 +45,8 @@ class RoadPage {
         this.steady = null;
         this.maps = null;
         this.mapFailed = false;
+        this.detail = pacing();
+        this.spent = { ms: 0, n: 0, since: 0 };
     }
 
     get isOpen() { return !!this.collector; }
@@ -123,14 +127,28 @@ class RoadPage {
         if (picture.nav || use) picture.nav = Object.assign({}, picture.nav, { row: use });
         picture.laid = osm && osm.road ? osm.road : null;
         const memory = this.steady, seen = memory.update(picture, now);
-        picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : '';
+        picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : ''; picture.kept = seen ? seen.kept : '';
         picture.laidOut = seen ? seen.laid : null;
         picture.rowShown = true;
         picture.guided = seen ? seen.guided : null;
-        if (seen) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s), things: osm ? osm.things : [] }), now, false);
+        const t0 = Date.now();
+        if (seen) drive.drawDrive(cv, picture, Object.assign(seen, { whole: (n, v, s) => memory.whole(n, v, s), things: osm ? osm.things : [], marks: true, less: this.detail.less }), now, true);
         else scene.drawScene(cv, picture, now);
+        this._pace(Date.now() - t0, now);
         const line = this._mapLine();
         if (line) cv.text(line, 24, cv.h - 14, 16, [190, 198, 210, 220], { literal: true });
+    }
+
+    /* the time a picture takes, over PACE_MS: the models simpler while it is long, finer again once it is short */
+    _pace(ms, now) {
+        const t = this.spent;
+        if (!t.since) t.since = now;
+        t.ms += ms; t.n += 1;
+        if (now - t.since < PACE_MS) return;
+        const before = this.detail.less;
+        pace(this.detail, t.ms / t.n, now);
+        if (this.detail.less !== before) this.log.info('road: ' + Math.round(t.ms / t.n) + ' ms a picture: models ' + this.detail.less + ' steps simpler');
+        t.ms = 0; t.n = 0; t.since = now;
     }
 
     /* the bottom line while the map downloads, or why it can't */

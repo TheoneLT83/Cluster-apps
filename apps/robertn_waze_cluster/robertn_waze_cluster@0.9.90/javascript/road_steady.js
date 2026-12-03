@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.9.3 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.6 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The memory between frames.
 //
@@ -83,6 +83,29 @@ const GATE = { along: 4, alongShare: 0.2, across: 2, jumps: 3 };   // a step fur
 // no road user there for `ownQuiet` ms. With nothing of the camera's in that lane there is
 // nothing to draw twice, and the car the cruise control follows by radar is then still shown.
 const PAIR = { across: 1.6, along: 6, squeeze: 0.3, keepAcross: 2.4, keepAlong: 9, keepSqueeze: 0.2, votes: 2, lost: 8, near: 10, beside: 5, quiet: 3000, ownQuiet: 2000 };
+// A road user the camera stops reporting has not stopped existing (from 0.9.5). Up to 0.9.4 it was carried on for
+// TIME.coast and then faded, wherever it was: a car being passed vanished beside the own car's nose, and the car in
+// front of the one ahead came and went as that one hid it. Now a road user that has been followed for a while
+// (`least` ms, `hits` sightings) is remembered: it moves on along its lane at the speed it had, and how long it is
+// kept depends on why the camera may have lost it.
+// - `view`: outside what the camera sees, beside or behind the car. Kept up to `beside` ms. How far the camera sees
+//   to each side is learnt from where it has reported road users; until it has shown more it is taken as `half`
+//   (radians), seen from `eye` (metres from this app's zero point, at a height of `eyeUp`).
+// - `hidden`: behind a nearer road user the camera does report, and not so much taller that it shows over it. Kept
+//   up to `hidden` ms.
+// - `clear`: where the camera should see it, and the camera reports nothing there. Kept `clear` ms, as before: that
+//   is the camera's word that it is not there, and what keeps a remembered road user from becoming a ghost.
+// Its place gets less sure by the second (`sigma`, metres along the road: `start`, plus `grow` and `growSpeed` times
+// its speed against the car's for every second); at `most` it is given up. A pedestrian or cyclist is kept `person`
+// ms at most, and one that was crossing is not remembered: where it went is anyone's guess.
+// A road user that appears is the remembered one where it stands where that one would be by now (`along` and
+// `across` metres, more with sigma) and carries the same tag. The tag is what the camera sends that tells one road
+// user from another: its kind (a person, a two-wheeler, a vehicle), its direction, its width and its height (`wide`,
+// `tall`: how far they may differ). The camera sends no colour and no shape. It then goes on as the same road user
+// under the camera's new number, without the wait and the fading in of a new one, and slides to where it is seen.
+const KEEP = { least: 1000, hits: 6, sure: 0.5, miss: 2, clear: 700, hidden: 6000, beside: 12000, person: 3500,
+    half: 0.4, halfMost: 1.25, margin: 0.06, eye: -1.6, eyeUp: 1.3, far: 105, behind: -14,
+    start: 0.8, grow: 1, growSpeed: 0.12, most: 10, along: 3, across: 1.5, acrossMost: 3.2, wide: 0.6, tall: 0.8, slide: 0.25 };
 // `sure`: how sure the car must be of every lane it reports beside its own before they count against the map's.
 const LANE = { narrow: 2.2, wide: 5.5, match: 1.2, usual: 3.5, most: 7, sure: 0.7 };
 const SHAPE = { car: [[3.2, 6], [1.5, 2.2], [1.1, 2.1]], van: [[4, 7.5], [1.7, 2.4], [1.7, 3]], truck: [[5, 20], [2, 2.6], [2.2, 4.2]],
@@ -187,10 +210,11 @@ class Steady {
     constructor(options) {
         const opts = options || {};
         this.car = opts.car || { len: 5, wid: 1.9 };
+        this.viewHalf = KEEP.half;   // how far the camera sees to each side, as far as it has shown (kept over a reset: it is the camera's, not the drive's)
         this.reset(0);
     }
     reset(now) {
-        this.last = now; this.started = now; this.tracks = {}; this.serial = 0;
+        this.last = now; this.started = now; this.tracks = {}; this.serial = 0; this.tags = 0; this.foundAll = 0; this.heldAll = 0; this.kept = '';
         this.road = { a: 0, c: 0, k: 0, reach: 40, bendSeen: 0, far: null };
         this.depth = FARS.least; this.farGood = 0; this.farBad = 0; this.farOk = true; this.farWhy = ''; this.from = null;
         this.side = 1; this.sideWant = 0; this.sideVotes = 0;   // which side the traffic against is on: 1 the left
@@ -221,15 +245,19 @@ class Steady {
         if (speed !== null) this.travel += clamp(speed, -5, 90) * dt;
         const nav = m.nav || {};
         this.dt = dt;
+        // the map only (a setting, from 0.9.4): see _laid
+        this.only = m.mapOnly === true;
         this._bend(m, now, dt, this._fresh('lanes', stamps.lanes));
+        // ... the road's bend is then the map's alone: of the camera's lines only the angle the car stands at in its lane is kept
+        if (this.only) { this.road.c = 0; this.road.k = 0; }
         this._far(m, now, dt);
         this._lanes(m, now, dt, cold);
         const road = { a: this.road.a, c: this.road.c, k: this.road.k, reach: this.road.reach, far: this.road.far };
         const newCamera = this._fresh('camera', stamps.camera), newScene = this._fresh('scene', stamps.scene);
         // the camera's list is alive while it names a road user, or while its messages are fresh (an empty road is still the camera's word)
         if ((m.camera && m.camera.length) || (typeof m.objectAge === 'number' && m.objectAge < 1500)) this.cameraSeen = now;
-        this._follow('camera', m.camera || [], now, dt, newCamera, cold, nav);
-        this._follow('scene', m.bmw ? m.bmw.objects.map(o => this._fromScene(o, m.bmw, road)) : [], now, dt, newScene, cold, nav);
+        this._follow('camera', m.camera || [], now, dt, newCamera, cold, nav, road, speed);
+        this._follow('scene', m.bmw ? m.bmw.objects.map(o => this._fromScene(o, m.bmw, road)) : [], now, dt, newScene, cold, nav, road, speed);
         this._pair(road);
         const users = this._users(road, now, nav);
         const lead = this._lead(m, users, now);
@@ -240,6 +268,8 @@ class Steady {
             // how far the road is drawn, what of it comes from the map, and how BMW's list of road users was used (for the details view's small print)
             depth: this.depth, mapped: { divider: this.lanes.some(l => l.kind === 'median' && l.alpha > 0), line: !!this.road.far, why: this.mapWhy, lineWhy: this.farWhy },
             twins: this.twins,
+            // the road users remembered after the camera stopped reporting them (KEEP), for the small print
+            kept: this.kept,
             // the downloaded map's lanes: whether they are the road drawn, and if not, what the camera saw instead
             laid: this.laidOut,
             // the navigation's lane row: what was drawn from it, and its arrows for the lanes drawn
@@ -255,7 +285,8 @@ class Steady {
     // has it for TIME.farDoubt. Then the road is the camera's, and straight on beyond its reach.
     _far(m, now, dt) {
         const r = this.road, ah = m.ahead, line = ah && ah.line, s0 = ah ? ah.s : null, ms = dt * 1000;
-        const seen = r.bendSeen > 0 && now - r.bendSeen < 800;
+        // with the map only, the camera's lines never carry the road: the map's course is drawn from the car, and nothing overrides it
+        const seen = !this.only && r.bendSeen > 0 && now - r.bendSeen < 800;
         // where the map's course takes over: the end of the camera's reach, or the car itself; it slides between the two
         const start = seen ? r.reach : 0;
         this.from = this.from === null ? start : this.from + clamp(start - this.from, -FARS.slide * dt, FARS.slide * dt);
@@ -433,22 +464,35 @@ class Steady {
     // Where the map gives no count (most small roads), the usual stands in: one lane each way. There is then nothing
     // on the map to contradict: lanes the camera reports beyond it are drawn at once, and a lane of this kind gets a
     // line only where the camera sees one (`bare`).
+    //
+    // The map only (a setting, from 0.9.4; the owner's wish of 2026-12-02: "only use the data from openmaps for all
+    // road data. And only use the cameras to determine what lane we are in and where the objects and cars are").
+    // Then every lane is the map's: its count, at the usual width, with the lines a road of that kind usually has
+    // (_edges). The camera gives two things only: which of the map's lanes the car is in (the order above), and where
+    // in that lane it stands. Nothing the camera sees overrides the map, and where the map has no road for the car's
+    // place, no road is drawn at all.
     _laid(camera, m, dt) {
-        const road = m.laid, ms = dt * 1000;
+        const road = m.laid, ms = dt * 1000, only = this.only;
         this.laidOut = null;
-        if (!road || !(road.n >= 1)) { this.doubt = 0; this.trust = 0; this.over = false; this.clash = ''; this.spot = null; this.ownY = null; return null; }
-        const w = this.usual, found = camera.filter(l => l.kind === 'same' && Math.abs(l.y) < l.wide / 2)[0] || null;
-        const own = found || { y: 0, wide: w, kind: 'same', map: true, bare: !!road.guess }, cam = found ? camera : [];
+        if (!road || !(road.n >= 1)) {
+            this.doubt = 0; this.trust = 0; this.over = false; this.clash = ''; this.spot = null; this.ownY = null;
+            if (only) this.laidOut = { used: false, only: true, none: true, why: 'the downloaded map has no road for this place' };
+            return null;
+        }
+        const w = only ? LANE.usual : this.usual, found = camera.filter(l => l.kind === 'same' && Math.abs(l.y) < l.wide / 2)[0] || null;
+        const own = only ? { y: found ? found.y : 0, wide: w, kind: 'same', map: true, bare: !!road.guess }
+            : found || { y: 0, wide: w, kind: 'same', map: true, bare: !!road.guess }, cam = found ? camera : [];
         const left = this._side(cam, own, 1, m), right = this._side(cam, own, -1, m), way = left.n + 1 + right.n;
         const firm = e => e === 'line' || e === 'oncoming' || e === 'shoulder', lanes = k => k + (k === 1 ? ' lane' : ' lanes');
         // what the camera sees that the map does not have
         let n = road.n, clash = '';
-        if (road.guess) n = Math.max(n, way);
+        if (road.guess) { if (only) clash = way > n ? 'the camera sees ' + lanes(way) + ' your way, the map gives no count' : ''; else n = Math.max(n, way); }
         else if (way > n) clash = 'the camera sees ' + lanes(way) + ' your way, the map has ' + n;
         else if (way < n && firm(left.ends) && firm(right.ends)) clash = 'the camera sees ' + lanes(way) + ' between two road ends, the map has ' + n;
         if (!clash && road.oneway && (left.ends === 'oncoming' || right.ends === 'oncoming')) clash = 'the camera sees a lane against, the map has a one-way road';
-        const sure = !!clash && this._certain(m);
-        if (sure) { this.clash = clash; this.trust = 0; this.doubt = Math.min(this.doubt + ms, TIME.doubt); if (this.doubt >= TIME.doubt) this.over = true; }
+        const sure = !only && !!clash && this._certain(m);
+        if (only) { this.doubt = 0; this.trust = 0; this.over = false; this.clash = clash; }
+        else if (sure) { this.clash = clash; this.trust = 0; this.doubt = Math.min(this.doubt + ms, TIME.doubt); if (this.doubt >= TIME.doubt) this.over = true; }
         else if (!clash) { this.doubt = 0; if (this.over) { this.trust += ms; if (this.trust >= TIME.trust) { this.over = false; this.trust = 0; } } }
         const said = { n: road.n, against: road.against, middle: road.middle || 0, guess: !!road.guess, oneway: !!road.oneway };
         if (this.over) {
@@ -480,7 +524,7 @@ class Steady {
             const dir = s[0], have = cam.filter(l => l !== own && (l.y - own.y) * dir > 0).sort((p, q) => Math.abs(p.y - own.y) - Math.abs(q.y - own.y));
             let edge = own.y + dir * own.wide / 2, i = 0;
             const put = (kind, take) => {
-                const seen = take !== false && have[i] && have[i].kind === kind ? have[i++] : null;
+                const seen = !only && take !== false && have[i] && have[i].kind === kind ? have[i++] : null;
                 const lane = seen || { y: edge + dir * w / 2, wide: w, kind: kind, map: true, bare: !!road.guess };
                 if (!seen) added++;
                 out.push(lane); edge = lane.y + dir * lane.wide / 2;
@@ -488,14 +532,15 @@ class Steady {
             for (let k = 0; k < s[1]; k++) put('same');
             if (dir === this.side) {
                 // between the two directions, unless the camera reports the lane against right beside the car's side
-                if (!(have[i] && have[i].kind === 'oncoming')) for (let k = 0; k < said.middle; k++) put('middle', false);
+                if (only || !(have[i] && have[i].kind === 'oncoming')) for (let k = 0; k < said.middle; k++) put('middle', false);
                 for (let k = 0; k < road.against; k++) put('oncoming');
             }
             // a hard shoulder the camera reports beyond the last lane stays: the map says nothing of shoulders
-            if (have[i] && have[i].kind === 'shoulder') out.push(have[i]);
+            if (!only && have[i] && have[i].kind === 'shoulder') out.push(have[i]);
         });
         // `doubt`: what the camera sees otherwise while the map still stands; `unsure`: and the car is not sure of it, so the map stays
-        this.laidOut = Object.assign(said, { used: true, n: n, car: c, how: how, added: added, blind: !found, doubt: clash, unsure: !!clash && !sure });
+        // `only`: the map only (a setting): the camera's word is named, and never used
+        this.laidOut = Object.assign(said, { used: true, n: n, car: c, how: how, added: only ? out.length : added, blind: !found, doubt: clash, unsure: !only && !!clash && !sure, only: only });
         return out;
     }
     _lanes(m, now, dt, cold) {
@@ -503,16 +548,20 @@ class Steady {
         this._against(camera);
         this.rowUsed = null; this.rowWhy = '';
         // the downloaded map's lanes first; the camera's where there is no map, or where it has contradicted the map
-        const laid = this._laid(camera, m, dt), seen = laid || camera, row = m.nav && m.nav.row;
-        if (!laid) this._guided(seen, m).forEach(z => seen.push(z));
+        // (with the map only: the map's lanes, or no road at all, and nothing is added to them from the car's own data)
+        const only = this.only, laid = this._laid(camera, m, dt), seen = laid || (only ? [] : camera), row = m.nav && m.nav.row;
+        if (!laid) { if (!only) this._guided(seen, m).forEach(z => seen.push(z)); }
         else if (row && row.lanes.length) {
             // a lane row gives the map's lanes its arrows where it has a lane for each of them; it adds no lane to them
             const o = this.laidOut;
             if (row.lanes.length === o.n) this.rowUsed = { car: o.car, how: o.how, added: 0, endsLeft: !row.moreLeft, endsRight: !row.moreRight, lanes: row.lanes };
             else this.rowWhy = 'the row has ' + row.lanes.length + (row.lanes.length === 1 ? ' lane' : ' lanes') + ', the map ' + o.n + ' here: the row is for the road further on';
         }
-        this._divider(seen, m).forEach(z => seen.push(z));
-        this._guessed(seen).forEach(g => seen.push(g));
+        if (only) this.mapWhy = '';
+        else {
+            this._divider(seen, m).forEach(z => seen.push(z));
+            this._guessed(seen).forEach(g => seen.push(g));
+        }
         seen.forEach(z => {
             let best = null, off = LANE.match;
             this.lanes.forEach((l, i) => { const d = Math.abs(l.y - z.y); if (!taken[i] && d < off) { best = i; off = d; } });
@@ -540,18 +589,26 @@ class Steady {
         const edges = [];
         raw.forEach(e => {
             const last = edges[edges.length - 1];
-            if (last && Math.abs(last.y - e.y) < 0.7) { last.y = (last.y * last.n + e.y) / (last.n + 1); last.n++; last.alpha = Math.max(last.alpha, e.alpha); last.to = Math.max(last.to, e.to); last.centre = last.centre || last.kind !== e.kind; last.bare = last.bare && e.bare; }
-            else edges.push({ y: e.y, alpha: e.alpha, n: 1, to: e.to, kind: e.kind, centre: false, bare: e.bare });
+            if (last && Math.abs(last.y - e.y) < 0.7) { last.y = (last.y * last.n + e.y) / (last.n + 1); last.n++; last.alpha = Math.max(last.alpha, e.alpha); last.to = Math.max(last.to, e.to); last.centre = last.centre || last.kind !== e.kind; last.mid = last.mid || e.kind === 'middle'; last.bare = last.bare && e.bare; }
+            else edges.push({ y: e.y, alpha: e.alpha, n: 1, to: e.to, kind: e.kind, centre: false, mid: e.kind === 'middle', bare: e.bare });
         });
-        const lines = m.lanes || [], warned = m.warned || [], memory = [];
+        const lines = m.lanes || [], warned = m.warned || [], memory = [], only = this.only;
+        // With the map only, how a line looks is not the camera's word either. The map has no paint, so each line is the one
+        // a road of this kind usually has: solid at the road's two edges, dashed between two lanes the same way, solid
+        // between the two directions. Where the car counts in miles and drives on the right (the United States), the line
+        // between the directions is a double yellow one, and so are the lines of a lane between them and a one-way road's left edge.
+        const us = m.unit === 'mph' && this.side > 0, oneway = !!(this.laidOut && this.laidOut.oneway);
+        const ruled = (e, outer, first) => (e.bare ? [outer ? 'ROAD_EDGE' : 'NONE', 'WHITE'] : outer ? ['SOLID', us && first && oneway ? 'YELLOW' : 'WHITE']
+            : e.centre ? [us && !e.mid ? 'DOUBLE_LINE_UNCROSSABLE' : 'SOLID', us ? 'YELLOW' : 'WHITE'] : ['DASHED', 'WHITE']);
         edges.forEach((e, i) => {
             const line = lines.filter(l => Math.abs(l.y0 - e.y) < 0.9).sort((a, b) => Math.abs(a.y0 - e.y) - Math.abs(b.y0 - e.y))[0] || null;
             // without a camera line: the road's edges and the line between the two directions are solid, the others dashed.
             // Between lanes that stand for a road the map gives no lane count for, no line is painted (NONE), and the
             // road's edge is its edge, not a painted line
             const outer = i === 0 || i === edges.length - 1, usual = e.bare ? (outer ? 'ROAD_EDGE' : 'NONE') : outer || e.centre ? 'SOLID' : 'DASHED';
-            const seenType = line && line.type && line.type !== 'UNKNOWN' ? line.type : usual, seenColour = line && line.colour === 'YELLOW' ? 'YELLOW' : 'WHITE';
-            const old = this.edges.filter(o => Math.abs(o.y - e.y) < 0.8).sort((a, b) => Math.abs(a.y - e.y) - Math.abs(b.y - e.y))[0];
+            const rule = only ? ruled(e, outer, i === 0) : null;
+            const seenType = rule ? rule[0] : line && line.type && line.type !== 'UNKNOWN' ? line.type : usual, seenColour = rule ? rule[1] : line && line.colour === 'YELLOW' ? 'YELLOW' : 'WHITE';
+            const old = only ? null : this.edges.filter(o => Math.abs(o.y - e.y) < 0.8).sort((a, b) => Math.abs(a.y - e.y) - Math.abs(b.y - e.y))[0];
             const look = old ? { type: old.type, colour: old.colour, want: old.want, votes: old.votes } : { type: seenType, colour: seenColour, want: '', votes: 0 };
             const want = seenType + '/' + seenColour;
             if (want === look.type + '/' + look.colour) { look.want = ''; look.votes = 0; }
@@ -580,15 +637,22 @@ class Steady {
             state: o.speed === null ? '' : Math.abs(o.speed) > 0.5 ? 'moving' : 'stopped', oncoming: back, crossing: false,
             speed: o.speed === null ? null : Math.abs(o.speed), brake: 0, flash: '', mark: o.mark, sure: null };
     }
-    _follow(source, seen, now, dt, fresh, cold, nav) {
+    _follow(source, seen, now, dt, fresh, cold, nav, road, ego) {
         const tracks = this.tracks, met = {};
         if (fresh) seen.forEach(z => {
             if (typeof z.x !== 'number' || typeof z.y !== 'number' || !isFinite(z.x) || !isFinite(z.y)) return;
             const key = source + ':' + (z.id === null || z.id === undefined ? 'n' + Math.round(z.x / 4) + '/' + Math.round(z.y / 2) : z.id);
             if (met[key]) return;
             met[key] = true;
+            // how far the camera sees to each side: it has reported a road user there
+            if (source === 'camera' && z.x - KEEP.eye > 4) this.viewHalf = clamp(Math.atan2(Math.abs(z.y), z.x - KEEP.eye), this.viewHalf, KEEP.halfMost);
             let t = tracks[key];
-            if (!t) { tracks[key] = this._born(key, source, z, now, cold); return; }
+            if (!t) {
+                // a remembered road user that would stand here by now, with the same tag: it goes on as that one (KEEP)
+                const old = source === 'camera' && road ? this._recall(z, road) : null;
+                if (!old) { tracks[key] = this._born(key, source, z, now, cold); return; }
+                t = this._found(old, key, z);
+            }
             const px = t.x + t.vx * dt, py = t.y + t.vy * dt, rx = z.x - px, ry = z.y - py;
             if (Math.abs(rx) > Math.max(GATE.along, GATE.alongShare * Math.abs(z.x)) || Math.abs(ry) > GATE.across) {
                 // a jump no speed explains: carried on as it was; if the new place holds, it is another road user under the same id
@@ -609,16 +673,21 @@ class Steady {
             else if (!t.turnSince) t.turnSince = now;
             else if (now - t.turnSince >= (nav.noOncoming && wantOncoming ? TIME.turnRoundDivided : TIME.turnRound)) { t.oncoming = wantOncoming; t.turnSince = 0; }
             t.crossing = !!z.crossing; t.state = z.state || t.state; t.brake = z.brake || 0; t.flash = z.flash || '';
-            t.tube = z.tube || ''; t.mark = z.mark || ''; t.sure = z.sure === undefined ? null : z.sure;
+            t.tube = z.tube || ''; t.mark = z.mark || ''; t.sure = z.sure === undefined ? null : z.sure; t.predicted = !!z.predicted;
             if (z.speed !== null && z.speed !== undefined) t.speed = t.speed === null ? z.speed : t.speed + (z.speed - t.speed) * blend(dt, 0.4);
-            t.seen = now; t.hits++;
+            t.seen = now; t.hits++; t.misses = 0;
         });
         Object.keys(tracks).forEach(key => {
             const t = tracks[key];
             if (t.source !== source) return;
+            // one found again is drawn where it was remembered and slides to where it is seen
+            if (t.ox || t.oy) { const f = blend(dt, KEEP.slide); t.ox = Math.abs(t.ox) < 0.03 ? 0 : t.ox - t.ox * f; t.oy = Math.abs(t.oy) < 0.03 ? 0 : t.oy - t.oy * f; }
+            if (t.held) { this._keep(t, now, dt, road, ego); return; }
             if (!met[key]) {   // not in this frame: it moves on at the speed it had, more slowly as time passes
                 t.x += t.vx * dt; t.y += t.vy * dt * 0.5;
                 const slow = blend(dt, 1.5); t.vx -= t.vx * slow; t.vy -= t.vy * blend(dt, 0.4);
+                // the camera has sent its list without it: one followed long enough is remembered from here on (KEEP)
+                if (fresh && source === 'camera' && road && ++t.misses >= KEEP.miss && this._worth(t, now)) { this._hold(t, key, now, dt, road, ego); return; }
             }
             const lost = now - t.seen > TIME.coast;
             if (!t.shown && !lost) {
@@ -637,7 +706,84 @@ class Steady {
             kind: kind, label: z.label || '', wantKind: '', wantSince: 0, oncoming: !!z.oncoming, turnSince: 0, crossing: !!z.crossing,
             state: z.state || '', brake: z.brake || 0, flash: z.flash || '', tube: z.tube || '', mark: z.mark || '', sure: z.sure === undefined ? null : z.sure,
             speed: z.speed === undefined ? null : z.speed, first: now, seen: now, hits: 1, jumps: 0, shown: cold, alpha: cold ? 1 : 0,
-            pair: '', want: '', votes: 0, apart: 0, covered: 0, lane: null };
+            pair: '', want: '', votes: 0, apart: 0, covered: 0, lane: null,
+            // KEEP: the frames of the camera's list without it, since when it is remembered and why the camera may not see it, how unsure its
+            // place is, its speed against the car's and the car's own speed when it was lost, its place across the road, how often it was found
+            // again, and how far it is still drawn from where it is seen. `tag`: a number of its own that it keeps through all of that
+            misses: 0, held: 0, why: '', clearFor: 0, sigma: 0, gone: false, rel: 0, ego0: null, flat: 0, found: 0, ox: 0, oy: 0,
+            tag: source === 'camera' ? ++this.tags : 0, predicted: !!z.predicted };
+    }
+    // Whether a road user the camera has stopped reporting is worth remembering: shown, followed for a while, and not one whose way nobody knows.
+    _worth(t, now) {
+        return t.shown && t.alpha > 0.5 && !t.crossing && t.seen - t.first >= KEEP.least && t.hits >= KEEP.hits && (t.sure === null || t.sure >= KEEP.sure);
+    }
+    // From here on it is remembered. It leaves the camera's number, which the camera will give to another road user.
+    _hold(t, key, now, dt, road, ego) {
+        delete this.tracks[key];
+        t.key = 'camera:~' + (++this.serial); this.tracks[t.key] = t; this.heldAll++;
+        t.held = t.seen; t.rel = t.vx; t.ego0 = typeof ego === 'number' ? ego : null; t.flat = t.y - pathAt(road, t.x);
+        t.why = ''; t.sigma = KEEP.start; t.gone = false; t.pair = '';
+        t.clearFor = now - t.seen;   // where the camera should see it, the time counts from when it last did, as it always has
+        t.brake = 0; t.flash = ''; t.mark = '';   // its lamps and BMW's highlight are not remembered
+        this._keep(t, now, 0, road, ego);
+    }
+    // A remembered road user, one frame on: where it probably is, why the camera may not see it, and whether it is given up.
+    _keep(t, now, dt, road, ego) {
+        // against the car it moves as it did when it was lost; where the car's own speed is known, a change of that counts
+        const rel = t.rel - (typeof ego === 'number' && t.ego0 !== null ? ego - t.ego0 : 0);
+        t.x += rel * dt; t.dist += rel * dt; t.vx = rel; t.vy = 0;
+        t.y = pathAt(road, t.x) + t.flat;
+        t.yaw = Math.atan(slopeAt(road, t.x)) + (t.oncoming ? Math.PI : 0);
+        t.sigma = KEEP.start + (KEEP.grow + KEEP.growSpeed * Math.abs(rel)) * (now - t.held) / 1000;
+        const dx = t.x - KEEP.eye, range = Math.sqrt(dx * dx + t.y * t.y);
+        t.why = t.x > KEEP.far ? 'far' : dx < 1 || Math.atan2(Math.abs(t.y), dx) > this.viewHalf - KEEP.margin ? 'view' : this._hidden(t, range) ? 'hidden' : 'clear';
+        t.clearFor = t.why === 'clear' ? t.clearFor + dt * 1000 : Math.max(0, t.clearFor - dt * 500);
+        const most = isPerson(t.kind) ? KEEP.person : t.why === 'hidden' ? KEEP.hidden : KEEP.beside;
+        if (t.why === 'far' || t.clearFor >= KEEP.clear || now - t.held > most || t.sigma > KEEP.most || t.x < KEEP.behind) t.gone = true;
+        t.alpha = clamp(t.alpha + (t.gone ? -1 : 1) * dt * 1000 / (t.gone ? TIME.fade : TIME.appear), 0, 1);
+        if (t.gone && t.alpha <= 0) delete this.tracks[t.key];
+    }
+    // Whether a road user the camera reports stands between the camera and this place, and hides it.
+    _hidden(t, range) {
+        const tracks = this.tracks, at = Math.atan2(t.y, t.x - KEEP.eye);
+        return Object.keys(tracks).some(k => {
+            const o = tracks[k];
+            if (o === t || o.source !== 'camera' || o.held || !o.shown) return false;
+            const ox = o.x - KEEP.eye, near = Math.sqrt(ox * ox + o.y * o.y);
+            if (ox < 1 || near > range - 2) return false;
+            const b = Math.atan2(o.y, ox), half = Math.atan((o.wid / 2 * Math.cos(b) + o.len / 2 * Math.abs(Math.sin(b))) / near);
+            // behind the nearer one, and not so much taller that the camera sees it over that one's roof
+            return Math.abs(at - b) < half + 0.01 && t.hgt - 0.4 < KEEP.eyeUp + (o.hgt - KEEP.eyeUp) * range / near;
+        });
+    }
+    // The remembered road user that a newly reported one is, or null: of those that would stand where it appears and
+    // carry the same tag, the one that fits best.
+    _recall(z, road) {
+        const tracks = this.tracks, person = isPerson(z.kind), flat = z.y - pathAt(road, z.x);
+        let best = null, least = Infinity;
+        Object.keys(tracks).forEach(k => {
+            const t = tracks[k];
+            if (t.source !== 'camera' || !t.held || t.gone) return;
+            if (isPerson(t.kind) !== person || (person && t.kind !== z.kind) || (z.kind === 'bike') !== (t.kind === 'bike') || !!z.oncoming !== t.oncoming) return;
+            const along = KEEP.along + 2 * t.sigma, across = Math.min(KEEP.acrossMost, KEEP.across + 0.3 * t.sigma);
+            const dx = Math.abs(z.x - t.x), dy = Math.abs(flat - t.flat);
+            if (dx > along || dy > across) return;
+            if ((z.wid > 0 && Math.abs(z.wid - t.wid) > KEEP.wide) || (z.hgt > 0 && Math.abs(z.hgt - t.hgt) > KEEP.tall)) return;
+            // the camera's own number, where it gives the same one again, speaks for it; another kind of vehicle against it
+            const score = dx / along + dy / across + (z.kind === t.kind ? 0 : 0.4) - (z.id !== null && z.id !== undefined && z.id === t.id ? 0.3 : 0);
+            if (score < least) { least = score; best = t; }
+        });
+        return best;
+    }
+    // A remembered road user is reported again: it goes on under the camera's new number, drawn where it was
+    // remembered, from where it slides to where it is seen.
+    _found(t, key, z) {
+        delete this.tracks[t.key];
+        t.ox = clamp(t.ox + t.x - z.x, -12, 12); t.oy = clamp(t.oy + t.y - z.y, -3.5, 3.5);
+        t.key = key; t.id = z.id; t.x = z.x; t.y = z.y; t.dist = typeof z.dist === 'number' ? z.dist : z.x;
+        t.held = 0; t.why = ''; t.clearFor = 0; t.sigma = 0; t.misses = 0; t.gone = false; t.jumps = 0; t.found++; this.foundAll++;
+        this.tracks[key] = t;
+        return t;
     }
     _size(t, z, dt, now) {
         const f = blend(dt, now - t.first < 1000 ? TIME.settle : TIME.locked), box = SHAPE[t.kind] || SHAPE.other;
@@ -656,7 +802,7 @@ class Steady {
     // two have fitted twice running (PAIR, above) and kept until they have clearly not fitted for a
     // while. Where several fit, the best fit is paired first.
     _pair(road) {
-        const tracks = this.tracks, keys = Object.keys(tracks), cameras = keys.filter(k => tracks[k].source === 'camera');
+        const tracks = this.tracks, keys = Object.keys(tracks), cameras = keys.filter(k => tracks[k].source === 'camera' && !tracks[k].held);
         const flat = t => t.y - pathAt(road, t.x);   // sideways from the road's line, so that a bend does not pull a pair apart
         const fits = (c, s, across, along, squeeze) => Math.abs(flat(c) - flat(s)) <= across && s.x <= c.x + along &&
             c.x <= s.x + along + Math.max(0, s.x - PAIR.near) * (1 / squeeze - 1);
@@ -693,7 +839,7 @@ class Steady {
     _users(road, now, nav) {
         const tracks = this.tracks, keys = Object.keys(tracks), partner = {};
         keys.forEach(k => { const t = tracks[k]; if (t.source === 'scene' && t.pair && tracks[t.pair]) partner[t.pair] = t; });
-        const flat = t => t.y - pathAt(road, t.x), seen = keys.map(k => tracks[k]).filter(t => t.source === 'camera' && t.shown);
+        const flat = t => t.y - pathAt(road, t.x), seen = keys.map(k => tracks[k]).filter(t => t.source === 'camera' && t.shown && !t.held);
         const mine = this.lanes.filter(l => !l.guess && Math.abs(l.y) < l.wide / 2)[0], half = mine ? mine.wide / 2 : this.usual / 2;   // half the own lane's width
         const out = [], alive = this.cameraSeen > 0 && now - this.cameraSeen < PAIR.quiet, middle = 0.6 - this.car.len / 2;
         if (seen.some(c => c.x > middle && Math.abs(flat(c)) < half)) this.ownSeen = now;
@@ -702,7 +848,7 @@ class Steady {
         keys.forEach(k => {
             const t = tracks[k];
             if (t.source === 'scene' && t.pair && tracks[t.pair]) { twins++; return; }   // its camera twin is drawn instead
-            const x = t.x, at = t.y, dist = t.dist;
+            const x = t.x + t.ox, at = t.y + t.oy, dist = t.dist;
             if (t.source === 'scene') {
                 // ahead of the car the camera's list is the only one drawn while it is alive: one of BMW's there is a
                 // second picture of a vehicle the camera has, or one the camera would have seen
@@ -732,25 +878,36 @@ class Steady {
             out.push({ key: k, id: t.id, source: t.source, kind: kind, label: t.label, x: x, y: y, yaw: yaw, len: t.len, wid: t.wid, hgt: t.hgt,
                 dist: dist, speed: t.speed !== null ? t.speed : twin ? twin.speed : null, state: t.state, oncoming: t.oncoming, crossing: t.crossing,
                 brake: t.brake, flash: t.flash, tube: tube, mark: t.mark || (twin ? twin.mark : ''),
-                alpha: t.alpha, age: now - t.first, lane: lane ? this.lanes.indexOf(lane) : -1, track: t });
+                alpha: t.alpha, age: now - t.first, lane: lane ? this.lanes.indexOf(lane) : -1, track: t,
+                // remembered (KEEP): for how long, why the camera may not see it, and how sure its place still is, 1 to 0.
+                // `tag`: its own number, the same before and after; `found`: how often it was found again
+                held: t.held ? Math.max(1, now - t.held) : 0, why: t.held ? t.why : '', sure: t.held ? clamp(1 - (t.sigma - KEEP.start) / (KEEP.most - KEEP.start), 0, 1) : 1,
+                tag: t.tag, found: t.found, predicted: !t.held && !!t.predicted });
         });
         // for the small print: how BMW's list was used
         this.twins = twins + alone + left ? twins + ' the camera has too, ' + alone + ' drawn from BMW alone, ' + left + ' ahead not drawn' : '';
         // what cannot be: a road user inside the own car, or two in one place (the camera's and the older one stay)
         const car = this.car, mid = 0.6 - car.len / 2;
-        const rank = u => (u.source === 'camera' ? 0 : 1) * 1e9 - u.age;
+        // ... and a remembered one gives way to any that is reported: where one of those stands, or nearly, that one is it
+        const rank = u => (u.held ? 2 : u.source === 'camera' ? 0 : 1) * 1e9 - u.age;
         out.sort((a, b) => rank(a) - rank(b));
         out.forEach((u, i) => {
             let covered = Math.abs(u.x - mid) < (u.len + car.len) / 2 - 0.4 && Math.abs(u.y) < (u.wid + car.wid) / 2 - 0.3;
             for (let k = 0; k < i && !covered; k++) {
-                const o = out[k];
+                const o = out[k], yields = u.held && !o.held;
                 if (o.hidden) continue;
-                covered = Math.abs(u.x - o.x) < 0.4 * (u.len + o.len) && Math.abs(u.y - o.y) < 0.4 * (u.wid + o.wid);
+                covered = Math.abs(u.x - o.x) < (yields ? 0.5 : 0.4) * (u.len + o.len) + (yields ? 1 : 0) && Math.abs(u.y - o.y) < (yields ? 0.5 : 0.4) * (u.wid + o.wid);
+                if (covered && yields) u.track.gone = true;
             }
             if (covered) u.track.covered = now;
             u.hidden = covered || (u.track.covered > 0 && now - u.track.covered < TIME.cover);
         });
-        return out.filter(u => !u.hidden).map(u => { delete u.track; delete u.hidden; return u; });
+        const drawn = out.filter(u => !u.hidden), kept = drawn.filter(u => u.held), count = why => kept.filter(u => u.why === why).length;
+        // for the small print: what is drawn from memory and why, how often a road user was found again, and how far the camera is taken to see
+        this.kept = this.heldAll ? 'remembered: ' + kept.length + (kept.length ? ' (' + count('hidden') + ' behind another, ' + count('view') + ' out of view, ' +
+            (kept.length - count('hidden') - count('view')) + ' not seen)' : '') + ' | found again: ' + this.foundAll + ' of ' + this.heldAll + ', camera view ' +
+            Math.round(this.viewHalf * 180 / Math.PI) + ' deg each side' : '';
+        return drawn.map(u => { delete u.track; delete u.hidden; return u; });
     }
     // The road user ahead in the own lane. A new one takes over only after it has held for a moment.
     _lead(m, users, now) {
@@ -781,4 +938,4 @@ class Steady {
         return this.shown[name];
     }
 }
-module.exports = { Steady, pathAt, slopeAt, measureLanes, measureBend, TIME, GATE, PAIR, LANE, SHAPE, FARS };
+module.exports = { Steady, pathAt, slopeAt, measureLanes, measureBend, TIME, GATE, PAIR, LANE, SHAPE, FARS, KEEP };

@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.9.3 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.6 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
-// Rounded vehicle models for the drive view, and the way they reach the screen.
+// The vehicle models of the drive view in three dimensions, and the way they reach the screen.
 //
 // The flat-sided models of drive.js are made of a few four-cornered patches, each in one colour:
 // that is why they look boxy. The head unit's own renderer (the app kit's mgu-renderd) can also
-// draw triangles with a colour at each corner and blends between them. A body made of some hundred
-// small triangles, each corner lit by the direction its surface faces, then reads as one smooth,
-// rounded shape. That is what this module makes: a car as a skin stretched over cross-sections
-// (rounded corners, a sloping bonnet, a cabin of glass that rises out of the body, wheel arches,
-// wheels), and people and two-wheelers from rounded blobs.
+// draw triangles with a colour at each corner and blends between them. It has no depth and no
+// light of its own: it is a painter. So everything that makes a picture three-dimensional is done
+// here, in the app: a model is turned and put into perspective corner by corner, each corner is
+// lit by the way its surface faces and by what it mirrors, the triangles turned away are left out,
+// the rest are painted from the back to the front, and every outline gets a see-through rim one
+// pixel wide, which is what the renderer does not do for triangles: soften their edges.
 //
-// Everything here is this app's own: the shapes are generic, drawn from numbers below, and copy
-// no maker's model.
+// The bodies themselves are built in body.js (from 0.9.6); people and two-wheelers are made of
+// rounded blobs here. Everything is this app's own and copies no maker's model.
 //
 // Where the triangles go:
 // - a recording for the head unit's renderer: written as its triangle command (one colour per
@@ -21,52 +22,21 @@
 // - anything else (the tests' stand-in): one flat triangle each.
 // Without the renderer the head unit draws a recording in JavaScript, one flat colour per
 // triangle and slowly; drive.js therefore keeps its light models for that case.
+const body = require('./road_body.js');
 const OP_TRIS = 10;                       // kit/renderd/src/proto.h: n, then (x, y, colour) for each corner
-const MAT = { paint: 0, glass: 1, tyre: 2, tailL: 3, tailR: 4, headL: 5, headR: 6, cargo: 7, person: 8, dark: 9, rim: 10 };
-const LIGHT = norm([-0.3, 0.34, 0.89]);   // towards the light: above, a little ahead and to the left
+const MAT = body.MAT;
+const LIGHT = norm([-0.42, 0.3, 0.86]);   // towards the light: above, a little behind and to the left
 
 function norm(v) { const l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
 function clamp(v, low, high) { return v < low ? low : v > high ? high : v; }
-function ease(t) { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); }
 
-/* ---------- building ---------- */
+/* ---------- people and two-wheelers: rounded blobs ---------- */
 // A mesh under construction: corners (x, y, z in the model's own box: x -1 rear to 1 front,
 // y -1 right to 1 left, z 0 ground to 1 top), triangles, and what each triangle is made of.
-// A model can be several parts (a lorry's cab and its box): `part` says which one is being built.
+// `part` says which part is being built; parts are drawn in their order.
 function builder() { return { p: [], t: [], m: [], q: [], part: 0 }; }
 function corner(b, x, y, z) { b.p.push(x, y, z); return b.p.length / 3 - 1; }
 function tri(b, i, j, k, mat) { b.t.push(i, j, k); b.m.push(mat); b.q.push(b.part); }
-// A skin over cross-sections. `at(i, j)` gives corner j of section i as [x, y, z]; `matOf(i, j)` what the
-// patch between sections i, i+1 and corners j, j+1 is made of. Sections run from the rear to the front,
-// corners from the left sill over the top to the right sill.
-function skin(b, sections, around, at, matOf) {
-    const first = b.p.length / 3;
-    for (let i = 0; i < sections; i++) for (let j = 0; j < around; j++) { const q = at(i, j); corner(b, q[0], q[1], q[2]); }
-    for (let i = 0; i + 1 < sections; i++) for (let j = 0; j + 1 < around; j++) {
-        const a = first + i * around + j, c = a + around, mat = matOf(i, j);
-        tri(b, a, a + 1, c, mat); tri(b, a + 1, c + 1, c, mat);
-    }
-    return first;
-}
-// Closes an end of a skin: a band inwards from its last section (where the lamps sit), then the
-// rest joined to one point in the middle.
-function cap(b, first, around, section, x, front, matOf) {
-    let y = 0, z = 0;
-    const edge = j => first + section * around + j;
-    for (let j = 0; j < around; j++) { y += b.p[edge(j) * 3 + 1]; z += b.p[edge(j) * 3 + 2]; }
-    y /= around; z /= around;
-    const inner = b.p.length / 3;
-    for (let j = 0; j < around; j++) corner(b, x, y + (b.p[edge(j) * 3 + 1] - y) * 0.6, b.p[edge(j) * 3 + 2]);   // inwards only, so the band is level
-    const mid = corner(b, x, y, z);
-    const face = (i, k, l, mat) => (front ? tri(b, i, k, l, mat) : tri(b, k, i, l, mat));
-    for (let j = 0; j + 1 < around; j++) {
-        face(edge(j), edge(j + 1), inner + j, matOf(j)); face(edge(j + 1), inner + j + 1, inner + j, matOf(j));
-        face(inner + j, inner + j + 1, mid, MAT.paint);
-    }
-    // the lower edge, from one sill across to the other
-    const last = around - 1;
-    face(edge(last), edge(0), inner + last, MAT.paint); face(edge(0), inner, inner + last, MAT.paint); face(inner + last, inner, mid, MAT.paint);
-}
 // A rounded blob: centre, radii, material.
 function blob(b, cx, cy, cz, rx, ry, rz, mat, rings, spokes) {
     const R = rings || 6, S = spokes || 8, first = b.p.length / 3;
@@ -79,7 +49,7 @@ function blob(b, cx, cy, cz, rx, ry, rz, mat, rings, spokes) {
         tri(b, a, a + S, n, mat); tri(b, n, a + S, n + S, mat);
     }
 }
-// A wheel: a short cylinder lying across the car, with a lighter disc in its outer face.
+// A wheel: a short cylinder lying across, with a lighter disc in its outer face.
 function wheel(b, cx, cy, cz, rx, rz, half, side) {
     const S = 10, outer = cy + side * half, inner = cy - side * half, ring = [], back = [], hub = [];
     for (let j = 0; j < S; j++) {
@@ -96,107 +66,11 @@ function wheel(b, cx, cy, cz, rx, rz, half, side) {
         face(hub[n], mid, hub[j], MAT.rim);
     }
 }
-// Finishes a mesh: typed arrays, and for each corner the direction its surface faces (the average
-// over the triangles that meet there), which is what makes the shading smooth.
-function finish(b) {
-    const n = b.p.length / 3, p = new Float32Array(b.p), t = new Uint16Array(b.t), m = new Uint8Array(b.m), nm = new Float32Array(n * 3);
-    for (let k = 0; k < t.length; k += 3) {
-        const a = t[k] * 3, c = t[k + 1] * 3, d = t[k + 2] * 3;
-        const ux = p[c] - p[a], uy = p[c + 1] - p[a + 1], uz = p[c + 2] - p[a + 2], vx = p[d] - p[a], vy = p[d + 1] - p[a + 1], vz = p[d + 2] - p[a + 2];
-        const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-        [a, c, d].forEach(i => { nm[i] += x; nm[i + 1] += y; nm[i + 2] += z; });
-    }
-    // the middle of each part: whole parts are drawn far to near, and the triangles of a part likewise
-    const parts = b.part + 1, mid = new Float32Array(parts * 3), seen = new Float32Array(parts);
-    for (let k = 0; k < m.length; k++) for (let e = 0; e < 3; e++) {
-        const i = t[k * 3 + e] * 3, q = b.q[k];
-        mid[q * 3] += p[i]; mid[q * 3 + 1] += p[i + 1]; mid[q * 3 + 2] += p[i + 2]; seen[q]++;
-    }
-    for (let q = 0; q < parts; q++) for (let e = 0; e < 3; e++) mid[q * 3 + e] /= seen[q] || 1;
-    return { n: n, p: p, nm: nm, t: t, m: m, q: new Uint8Array(b.q), mid: mid, parts: parts, tris: t.length / 3 };
-}
-
-/* ---------- the shapes ---------- */
-// A car body: `s` holds its proportions (all in the model's box). The same skin makes a saloon, an
-// estate-like van and a bus, by where the cabin starts and ends and how upright it is.
-function body(b, s, sections, x0, x1) {
-    const J = 21, half = (J - 1) / 2;
-    const xs = [];
-    for (let i = 0; i < sections; i++) xs.push(Math.sin((i / (sections - 1) - 0.5) * Math.PI));   // closer together towards the ends
-    const shape = X => {
-        const u = Math.max(0, (Math.abs(X) - (1 - s.round)) / s.round), bend = 1 - Math.sqrt(Math.max(0, 1 - u * u));
-        const W = 1 - s.taper * bend;                                         // half-width: the corners are rounded off
-        let deck = s.belt + (X > s.screen ? -s.bonnet * ease((X - s.screen) / (1 - s.screen)) : 0) + (X < s.tail ? s.boot * ease((s.tail - X) / 0.3) : 0);
-        deck *= 1 - s.drop * bend;                                            // and the ends are rounded down
-        const up = X < s.roof0 ? ease((X - s.rear) / (s.roof0 - s.rear)) : X > s.roof1 ? ease((s.screen - X) / (s.screen - s.roof1)) : 1;
-        let sill = s.clear;                                                   // the lower edge rises over each wheel
-        s.wheels.forEach(w => { const d = (X - w) / s.arch; if (Math.abs(d) < 1) sill = Math.max(sill, s.clear + s.archUp * Math.sqrt(1 - d * d)); });
-        return { W: W, deck: deck, up: clamp(up, 0, 1), sill: sill };
-    };
-    const at = (i, j) => {
-        const X = xs[i], f = shape(X), side = j <= half ? 1 : -1, k = j <= half ? j : J - 1 - j;   // k: 0 sill .. 10 middle of the top
-        const x = x0 + (x1 - x0) * (X + 1) / 2;
-        let y, z;
-        if (k === 0) { y = f.W * 0.95; z = f.sill; }
-        else if (k === 1) { y = f.W; z = f.sill + 0.62 * (f.deck - 0.075 - f.sill); }
-        else if (k === 2) { y = f.W; z = f.deck - 0.075; }
-        else if (k === 3) { y = f.W - 0.03; z = f.deck - 0.02; }
-        else {
-            const t = (k - 4) / 6, flat = [(f.W - 0.11) * (1 - t), f.deck + 0.012 * (1 - (1 - t) * (1 - t))];
-            const base = f.W - s.inset, top = f.W - s.lean, tall = 1 - f.deck;
-            const cabin = [[base, 0], [base - 0.22 * (base - top), 0.3], [base - 0.6 * (base - top), 0.66], [top, 0.93], [top * 0.7, 0.985], [top * 0.36, 0.998], [0, 1]][k - 4];
-            const wide = Math.min(1, f.up * 1.7);
-            y = flat[0] + (cabin[0] - flat[0]) * wide; z = flat[1] + (f.deck + cabin[1] * tall - flat[1]) * f.up;
-        }
-        return [x, side * y, z];
-    };
-    const matOf = (i, j) => {
-        const X = (xs[i] + xs[i + 1]) / 2, up = shape(X).up, left = j <= half - 1, k = Math.min(left ? j : J - 2 - j, 9);
-        // the lamps reach round the corners onto the sides
-        if (k === 1 && s.lamps !== false && X < -0.93) return left ? MAT.tailL : MAT.tailR;
-        if (k === 1 && s.lamps !== false && X > 0.94) return left ? MAT.headL : MAT.headR;
-        if (k < 4) return MAT.paint;
-        if (up > 0.06 && up < 0.95) return X > 0 || s.rearGlass !== false ? MAT.glass : MAT.paint;   // the windscreen and the rear window, right across
-        if (up >= 0.96 && k <= 6 && X > s.glassFrom && X < s.glassTo) return MAT.glass;   // the side windows
-        return MAT.paint;
-    };
-    const first = skin(b, sections, J, at, matOf);
-    const lamp = (left, right) => j => { const k = j <= half - 1 ? j : J - 2 - j; return k === 1 && s.lamps !== false ? (j <= half - 1 ? left : right) : MAT.paint; };
-    cap(b, first, J, 0, x0, false, lamp(MAT.tailL, MAT.tailR));
-    cap(b, first, J, sections - 1, x1, true, lamp(MAT.headL, MAT.headR));
-}
-const SALOON = { round: 0.2, taper: 0.2, drop: 0.2, belt: 0.6, bonnet: 0.1, boot: 0.03, screen: 0.36, tail: -0.55, rear: -0.72, roof0: -0.3, roof1: 0.02,
-    inset: 0.08, lean: 0.31, clear: 0.14, arch: 0.2, archUp: 0.3, wheels: [-0.6, 0.62], glassFrom: -1, glassTo: 1 };
-const VAN = { round: 0.13, taper: 0.14, drop: 0.1, belt: 0.48, bonnet: 0.12, boot: 0, screen: 0.66, tail: -2, rear: -0.985, roof0: -0.93, roof1: 0.4,
-    inset: 0.03, lean: 0.14, clear: 0.11, arch: 0.15, archUp: 0.2, wheels: [-0.6, 0.66], glassFrom: 0.06, glassTo: 1, rearGlass: false };
-const BUS = { round: 0.06, taper: 0.1, drop: 0.05, belt: 0.36, bonnet: 0, boot: 0, screen: 0.985, tail: -2, rear: -0.985, roof0: -0.95, roof1: 0.94,
-    inset: 0.02, lean: 0.06, clear: 0.1, arch: 0.07, archUp: 0.12, wheels: [-0.62, 0.7], glassFrom: -0.93, glassTo: 0.93 };
-function wheels(b, s, rx, rz, half, x0, x1) {
-    s.wheels.forEach(w => [1, -1].forEach(side => wheel(b, x0 + (x1 - x0) * (w + 1) / 2, side * (1 - half - 0.03), rz, rx, rz, half, side)));
-}
-function car(detail) { const b = builder(); wheels(b, SALOON, 0.145, 0.225, 0.12, -1, 1); body(b, SALOON, detail, -1, 1); return finish(b); }
-function van(detail) { const b = builder(); wheels(b, VAN, 0.125, 0.15, 0.11, -1, 1); body(b, VAN, detail, -1, 1); return finish(b); }
-function bus(detail) { const b = builder(); wheels(b, BUS, 0.045, 0.16, 0.1, -1, 1); body(b, BUS, detail, -1, 1); return finish(b); }
-// A lorry: a cab like a short van at the front, a rounded box behind it, a dark frame and wheels below.
-function truck(detail) {
-    const b = builder(), cab = 0.42;
-    const plain = { round: 0.03, taper: 0.03, drop: 0.02, belt: 0.99, bonnet: 0, boot: 0, screen: 2, tail: -2, rear: -3, roof0: -3, roof1: 3, inset: 0, lean: 0, clear: 0.27,
-        arch: 0.01, archUp: 0, wheels: [], glassFrom: 2, glassTo: 2, lamps: false };
-    const frame = Object.assign({}, plain, { belt: 0.3, clear: 0.12, lamps: true });
-    [[-0.72, 1], [-0.52, 1], [0.72, 1]].forEach(w => [1, -1].forEach(side => wheel(b, w[0], side * 0.84, 0.13, 0.055, 0.13, 0.13, side)));
-    const before = b.m.length;
-    body(b, frame, 6, -0.98, 0.7);
-    b.part = 1;
-    for (let i = before; i < b.m.length; i++) if (b.m[i] === MAT.paint) b.m[i] = MAT.dark;
-    const box = b.m.length;
-    body(b, plain, 8, -1, 1 - cab - 0.04);
-    for (let i = box; i < b.m.length; i++) if (b.m[i] === MAT.paint) b.m[i] = MAT.cargo;
-    const front = Object.assign({}, VAN, { belt: 0.4, clear: 0.13, rear: -0.97, roof0: -0.9, roof1: 0.3, screen: 0.9, bonnet: 0.02, wheels: [], glassFrom: -0.2, lean: 0.1, lamps: false, rearGlass: false });
-    const start = b.p.length;
-    b.part = 2;
-    body(b, front, Math.max(8, detail >> 1), 1 - cab, 1);
-    for (let i = start + 2; i < b.p.length; i += 3) b.p[i] *= 0.86;   // the cab is lower than the box
-    return finish(b);
+// What body.js hands over, from a mesh of blobs: each part is a layer of its own.
+function plain(b) {
+    const layers = [];
+    for (let i = 0; i <= b.part; i++) layers.push({ group: 0, rank: i, floats: -1, rims: true, open: false });
+    return { p: b.p, t: b.t, m: b.m, q: b.q, ao: [], layers: layers, groups: [{ base: false }], lamps: { tail: [], head: [] } };
 }
 // A motorbike or a bicycle with its rider: `slim` for the bicycle.
 function twoWheeler(slim) {
@@ -207,113 +81,273 @@ function twoWheeler(slim) {
     blob(b, -0.12, 0, 0.6, 0.2, 0.52, 0.2, MAT.person, 6, 8);     // the rider, leaning forward
     blob(b, 0.02, 0, 0.74, 0.16, 0.42, 0.13, MAT.person, 5, 8);
     blob(b, 0.1, 0, 0.92, 0.11, 0.3, 0.08, MAT.person, 5, 8);     // the head
-    return finish(b);
+    return finish(plain(b));
 }
 function person() {
     const b = builder();
     blob(b, 0, 0.3, 0.25, 0.3, 0.24, 0.25, MAT.dark, 6, 8); blob(b, 0, -0.3, 0.25, 0.3, 0.24, 0.25, MAT.dark, 6, 8);   // the legs
     blob(b, 0, 0, 0.66, 0.46, 0.72, 0.2, MAT.person, 7, 10);    // the body
     blob(b, 0, 0, 0.93, 0.36, 0.36, 0.07, MAT.person, 6, 8);    // the head
-    return finish(b);
-}
-const made = {};
-// The model of a kind of road user; `fine` for one that is large in the picture.
-function modelOf(kind, fine) {
-    const key = kind + (fine ? '+' : '');
-    if (!made[key]) made[key] = kind === 'pedestrian' ? person() : kind === 'bike' ? twoWheeler(false) : kind === 'cyclist' ? twoWheeler(true)
-        : kind === 'truck' ? truck(fine ? 18 : 12) : kind === 'bus' ? bus(fine ? 22 : 12) : kind === 'van' ? van(fine ? 24 : 14) : car(fine ? 30 : 16);
-    return made[key];
+    return finish(plain(b));
 }
 
-/* ---------- drawing ---------- */
-// The colours a model is painted in: [red, green, blue] 0..255 for each material, and how shiny it is.
-function paints(paint, glass, o, blink) {
-    const tail = o.brake ? [255, 52, 40] : [118, 26, 22], amber = [255, 171, 31], headlamp = [255, 244, 214];
-    const flash = side => blink && (o.flash === side || o.flash === 'both');
-    return [paint, glass, [16, 18, 22], flash('left') ? amber : tail, flash('right') ? amber : tail, flash('left') ? amber : headlamp, flash('right') ? amber : headlamp,
-        [172, 179, 189], [205, 211, 219], [28, 31, 37], [92, 99, 110]];
+/* ---------- a finished model ---------- */
+// Typed arrays; for each corner the direction its surface faces (the average over the triangles that meet there:
+// that makes the shading smooth inside a panel, and a panel's border an edge); the middle of each layer and of each
+// group of layers, for the order they are painted in; and every edge with the triangles on its two sides, for the
+// outline.
+function finish(b) {
+    const n = b.p.length / 3, p = new Float32Array(b.p), t = new Uint16Array(b.t), m = new Uint8Array(b.m), q = new Uint8Array(b.q), nm = new Float32Array(n * 3);
+    const ao = new Float32Array(n), tris = t.length / 3;
+    for (let i = 0; i < n; i++) ao[i] = b.ao[i] === undefined ? 1 : b.ao[i];
+    for (let k = 0; k < t.length; k += 3) {
+        const a = t[k] * 3, c = t[k + 1] * 3, d = t[k + 2] * 3;
+        const ux = p[c] - p[a], uy = p[c + 1] - p[a + 1], uz = p[c + 2] - p[a + 2], vx = p[d] - p[a], vy = p[d + 1] - p[a + 1], vz = p[d + 2] - p[a + 2];
+        const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+        [a, c, d].forEach(i => { nm[i] += x; nm[i + 1] += y; nm[i + 2] += z; });
+    }
+    const L = b.layers.length, G = b.groups.length, mid = new Float32Array(L * 3), gmid = new Float32Array(G * 3), seen = new Float32Array(L), gseen = new Float32Array(G);
+    for (let k = 0; k < tris; k++) for (let e = 0; e < 3; e++) {
+        const i = t[k * 3 + e] * 3, l = q[k], g = b.layers[l].group;
+        mid[l * 3] += p[i]; mid[l * 3 + 1] += p[i + 1]; mid[l * 3 + 2] += p[i + 2]; seen[l]++;
+        gmid[g * 3] += p[i]; gmid[g * 3 + 1] += p[i + 1]; gmid[g * 3 + 2] += p[i + 2]; gseen[g]++;
+    }
+    for (let l = 0; l < L; l++) for (let e = 0; e < 3; e++) mid[l * 3 + e] /= seen[l] || 1;
+    for (let g = 0; g < G; g++) for (let e = 0; e < 3; e++) gmid[g * 3 + e] /= gseen[g] || 1;
+    // edges: corners at the same place count as one, so that two panels that meet share their edge
+    const place = {}, same = new Int32Array(n);
+    let places = 0;
+    for (let i = 0; i < n; i++) {
+        const key = Math.round(p[i * 3] * 4000) + ',' + Math.round(p[i * 3 + 1] * 4000) + ',' + Math.round(p[i * 3 + 2] * 4000);
+        if (place[key] === undefined) place[key] = places++;
+        same[i] = place[key];
+    }
+    const found = {}, all = [], list = [];
+    for (let k = 0; k < tris; k++) for (let e = 0; e < 3; e++) {
+        const a = same[t[k * 3 + e]], c = same[t[k * 3 + (e + 1) % 3]];
+        if (a === c) continue;
+        const key = a < c ? a * places + c : c * places + a, at = found[key];
+        if (at === undefined) { found[key] = all.length; all.push(k, e, -1, 0); } else if (all[at + 2] < 0) { all[at + 2] = k; all[at + 3] = e; }
+    }
+    // kept: an edge between two triangles of a layer whose outline is softened, and the border of a panel
+    for (let at = 0; at < all.length; at += 4) {
+        const one = b.layers[q[all[at]]], two = all[at + 2] < 0 ? null : b.layers[q[all[at + 2]]];
+        if (two ? one.rims || two.rims : one.open) list.push(all[at], all[at + 1], all[at + 2], all[at + 3]);
+    }
+    return { n: n, p: p, nm: nm, ao: ao, t: t, m: m, q: q, layers: b.layers, groups: b.groups, mid: mid, gmid: gmid, parts: G, tris: tris,
+        edges: new Int32Array(list), lamps: b.lamps, coarse: false };
 }
-const GLOW = [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0];           // lamps shine by themselves
-const SHINE = [0.22, 0.8, 0.04, 0, 0, 0, 0, 0.1, 0.05, 0.05, 0.3];
-let buf = { xy: new Float32Array(0), col: new Uint32Array(0), key: new Float32Array(0), order: [] }, work = new Float32Array(0);
-function room(tris, corners) {
-    if (buf.xy.length < tris * 6) { buf = { xy: new Float32Array(tris * 6), col: new Uint32Array(tris * 3), key: new Float32Array(tris), order: [] }; }
-    if (work.length < corners * 7) work = new Float32Array(corners * 7);
+const made = {};
+// The model of a kind of road user. `fine`: 0 for one that is small in the picture, 1, or 2 for one that is large;
+// false counts as 1 and true as 2.
+function modelOf(kind, fine) {
+    const blobs = kind === 'pedestrian' || kind === 'bike' || kind === 'cyclist', level = blobs ? 0 : fine === true ? 2 : fine === false || fine === undefined ? 1 : clamp(fine | 0, 0, 2);
+    const key = kind + level;
+    if (!made[key]) {
+        made[key] = kind === 'pedestrian' ? person() : kind === 'bike' ? twoWheeler(false) : kind === 'cyclist' ? twoWheeler(true)
+            : finish(kind === 'truck' ? body.truck(level) : kind === 'bus' ? body.bus(level) : kind === 'van' ? body.van(level) : body.car(level));
+        made[key].coarse = !blobs && level === 0;         // small in the picture: only its outline is softened, not its panes and lamps
+    }
+    return made[key];
+}
+// Where a kind of vehicle has its lamps, in its own box: { tail: [left, right], head: [left, right] }, each [x, y, z].
+function lampsOf(kind) { return modelOf(kind, 0).lamps; }
+
+/* ---------- drawing ---------- */
+// The colours a model is painted in: [red, green, blue] 0..255 for each material.
+// `unlit`: a road user drawn from memory (0.9.5) has no lamps, since nobody knows what they show.
+function paints(paint, glass, o, blink, unlit) {
+    const tail = o.brake ? [255, 52, 40] : [132, 28, 24], amber = [255, 171, 31], headlamp = [255, 244, 214];
+    const flash = side => blink && (o.flash === side || o.flash === 'both');
+    const dull = unlit ? [paint[0] * 0.62, paint[1] * 0.62, paint[2] * 0.62] : null;
+    // the band of light between the tail lamps is lit on a vehicle that has one (`o.band`), and paint on any other
+    const all = [paint, glass, [15, 16, 19], dull || (flash('left') ? amber : tail), dull || (flash('right') ? amber : tail), dull || (flash('left') ? amber : headlamp),
+        dull || (flash('right') ? amber : headlamp), unlit ? paint : [172, 179, 189], unlit ? paint : [205, 211, 219], [26, 29, 35], [150, 156, 166],
+        unlit ? [paint[0] * 0.4, paint[1] * 0.4, paint[2] * 0.4] : [17, 19, 23], o.band && !unlit ? [255, 84, 70] : paint];
+    all.glow = o.band && !unlit ? BAND : GLOW;
+    return all;
+}
+const GLOW = [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0], BAND = [0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1];     // lamps shine by themselves
+// From 0.9.6 a surface is lit the way a painted body is. It takes light from above (a little warm) and from all round
+// (cool, less of it low down and inside an arch). And it mirrors: seen straight on a little, seen flat nearly
+// everything, as paint and glass do. What it mirrors is the scene's own surroundings: a band of light low over the
+// horizon, brightest where the road leads, a dark sky above it and the dark road below. That is what draws a light
+// line along a car's shoulder, lets a roof and a bonnet shine towards their far edge, and keeps the flanks dark.
+//                paint glass tyre  lamps........  cargo person dark  rim   trim  bar
+const FACE = [0.1, 0.13, 0, 0, 0, 0, 0, 0.02, 0.01, 0.02, 0.3, 0.03, 0];       // how much it mirrors seen straight on
+const FLAT = [0.9, 0.62, 0.06, 0, 0, 0, 0, 0.2, 0.06, 0.1, 0.5, 0.25, 0];      // ... and how much more seen flat
+const SHINE = [0.6, 0.7, 0.03, 0, 0, 0, 0, 0.1, 0.04, 0.05, 0.7, 0.12, 0];    // the glint of the light itself
+const SKY = [182, 208, 250];              // the colour of what is mirrored
+const STRIDE = 8, RIM = 1.15;             // numbers kept for each corner; the width of the see-through rim in pixels
+let buf = { xy: new Float32Array(0), col: new Uint32Array(0), key: new Float64Array(0), face: new Uint8Array(0), order: [] }, work = new Float32Array(0);
+function room(tris, edges, corners) {
+    const most = tris + edges * 2;
+    if (buf.col.length < most * 3) buf = { xy: new Float32Array(most * 6), col: new Uint32Array(most * 3), key: new Float64Array(tris + edges), face: new Uint8Array(tris), order: [] };
+    if (work.length < corners * STRIDE) work = new Float32Array(corners * STRIDE);
 }
 // Draws one model: `o` is where it stands and how big it is ({ x, y, yaw, len, wid, hgt }), `project`
 // turns metres into pixels, `eye` is the viewpoint in metres, `fade` [red, green, blue, amount] what
-// distance and fading in do to every colour. Returns how many triangles were drawn.
-function drawModel(cv, mesh, o, project, eye, colours, fade) {
-    const n = mesh.n, p = mesh.p, nm = mesh.nm, t = mesh.t, cos = Math.cos(o.yaw), sin = Math.sin(o.yaw), hl = o.len / 2, hw = o.wid / 2, hh = o.hgt;
-    room(mesh.tris, n);
+// distance and fading in do to every colour, `solid` (0..1, 1 when left out) how much of what is behind it the model
+// covers: less than 1 for a road user drawn from memory. Returns how many triangles were drawn.
+function drawModel(cv, mesh, o, project, eye, colours, fade, solid) {
+    const n = mesh.n, p = mesh.p, nm = mesh.nm, t = mesh.t, ao = mesh.ao, cos = Math.cos(o.yaw), sin = Math.sin(o.yaw), hl = o.len / 2, hw = o.wid / 2, hh = o.hgt;
+    const edges = mesh.edges, E = edges.length / 4, T = mesh.tris;
+    room(T, E, n);
     const w = work;
-    // towards the viewpoint, from the model's middle: for the glint on glass and paint
-    let vx = eye[0] - o.x, vy = eye[1] - o.y, vz = eye[2] - hh / 2;
-    const vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
-    vx /= vl; vy /= vl; vz /= vl;
-    let hx = vx + LIGHT[0], hy = vy + LIGHT[1], hz = vz + LIGHT[2];
-    const hl2 = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
-    hx /= hl2; hy /= hl2; hz /= hl2;
     for (let i = 0; i < n; i++) {
-        const lx = p[i * 3] * hl, ly = p[i * 3 + 1] * hw, lz = p[i * 3 + 2] * hh;
-        const q = project(o.x + lx * cos - ly * sin, o.y + lx * sin + ly * cos, lz);
-        if (!q) return 0;                                   // a corner behind the viewpoint: the model is left out whole
+        const lx = p[i * 3] * hl, ly = p[i * 3 + 1] * hw, lz = p[i * 3 + 2] * hh, X = o.x + lx * cos - ly * sin, Y = o.y + lx * sin + ly * cos;
+        const at = project(X, Y, lz);
+        if (!at) return 0;                                  // a corner behind the viewpoint: the model is left out whole
         // the way the surface faces, in the model's real proportions, turned with the model
         let ax = nm[i * 3] / hl, ay = nm[i * 3 + 1] / hw, az = nm[i * 3 + 2] / hh;
         const al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
         ax /= al; ay /= al; az /= al;
         const wx = ax * cos - ay * sin, wy = ax * sin + ay * cos;
-        const lit = Math.max(0, wx * LIGHT[0] + wy * LIGHT[1] + az * LIGHT[2]), glint = Math.max(0, wx * hx + wy * hy + az * hz);
-        const b = i * 7;
-        w[b] = q[0]; w[b + 1] = q[1]; w[b + 2] = q[2];
-        w[b + 3] = (0.34 + 0.56 * lit + 0.1 * (0.5 + 0.5 * az)) * (0.72 + 0.28 * ease(lz / 0.55));   // light, darker towards the ground
-        w[b + 4] = Math.pow(glint, 28);
-        w[b + 5] = 0.5 + 0.5 * az;                           // how much sky the surface faces
+        // towards the viewpoint, from this corner
+        let vx = eye[0] - X, vy = eye[1] - Y, vz = eye[2] - lz;
+        const vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+        vx /= vl; vy /= vl; vz /= vl;
+        const nv = wx * vx + wy * vy + az * vz, seen = nv < 0 ? 0 : nv > 1 ? 1 : nv;
+        // what it mirrors lies where the line from the viewpoint goes on after it is turned over at the surface
+        const mx = 2 * nv * wx - vx, mz = 2 * nv * az - vz;
+        const there = (mz >= 0 ? 0.07 + 0.98 * Math.exp(-mz * mz / 0.075) : 0.04 + 1.01 * Math.exp(mz / 0.06)) * (0.74 + 0.26 * mx);
+        let hx = vx + LIGHT[0], hy = vy + LIGHT[1], hz = vz + LIGHT[2];
+        const hl2 = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
+        hx /= hl2; hy /= hl2; hz /= hl2;
+        const lit = Math.max(0, wx * LIGHT[0] + wy * LIGHT[1] + az * LIGHT[2]), glint = Math.max(0, wx * hx + wy * hy + az * hz), open = ao[i], flat = 1 - seen;
+        const b = i * STRIDE;
+        w[b] = at[0]; w[b + 1] = at[1]; w[b + 2] = at[2];
+        w[b + 3] = (0.22 + 0.14 * az) * open;                 // the light from all round
+        w[b + 4] = 0.72 * lit * open;                        // the light from above
+        w[b + 5] = (Math.pow(glint, 90) + 0.04 * Math.pow(glint, 10)) * open;   // its glint: sharp, with a wide soft one round it
+        w[b + 6] = there * (0.35 + 0.65 * open);             // what is mirrored
+        w[b + 7] = flat * flat * flat * flat * flat;         // how flat the surface is seen: the flatter, the more it mirrors
     }
-    // how far each part's middle is
-    const partAt = [];
-    for (let q = 0; q < mesh.parts; q++) {
-        const lx = mesh.mid[q * 3] * hl, ly = mesh.mid[q * 3 + 1] * hw, at = project(o.x + lx * cos - ly * sin, o.y + lx * sin + ly * cos, mesh.mid[q * 3 + 2] * hh);
-        partAt.push(at ? at[2] : 0);
+    // the order of painting: a model's groups from the far one to the near one (those marked `base` first, they are
+    // under the others), in each group the layers by their rank, in each layer the triangles from far to near
+    const groups = mesh.groups, layers = mesh.layers, G = groups.length, L = layers.length, gpos = [], lpos = [], ldepth = [];
+    const depthOf = (arr, i) => { const lx = arr[i * 3] * hl, ly = arr[i * 3 + 1] * hw, at = project(o.x + lx * cos - ly * sin, o.y + lx * sin + ly * cos, arr[i * 3 + 2] * hh); return at ? at[2] : 0; };
+    const far = [];
+    for (let g = 0; g < G; g++) far.push(groups[g].base ? 1e9 : depthOf(mesh.gmid, g));
+    for (let g = 0; g < G; g++) { let before = 0; for (let h = 0; h < G; h++) if (far[h] > far[g] || (far[h] === far[g] && h < g)) before++; gpos.push(before); }
+    for (let l = 0; l < L; l++) ldepth.push(depthOf(mesh.mid, l));
+    for (let l = 0; l < L; l++) {
+        const f = layers[l].floats;
+        lpos.push(gpos[layers[l].group] * 64 + (f >= 0 ? layers[f].rank * 2 + (ldepth[l] > ldepth[f] ? 0 : 2) : layers[l].rank * 2 + 1));
     }
-    // the triangles turned towards the viewpoint: far parts first, and in each part the far triangles first
-    const xy = buf.xy, col = buf.col, key = buf.key, order = buf.order;
-    let count = 0;
+    const xy = buf.xy, col = buf.col, key = buf.key, face = buf.face, order = buf.order, q = mesh.q, m = mesh.m;
     order.length = 0;
-    for (let k = 0; k < mesh.tris; k++) {
-        const a = t[k * 3] * 7, c = t[k * 3 + 1] * 7, d = t[k * 3 + 2] * 7;
+    for (let k = 0; k < T; k++) {
+        const a = t[k * 3] * STRIDE, c = t[k * 3 + 1] * STRIDE, d = t[k * 3 + 2] * STRIDE;
         const area = (w[c] - w[a]) * (w[d + 1] - w[a + 1]) - (w[d] - w[a]) * (w[c + 1] - w[a + 1]);
-        if (area >= -0.01) continue;                        // turned away from the viewpoint (on screen, y runs down)
-        key[k] = partAt[mesh.q[k]] * 1000 + (w[a + 2] + w[c + 2] + w[d + 2]) / 3;
-        order.push(k); count++;
+        face[k] = area < -0.01 ? 1 : 0;                     // turned towards the viewpoint (on screen, y runs down)
+        if (!face[k]) continue;
+        key[k] = lpos[q[k]] * 1e6 - (w[a + 2] + w[c + 2] + w[d + 2]) / 3;
+        order.push(k);
     }
-    order.sort((i, j) => key[j] - key[i]);
+    // the outline: an edge with a triangle towards the viewpoint on one side and none, or one turned away, or one made
+    // of something else on the other.
+    for (let e = 0; e < E; e++) {
+        const ka = edges[e * 4], kb = edges[e * 4 + 2], fa = face[ka], fb = kb >= 0 ? face[kb] : 0;
+        if (!fa && !fb) continue;
+        if (fa && fb && (m[ka] === m[kb] || mesh.coarse)) continue;
+        // straight after the triangles it lies between, so that whatever is nearer still covers it
+        key[T + e] = Math.max(fa ? key[ka] : -Infinity, fb ? key[kb] : -Infinity) + 1e-5;
+        order.push(T + e);
+    }
+    order.sort((i, j) => key[i] - key[j]);
     const fr = fade[0], fg = fade[1], fb = fade[2], fk = fade[3], keep = 1 - fk;
-    for (let s = 0; s < count; s++) {
-        const k = order[s], mat = mesh.m[k], base = colours[mat], glow = GLOW[mat], shine = SHINE[mat], glass = mat === MAT.glass;
-        for (let e = 0; e < 3; e++) {
-            const v = t[k * 3 + e] * 7, light = glow ? 1 : w[v + 3], add = (glow ? 0 : shine * w[v + 4] * 255) + (glass ? 34 * w[v + 5] : 0);
-            const r = clamp((base[0] * light + add) * keep + fr * fk, 0, 255), g = clamp((base[1] * light + add) * keep + fg * fk, 0, 255), bl = clamp((base[2] * light + add) * keep + fb * fk, 0, 255);
-            xy[(s * 3 + e) * 2] = w[v]; xy[(s * 3 + e) * 2 + 1] = w[v + 1];
-            col[s * 3 + e] = ((r << 24) | (g << 16) | (bl << 8) | 255) >>> 0;
+    const cover = solid === undefined ? 255 : clamp(Math.round(solid * 255), 0, 255);
+    const glows = colours.glow || GLOW;
+    const tone = (v, mat) => {
+        const base = colours[mat];
+        let r = base[0], g = base[1], bl = base[2];
+        if (!glows[mat]) {
+            const round = w[v + 3], above = w[v + 4], mirror = Math.min(1, FACE[mat] + FLAT[mat] * w[v + 7]), own = 1 - 0.75 * mirror, back = w[v + 6] * mirror, add = SHINE[mat] * w[v + 5] * 255;
+            r = r * (round * 0.9 + above * 1.03) * own + SKY[0] * back + add;
+            g = g * (round * 0.97 + above) * own + SKY[1] * back + add;
+            bl = bl * (round * 1.1 + above * 0.94) * own + SKY[2] * back + add;
         }
+        r = clamp(r * keep + fr * fk, 0, 255); g = clamp(g * keep + fg * fk, 0, 255); bl = clamp(bl * keep + fb * fk, 0, 255);
+        return ((r << 24) | (g << 16) | (bl << 8)) >>> 0;
+    };
+    let count = 0;
+    const put = (x, y, c) => { xy[count * 2] = x; xy[count * 2 + 1] = y; col[count] = c; count++; };
+    for (let s = 0; s < order.length; s++) {
+        const item = order[s];
+        if (item < T) {
+            const mat = m[item];
+            for (let e = 0; e < 3; e++) { const v = t[item * 3 + e] * STRIDE; put(w[v], w[v + 1], (tone(v, mat) | cover) >>> 0); }
+            continue;
+        }
+        const e = item - T, own = face[edges[e * 4]] ? 0 : 2, k = edges[e * 4 + own], at = edges[e * 4 + own + 1], mat = m[k];
+        const a = t[k * 3 + at] * STRIDE, c = t[k * 3 + (at + 1) % 3] * STRIDE, d = t[k * 3 + (at + 2) % 3] * STRIDE;
+        // outwards: across the edge, away from the triangle's third corner
+        let ox = w[c + 1] - w[a + 1], oy = w[a] - w[c];
+        const ol = Math.sqrt(ox * ox + oy * oy);
+        if (ol < 0.5) continue;
+        const out = (ox * (w[d] - w[a]) + oy * (w[d + 1] - w[a + 1]) > 0 ? -RIM : RIM) / ol;
+        ox *= out; oy *= out;
+        const ca = tone(a, mat), cc = tone(c, mat);
+        put(w[a], w[a + 1], (ca | cover) >>> 0); put(w[c], w[c + 1], (cc | cover) >>> 0); put(w[c] + ox, w[c + 1] + oy, cc);
+        put(w[a], w[a + 1], (ca | cover) >>> 0); put(w[c] + ox, w[c + 1] + oy, cc); put(w[a] + ox, w[a + 1] + oy, ca);
     }
+    count /= 3;
     triangles(cv, count, xy, col);
     return count;
 }
-// A soft dark patch on the road under a vehicle: dark in the middle, nothing at its rim.
-function shadow(cv, o, project, strength) {
-    const S = 14, cos = Math.cos(o.yaw), sin = Math.sin(o.yaw), hl = o.len / 2 + 0.55, hw = o.wid / 2 + 0.45, xy = new Float32Array(S * 6), col = new Uint32Array(S * 3);
-    const mid = project(o.x, o.y, 0.006), dark = clamp(Math.round(strength * 255), 0, 255) >>> 0;
-    if (!mid) return;
-    const rim = j => { const a = 2 * Math.PI * j / S, lx = hl * Math.cos(a), ly = hw * Math.sin(a); return project(o.x + lx * cos - ly * sin, o.y + lx * sin + ly * cos, 0.006); };
-    for (let j = 0; j < S; j++) {
-        const a = rim(j), b = rim(j + 1);
-        if (!a || !b) return;
-        xy.set([mid[0], mid[1], a[0], a[1], b[0], b[1]], j * 6);
-        col[j * 3] = dark; col[j * 3 + 1] = 0; col[j * 3 + 2] = 0;
+/* ---------- light and shade without a shape (0.9.5) ---------- */
+// The renderer blends the colours of a triangle's corners, and a corner may be see-through. Rings of such triangles
+// round a middle make a patch that has no edge at all: a shadow, a lamp's glow, light on the road.
+function pack(rgb, a) {
+    return ((clamp(Math.round(rgb[0]), 0, 255) << 24) | (clamp(Math.round(rgb[1]), 0, 255) << 16) | (clamp(Math.round(rgb[2]), 0, 255) << 8) | clamp(Math.round(a * 255), 0, 255)) >>> 0;
+}
+// `at(angle, k)` is the point at that angle, `k` of the way out from the middle (null: not in the picture, and nothing
+// is drawn); `levels` are [k, colour] from the middle (k 0) outwards, the colours blending from one ring to the next.
+function rings(cv, at, levels, spokes) {
+    const n = spokes || 16, pts = [];
+    for (let l = 0; l < levels.length; l++) {
+        const row = [];
+        for (let j = 0; j < n; j++) { const q = at(2 * Math.PI * j / n, levels[l][0]); if (!q || !isFinite(q[0]) || !isFinite(q[1])) return 0; row.push(q); }
+        pts.push(row);
     }
-    triangles(cv, S, xy, col);
+    const xy = new Float32Array(n * 2 * (levels.length - 1) * 6), col = new Uint32Array(n * 2 * (levels.length - 1) * 3);
+    let c = 0;
+    const put = (a, ca, b, cb, d, cd) => {
+        xy[c * 6] = a[0]; xy[c * 6 + 1] = a[1]; xy[c * 6 + 2] = b[0]; xy[c * 6 + 3] = b[1]; xy[c * 6 + 4] = d[0]; xy[c * 6 + 5] = d[1];
+        col[c * 3] = ca; col[c * 3 + 1] = cb; col[c * 3 + 2] = cd; c++;
+    };
+    for (let l = 0; l + 1 < levels.length; l++) for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n, inner = levels[l][1], outer = levels[l + 1][1];
+        put(pts[l][j], inner, pts[l + 1][j], outer, pts[l + 1][k], outer);
+        if (levels[l][0] > 0) put(pts[l][j], inner, pts[l + 1][k], outer, pts[l][k], inner);
+    }
+    triangles(cv, c, xy, col);
+    return c;
+}
+// A soft round light in the picture, in pixels: strongest in the middle, nothing at its rim.
+function spot(cv, cx, cy, rx, ry, rgb, a) {
+    return rings(cv, (p, k) => [cx + rx * k * Math.cos(p), cy + ry * k * Math.sin(p)], [[0, pack(rgb, a)], [0.38, pack(rgb, a * 0.4)], [1, pack(rgb, 0)]], 14);
+}
+// A patch lying on the road where `o` stands, turned with it: `hl` and `hw` its half length and half width in metres,
+// `ahead` how far its middle lies in front of o's middle.
+function onRoad(cv, o, project, hl, hw, levels, ahead, spokes) {
+    const cos = Math.cos(o.yaw), sin = Math.sin(o.yaw), off = ahead || 0;
+    return rings(cv, (p, k) => {
+        const lx = off + hl * k * Math.cos(p), ly = hw * k * Math.sin(p);
+        return project(o.x + lx * cos - ly * sin, o.y + lx * sin + ly * cos, 0.006);
+    }, levels, spokes || 16);
+}
+// The shade under a vehicle: a wide soft one, and a darker one close under it, which is what makes it stand on the road.
+const BLACK = [0, 0, 0];
+function shadow(cv, o, project, strength) {
+    onRoad(cv, o, project, o.len / 2 + 0.8, o.wid / 2 + 0.6, [[0, pack(BLACK, strength * 0.7)], [0.5, pack(BLACK, strength * 0.62)], [1, pack(BLACK, 0)]], 0, 14);
+    onRoad(cv, o, project, o.len / 2 + 0.12, o.wid / 2 + 0.1, [[0, pack(BLACK, strength * 0.75)], [0.72, pack(BLACK, strength * 0.7)], [1, pack(BLACK, 0)]], 0, 14);
+}
+// A ring of light on the road round a vehicle: faint inside, bright at the ring, nothing beyond it.
+function halo(cv, o, project, rgb, a, longer) {
+    return onRoad(cv, o, project, o.len * 0.75 + 0.3 + (longer || 0), o.wid * 0.9 + 0.3,
+        [[0, pack(rgb, a * 0.16)], [0.68, pack(rgb, a * 0.2)], [0.9, pack(rgb, a)], [1, pack(rgb, 0)]], 0, 24);
 }
 
 /* ---------- to the screen ---------- */
@@ -361,4 +395,4 @@ function fill(cv, count, xy, col) {
         }
     }
 }
-module.exports = { modelOf, drawModel, shadow, triangles, paints, MAT, OP_TRIS, car, van, bus, truck, person, twoWheeler };
+module.exports = { modelOf, lampsOf, drawModel, shadow, triangles, paints, pack, rings, spot, onRoad, halo, MAT, OP_TRIS, person, twoWheeler };
