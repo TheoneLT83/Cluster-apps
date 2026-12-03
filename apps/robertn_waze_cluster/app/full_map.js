@@ -121,9 +121,10 @@ const MAP_HOST = { x: 184, y: 68, w: 1512, h: 556 }, MAP_SRC = { src_x: 18, src_
  * map's shape. */
 const CAM_SRC = { src_x: 38, src_y: 0, src_w: 1012, src_h: 372 };
 const MAP_FEATHER = 64, SHADE_TOP = 140;
-// the top corners wide (clear of the dials' top numbers), the bottom ones tight (more map by Power %), the bite round the 50 sign
-const MAP_SHAPE = { radius: 700, radius_y: 278, radius_bottom: 280, radius_bottom_y: 250, bite_x: 510, bite_y: 590, bite_w: 62, bite_h: 80,
-    bite_radius: 31 };
+// the top corners wide (clear of the dials' top numbers), the bottom ones tight (more map by Power %), the bite round BMW's
+// speed limit signs: the limit now, the next one and its distance beside it (the owner's photo, 2026-12-03)
+const MAP_SHAPE = { radius: 700, radius_y: 278, radius_bottom: 280, radius_bottom_y: 250, bite_x: 498, bite_y: 540, bite_w: 170, bite_h: 140,
+    bite_radius: 40 };
 /* waze-on-cluster's settings that send a hosted map with less upload (its README, "Experimental"): asked of its patchd
  * (it owns features.conf) when the fullscreen map turns on, main.js. */
 const MAP_FEATURES = { always_packed: 1, hosted_vpp_scale: 1 };
