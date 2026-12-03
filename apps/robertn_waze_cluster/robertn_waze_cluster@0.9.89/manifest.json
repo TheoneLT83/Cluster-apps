@@ -167,7 +167,8 @@
       "instances": "1",
       "attributes": {
         "statusActualValueTorque2": "rs",
-        "statusSwitchDriveDynamicSport2": "rs"
+        "statusSwitchDriveDynamicSport2": "rs",
+        "statusVehicleDynamicEngine": "rs"
       }
     },
     "de.bmw.infotainment.misc.MDrive": {

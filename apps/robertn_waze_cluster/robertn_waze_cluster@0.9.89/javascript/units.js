@@ -66,6 +66,12 @@ class Units {
 
     torque(nm) { const [f, unit] = this._unit('torqueUnit', TORQUE); return { value: nm * f, unit }; }
 
+    /* The car's maximum power in kW (100% on the sport display): M Vitals' setting, unless it works the power out itself. */
+    maxPower() {
+        const o = this._other(), kw = parseFloat(o.maxPower);
+        return o.powerSource !== 'calc' && kw > 0 ? kw : null;
+    }
+
     boost(bar) {
         const [f, unit] = this._unit('pressUnit', PRESS);
         const max = parseFloat(this._other().boostMax) || BOOST_MAX_BAR;

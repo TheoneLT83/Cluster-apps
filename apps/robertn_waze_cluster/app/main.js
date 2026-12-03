@@ -80,6 +80,8 @@ const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40;
  * in the units shown, as the car's sport display has them), or the most this car has shown where it is more (kept in the
  * data folder, PEAK_FILE), in steps of 50. */
 const PEAK_HOLD_MS = 3000, PEAK_FILE = 'power_top.json', SCALE_TOP = { power: 400, torque: 640 };
+/* The sport display's power counts this long after it came (the car sends it while the engine runs). */
+const SPORT_MS = 2000;
 /* The Road page's scene: frames a second (the car's sensors send about 10 to 25). */
 const ROAD_FPS = 15;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
@@ -212,8 +214,9 @@ async function background(bg) {
     // another app holding the HUD (Redline turned on, until the car is switched off; kit/hud_claim.js): ours gives way
     let givenTo = [];
     const given = () => givenTo.length > 0;
-    // boost from the sport display (FES), as M Vitals reads it: bar, 0.01 a step, 255 no value
-    let boost = null, program = null;
+    // boost from the sport display (FES), as M Vitals reads it: bar, 0.01 a step, 255 no value; the power in % of the
+    // car's maximum (255 no value), as the sport display shows it, with when it came
+    let boost = null, program = null, sportPct = null, sportAt = 0;
     const programSeen = [];
     // petrol or diesel (kit/engine.js): the engine speed's scale and zones (revs.js)
     const engine = new Engine({ settings, dataDir: bg.dataDir, log });
@@ -221,6 +224,7 @@ async function background(bg) {
         [Engine.SIGNAL[0]]: engine.handlers(),
         'de.bmw.infotainment.drivingexcitement.FES': {
             statusSwitchDriveDynamicSport2: (v) => { const r = v && v.displayBoostPressure; boost = G.isNum(r) && r !== 255 ? r * 0.01 : null; },
+            statusVehicleDynamicEngine: (v) => { const r = v && v.displaySportEnginePower; sportPct = G.isNum(r) && r !== 255 ? r : null; sportAt = Date.now(); },
         },
         // S or M beside the gear, as the cluster shows it
         'de.bmw.infotainment.misc.MDrive': {
@@ -232,6 +236,15 @@ async function background(bg) {
         },
     });
     const units = new Units({ settings, appRoot: bg.dataDir && path.dirname(bg.dataDir), log });
+    /* The power in kW, as M Vitals has it: the sport display's % of the car's maximum times M Vitals' "Max power (100% on
+     * sport display)" (units.maxPower()) while the car sends it (SPORT_MS); else the engine's (torque x rpm) and on a hybrid
+     * what the battery gives the motor (eDrive's), so electric driving shows. d: the car's readings (not the demo's). */
+    const powerKw = (d) => {
+        const max = units.maxPower();
+        if (max && G.isNum(sportPct) && Date.now() - sportAt < SPORT_MS) return sportPct / 100 * max;
+        const nm = d.torque, rpm = d.rpm, engine = G.isNum(nm) && G.isNum(rpm) ? Math.max(0, nm * rpm / 9549) : null, kwB = hv.power();
+        return engine === null && !G.isNum(kwB) ? null : (engine || 0) + (G.isNum(kwB) ? Math.max(0, kwB) : 0);
+    };
     // the electric range only while eDrive is installed (it has the battery's numbers)
     // the battery's readings chosen for the HUD or the cluster (by hand, or Auto's electric range)
     const hvAsked = () => ['hudKw', 'hudEv', 'hudSoc', 'clusterKw', 'clusterSoc', 'hudAuto', 'clusterAuto'].some((k) => settings.get(k) === true);
@@ -538,7 +551,7 @@ async function background(bg) {
             // each scale's top in the units shown: BMW's, or the most this car has shown, in steps of 50
             const top = (v, floor) => Math.ceil(Math.max(floor, v) / 50) * 50;
             const rpm = G.isNum(real.rpm) ? Math.round(real.rpm / 50) * 50 : null;
-            const t = peakTop(), kwTop = top(t.kw * pf, SCALE_TOP.power), nmTop = top(t.nm * qf, SCALE_TOP.torque);
+            const t = peakTop(), kwTop = top(Math.max(t.kw, units.maxPower() || 0) * pf, SCALE_TOP.power), nmTop = top(t.nm * qf, SCALE_TOP.torque);
             const data = { power: p.value, powerUnit: p.unit, powerMax: kwTop, powerPeak: full.peak.kw * pf,
                 torque: q.value, torqueUnit: q.unit, torqueMax: nmTop, torquePeak: full.peak.nm * qf, rpm };
             // the bars, the peaks and the values move between draws of the page (full_map.js): only the scales and units draw it again
@@ -609,10 +622,9 @@ async function background(bg) {
         fuelWatch(full.page === 'trip');
         const d = car.data(), real = d && !d.demo ? d : {};
         full.alert = fullAlert();
-        // the engine's power (torque x rpm) and on a hybrid what the battery gives the motor, as the HUD's; the most this drive
-        const nm = real.torque, rpm = real.rpm, engineKw = G.isNum(nm) && G.isNum(rpm) ? Math.max(0, nm * rpm / 9549) : null, kwB = hv.power();
-        full.kw = engineKw === null && !G.isNum(kwB) ? null : (engineKw || 0) + (G.isNum(kwB) ? Math.max(0, kwB) : 0);
-        full.nm = G.isNum(nm) ? Math.max(0, nm) : null;
+        // the power as the HUD's (powerKw), the car's crankshaft torque; the most this drive
+        full.kw = powerKw(real);
+        full.nm = G.isNum(real.torque) ? Math.max(0, real.torque) : null;
         peakNote('kw', full.kw);
         peakNote('nm', full.nm);
         const wd = fullWidget(full.alert ? 'tyres' : full.page, real);
@@ -688,9 +700,7 @@ async function background(bg) {
                 const b = units.boost(G.isNum(boost) && !(d && d.demo) ? boost : NaN);
                 slider(b.value, 0, b.max, G.isNum(b.value) ? (b.unit === 'bar' ? b.value.toFixed(1) : Math.round(b.value)) + ' ' + b.unit : '');
             } else if (c === 'power') {
-                // the engine's (torque x rpm), and on a hybrid what the battery gives the motor (eDrive's), so electric driving shows
-                const nm = real.torque, rpm = real.rpm, engine = G.isNum(nm) && G.isNum(rpm) ? Math.max(0, nm * rpm / 9549) : null, kw = hv.power();
-                const p = units.power(engine === null && !G.isNum(kw) ? NaN : (engine || 0) + (G.isNum(kw) ? Math.max(0, kw) : 0));
+                const kw = powerKw(real), p = units.power(G.isNum(kw) ? kw : NaN);
                 value(t('POWER'), p.value, ' ' + p.unit);
             } else if (c === 'torque') {
                 const q = units.torque(G.isNum(real.torque) ? real.torque : NaN);

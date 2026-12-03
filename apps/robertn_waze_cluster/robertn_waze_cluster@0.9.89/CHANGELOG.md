@@ -11,6 +11,9 @@
   (a wider, rounded cut-out).
 - Power and torque: the peak's mark holds 3 s, then follows the value again. The scales go to 400 (power) and 640
   (torque) as BMW's own, in the units shown, higher only where this car has shown more (remembered between drives).
+- Power (fullscreen map and HUD): from BMW's sport display, as M Vitals reads it: its % of the car's maximum times
+  M Vitals' "Max power (100% on sport display)", and the power scale at least that maximum. Without M Vitals (or with
+  its power worked out from torque x rpm): torque x rpm. Torque is the car's crankshaft torque, as M Vitals'.
 
 ## 0.9.88
 
