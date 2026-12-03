@@ -768,6 +768,9 @@ async function background(bg) {
     if (!sdk) log.warn('turn view: no SOME/IP builders: the front camera is not asked for');
     const tvLog = (...a) => log.info('turn view: ' + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
     const tv = new TurnView({ log, ctl, hudOk, store: settings, camreq: sdk ? turnviewCamreq.create({ someipBuilders: sdk, log: tvLog }) : null }).start();
+    // the front or a side camera asked of the camera unit given back before the app exits (else BMW's own camera
+    // views can find the unit still in our view: "Camera failure")
+    mgu.onShutdown(() => tv.close());
     tv.on('change', changed);
     ctl.on('change', () => tv.mapChanged());
     logs.on('change', changed);

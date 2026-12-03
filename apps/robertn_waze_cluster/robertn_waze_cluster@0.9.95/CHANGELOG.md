@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.95
+
+- Turn View and Side view: the camera asked of the car's camera unit is given back when the head unit shuts the app
+  down (an update, too much memory, the car switching off), before the app exits, so BMW's own camera views do not find
+  the unit still in Turn View's view ("Camera failure").
+
 ## 0.9.94
 
 - Road page: less memory (the head unit has ended the app at about 180 MB, each time soon after the page opened). It lays out only the roads

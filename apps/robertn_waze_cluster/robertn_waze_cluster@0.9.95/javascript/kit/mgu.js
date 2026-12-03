@@ -13,6 +13,8 @@
  *
  * ctx = { app, ui, settings, log, theme(), signals, spec, dataDir }
  *
+ * mgu.onShutdown(fn): fn run when MainApp asks the app to shut down, before it exits (a promise waited for, 1.5 s at most)
+ *
  * The screens / component names come from the app's app.json (see
  * kit/tools/build.py, which generates the RHMI layout from it). Every screen
  * is a real RHMI state rendered by the head unit's own HMI; graphics are PNGs
@@ -497,6 +499,10 @@ function widgetText(s) {
 }
 
 /* ---------------- run ---------------- */
+// run when MainApp asks the app to shut down, before it exits (each may return a promise; SHUTDOWN_MS for them all)
+const SHUTDOWN = [], SHUTDOWN_MS = 1500;
+function onShutdown(fn) { SHUTDOWN.push(fn); }
+
 async function run(impl) {
     try { return await runInner(impl); } catch (e) {
         // log only: no process.exit here. On the car an unexpected exit makes CorruptAppsHandler
@@ -519,7 +525,12 @@ async function runInner(impl) {
     const active = () => Promise.resolve().then(() => app.registerActive())
         .then(() => log.info('registered active')).catch((e) => log.warn('registerActive: ' + e));
     app.on('appStatusProxyReady', active);
-    app.on('shutdown', () => { log.info('shutdown requested by MainApp'); setTimeout(() => process.exit(0), 200); });
+    app.on('shutdown', () => {
+        log.info('shutdown requested by MainApp');
+        // what the app gives back first (onShutdown: a camera it asked for), at most SHUTDOWN_MS, then out
+        const done = Promise.all(SHUTDOWN.map((fn) => Promise.resolve().then(fn).catch((e) => log.warn('shutdown: ' + (e && e.message || e)))));
+        Promise.race([done, new Promise((r) => setTimeout(r, SHUTDOWN_MS))]).then(() => setTimeout(() => process.exit(0), 200));
+    });
     // home-screen widget: MainApp hands it over (now or whenever one is placed)
     const widget = new Widget(SPEC.startWidget);
     if (SPEC.startWidget) {
@@ -751,4 +762,4 @@ async function runInner(impl) {
     return ctx;
 }
 
-module.exports = { run, log, Settings, SPEC };
+module.exports = { run, log, Settings, SPEC, onShutdown };

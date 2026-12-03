@@ -70,7 +70,7 @@ class TurnView extends EventEmitter {
     close() {
         this.closed = true;
         if (this.sock) this.sock.destroy();
-        if (this.cam) this.cam.release();
+        return this.cam ? this.cam.release() : Promise.resolve();
     }
 
     _connect() {
