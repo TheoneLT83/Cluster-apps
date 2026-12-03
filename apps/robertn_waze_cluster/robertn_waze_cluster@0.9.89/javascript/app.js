@@ -76,9 +76,10 @@ const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
  * button press counts once in BC_MS. */
 const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40;
-/* Power & torque: the peak's mark held this long, then it follows the value again; each scale's top the most this car has
- * shown (kept in the data folder, PEAK_FILE), at least its floor, in steps of 50. */
-const PEAK_HOLD_MS = 3000, PEAK_FILE = 'power_top.json';
+/* Power & torque: the peak's mark held this long, then it follows the value again; each scale's top BMW's own (SCALE_TOP,
+ * in the units shown, as the car's sport display has them), or the most this car has shown where it is more (kept in the
+ * data folder, PEAK_FILE), in steps of 50. */
+const PEAK_HOLD_MS = 3000, PEAK_FILE = 'power_top.json', SCALE_TOP = { power: 400, torque: 640 };
 /* The Road page's scene: frames a second (the car's sensors send about 10 to 25). */
 const ROAD_FPS = 15;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
@@ -534,12 +535,12 @@ async function background(bg) {
         }
         if (page === 'power') {
             const p = units.power(G.isNum(full.kw) ? full.kw : NaN), q = units.torque(G.isNum(full.nm) ? full.nm : NaN), pf = units.power(1).value, qf = units.torque(1).value;
-            // each bar up to the most this drive, at least FULL_FLOOR, in steps of 50
+            // each scale's top in the units shown: BMW's, or the most this car has shown, in steps of 50
             const top = (v, floor) => Math.ceil(Math.max(floor, v) / 50) * 50;
             const rpm = G.isNum(real.rpm) ? Math.round(real.rpm / 50) * 50 : null;
-            const t = peakTop(), kwTop = top(t.kw, 150), nmTop = top(t.nm, 300);
-            const data = { power: p.value, powerUnit: p.unit, powerMax: kwTop * pf, powerPeak: full.peak.kw * pf,
-                torque: q.value, torqueUnit: q.unit, torqueMax: nmTop * qf, torquePeak: full.peak.nm * qf, rpm };
+            const t = peakTop(), kwTop = top(t.kw * pf, SCALE_TOP.power), nmTop = top(t.nm * qf, SCALE_TOP.torque);
+            const data = { power: p.value, powerUnit: p.unit, powerMax: kwTop, powerPeak: full.peak.kw * pf,
+                torque: q.value, torqueUnit: q.unit, torqueMax: nmTop, torquePeak: full.peak.nm * qf, rpm };
             // the bars, the peaks and the values move between draws of the page (full_map.js): only the scales and units draw it again
             return { data: { power: data }, key: [kwTop, nmTop, p.unit, q.unit] };
         }

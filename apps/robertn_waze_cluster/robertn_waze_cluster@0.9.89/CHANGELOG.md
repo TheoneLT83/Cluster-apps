@@ -7,8 +7,8 @@
 - Display page: opens again. Its preview of the info bar stopped it opening in 0.9.88.
 - Fullscreen map: the map leaves out BMW's speed limit signs at the bottom, the next limit and its distance too
   (a wider, rounded cut-out).
-- Power and torque: the peak's mark holds 3 s, then follows the value again; each scale's top is the most this car has
-  shown (remembered between drives), so the scale no longer moves with each drive.
+- Power and torque: the peak's mark holds 3 s, then follows the value again. The scales go to 400 (power) and 640
+  (torque) as BMW's own, in the units shown, higher only where this car has shown more (remembered between drives).
 
 ## 0.9.88
 
