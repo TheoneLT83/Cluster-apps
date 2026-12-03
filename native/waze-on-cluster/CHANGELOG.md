@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Logs: the QR code opens the page also when the car takes its internet from the phone's hotspot: the page is on
+  the address the car has on that Wi-Fi (wlan0), else on the car's own hotspot as before.
+
 ## 0.14.31
 
 - The map on the cluster at 24 pictures a second, not the phone's 30 (target_fps, picture_fps): a fifth less work
