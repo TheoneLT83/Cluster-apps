@@ -16,8 +16,8 @@
  * missing. A line at the bottom
  * says how a download goes. With the page closed nothing runs.
  *
- *   const road = new RoadPage({ signals, log, codes, dataDir, mapOnline, mapFetch });
- *   codes() -> 'a' | 'b': green_light.js's colour codes
+ *   const road = new RoadPage({ signals, log, lamps, dataDir, mapOnline, mapFetch });
+ *   lamps() -> { code: 'red' | 'yellow' | 'green' }: the camera's colour codes as green_light.js takes them
  *   road.open()    road.close()    road.draw(cv, now)   the scene over the whole canvas
  */
 const SERVICES = require('./road_services.js');
@@ -37,7 +37,7 @@ class RoadPage {
     constructor(o) {
         this.signals = o.signals;
         this.log = o.log;
-        this.codes = o.codes || (() => 'a');   // the camera's traffic-light colour codes: green_light.js CODES
+        this.lamps = o.lamps || (() => ({ 1: 'red', 2: 'red', 3: 'green' }));   // the camera's traffic-light colour codes: green_light.js lamps()
         this.dataDir = o.dataDir || null;
         this.mapOnline = o.mapOnline || (() => false);
         this.collector = null;
@@ -115,7 +115,7 @@ class RoadPage {
      * downloaded map's lanes, side roads and signs where it has the road (Road Sight's view.js). */
     draw(cv, now) {
         if (!this.collector) return;
-        scene.setLamps(this.codes() === 'b' ? { 0: 'red', 2: 'green' } : { 1: 'red', 2: 'red', 3: 'green' });
+        scene.setLamps(this.lamps());
         const picture = scene.build(this.collector.snapshot());
         picture.trail = this.trail ? this.trail.list() : [];
         picture.asked = null; picture.frame = '';

@@ -16,7 +16,7 @@
  * missing. A line at the bottom
  * says how a download goes. With the page closed nothing runs.
  *
- *   const road = new RoadPage({ signals, log, codes, dataDir, mapOnline, mapFetch });
+ *   const road = new RoadPage({ signals, log, lamps, dataDir, mapOnline, mapFetch });
  *   lamps() -> { code: 'red' | 'yellow' | 'green' }: the camera's colour codes as green_light.js takes them
  *   road.open()    road.close()    road.draw(cv, now)   the scene over the whole canvas
  */
