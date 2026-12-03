@@ -5,6 +5,8 @@
 ## 0.9.93
 
 - The Display page opens again (it stopped at the green light's line about the camera codes).
+- Less memory: the Road page and the green light's map check share the map squares they hold, and the green light
+  sees squares downloaded since the app started.
 
 ## 0.9.92
 

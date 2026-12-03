@@ -41,6 +41,7 @@ class RoadPage {
         this.log = o.log;
         this.lamps = o.lamps || (() => ({ 1: 'red', 2: 'red', 3: 'green' }));   // the camera's traffic-light colour codes: green_light.js lamps()
         this.dataDir = o.dataDir || null;
+        this.store = o.store || null;   // the map squares on the head unit (road_mapstore.js), shared with the green light's map check
         this.mapOnline = o.mapOnline || (() => false);
         this.collector = null;
         this.trail = null;
@@ -76,7 +77,7 @@ class RoadPage {
             },
         });
         const get = (k) => (k === 'mapOnline' || k === 'mapFetch' ? this.mapOnline() === true : undefined);
-        this.maps = new Maps({ dir: this.dataDir, get, log: this.log });
+        this.maps = new Maps({ dir: this.dataDir, store: this.store || undefined, get, log: this.log });
         this.around = '';   // the square the car was in when its nearest were last asked for
         this.ticking = setInterval(() => {
             const now = Date.now(), road = this._road(now), pos = this._spot(now);

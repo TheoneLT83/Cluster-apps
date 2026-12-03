@@ -45,6 +45,7 @@ const { CpuReport } = require('./cpu_report.js');
 const { HudClaim } = require('./kit/hud_claim');
 const { GreenLight } = require('./green_light.js');
 const { LightMap } = require('./light_map.js');
+const { Store } = require('./road_mapstore.js');
 const { Units } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
 const { NowPlaying } = require('./now_playing.js');
@@ -857,7 +858,9 @@ async function background(bg) {
     // the light the car waits at: red while it stands, green with "GO" and the gong; on the cluster, and on the HUD while
     // ours is shown there
     // the camera's lights checked against the downloaded map (the Road page's squares), its codes learned on the car
-    const lightMap = new LightMap({ signals: bg.signals, log, dataDir: bg.dataDir });
+    // one set of map squares in memory for the green light's check and the Road page
+    const mapStore = new Store(bg.dataDir || null);
+    const lightMap = new LightMap({ signals: bg.signals, log, store: mapStore });
     lightMap.start();
     const greenCodes = () => { const c = settings.get('greenLightCodes'); return c === 'a' || c === 'b' ? c : 'auto'; };
     const green = new GreenLight({ signals: bg.signals, log, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; },
@@ -883,7 +886,7 @@ async function background(bg) {
     settings.onChange((key) => { if (key === 'hudInstalled') toCluster(); });
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
-    const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps() });
+    const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps() });
     return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn) };
 }
 
