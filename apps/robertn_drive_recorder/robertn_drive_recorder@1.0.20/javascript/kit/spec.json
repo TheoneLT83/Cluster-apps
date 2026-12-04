@@ -1,7 +1,7 @@
 {
  "id": "robertn_drive_recorder",
  "title": "Drive recorder",
- "version": "1.0.19",
+ "version": "1.0.20",
  "screens": [
   {
    "name": "MAIN",

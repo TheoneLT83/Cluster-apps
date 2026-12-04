@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Fullscreen map: the speed and the pages in lettering near the cluster's own (Barlow Semi Condensed, SIL OFL; text
-  with letters past ASCII keeps the app's fonts). Now Playing as BMW's own media widget: one darker patch round it
-  that still lets the map through, and the song's timeline a thin straight bar, blue, the time left over its end.
+- Fullscreen map: the speed and the pages in lettering near the cluster's own (Barlow, SIL OFL), Europe's Latin
+  letters (ė, é ...) in it too. Now Playing's timeline as BMW's own media widget's: a thin straight bar, blue, the
+  time played over its end.
 
 - With Waze's map on the HUD only, the cluster's info bar shows alone in place of BMW's map; with **Info bar** off,
   BMW's map stays.

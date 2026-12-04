@@ -160,23 +160,32 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const deg = (v) => (isNum(v) ? Math.round(v) + '°C' : '--°C');
 
 /* Text with a thin dark outline, readable over the map and the art. */
+/* The cluster's own lettering, near enough (fonts/woc-bmw*.json: Barlow): Bold for the speed and numbers, SemiBold for
+ * titles and units, Medium for other words; a character none of them has (Greek, Cyrillic, CJK) takes the kit's font
+ * of its script for the whole line (kit/runtime/fonts.js). */
+const BMW_FONT = { bold: 'woc-bmw', num: 'woc-bmw-num', label: 'woc-bmw-text' };
+function face(s, o) {
+    const f = BMW_FONT[(o && o.font) || 'label'];
+    return f ? Object.assign({}, o, { font: f }) : o;
+}
 function outlined(cv, s, x, y, size, col, o) {
-    const opt = Object.assign({ literal: true }, o || {}), r = size >= 26 ? 2 : 1;
+    const opt = face(s, Object.assign({ literal: true }, o || {})), r = size >= 26 ? 2 : 1;
     [[-r, 0], [r, 0], [0, -r], [0, r], [-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => cv.text(s, x + dx, y + dy, size, COL.outline, opt));
     cv.text(s, x, y, size, col, opt);
 }
 /* Text with a soft shadow (over the map). */
 function clean(cv, s, x, y, size, col, o) {
-    const opt = Object.assign({ literal: true }, o || {});
+    const opt = face(s, Object.assign({ literal: true }, o || {}));
     cv.text(s, x + 1, y + 2, size, [2, 5, 10, 185], opt);
     cv.text(s, x, y, size, col, opt);
 }
 /* The first of sizes the text fits w at, else the smallest cut with '...'. */
 function fitLine(cv, s, w, sizes, font) {
     s = String(s || '').replace(/\s+/g, ' ').trim();
-    for (const size of sizes) if (cv.textWidth(s, size, { font, literal: true }) <= w) return { text: s, size };
+    const width = (t, size) => cv.textWidth(t, size, face(t, { font, literal: true }));
+    for (const size of sizes) if (width(s, size) <= w) return { text: s, size };
     const size = sizes[sizes.length - 1], cps = Array.from(s);
-    while (cps.length > 3 && cv.textWidth(cps.join('').trim() + '...', size, { font, literal: true }) > w) cps.pop();
+    while (cps.length > 3 && width(cps.join('').trim() + '...', size) > w) cps.pop();
     return { text: cps.join('').trim() + '...', size };
 }
 /* A soft round glow of rgb, strongest in the middle. */
@@ -291,12 +300,6 @@ function outlineShade(cv, g, clipTop, glow) {
         }
     }
 }
-/* A bar BMW's way: its right end slanted ('/'). */
-function slantBar(cv, x0, y, w, h, fill, col) {
-    if (fill <= 0) return;
-    for (let row = 0; row < h; row++) cv.fillRect(x0, y + row, Math.max(1, Math.min(w, fill) - row), 1, col);
-}
-
 /* BMW's line over its speed, as in its own Map view: from the dial's edge (its end slanted) out past the unit, broken by
  * a slanted gap near its right end; a thin dark edge round it over the map. */
 function speedLine(cv) {
@@ -316,7 +319,7 @@ function drawSpeed(cv, s) {
     speedLine(cv);
     const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--';
     // bold, as BMW's own number
-    outlined(cv, txt, NUM_RIGHT, BASE, NUM_SIZE, COL.white, { font: 'bold', align: 'right' });
+    outlined(cv, txt, NUM_RIGHT, BASE, NUM_SIZE, COL.white, { font: 'num', align: 'right' });
     outlined(cv, s.unit || 'km/h', NUM_RIGHT + UNIT_DX, BASE - UNIT_UP, UNIT_SIZE, COL.white, { font: 'bold' });
 }
 /* Black inside LOGO_CORE, fading out round it over LOGO_FADE px. */
@@ -377,12 +380,14 @@ function drawMedia(cv, m) {
     if (m.title && m.artist) { const a = fitLine(cv, m.artist, 388, [31, 28, 25], 'label'); clean(cv, a.text, MID, 352, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
 }
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-/* The song's timeline: the time left over a slanted bar filled to where the song is. */
+/* The song's timeline, as BMW's own media widget's: the time played small over the right end of a thin straight bar,
+ * blue to where the song is, dark grey after. */
+const TIME_BLUE = [64, 170, 255, 255], TIME_TRACK = [92, 100, 112, 200];
 function drawTimeline(cv, t) {
-    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0;
-    clean(cv, (t.paused ? 'PAUSED  ' : '') + '-' + mmss(Math.max(0, t.total - t.elapsed)), w, 20, 22, t.paused ? COL.amber : '#e4eaf2', { font: 'label', align: 'right' });
-    slantBar(cv, 0, 34, w, 12, w, COL.track);
-    slantBar(cv, 0, 34, w, 12, Math.max(14, Math.round(w * f)), t.paused ? [255, 179, 71, 255] : [69, 214, 255, 255]);
+    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0, fill = Math.round(w * f);
+    clean(cv, (t.paused ? 'PAUSED  ' : '') + mmss(Math.max(0, t.elapsed)), w, 22, 20, t.paused ? COL.amber : '#e4eaf2', { font: 'bold', align: 'right' });
+    cv.fillRect(fill, 34, w - fill, 8, TIME_TRACK);
+    if (fill > 0) cv.fillRect(0, 34, fill, 8, t.paused ? [255, 179, 71, 255] : TIME_BLUE);
 }
 
 /* The four tyres round a car seen from above, each its pressure and its target (or none); the alert's tyres amber. */

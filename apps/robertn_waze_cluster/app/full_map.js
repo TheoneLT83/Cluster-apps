@@ -43,9 +43,6 @@ const LINE = { y: 9, h: 5, gap: 236, end: 322 };
  * Worked out on a grid of CELL px from the page's own pixels each time they change. */
 const WIDGET_SHADE_RECT = { x: 1124, y: 40, w: 656, h: 640 };
 const WIDGET_GLOW = { cell: 8, grow: 3, radius: 8, lo: 0.015, hi: 0.3, peak: 180, alpha: 40 };
-/* Now Playing's, as BMW's own media widget: one dark patch round the art, the words and the timeline, near black in
- * its middle (the map still shows a little through it), soft at its edges. */
-const MEDIA_GLOW = Object.assign({}, WIDGET_GLOW, { hi: 0.2, peak: 215 });
 /* The shade under the speed, the widgets' way (outlineShade): round the number and its unit (SPEED_DARK, the panel's
  * px: the widest number, 0-299), smooth on every side, in a layer of its own drawn once. */
 const SPEED_SHADE_RECT = { x: 232, y: 232, w: 520, h: 336 };
@@ -163,13 +160,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const deg = (v) => (isNum(v) ? Math.round(v) + '°C' : '--°C');
 
 /* Text with a thin dark outline, readable over the map and the art. */
-/* The cluster's own lettering, near enough (fonts/woc-bmw*.json: Barlow Semi Condensed): its SemiBold for the speed,
- * numbers and titles, its Medium for other words; text with letters past ASCII keeps the kit's fonts. */
-const BMW_FONT = { bold: 'woc-bmw', num: 'woc-bmw', label: 'woc-bmw-text' };
-const BMW_CHARS = /^[\x20-\x7e°·–—…×→←’]*$/;
+/* The cluster's own lettering, near enough (fonts/woc-bmw*.json: Barlow): Bold for the speed and numbers, SemiBold for
+ * titles and units, Medium for other words; a character none of them has (Greek, Cyrillic, CJK) takes the kit's font
+ * of its script for the whole line (kit/runtime/fonts.js). */
+const BMW_FONT = { bold: 'woc-bmw', num: 'woc-bmw-num', label: 'woc-bmw-text' };
 function face(s, o) {
     const f = BMW_FONT[(o && o.font) || 'label'];
-    return f && BMW_CHARS.test(String(s)) ? Object.assign({}, o, { font: f }) : o;
+    return f ? Object.assign({}, o, { font: f }) : o;
 }
 function outlined(cv, s, x, y, size, col, o) {
     const opt = face(s, Object.assign({ literal: true }, o || {})), r = size >= 26 ? 2 : 1;
@@ -322,7 +319,7 @@ function drawSpeed(cv, s) {
     speedLine(cv);
     const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--';
     // bold, as BMW's own number
-    outlined(cv, txt, NUM_RIGHT, BASE, NUM_SIZE, COL.white, { font: 'bold', align: 'right' });
+    outlined(cv, txt, NUM_RIGHT, BASE, NUM_SIZE, COL.white, { font: 'num', align: 'right' });
     outlined(cv, s.unit || 'km/h', NUM_RIGHT + UNIT_DX, BASE - UNIT_UP, UNIT_SIZE, COL.white, { font: 'bold' });
 }
 /* Black inside LOGO_CORE, fading out round it over LOGO_FADE px. */
@@ -383,12 +380,12 @@ function drawMedia(cv, m) {
     if (m.title && m.artist) { const a = fitLine(cv, m.artist, 388, [31, 28, 25], 'label'); clean(cv, a.text, MID, 352, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
 }
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-/* The song's timeline, as BMW's own media widget's: the time left small over the right end of a thin straight bar,
+/* The song's timeline, as BMW's own media widget's: the time played small over the right end of a thin straight bar,
  * blue to where the song is, dark grey after. */
 const TIME_BLUE = [64, 170, 255, 255], TIME_TRACK = [92, 100, 112, 200];
 function drawTimeline(cv, t) {
     const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0, fill = Math.round(w * f);
-    clean(cv, (t.paused ? 'PAUSED  ' : '') + '-' + mmss(Math.max(0, t.total - t.elapsed)), w, 22, 20, t.paused ? COL.amber : '#e4eaf2', { font: 'bold', align: 'right' });
+    clean(cv, (t.paused ? 'PAUSED  ' : '') + mmss(Math.max(0, t.elapsed)), w, 22, 20, t.paused ? COL.amber : '#e4eaf2', { font: 'bold', align: 'right' });
     cv.fillRect(fill, 34, w - fill, 8, TIME_TRACK);
     if (fill > 0) cv.fillRect(0, 34, fill, 8, t.paused ? [255, 179, 71, 255] : TIME_BLUE);
 }
@@ -619,8 +616,7 @@ class FullMap {
                 this.glow = { cv: this.drawn, gk, g, key: cellsKey(g) };
             }
             const g = this.glow.g;
-            const glow = page === 'media' ? MEDIA_GLOW : WIDGET_GLOW;
-            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key + (glow === MEDIA_GLOW ? 'm' : ''), (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, glow), 9);
+            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y), 9);
         } else this._drop('wshade');
         // Power & torque's bars and values, between the page's draws
         const pw = page === 'power' && w.widget && w.widget.power;

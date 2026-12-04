@@ -9,6 +9,8 @@ const zlib = require('zlib');
 
 const DIR = path.join(__dirname, 'fonts');
 const families = Object.create(null);
+/* The kit's own families: text in another script always takes that script's atlas. */
+const BASE = { label: 1, bold: 1, num: 1, light: 1, gear: 1 };
 
 function family(name) {
     if (families[name] !== undefined) return families[name];
@@ -37,11 +39,18 @@ function script(text) {
     if (/[\u00c0-\u024f\u1e00-\u1eff]/.test(text)) return SCRIPTS.latin;
     return null;
 }
-/** Smallest baked size >= requested (downscaling looks better), else largest. */
+/* Whether a family's atlas holds every character of text. */
+function covers(fam, text) {
+    for (const ch of text) if (!fam[0].glyphs[ch.codePointAt(0)]) return false;
+    return true;
+}
+
+/** Smallest baked size >= requested (downscaling looks better), else largest. A family of the app's own that holds
+ *  every character of the text draws it; otherwise text in another script takes that script's atlas. */
 function get(name, size, text) {
     // Shared supplemental atlases avoid duplicating glyphs in every numeric size.
-    const sup = script(text);
-    if (sup) name = name === 'bold' && family(sup + '-bold') ? sup + '-bold' : sup;
+    const sup = script(text), own = sup && !BASE[name] && family(name);
+    if (sup && !(own && covers(own, String(text)))) name = name === 'bold' && family(sup + '-bold') ? sup + '-bold' : sup;
     const fam = family(name) || family('label');
     if (!fam) return null;
     let best = null;

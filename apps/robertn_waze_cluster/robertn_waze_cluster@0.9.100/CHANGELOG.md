@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Fullscreen map: the speed and the pages in lettering near the cluster's own (Barlow, SIL OFL), Europe's Latin
+  letters (ė, é ...) in it too. Now Playing's timeline as BMW's own media widget's: a thin straight bar, blue, the
+  time played over its end.
+
+- With Waze's map on the HUD only, the cluster's info bar shows alone in place of BMW's map; with **Info bar** off,
+  BMW's map stays.
+
+- The cluster's info bar sits higher: 10 px over the small map, 16 px on the fullscreen map, clear of BMW's
+  notices.
+
+- The fullscreen map's song timeline is drawn once a second: the HMI's and CarPlay's times no longer move its
+  second back and forth.
+
 ## 0.9.100
 
 - Car data is read only while something shows it: engine speed, temperatures, torque, boost, the speed and the gear

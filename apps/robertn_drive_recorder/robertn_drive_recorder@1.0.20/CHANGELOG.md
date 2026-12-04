@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.20
+
+- The kit's text: a font of an app's own that holds every letter of a line draws it (Cluster functions' fullscreen
+  map); Drive Recorder's own text looks as before.
+
 ## 1.0.19
 
 - The kit's car data can be read only while wanted (Cluster functions 0.9.100); Drive Recorder reads all of it, as
