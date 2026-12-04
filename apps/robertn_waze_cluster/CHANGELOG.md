@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The fullscreen map's song timeline is drawn once a second: the HMI's and CarPlay's times no longer move its
+  second back and forth.
+
 ## 0.9.100
 
 - Car data is read only while something shows it: engine speed, temperatures, torque, boost, the speed and the gear

@@ -14,13 +14,14 @@
  *   np.on('song', ({ title, artist }) => ...)          np.current() -> { title, artist, at } | null
  *   np.cover() -> the album art's file CarPlay names for the song playing, or ''
  *   np.progress() -> { elapsed, total } seconds into the song playing, or null: the HMI's trackProgress and CarPlay's
- *              currentItemTime ({ elapsed, total }: seconds, or ms over 6 h), counted on while playing (playerState)
+ *              currentItemTime ({ elapsed, total }: seconds, or ms over 6 h), counted on while playing (playerState); a
+ *              time within DRIFT_S (1.5 s) of the one counted keeps it
  */
 const EventEmitter = require('events');
 
 const HMI = ['de.bmw.infotainment.hmi.hmimediastate.HmiMediaState', 'HMI_CID'];
 const CARPLAY = ['de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer', 'CarPlayMedia'];
-const UNTITLED_MS = 1500, TITLED_MS = 60000;
+const UNTITLED_MS = 1500, TITLED_MS = 60000, DRIFT_S = 1.5;
 const ROLE = { TITLE: 'title', 3: 'title', ARTIST: 'artist', 5: 'artist', ALBUM: 'album', 7: 'album', COVER_FILE: 'cover', 17: 'cover' };
 
 const en = (v) => { if (v && typeof v === 'object' && !Array.isArray(v)) v = v.name !== undefined ? v.name : v.value; return v === undefined || v === null ? '' : String(v); };
@@ -117,7 +118,11 @@ class NowPlaying extends EventEmitter {
         if (!v || v.hasProgress === false || !isFinite(e) || !isFinite(tot) || tot <= 0 || e < 0 || tot >= 0xfffffff0) { if (v && v.hasProgress === false) this.time = null; return undefined; }
         const k = tot > 21600 || e > 21600 ? 1000 : 1;
         if (tot / k > 21600 || e / k > tot / k + 2) return undefined;
-        this.time = { elapsed: Math.min(e, tot) / k, total: tot / k, at: this.now() };
+        const at = Math.min(e, tot) / k, was = this.progress();
+        // the HMI counts in whole seconds, CarPlay in ms: a time within DRIFT_S of the one counted keeps it, so the
+        // second shown only goes on
+        if (was && this.playing && Math.abs(was.total - tot / k) < 1 && Math.abs(was.elapsed - at) < DRIFT_S) return undefined;
+        this.time = { elapsed: at, total: tot / k, at: this.now() };
         return undefined;
     }
 
