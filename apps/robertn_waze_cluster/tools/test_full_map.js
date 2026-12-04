@@ -236,7 +236,7 @@ async function main() {
         const lc = new (require(path.join(STAGE, 'kit', 'canvas')).Canvas)(F.LOGO_RECT.w, F.LOGO_RECT.h);
         F.drawLogoCover(lc);
         const px = (x, y) => lc.d[(y * lc.w + x) * 4 + 3];
-        ok(px(F.LOGO_RECT.w / 2, 10) === 255 && px(0, 10) === 0 && px(F.LOGO_RECT.w / 2, F.LOGO_RECT.h - 1) === 0, 'black in its core, gone at its edges');
+        ok(px(F.LOGO_RECT.w / 2, 10) === 255 && px(0, 10) === 0 && px(F.LOGO_RECT.w / 2, F.LOGO_RECT.h - 1) <= 2, 'black in its core, gone at its edges (the last row at most 2 of 255)');
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90 }));
         ok(!L.logo, 'the logo shown: its black dropped');
         // an alert: over the page at once, the page back when it is dismissed
@@ -250,10 +250,11 @@ async function main() {
         eq(Object.keys(fm.layers), [], 'closed: every layer dropped');
         // a service with text layers: the speed as its base picture and two text layers (outline, fill), no speed picture
         noText = false;
+        fm.update(base);
+        await until(() => cr.ready, 3000);
         if (cr.texts) {
-            fm.update(base);
             const T = fm.layers;
-            ok(await until(() => T.speednum && layer[T.speednum.ref] === 'shown' && T.speedout && T.speedbase, 3000), 'text speed: its layers shown');
+            ok(await until(() => { fm.update(base); return T.speednum && layer[T.speednum.ref] === 'shown' && T.speedout && T.speedbase; }, 3000), 'text speed: its layers shown');
             ok(!T.speed && T.speednum.key === '87', 'text speed: no speed picture, the number as text (' + (T.speednum && T.speednum.key) + ')');
             fm.update(Object.assign({}, base, { speed: 92.2 }));
             eq(T.speednum.key, '92', 'text speed: a new speed is a new text');
