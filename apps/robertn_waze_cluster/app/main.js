@@ -98,6 +98,8 @@ const DAY_NIGHT = { KEINE_AENDERUNG: 0, TAG: 1, NACHT: 2, SIGNAL_UNGUELTIG: 3 };
 const HUD_DATA_MAX = 4;
 /* Auto's choice held at least this long before a lower one takes over; a warning shown this long when it starts; what is
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
+/* The info bar alone on the cluster (the map on the HUD only) stays this long after the HUD map last showed. */
+const BAR_ALONE_HOLD_MS = 10000;
 const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 75;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
 /* With nothing fast shown (engine speed, boost, power, torque, the speed, the gear), the HUD and the info bar are looked
  * at again every SLOW_TICK_MS; slow readings (temperatures, the battery's charge and range, tyres, fuel, the clock) are
@@ -397,7 +399,8 @@ async function background(bg) {
         return out;
     };
     /* The cluster's info bar (cluster_panel.js): the items switched on (the battery's only with eDrive; none of them:
-     * no bar), while the Waze map shows on the cluster and setting clusterPanel is on. */
+     * no bar), while setting clusterPanel is on and the Waze map shows on the cluster, or on the HUD alone (the bar then
+     * alone in BMW's map's place: barAlone). */
     const panelManual = () => orderOf('cluster');
     // Auto (clusterAuto): the cluster's items for the same situation as the HUD's (autoPick) among the ones chosen
     const panelKinds = () => {
@@ -409,7 +412,15 @@ async function background(bg) {
         return withAuto(l, panelManual(), PANEL_MAX);
     };
     // nothing of ours on the cluster while the car is locked and left: a layer held there keeps the cluster awake
-    const panelOn = () => settings.get('clusterPanel') !== false && !more.left() && ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing';
+    // the map on the HUD alone, shown there now or BAR_ALONE_HOLD_MS ago (a warning takes the HUD off a moment)
+    let hudShownAt = 0;
+    const barAlone = () => {
+        if (ctl.clusterOn() !== false || ctl.hudOn() !== true || !ctl.renderStatus) return false;
+        if (ctl.renderStatus.hud_state === 'showing') hudShownAt = Date.now();
+        return Date.now() - hudShownAt < BAR_ALONE_HOLD_MS;
+    };
+    const panelOn = () => settings.get('clusterPanel') !== false && !more.left()
+        && ((ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing') || barAlone());
     // when each value got too hot (oil, coolant, gearbox): it pulses HOT_PULSE_MS from then
     const hotAt = {};
     const pulseNow = (since, now) => since !== undefined && now - since < HOT_PULSE_MS && Math.floor((now - since) / PULSE_MS) % 2 === 0;
@@ -670,7 +681,7 @@ async function background(bg) {
         toFull();
         if (!panelOn()) return hud.panel(null);
         const w = panelWarn(), items = w.length ? w : panelItems();
-        return hud.panel(items.length ? items : null, !!full.map);
+        return hud.panel(items.length ? items : null, !!full.map, barAlone());
     };
     // the battery unit is read only while its power, charge or range is shown; eDrive is told which (hv_data.js WANTED)
     const hvWanted = () => {

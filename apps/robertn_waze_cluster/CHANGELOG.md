@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- With Waze's map on the HUD only, the cluster's info bar shows alone in place of BMW's map; with **Info bar** off,
+  BMW's map stays.
+
 - The cluster's info bar sits higher: 10 px over the small map, 16 px on the fullscreen map, clear of BMW's
   notices.
 

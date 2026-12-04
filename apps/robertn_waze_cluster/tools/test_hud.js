@@ -150,6 +150,20 @@ async function main() {
         const sl = hud.layers.speed;
         ok(sl && sl.x === SPEED_RECT.x && sl.y === SPEED_RECT.y && await until(() => layer[sl.ref] === 'shown', 2000), 'the real speed: left of BMW\'s speed');
 
+        // the cluster's info bar: over Waze's map on the cluster; alone (the map on the HUD only) it takes BMW's map's slot
+        const made = [], image = cr.image.bind(cr);
+        cr.image = (o) => { made.push(o); return image(o); };
+        const items = [{ kind: 'value', label: 'OIL', text: '90°' }];
+        hud.panel(items, false, false);
+        eq([made[made.length - 1].target, made[made.length - 1].contend], ['map', 0], 'the bar over Waze\'s map: on map, waits for the slot');
+        hud.panel(items, false, true);
+        eq([made[made.length - 1].target, made[made.length - 1].contend], ['map', 1], 'the bar alone: takes the map slot from BMW\'s map');
+        ok(await until(() => layer[hud.layers.panel.ref] === 'shown', 2000), 'the bar alone: shown');
+        hud.panel(items, true, true);
+        eq([made[made.length - 1].target, made[made.length - 1].contend], ['panel', 0], 'with the fullscreen map: on the panel');
+        hud.panel(null, false, true);
+        ok(!hud.layers.panel, 'the bar off: dropped, BMW\'s map back');
+
         hud.update(Object.assign({}, base, { gear: 'D3', showTurn: false, showGear: false }));
         eq(Object.keys(hud.layers), [], 'their settings off, no data: the arrows, the gear and the data are dropped');
     } finally {

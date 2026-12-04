@@ -25,7 +25,7 @@
  *   hud.go(light, onHud, onCluster)   the traffic light green_light.js shows ({ colour, go }) at the top of the map's place
  *                    on the HUD and in the middle of the cluster (target `map`, 1088 x 480), as alerts over the rest, until
  *                    go(null)
- *   hud.panel(items, onPanel)  the cluster's info bar (cluster_panel.js) in the middle of the cluster, low (target `map`;
+ *   hud.panel(items, onPanel, alone)  the cluster's info bar (cluster_panel.js) in the middle of the cluster, low (target `map`;
  *                    onPanel: target `panel` at PANEL_BAR, for the fullscreen map); null: none
  *   hud.dim(f)       the HUD's layers at f of their brightness (night: less), 1 by day
  *   hud.state()      -> 'off' | 'waiting' | 'shown' | 'disabled' | 'unavailable' (the HUD target, as the renderer says)
@@ -330,10 +330,12 @@ class HudOverlay {
     }
 
     /* onPanel: the fullscreen map's Waze is on the panel then, and the map target, with no content layer left, is released
-     * (BMW's own map shows there, and no layer of ours on it). */
-    panel(items, onPanel) {
+     * (BMW's own map shows there, and no layer of ours on it). alone: no Waze map on the cluster; the bar takes the map
+     * slot from BMW's map (contend) and gives it back when it goes. */
+    panel(items, onPanel, alone) {
         this.panelItems = items && items.length ? items : null;
         this.panelOnPanel = !!onPanel;
+        this.panelAlone = !onPanel && !!alone;
         if (this.panelItems && !this.connected) { this.connected = true; this.cr.connect(); }
         this._draw();
     }
@@ -359,12 +361,12 @@ class HudOverlay {
 
     _layer(name, rect, draw, key, where) {
         let l = this.layers[name];
-        if (l && (l.w !== rect.w || l.h !== rect.h || (where && where.target !== l.target))) { this.cr.drop(l.ref); delete this.layers[name]; l = null; }
+        if (l && (l.w !== rect.w || l.h !== rect.h || (where && (where.target !== l.target || !!where.contend !== l.contend)))) { this.cr.drop(l.ref); delete this.layers[name]; l = null; }
         if (!l) {
             const at = where || { target: 'hud', klass: 'overlay', z: 10 };
             const ref = this.cr.image({ target: at.target, klass: at.klass, z: at.z, x: rect.x, y: rect.y, w: rect.w, h: rect.h,
-                iw: rect.w, ih: rect.h, fps: 25, opacity: at.target === 'hud' ? this.opacity : 1 });
-            l = this.layers[name] = { ref, w: rect.w, h: rect.h, x: rect.x, y: rect.y, key: null, target: at.target };
+                iw: rect.w, ih: rect.h, fps: 25, opacity: at.target === 'hud' ? this.opacity : 1, contend: at.contend ? 1 : 0 });
+            l = this.layers[name] = { ref, w: rect.w, h: rect.h, x: rect.x, y: rect.y, key: null, target: at.target, contend: !!at.contend };
         } else if (l.x !== rect.x || l.y !== rect.y) {
             this.cr.set(l.ref, { x: rect.x, y: rect.y });
             l.x = rect.x; l.y = rect.y;
@@ -396,7 +398,7 @@ class HudOverlay {
             const pr = PANEL.panelRect(this.panelItems), on = this.panelOnPanel;
             const rect = on ? { x: Math.round(PANEL_BAR.mid - pr.w / 2), y: PANEL_BAR.bottom - pr.h, w: pr.w, h: pr.h } : pr;
             this._layer('panel', rect, (cv) => PANEL.drawPanel(cv, 0, 0, this.panelItems), JSON.stringify(this.panelItems),
-                { target: on ? 'panel' : 'map', klass: 'overlay', z: 12 });
+                { target: on ? 'panel' : 'map', klass: 'overlay', z: 12, contend: this.panelAlone });
         } else this._drop('panel');
         const g = this.goWant, key = g.light ? g.light.colour + (g.light.go ? '-go' : '') : '';
         // the light alone centred in its layer, "GO" under it
