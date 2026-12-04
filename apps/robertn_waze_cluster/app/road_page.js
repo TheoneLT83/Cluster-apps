@@ -34,6 +34,10 @@ const { wrongWay } = require('./light_map.js');
 
 const TICK_MS = 1000, NEAREST = 12, PACE_MS = 3000;
 const WRONG_MS = 3000, WRONG_MPS = 5.5;   // wrong way on a motorway this long, faster than this (20 km/h), before the warning
+/* The app is ended by the head unit at about 150 MB (app.json memoryKB): from LEAN_MB the downloaded map's roads are laid
+ * out over a smaller area, from OFF_MB not at all (road_maps.js squeeze), each step back once the app is BACK_MB under it. */
+const LEAN_MB = 115, OFF_MB = 130, BACK_MB = 12;
+const MB = 1024 * 1024;
 
 class RoadPage {
     constructor(o) {
@@ -43,6 +47,8 @@ class RoadPage {
         this.dataDir = o.dataDir || null;
         this.store = o.store || null;   // the map squares on the head unit (road_mapstore.js), shared with the green light's map check
         this.mapOnline = o.mapOnline || (() => false);
+        this.busy = o.busy || (() => false);   // the fullscreen map is on: the page can be slow (a line at its foot)
+        this.rss = o.rss || (() => process.memoryUsage().rss);
         this.collector = null;
         this.trail = null;
         this.steady = null;
@@ -85,6 +91,7 @@ class RoadPage {
             const wrong = !!pos && typeof pos.speed === 'number' && pos.speed > WRONG_MPS && this._careful(() => wrongWay(this.maps.ownLaid ? this.maps.ownLaid.roads : this.maps.laid ? this.maps.laid.roads : null, pos.lat, pos.lon, pos.heading), false);
             this.wrongSince = wrong ? (this.wrongSince || now) : 0;
             this._careful(() => this.maps.tick(road, pos), null);
+            this._memory();
         }, TICK_MS);
         c.start().then(() => {
             const snap = c.snapshot();
@@ -98,6 +105,19 @@ class RoadPage {
         this.collector.stop();
         this._careful(() => this.maps.stop(), null);
         this.collector = this.maps = this.where = null;
+    }
+
+    /* The app's memory against its limit: the downloaded map's layouts smaller, or none, while it is short. */
+    _memory() {
+        const mb = this.rss() / MB, was = this.maps.level;
+        let level = was;
+        if (mb >= OFF_MB) level = 2;
+        else if (mb >= LEAN_MB && level < 1) level = 1;
+        else if (level === 2 && mb < OFF_MB - BACK_MB) level = 1;
+        if (level === 1 && mb < LEAN_MB - BACK_MB) level = 0;
+        if (level === was) return;
+        this.maps.squeeze(level);
+        this.log.info('road: ' + Math.round(mb) + ' MB in use: the downloaded map ' + ['in full', 'over a smaller area', 'left out'][level]);
     }
 
     /* the NEAREST squares round the car's square that are not on the head unit, asked for once each time it enters one */
@@ -144,6 +164,7 @@ class RoadPage {
         if (this.wrongSince && now - this.wrongSince >= WRONG_MS) this._wrongWay(cv);
         const line = this._mapLine();
         if (line) cv.text(line, 24, cv.h - 14, 16, [190, 198, 210, 220], { literal: true });
+        if (this.busy()) cv.text('Fullscreen map on: this page can be slow', cv.w - 24, cv.h - 14, 16, [190, 198, 210, 220], { literal: true, align: 'right' });
     }
 
     /* the time a picture takes, over PACE_MS: the models simpler while it is long, finer again once it is short */
@@ -170,6 +191,7 @@ class RoadPage {
     /* the bottom line while the map downloads, or why it can't */
     _mapLine() {
         if (this.mapOnline() !== true || !this.maps) return '';
+        if (this.maps.level === 2) return 'Map: left out while the app is short of memory';
         const d = this._careful(() => this.maps.down.status(), null);
         if (!d) return '';
         if (d.state === 'working' || d.state === 'waiting') return 'Map: downloading ' + (d.done + 1) + ' of ' + d.total;

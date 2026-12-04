@@ -35,6 +35,7 @@ const OWN_TURNED = 1.2;       // radians the car may point away from it
 const OWN_SHORT = 1200;       // metres of it left ahead at which it is worked out again
 const OWN_DRIVEN = 200;       // ... once the car has driven this far along it
 const OWN_COAST_S = 2;        // seconds the place is carried on at the car's speed after the last position
+const LEAN_K = 0.55;          // the part of OWN_REACH and LAID_REACH laid out while memory is short (squeeze)
 
 class Maps {
     constructor(opts) {
@@ -51,7 +52,17 @@ class Maps {
         this.ownLaid = null;   // the squares round the car, laid out flat: { id, roads }
         this.route = null;     // the road worked out from them: { key, line, s, at, sAt, from, on, end, found }
         this.ownWhy = ''; this.routes = 0; this.ownAt = 0; this.ownSaved = -1;
+        this.level = 0;        // squeeze(): 0 the whole reach, 1 LEAN_K of it, 2 no layout of roads at all
     }
+    // Less memory for the layouts of roads (the app's limit, road_page.js): 1 lays them out within LEAN_K of the reach,
+    // 2 none (the road ahead and what the map says along it are then left out). The layouts held are let go, so the next
+    // is made at the new size.
+    squeeze(level) {
+        if (level === this.level) return;
+        this.level = level;
+        this.laid = null; this.found = null; this.ownLaid = null; this.route = null; this.ownAt = 0;
+    }
+    get _k() { return this.level ? LEAN_K : 1; }
     allowed() { return this.get('mapOnline') === true; }
     // The path's places as [longitude, latitude], from the road ahead as ahead.read() gives it.
     _places(road) {
@@ -84,7 +95,7 @@ class Maps {
     }
     // The squares within OWN_REACH metres of the car: its own, and those it is near an edge of.
     _near(pos) {
-        const dLat = OWN_REACH / mm.NORTH, dLon = OWN_REACH / (mm.EAST * Math.cos(pos.lat * Math.PI / 180)), keys = [];
+        const reach = OWN_REACH * this._k, dLat = reach / mm.NORTH, dLon = reach / (mm.EAST * Math.cos(pos.lat * Math.PI / 180)), keys = [];
         [0, -1, 1].forEach(a => [0, -1, 1].forEach(b => {
             const key = osm.keyOf(pos.lat + a * dLat, pos.lon + b * dLon);
             if (keys.indexOf(key) < 0) keys.push(key);
@@ -99,12 +110,13 @@ class Maps {
     // Null where there is no such road, and ownWhy says why.
     own(pos, now, speed) {
         if (!pos) { this.route = null; this.ownAt = 0; this.ownWhy = 'the car\'s position is not known'; return null; }
+        if (this.level >= 2) { this.route = null; this.ownWhy = 'the app is short of memory'; return null; }
         // asked for with every picture, worked on about once a second: between two looks the place is carried on at the car's speed
         if (this.ownAt && now - this.ownAt < OWN_MS && this.ownSaved === this.saved) return this.route ? this._ownRoad(now, speed) : null;
         this.ownAt = now; this.ownSaved = this.saved;
         if (!this.store.has(osm.keyOf(pos.lat, pos.lon))) { this.route = null; this.ownLaid = null; this.ownWhy = 'the square the car is in is not on the head unit'; return null; }
         const have = this._near(pos).filter(k => this.store.has(k)), id = have.map(k => this.store.version(k)).join('|');
-        if (!this.ownLaid || this.ownLaid.id !== id) { this.ownLaid = { id: id, roads: new mm.Roads(have.map(k => this.store.load(k)), [pos.lon, pos.lat], OWN_REACH + 500) }; this.route = null; }
+        if (!this.ownLaid || this.ownLaid.id !== id) { this.ownLaid = { id: id, roads: new mm.Roads(have.map(k => this.store.load(k)), [pos.lon, pos.lat], (OWN_REACH + 500) * this._k) }; this.route = null; }
         const roads = this.ownLaid.roads, r = this.route;
         if (r && pos.at === r.at) return this._ownRoad(now, speed);
         const p = roads.lay([[pos.lon, pos.lat]])[0];
@@ -142,13 +154,14 @@ class Maps {
             return mm.view(r.found, road.s === null || road.s === undefined ? null : road.s);
         }
         this.ownLaid = null; this.route = null;
+        if (this.level >= 2) { this.laid = null; this.found = null; return mm.view(null); }
         const keys = this._squares(road);
         if (!keys.length) { this.found = null; return mm.view(null); }
         const have = keys.filter(k => this.store.has(k));
         if (!have.length) { this.found = null; return mm.view(null); }
         const id = have.map(k => this.store.version(k)).join('|');
         if (!this.laid || this.laid.id !== id) {
-            this.laid = { id: id, roads: new mm.Roads(have.map(k => this.store.load(k)), road.origin, LAID_REACH) };
+            this.laid = { id: id, roads: new mm.Roads(have.map(k => this.store.load(k)), road.origin, LAID_REACH * this._k) };
             this.found = null;
         }
         if (!this.found || this.found.key !== road.key || this.found.id !== id) {

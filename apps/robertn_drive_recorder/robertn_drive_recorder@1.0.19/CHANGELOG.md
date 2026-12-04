@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.19
+
+- The kit's car data can be read only while wanted (Cluster functions 0.9.100); Drive Recorder reads all of it, as
+  before.
+
 ## 1.0.18
 
 - The cameras asked of the car's camera unit are given back when the head unit shuts the app down (an update, the

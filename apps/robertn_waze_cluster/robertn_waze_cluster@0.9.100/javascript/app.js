@@ -98,7 +98,12 @@ const DAY_NIGHT = { KEINE_AENDERUNG: 0, TAG: 1, NACHT: 2, SIGNAL_UNGUELTIG: 3 };
 const HUD_DATA_MAX = 4;
 /* Auto's choice held at least this long before a lower one takes over; a warning shown this long when it starts; what is
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
-const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 50;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
+const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 75;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
+/* With nothing fast shown (engine speed, boost, power, torque, the speed, the gear), the HUD and the info bar are looked
+ * at again every SLOW_TICK_MS; slow readings (temperatures, the battery's charge and range, tyres, fuel, the clock) are
+ * taken again every SLOW_MS. */
+const SLOW_TICK_MS = 1000, SLOW_MS = 5000;
+const FAST = ['rpm', 'boost', 'power', 'torque', 'kw', 'speed'];
 /* A value too hot pulses on the cluster's info bar this long when it gets there, PULSE_MS a beat. */
 const HOT_PULSE_MS = 6000, PULSE_MS = 500;
 const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 10000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
@@ -215,6 +220,8 @@ async function background(bg) {
     const hud = new HudOverlay({ log });
     // a car without a head-up display (setting hudInstalled No): nothing of ours on it, and none of its settings or pages
     const hudOk = () => settings.get('hudInstalled') !== 'no';
+    // the app's own screen shown: every signal read (carWanted), the Display page's previews and its "Not sent by this car"
+    let screenShown = false;
     // another app holding the HUD (Redline turned on, until the car is switched off; kit/hud_claim.js): ours gives way
     let givenTo = [];
     const given = () => givenTo.length > 0;
@@ -299,8 +306,9 @@ async function background(bg) {
         saveOrder(which, list);
     }
     /* Whether the car has sent a reading's value since this start: null while that can't be told yet (the car's data
-     * not live for NO_DATA_MS), else true or false. The battery's, the clock and the drive time always count.
-     * Looked for each second in the values already read, every 10 s once NO_DATA_MS has passed, no more once all came. */
+     * not live for NO_DATA_MS while the app's screen shows, when every signal is read), else true or false. The
+     * battery's, the clock and the drive time always count. Looked for each second in the values already read, every
+     * 10 s once NO_DATA_MS has passed, no more once all came. */
     const NO_DATA_MS = 60000, seen = {};
     let liveSince = 0;
     const sourceOf = (which, k) => (which === 'hud' && k === 'power' ? 'torque' : k === 'kw' ? 'power' : k);
@@ -309,12 +317,12 @@ async function background(bg) {
         tyres: () => { const p = more.tyres(); return p && Object.keys(p).some((w) => G.isNum(p[w])) ? 1 : null; } };
     (function look() {
         const d = car.data(), real = d && !d.demo ? d : null;
-        if (!real) liveSince = 0;
-        else {
-            if (!liveSince) liveSince = Date.now();
+        if (real) {
             Object.keys(VALUE).forEach((k) => { if (!seen[k] && G.isNum(VALUE[k](real))) seen[k] = true; });
             if (Object.keys(VALUE).every((k) => seen[k])) return;
         }
+        if (!real || !screenShown) liveSince = 0;
+        else if (!liveSince) liveSince = Date.now();
         setTimeout(look, liveSince && Date.now() - liveSince >= NO_DATA_MS ? 10000 : 1000);
     })();
     const hasData = (which, k) => {
@@ -357,6 +365,15 @@ async function background(bg) {
     /* A warning takes the info bar over for WARN_SHOW_MS when it starts (a low tyre, oil, coolant or gearbox oil too hot),
      * with Auto or the owner's readings; it shows again if it clears and comes back. */
     const warnSeen = {};
+    // a slow reading's value held SLOW_MS (none yet: looked at each time)
+    const slowHeld = {};
+    const slow = (key, fn) => {
+        const now = Date.now(), h = slowHeld[key];
+        if (h && now - h.at < SLOW_MS && h.v !== null && h.v !== undefined) return h.v;
+        const v = fn();
+        slowHeld[key] = { at: now, v };
+        return v;
+    };
     const nowPlaying = new NowPlaying({ signals: bg.signals, log });
     const songNow = () => { const s = nowPlaying.current(); return s && s.shown && Date.now() - s.at < SONG_SHOW_MS ? s : null; };
     const warningNow = () => {
@@ -410,9 +427,9 @@ async function background(bg) {
         return (kinds || panelKinds()).map((k) => {
             // in the steps shown (0.1 kW under 10, else 1 kW): the bar is drawn again only when its number changes
             if (k === 'power') { const kw = hv.powerShown(); return { kind: 'power', kw: !G.isNum(kw) ? null : Math.abs(kw) < 10 ? Math.round(kw * 10) / 10 : Math.round(kw), limits: hv.limits() }; }
-            if (k === 'soc') { const soc = hv.soc(); return val(t('BATTERY'), soc, Math.round(soc) + '%'); }
-            if (k === 'oil') return temp('oil', t('OIL'), real.oil);
-            if (k === 'coolant') return temp('coolant', t('COOLANT'), real.coolant);
+            if (k === 'soc') { const soc = slow('soc', () => hv.soc()); return val(t('BATTERY'), soc, Math.round(soc) + '%'); }
+            if (k === 'oil') return temp('oil', t('OIL'), slow('oil', () => real.oil));
+            if (k === 'coolant') return temp('coolant', t('COOLANT'), slow('coolant', () => real.coolant));
             if (k === 'rpm') {
                 // a gauge to the scale's top, amber and red where the revs' zones are (revs.js)
                 const top = engine.scaleMax(), z = revZones(real), has = G.isNum(real.rpm);
@@ -420,11 +437,11 @@ async function background(bg) {
                     frac: has ? Math.round(real.rpm / 50) * 50 / top : null, amberFrom: z.yellow / top, redFrom: z.red / top };
             }
             if (k === 'speed') return val('KM/H', real.speed, String(Math.round(real.speed)));
-            if (k === 'tyres') return { kind: 'tyres', bar: more.tyres() || {}, low: more.lowTyre() };
-            if (k === 'gearbox') return temp('gearbox', t('GEARBOX'), more.gearbox());
-            if (k === 'fuel') { const r = more.range(); return val(t('RANGE'), r, String(Math.round(r))); }
-            if (k === 'clock') return { kind: 'value', label: t('TIME'), text: more.clock() };
-            if (k === 'drive') return { kind: 'value', label: t('DRIVE'), text: more.driveTime() };
+            if (k === 'tyres') return { kind: 'tyres', bar: slow('tyres', () => more.tyres()) || {}, low: more.lowTyre() };
+            if (k === 'gearbox') return temp('gearbox', t('GEARBOX'), slow('gearbox', () => more.gearbox()));
+            if (k === 'fuel') { const r = slow('fuel', () => more.range()); return val(t('RANGE'), r, String(Math.round(r))); }
+            if (k === 'clock') return { kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) };
+            if (k === 'drive') return { kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) };
             if (k === 'boost') {
                 const b = units.boost(G.isNum(boost) && !(d && d.demo) ? boost : NaN);
                 const has = G.isNum(b.value), text = !has ? '--' : b.unit === 'bar' ? b.value.toFixed(1) : String(Math.round(b.value));
@@ -697,9 +714,9 @@ async function background(bg) {
                 slider(G.isNum(kw) ? (kw >= 0 ? 3 * Math.min(1, kw / out) : -Math.min(1, -kw / inn)) : null, -1, 3, G.isNum(kw) ? Math.round(Math.abs(kw)) : '', G.isNum(kw) && kw < 0,
                     !G.isNum(kw) ? null : kw < 0 ? PANEL.GREEN : kw >= PANEL.AMBER_KW ? PANEL.AMBER : PANEL.BLUE);
             } else if (c === 'ev') {
-                value(t('EV'), hv.range(), ' km');
+                value(t('EV'), slow('ev', () => hv.range()), ' km');
             } else if (c === 'soc') {
-                value('SOC', hv.soc(), '%');
+                value('SOC', slow('soc', () => hv.soc()), '%');
             } else if (c === 'boost') {
                 const b = units.boost(G.isNum(boost) && !(d && d.demo) ? boost : NaN);
                 slider(b.value, 0, b.max, G.isNum(b.value) ? (b.unit === 'bar' ? b.value.toFixed(1) : Math.round(b.value)) + ' ' + b.unit : '');
@@ -714,21 +731,21 @@ async function background(bg) {
                 slider(real.rpm, 0, engine.scaleMax(), G.isNum(real.rpm) ? Math.round(real.rpm / 10) * 10 : '', false,
                     G.isNum(real.rpm) ? revs.colour(revs.stage(real.rpm, revZones(real)), revs.flashOn(Date.now())) : null);
             } else if (c === 'oil') {
-                value(t('OIL'), real.oil, '°', true);
+                value(t('OIL'), slow('oil', () => real.oil), '°', true);
             } else if (c === 'coolant') {
-                value(t('COOLANT'), real.coolant, '°', true);
+                value(t('COOLANT'), slow('coolant', () => real.coolant), '°', true);
             } else if (c === 'tyres') {
                 // the lowest tyre, red while one is low
-                const p = more.tyres(), lows = p ? Object.keys(p).map((w) => p[w]).filter(G.isNum) : [];
+                const p = slow('tyres', () => more.tyres()), lows = p ? Object.keys(p).map((w) => p[w]).filter(G.isNum) : [];
                 if (lows.length || preview) out.push({ kind: 'value', label: t('TYRES'), text: lows.length ? Math.min.apply(null, lows).toFixed(1) + ' bar' : '--', warn: more.lowTyre().length > 0 });
             } else if (c === 'gearbox') {
-                value(t('GEARBOX'), more.gearbox(), '°', true);
+                value(t('GEARBOX'), slow('gearbox', () => more.gearbox()), '°', true);
             } else if (c === 'fuel') {
-                value(t('RANGE'), more.range(), ' km');
+                value(t('RANGE'), slow('fuel', () => more.range()), ' km');
             } else if (c === 'clock') {
-                out.push({ kind: 'value', label: t('TIME'), text: more.clock() });
+                out.push({ kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) });
             } else if (c === 'drive') {
-                out.push({ kind: 'value', label: t('DRIVE'), text: more.driveTime() });
+                out.push({ kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) });
             }
         });
         return out;
@@ -801,8 +818,23 @@ async function background(bg) {
     // boost, torque, the temperatures and the programme come without a sample of their own: the HUD looks again every
     // HUD_MS (its bars move with the car), the cluster's info bar, numbers only, every PANEL_MS; a layer is drawn and
     // sent only when what it shows changed
-    setInterval(() => { if (settings.get('hudOn') !== false && hudOk() && !given()) toHud(); }, HUD_MS);
-    setInterval(toPanel, PANEL_MS);
+    // fast: a reading that moves with the car, the gear or the speed shown (FAST, SLOW_TICK_MS)
+    let hudAt = 0, panelAt = 0;
+    const hudFast = () => settings.get('hudGear') !== false || !!settings.get('realSpeed') || revStage() === 'flash' ||
+        dataChoices().some((c) => FAST.indexOf(c) >= 0);
+    setInterval(() => {
+        if (settings.get('hudOn') === false || !hudOk() || given()) return;
+        const now = Date.now();
+        if (now - hudAt < SLOW_TICK_MS - HUD_MS / 2 && !hudFast()) return;
+        hudAt = now;
+        toHud();
+    }, HUD_MS);
+    setInterval(() => {
+        const now = Date.now();
+        if (now - panelAt < SLOW_TICK_MS - PANEL_MS / 2 && !full.map && !(panelOn() && panelKinds().some((k) => FAST.indexOf(k) >= 0))) return;
+        panelAt = now;
+        toPanel();
+    }, PANEL_MS);
     // Power & torque on the fullscreen map: its bars follow the car every POWER_MS (each a layer moved, nothing drawn)
     setInterval(() => { if (full.map && full.page === 'power' && !full.alert) toFull(); }, POWER_MS);
     const claims = () => {
@@ -816,8 +848,37 @@ async function background(bg) {
     };
     setInterval(claims, 1000);
     // what is shown changes without a setting too (eDrive seen, the auto items, the HUD there): looked at again each second
+    /* The car's signals read now (kit/car.js need): only what the HUD, the cluster's info bar, the fullscreen map's
+     * page, the green light or the app's own screen shows; the car stops sending the rest. */
+    const carWanted = () => {
+        const hudOn = settings.get('hudOn') !== false && hudOk() && !given() && !more.left();
+        const hudData = hudOn ? dataChoices() : [], panel = panelOn() ? panelKinds() : [], shown = hudData.concat(panel);
+        const has = (...ks) => ks.some((k) => shown.indexOf(k) >= 0);
+        const auto = (hudOn && settings.get('hudAuto') === true && hudData.length > 0) || (panel.length > 0 && settings.get('clusterAuto') === true);
+        const warn = (hudOn || panel.length > 0) && settings.get('hudWarn') !== false;
+        const gear = hudOn && settings.get('hudGear') !== false;
+        const fullPage = (p) => !!full.map && fullPages().indexOf(p) >= 0;
+        const power = has('power') || fullPage('power');
+        const want = {
+            rpm: screenShown || has('rpm') || power || gear || auto,
+            temps: screenShown || has('oil', 'coolant') || warn || auto || (!!full.map && settings.get('fullCorner') !== false) || fullPage('trip'),
+            torque: screenShown || has('torque') || power,
+            speed: screenShown || has('speed') || gear || !!full.map || (hudOn && !!settings.get('realSpeed')) ||
+                settings.get('greenLightHud') !== false || settings.get('greenLightCluster') !== false,
+            gear: screenShown || gear,
+            statusSwitchDriveDynamicSport2: screenShown || has('boost') || auto,
+            statusVehicleDynamicEngine: screenShown || power,
+            dataDisplayGearbox: screenShown || gear,
+            statusVehiclePartType: true,
+        };
+        car.need(Object.keys(want).filter((k) => want[k]));
+        if (!want.statusSwitchDriveDynamicSport2) boost = null;
+        if (!want.statusVehicleDynamicEngine) sportPct = null;
+        if (!want.dataDisplayGearbox) program = null;
+    };
     hvWanted();
-    setInterval(() => { hvWanted(); gearWanted(); }, 1000);
+    carWanted();
+    setInterval(() => { hvWanted(); gearWanted(); carWanted(); }, 1000);
     // the car in use again: a running eDrive is asked for the charge again, as after a start
     more.on('inUse', () => hv.probe());
 
@@ -866,7 +927,6 @@ async function background(bg) {
     // one set of map squares in memory for the green light's check and the Road page
     const mapStore = new Store(bg.dataDir || null);
     const lightMap = new LightMap({ signals: bg.signals, log, store: mapStore });
-    lightMap.start();
     const greenCodes = () => { const c = settings.get('greenLightCodes'); return c === 'a' || c === 'b' ? c : 'auto'; };
     const green = new GreenLight({ signals: bg.signals, log, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; },
         codes: greenCodes, map: lightMap,
@@ -876,7 +936,16 @@ async function background(bg) {
         hud.go(s, settings.get('greenLightHud') !== false && hudOk() && settings.get('hudOn') !== false && !given(),
             settings.get('greenLightCluster') !== false);
     });
-    green.start().catch((e) => log.warn('green light: ' + e.message));
+    // the green light, and the downloaded map's check of it, run only while it is switched on for the HUD or the cluster
+    let greenOn = false;
+    const greenWanted = () => {
+        const want = settings.get('greenLightHud') !== false || settings.get('greenLightCluster') !== false;
+        if (want === greenOn) return;
+        greenOn = want;
+        if (want) { lightMap.start(); green.start().catch((e) => log.warn('green light: ' + e.message)); } else { green.stop(); lightMap.stop(); }
+    };
+    greenWanted();
+    settings.onChange(greenWanted);
 
     ctl.open();
     profiles.start();
@@ -891,8 +960,10 @@ async function background(bg) {
     settings.onChange((key) => { if (key === 'hudInstalled') toCluster(); });
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
-    const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps() });
-    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn) };
+    const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps(),
+        busy: () => !!full.map });
+    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn),
+        screen: (on) => { if (screenShown !== on) { screenShown = on; carWanted(); } } };
 }
 
 mgu.run({
@@ -1419,6 +1490,7 @@ mgu.run({
         });
         const redraw = () => { changed(); setTimeout(changed, 600); };
         ui.onVisible((name, on) => {
+            if (name === 'MAIN') b.screen(!!on);
             if (name === 'MAIN' && on) { profiles.refresh(); redraw(); }
             if (name === 'MAIN' && !on && logsOpen) { logsOpen = false; logs.close(); }
             if (name === 'MAIN' && !on) road.close();

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.9.100
+
+- Car data is read only while something shows it: engine speed, temperatures, torque, boost, the speed and the gear
+  each while a HUD or info bar reading, the HUD's gear or speed, Auto, the warnings, a fullscreen map page or the
+  green light uses it, and all while the app's own screen is open. The car stops sending the rest (20 s after it is
+  last used), which saves work for this app and BMW's SOME/IP service.
+- Slow readings (temperatures, battery charge and electric range, tyres, gearbox oil, fuel range, clock, drive time)
+  are taken every 5 s, and the HUD and the info bar are looked at once a second while nothing fast shows.
+- Fullscreen map: the Power page moves about 13 times a second.
+- Display page: the info bar's preview draws again on the head unit (an arrow on a cold temperature stopped it, with
+  an error in the log at every picture).
+- Road page: while the app nears its memory limit the downloaded map's roads are laid out over a smaller area (from
+  115 MB), or left out (from 130 MB), so the head unit does not end the app; a line at the foot says when the
+  fullscreen map is on, as the page can be slow then.
+- The green light and its map check run only while the green light is switched on for the HUD or the cluster.
+
 ## 0.9.99
 
 - Fullscreen map: the cut-out bottom left follows the owner's red line round BMW's speed limit signs in four steps

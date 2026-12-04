@@ -108,7 +108,8 @@ function drawValue(cv, cx, y, w, num, unit, col, arrow) {
 /* a small arrow up, w wide, its foot on baseline y: warming up */
 function drawArrow(cv, x, y, w, col) {
     const top = y - w * 2.1;
-    cv.triangle([[x, top + w * 0.9], [x + w / 2, top], [x + w, top + w * 0.9]], col);
+    // a quad with its fourth corner in the middle of the base: the app's screen on the GPU renderer draws quads, not triangles
+    cv.quad([[x, top + w * 0.9], [x + w / 2, top], [x + w, top + w * 0.9], [x + w / 2, top + w * 0.9]], col);
     cv.fillRect(x + w / 2 - 1, top + w * 0.8, 2, y - w * 0.5 - (top + w * 0.8), col);
 }
 /* the small label under a value, letter-spaced, shrunk to fit w */
@@ -127,7 +128,7 @@ function scaled(cv, x, y, k) {
         fillRect: (a, b, w, h, c) => cv.fillRect(X(a), Y(b), w * k, h * k, c),
         roundRect: (a, b, w, h, r, c) => cv.roundRect(X(a), Y(b), w * k, h * k, r * k, c),
         strokeRoundRect: (a, b, w, h, r, lw, c) => cv.strokeRoundRect(X(a), Y(b), w * k, h * k, r * k, Math.max(1, lw * k), c),
-        triangle: (pts, c) => cv.triangle(pts.map(([a, b]) => [X(a), Y(b)]), c),
+        quad: (pts, c) => cv.quad(pts.map(([a, b]) => [X(a), Y(b)]), c),
         text: (str, a, b, size, c, o) => cv.text(str, X(a), Y(b), size * k, c, o) / k,
         textWidth: (str, size, o) => cv.textWidth(str, size * k, o) / k,
     };

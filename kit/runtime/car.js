@@ -7,6 +7,8 @@
  *   car.setRedline(rpm) -> the demo drive revs to this rpm (default 7000)
  *   car.data()      -> { rpm, speed, gLong, gLat, coolant, oil, gear, torque, demo }
  *   car.onSample(fn)-> fn(data, tMs) on every new speed/rpm/accel sample (also in demo, 20 Hz)
+ *   car.need(['rpm', 'speed', 'statusSwitchDriveDynamicSport2']) -> only these groups and extra fields are read (until
+ *                      it is called: all); car.watching(name) -> whether one is read
  *
  * Scalings are BMW's own (M Laptimer TypeConverters); an app's app.json
  * "config.scaling" entries override them. The app's app.json "signals" must
@@ -85,6 +87,17 @@ const SIGNALS = {
     condition: ['de.bmw.infrastructure.VehicleCondition', 'VehicleCondition'],
 };
 
+/* The group of each field Car reads (an extra field is its own group), and the values a group gives (data()). */
+const FIELD_GROUP = {
+    statusEngineSpeed2: 'rpm', statusEngineTemperature: 'temps', statusCarSpeed2: 'speed',
+    statusLongitudinalAccelerationMassCenter: 'accel', statusLateralAccelerationMassCenter: 'accel',
+    statusGearboxDrive: 'gear', DataPowerTrain2: 'gear', VehicleCondition: 'condition', statusActualValueTorque2: 'torque',
+};
+const LIVE_KEYS = { rpm: ['rpm'], temps: ['coolant', 'oil'], speed: ['speed'], accel: ['gLong', 'gLat'], gear: ['gear', 'stage', 'mode'],
+    condition: ['condition'], torque: ['torque'] };
+// fewer fields are let go after this long without them (Car.need)
+const NEED_HOLD_MS = 20000;
+
 /* No engine runs below this. A hybrid's engine stopping leaves its last value of the run-down as
  * the signal (160 rpm seen with the engine off), so anything lower reads as stopped. */
 const ENGINE_STOPPED_RPM = 400;
@@ -162,10 +175,10 @@ class Car {
         Object.keys(extra || {}).forEach((iface) => Object.keys(extra[iface]).forEach((f) => add(iface, f, extra[iface][f])));
         // a parked car sends nothing new for minutes (fields are notified on change), so "no data for
         // a while" doesn't mean "no car": once a signal's provider is there, stay on live data
-        this.subs = [];
+        // each interface watched for the fields wanted (need(); all until it is called): iface -> { fields, sub, shrinkAt }
+        this.watches = watches; this.subs = {}; this.wanted = null; this.seenProvider = false;
         this.t0 = Date.now();
-        Object.keys(watches).forEach((iface) => ctx.signals.watch(iface, '1', watches[iface], this.log)
-            .then((s) => { this.subs.push(s); this.log.info('signal ' + iface.split('.').pop() + (s.error ? ' error: ' + s.error : ' subscribed')); }));
+        this._sync(Date.now());
 
         // demo feed (20 Hz), only while the demo is on; with the car's data it looks once a second whether the demo is
         // wanted (the app in the background, on a car, costs no timer 20 times a second). On a busy or slow CPU the
@@ -195,7 +208,50 @@ class Car {
     }
 
     /** Has the car answered: a value arrived, or a signal's provider is available. */
-    carPresent() { return this.lastCar > 0 || this.subs.some((s) => s.available); }
+    carPresent() {
+        if (!this.seenProvider) this.seenProvider = Object.keys(this.subs).some((i) => this.subs[i].sub && this.subs[i].sub.available);
+        return this.lastCar > 0 || this.seenProvider;
+    }
+
+    /**
+     * Only these are read from now on: groups ('rpm', 'temps', ...) and fields of `extra` by name. An interface none of
+     * whose fields is wanted is let go (its proxy shut down), so the car stops sending them; a group no longer read loses
+     * its value (data() has none). A new field is watched at once; fewer are let go after NEED_HOLD_MS of not being
+     * wanted, so a choice that comes and goes (Auto) does not build proxies over and over.
+     */
+    need(list) {
+        this.wanted = new Set(list);
+        this._sync(Date.now());
+    }
+    /** Whether a group, or an extra field, is read now. */
+    watching(name) { return this.wanted === null || this.wanted.has(name); }
+
+    _sync(now) {
+        Object.keys(this.watches).forEach((iface) => {
+            const all = this.watches[iface], fields = Object.keys(all).filter((f) => this.watching(FIELD_GROUP[f] || f));
+            const cur = this.subs[iface], have = cur ? cur.fields : [];
+            const more = fields.some((f) => have.indexOf(f) < 0), fewer = have.some((f) => fields.indexOf(f) < 0);
+            if (!more && !fewer) { if (cur) cur.shrinkAt = 0; return; }
+            if (!more && fewer) {
+                if (!cur.shrinkAt) cur.shrinkAt = now;
+                if (now - cur.shrinkAt < NEED_HOLD_MS) return;
+            }
+            const gone = have.filter((f) => fields.indexOf(f) < 0);
+            gone.forEach((f) => (LIVE_KEYS[FIELD_GROUP[f]] || []).forEach((k) => { delete this.live[k]; }));
+            const name = iface.split('.').pop(), next = { fields, sub: null, shrinkAt: 0 };
+            this.subs[iface] = next;
+            const before = cur && cur.ready ? cur.ready.then((s) => s.shutdown()) : Promise.resolve();
+            if (cur && !fields.length) this.log.info('signal ' + name + ' let go');
+            if (!fields.length) { delete this.subs[iface]; before.catch(() => {}); return; }
+            const handlers = {};
+            fields.forEach((f) => { handlers[f] = all[f]; });
+            next.ready = before.catch(() => {}).then(() => this.ctx.signals.watch(iface, '1', handlers, this.log)).then((s) => {
+                next.sub = s;
+                this.log.info('signal ' + name + (s.error ? ' error: ' + s.error : ' subscribed') + (this.wanted ? ' (' + fields.join(', ') + ')' : ''));
+                return s;
+            });
+        });
+    }
 
     _wantDemo() {
         const m = this.ctx.settings.get('demo');

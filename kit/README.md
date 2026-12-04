@@ -22,4 +22,6 @@ Differences from that commit:
   follows the HMI's display language).
 - `runtime/display.js`: a screen of the HMI's 1920 x 720 shape with fewer pixels (an NBT Evo display, 1440 x 540) is laid
   out as 1920 x 720 and given to the renderer scaled to it.
+- `runtime/car.js`: `need(list)` reads only the groups and extra fields listed, letting go of an interface none of
+  whose fields is wanted; `watching(name)` says whether one is read.
 - `tools/build.py`: `--no-sdk`, and the app and output folders from `MGU_KIT_APPS` and `MGU_KIT_DIST`.

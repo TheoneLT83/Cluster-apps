@@ -126,9 +126,12 @@ class GreenLight extends EventEmitter {
         this.gongHandle = 80;
     }
 
+    /* Started again after stop(): the tick runs again, on the watches made at the first start. */
     async start() {
-        this.startedAt = this.now();
+        if (this.timer) return;
         this.timer = setInterval(() => this.tick(), TICK_MS);
+        if (this.startedAt !== null) return;
+        this.startedAt = this.now();
         const f = this.foresight = await this.signals.watch(FORESIGHT, '1', { displayForesight: (v) => this.light(foresightColour(v && v.dispForesightEvent)) }, this.log);
         if (f.error) this.log.warn('green light: BMW\'s traffic-light display: ' + f.error);
         try {

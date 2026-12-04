@@ -150,6 +150,20 @@ const ok = (c, m) => { checks += 1; assert(c, m); };
     if (process.argv[2]) fs.writeFileSync(process.argv[2], px);
     road.close();
     ok(!road.isOpen, 'closed');
+    // the app's memory: the map's roads over a smaller area from 115 MB, left out from 130 MB, back step by step
+    {
+        let mb = 100;
+        const page = new RoadPage({ signals, log: { info() {}, warn() {} }, rss: () => mb * 1024 * 1024, busy: () => true });
+        page.open();
+        const steps = [[100, 0], [118, 1], [110, 1], [131, 2], [125, 2], [117, 1], [104, 1], [102, 0]].map(([m]) => { mb = m; page._memory(); return page.maps.level; });
+        ok(JSON.stringify(steps) === '[0,1,1,2,2,1,1,0]', 'memory steps ' + steps);
+        mb = 131; page._memory();
+        ok(page.maps.own({ lat: 48, lon: 11, at: 1, heading: 0 }, 1, 10) === null && page.maps.ownWhy === 'the app is short of memory', 'no map while short');
+        const drawn = new Canvas(1600, 520);
+        page.draw(drawn, Date.now());
+        ok(drawn.png().length > 1000, 'drawn with the fullscreen map\'s line');
+        page.close();
+    }
     // the map: the nearest squares round the car that are missing, once a square; opened again, only what is missing
     {
         const have = new Set(), asked = [];
