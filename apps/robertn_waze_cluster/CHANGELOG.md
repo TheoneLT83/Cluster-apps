@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.98
+
+- Fullscreen map: the map fills down to the owner's line bottom left: over BMW's speed limit sign from the
+  speedometer's km/h, a step lower from there to the info bar, ending close to it instead of fading out far above.
+
 ## 0.9.97
 
 - Fullscreen map: the soft bite round BMW's speed limit signs again, a little higher and wider than before 0.9.96, so
