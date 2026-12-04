@@ -43,6 +43,9 @@ const LINE = { y: 9, h: 5, gap: 236, end: 322 };
  * Worked out on a grid of CELL px from the page's own pixels each time they change. */
 const WIDGET_SHADE_RECT = { x: 1124, y: 40, w: 656, h: 640 };
 const WIDGET_GLOW = { cell: 8, grow: 3, radius: 8, lo: 0.015, hi: 0.3, peak: 180, alpha: 40 };
+/* Now Playing's, as BMW's own media widget: one dark patch round the art, the words and the timeline, near black in
+ * its middle (the map still shows a little through it), soft at its edges. */
+const MEDIA_GLOW = Object.assign({}, WIDGET_GLOW, { hi: 0.2, peak: 215 });
 /* The shade under the speed, the widgets' way (outlineShade): round the number and its unit (SPEED_DARK, the panel's
  * px: the widest number, 0-299), smooth on every side, in a layer of its own drawn once. */
 const SPEED_SHADE_RECT = { x: 232, y: 232, w: 520, h: 336 };
@@ -160,23 +163,32 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const deg = (v) => (isNum(v) ? Math.round(v) + '°C' : '--°C');
 
 /* Text with a thin dark outline, readable over the map and the art. */
+/* The cluster's own lettering, near enough (fonts/woc-bmw*.json: Barlow Semi Condensed): its SemiBold for the speed,
+ * numbers and titles, its Medium for other words; text with letters past ASCII keeps the kit's fonts. */
+const BMW_FONT = { bold: 'woc-bmw', num: 'woc-bmw', label: 'woc-bmw-text' };
+const BMW_CHARS = /^[\x20-\x7e°·–—…×→←’]*$/;
+function face(s, o) {
+    const f = BMW_FONT[(o && o.font) || 'label'];
+    return f && BMW_CHARS.test(String(s)) ? Object.assign({}, o, { font: f }) : o;
+}
 function outlined(cv, s, x, y, size, col, o) {
-    const opt = Object.assign({ literal: true }, o || {}), r = size >= 26 ? 2 : 1;
+    const opt = face(s, Object.assign({ literal: true }, o || {})), r = size >= 26 ? 2 : 1;
     [[-r, 0], [r, 0], [0, -r], [0, r], [-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => cv.text(s, x + dx, y + dy, size, COL.outline, opt));
     cv.text(s, x, y, size, col, opt);
 }
 /* Text with a soft shadow (over the map). */
 function clean(cv, s, x, y, size, col, o) {
-    const opt = Object.assign({ literal: true }, o || {});
+    const opt = face(s, Object.assign({ literal: true }, o || {}));
     cv.text(s, x + 1, y + 2, size, [2, 5, 10, 185], opt);
     cv.text(s, x, y, size, col, opt);
 }
 /* The first of sizes the text fits w at, else the smallest cut with '...'. */
 function fitLine(cv, s, w, sizes, font) {
     s = String(s || '').replace(/\s+/g, ' ').trim();
-    for (const size of sizes) if (cv.textWidth(s, size, { font, literal: true }) <= w) return { text: s, size };
+    const width = (t, size) => cv.textWidth(t, size, face(t, { font, literal: true }));
+    for (const size of sizes) if (width(s, size) <= w) return { text: s, size };
     const size = sizes[sizes.length - 1], cps = Array.from(s);
-    while (cps.length > 3 && cv.textWidth(cps.join('').trim() + '...', size, { font, literal: true }) > w) cps.pop();
+    while (cps.length > 3 && width(cps.join('').trim() + '...', size) > w) cps.pop();
     return { text: cps.join('').trim() + '...', size };
 }
 /* A soft round glow of rgb, strongest in the middle. */
@@ -291,12 +303,6 @@ function outlineShade(cv, g, clipTop, glow) {
         }
     }
 }
-/* A bar BMW's way: its right end slanted ('/'). */
-function slantBar(cv, x0, y, w, h, fill, col) {
-    if (fill <= 0) return;
-    for (let row = 0; row < h; row++) cv.fillRect(x0, y + row, Math.max(1, Math.min(w, fill) - row), 1, col);
-}
-
 /* BMW's line over its speed, as in its own Map view: from the dial's edge (its end slanted) out past the unit, broken by
  * a slanted gap near its right end; a thin dark edge round it over the map. */
 function speedLine(cv) {
@@ -377,12 +383,14 @@ function drawMedia(cv, m) {
     if (m.title && m.artist) { const a = fitLine(cv, m.artist, 388, [31, 28, 25], 'label'); clean(cv, a.text, MID, 352, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
 }
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-/* The song's timeline: the time left over a slanted bar filled to where the song is. */
+/* The song's timeline, as BMW's own media widget's: the time left small over the right end of a thin straight bar,
+ * blue to where the song is, dark grey after. */
+const TIME_BLUE = [64, 170, 255, 255], TIME_TRACK = [92, 100, 112, 200];
 function drawTimeline(cv, t) {
-    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0;
-    clean(cv, (t.paused ? 'PAUSED  ' : '') + '-' + mmss(Math.max(0, t.total - t.elapsed)), w, 20, 22, t.paused ? COL.amber : '#e4eaf2', { font: 'label', align: 'right' });
-    slantBar(cv, 0, 34, w, 12, w, COL.track);
-    slantBar(cv, 0, 34, w, 12, Math.max(14, Math.round(w * f)), t.paused ? [255, 179, 71, 255] : [69, 214, 255, 255]);
+    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0, fill = Math.round(w * f);
+    clean(cv, (t.paused ? 'PAUSED  ' : '') + '-' + mmss(Math.max(0, t.total - t.elapsed)), w, 22, 20, t.paused ? COL.amber : '#e4eaf2', { font: 'bold', align: 'right' });
+    cv.fillRect(fill, 34, w - fill, 8, TIME_TRACK);
+    if (fill > 0) cv.fillRect(0, 34, fill, 8, t.paused ? [255, 179, 71, 255] : TIME_BLUE);
 }
 
 /* The four tyres round a car seen from above, each its pressure and its target (or none); the alert's tyres amber. */
@@ -611,7 +619,8 @@ class FullMap {
                 this.glow = { cv: this.drawn, gk, g, key: cellsKey(g) };
             }
             const g = this.glow.g;
-            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y), 9);
+            const glow = page === 'media' ? MEDIA_GLOW : WIDGET_GLOW;
+            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key + (glow === MEDIA_GLOW ? 'm' : ''), (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, glow), 9);
         } else this._drop('wshade');
         // Power & torque's bars and values, between the page's draws
         const pw = page === 'power' && w.widget && w.widget.power;

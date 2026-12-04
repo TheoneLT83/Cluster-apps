@@ -15,6 +15,11 @@ The info bar's own two (fonts/woc-panel.json, woc-panel-caps.json): Inter Light 
 its labels, ASCII only (Inter-Light.otf, Inter-SemiBold.otf from the Inter family, rsms/inter, in FONTDIR; the script
 'panel').
 
+The fullscreen map's two (fonts/woc-bmw.json, woc-bmw-text.json), near the cluster's own lettering: Barlow Semi
+Condensed SemiBold for its speed, numbers and titles, Medium for its other words, ASCII only
+(BarlowSemiCondensed-SemiBold.ttf, BarlowSemiCondensed-Medium.ttf from Google Fonts, SIL OFL 1.1, in FONTDIR; the
+script 'bmw').
+
 ar, he and th are drawn in English (they need shaping or right-to-left the kit does not have); their words show on
 the tile and the HMI's own screens. Needs Pillow and the fonts (Ubuntu-Regular.ttf, Ubuntu-Bold.ttf from the
 Ubuntu font family, NotoSans[wdth,wght].ttf and NotoSans{SC,TC,JP,KR}[wght].ttf from Google Fonts) in FONTDIR:
@@ -44,6 +49,9 @@ SCRIPTS = {
 }
 # the info bar's: family -> (font, sizes)
 PANEL = {'woc-panel': ('Inter-Light.otf', [36, 48]), 'woc-panel-caps': ('Inter-SemiBold.otf', [14])}
+# the fullscreen map's: family -> (font, sizes)
+BMW = {'woc-bmw': ('BarlowSemiCondensed-SemiBold.ttf', [24, 32, 48, 96]), 'woc-bmw-text': ('BarlowSemiCondensed-Medium.ttf', [24, 32])}
+OWN = {'panel': PANEL, 'bmw': BMW}
 
 
 def load(fontdir, spec, size):
@@ -94,8 +102,10 @@ def main():
     fontdir = sys.argv[1] if len(sys.argv) > 1 else '.'
     only = sys.argv[2:]
     os.makedirs(OUT, exist_ok=True)
-    if not only or 'panel' in only:
-        for fam, (src, sizes) in PANEL.items():
+    for group, fams in OWN.items():
+        if only and group not in only:
+            continue
+        for fam, (src, sizes) in fams.items():
             data = {'family': fam, 'source': src, 'cacheKey': fam + ':' + str(len(ASCII)),
                     'sizes': [bake(load(fontdir, (src, None), s), s, ASCII, 1) for s in sizes]}
             p = os.path.join(OUT, fam + '.json')
