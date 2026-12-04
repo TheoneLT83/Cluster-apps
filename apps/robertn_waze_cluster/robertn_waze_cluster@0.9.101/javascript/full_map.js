@@ -381,16 +381,20 @@ function drawMedia(cv, m) {
 }
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 /* The song's timeline, as BMW's own media widget's: the time played small over its right end; a blue bar to where the
- * song is, its right end slanted ('/'); then, TIME_GAP px after it, a thin light line a little over the bar's foot. */
+ * song is, its right end slanted ('/'); then, TIME_GAP px after it and slanted with it,
+ * a thin light line a little over the bar's foot. */
 const TIME_BLUE = [64, 170, 255, 255], TIME_TRACK = [206, 212, 220, 215], TIME_GAP = 4;
 function drawTimeline(cv, t) {
     const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0, fill = Math.round(w * f), y = 32, h = 12;
     clean(cv, (t.paused ? 'PAUSED  ' : '') + mmss(Math.max(0, t.elapsed)), w, 22, 20, t.paused ? COL.amber : '#e4eaf2', { font: 'bold', align: 'right' });
-    // the bar's rows each a pixel shorter than the one over it: the slanted end, at least h wide; the line's top row
-    // (LINE_ROW) TIME_GAP px after the bar's end in that row
+    // the bar's rows each a pixel shorter than the one over it: the slanted end, at least h wide; the line's rows
+    // (from LINE_ROW) each TIME_GAP px after the bar's end in that row, so its start is slanted with it
     const LINE_ROW = h - 5, end = Math.max(h, fill), col = t.paused ? [255, 179, 71, 255] : TIME_BLUE;
-    const from = end - LINE_ROW + TIME_GAP;
-    if (from < w) cv.fillRect(from, y + LINE_ROW, w - from, 3, TIME_TRACK);
+    // none once the song is at its end (only a sliver past the slant would be left)
+    for (let r = LINE_ROW; fill < w && r < LINE_ROW + 3; r++) {
+        const from = end - r + TIME_GAP;
+        if (from < w) cv.fillRect(from, y + r, w - from, 1, TIME_TRACK);
+    }
     for (let r = 0; r < h; r++) cv.fillRect(0, y + r, end - r, 1, col);
 }
 
