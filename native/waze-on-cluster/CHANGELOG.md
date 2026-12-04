@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.14.32
+
+robertnisipeanu/idrive-apps' 0.14.27 and 0.14.28:
+- A patch stays on through normal drives and the Store's restarts: a start in which CarPlay or Android Auto ran its patch healthy for a minute counts as a good start, with or without a shutdown record and whatever the head unit's clock read, unless a crash restarted the head unit, and a restart the Store asks for never counts. Boot recovery turns a patch off after five failed starts (three for a patch not yet proven on the car), and at CarPlay's second crash it sees in one start (the first for a patch not yet proven). Restart loops are caught: crashes, restart records, and starts that reset before the patch ran a healthy minute.
+- Android Auto started again after a crash keeps touch and iDrive controller input.
+
 ## 0.14.31
 
 - The map on the cluster at 24 pictures a second, not the phone's 30 (target_fps, picture_fps): a fifth less work

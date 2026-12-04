@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.5
+
+robertnisipeanu/idrive-apps' 0.8.23 (this renderer has given way to calls on the HUD since 0.4.3): `hud_yield_slots` ships
+as `0x321,0x322`, and on the standard HUD `hud_yield_slots = 0x322` in the local conf gives way to the lists alone.
+
 ## 0.9.4
 
 - Shaped hosts: up to six bites (`bite3_x` ... `bite6_h`), each with its own corners (`bite2_radius` ...
