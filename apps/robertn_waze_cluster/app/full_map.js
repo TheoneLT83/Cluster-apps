@@ -380,14 +380,18 @@ function drawMedia(cv, m) {
     if (m.title && m.artist) { const a = fitLine(cv, m.artist, 388, [31, 28, 25], 'label'); clean(cv, a.text, MID, 352, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
 }
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-/* The song's timeline, as BMW's own media widget's: the time played small over the right end of a thin straight bar,
- * blue to where the song is, dark grey after. */
-const TIME_BLUE = [64, 170, 255, 255], TIME_TRACK = [92, 100, 112, 200];
+/* The song's timeline, as BMW's own media widget's: the time played small over its right end; a blue bar to where the
+ * song is, its right end slanted ('/'); then, TIME_GAP px after it, a thin light line a little over the bar's foot. */
+const TIME_BLUE = [64, 170, 255, 255], TIME_TRACK = [206, 212, 220, 215], TIME_GAP = 4;
 function drawTimeline(cv, t) {
-    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0, fill = Math.round(w * f);
+    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0, fill = Math.round(w * f), y = 32, h = 12;
     clean(cv, (t.paused ? 'PAUSED  ' : '') + mmss(Math.max(0, t.elapsed)), w, 22, 20, t.paused ? COL.amber : '#e4eaf2', { font: 'bold', align: 'right' });
-    cv.fillRect(fill, 34, w - fill, 8, TIME_TRACK);
-    if (fill > 0) cv.fillRect(0, 34, fill, 8, t.paused ? [255, 179, 71, 255] : TIME_BLUE);
+    // the bar's rows each a pixel shorter than the one over it: the slanted end, at least h wide; the line's top row
+    // (LINE_ROW) TIME_GAP px after the bar's end in that row
+    const LINE_ROW = h - 5, end = Math.max(h, fill), col = t.paused ? [255, 179, 71, 255] : TIME_BLUE;
+    const from = end - LINE_ROW + TIME_GAP;
+    if (from < w) cv.fillRect(from, y + LINE_ROW, w - from, 3, TIME_TRACK);
+    for (let r = 0; r < h; r++) cv.fillRect(0, y + r, end - r, 1, col);
 }
 
 /* The four tyres round a car seen from above, each its pressure and its target (or none); the alert's tyres amber. */
