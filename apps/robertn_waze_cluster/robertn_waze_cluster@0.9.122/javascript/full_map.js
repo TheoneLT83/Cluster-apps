@@ -157,8 +157,8 @@ const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360,
 // left dial's 60 to the rev dial's 0, from under the dials' top numbers down to the info bar; Waze's whole width, its
 // middle rows cropped to the host's shape
 // (the owner's line, 2026-12-04 18:05: the map's edge on it at the sides, so the dials' numbers stay clear; top y 104,
-// bottom y 616)
-const MAP_HOST = { x: 189, y: 104, w: 1549, h: 512 }, MAP_SRC = { src_x: 0, src_y: 60, src_w: 1088, src_h: 360 };
+// bottom y 616; 1548 wide, not 1549, a multiple of 4 so it can go packed)
+const MAP_HOST = { x: 189, y: 104, w: 1548, h: 512 }, MAP_SRC = { src_x: 0, src_y: 60, src_w: 1088, src_h: 360 };
 /* Turn View's or Side view's camera (main.js, want.cam): in the map's place, its shape and size (Side view's copy is
  * the hosted video; Turn View draws into the host's rect, its slot file 'turnview'), the speed kept, the page gone
  * meanwhile; back as before when the camera goes. CAM_SRC: Side view's picture (1088x372 of it seen) cropped to the

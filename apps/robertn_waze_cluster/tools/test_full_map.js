@@ -183,7 +183,7 @@ async function main() {
         ok(await until(() => placed && placed.into === 'panel', 2000), 'Waze hosted on the panel between the dials');
         eq([placed.x, placed.y, placed.w, placed.h], [F.MAP_HOST.x, F.MAP_HOST.y, F.MAP_HOST.w, F.MAP_HOST.h], 'at MAP_HOST');
         const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        ok(F.MAP_HOST.y <= 80 && F.MAP_HOST.x + F.MAP_HOST.w <= F.W - 160, 'from under the dials\' top numbers (over BMW\'s logo), dial to dial');
+        ok(F.MAP_HOST.y <= 104 &&F.MAP_HOST.x + F.MAP_HOST.w <= F.W - 160, 'from under the dials\' top numbers (the owner\'s line: top y 104), dial to dial');
         ok(!overlap(F.MAP_HOST, F.CORNER_RECT) && !overlap(F.MAP_HOST, F.SOC_RECT) && F.MAP_HOST.y + F.MAP_HOST.h <= 640, 'clear of the corners, down to BMW\'s bottom strip');
         ok([F.MAP_HOST.w, F.MAP_HOST.h, F.MAP_SRC.src_w, F.MAP_SRC.src_h].every((v) => v % 4 === 0), 'sizes a multiple of 4: it can go packed');
         ok(Math.abs(F.MAP_HOST.w / F.MAP_HOST.h - F.MAP_SRC.src_w / F.MAP_SRC.src_h) < 0.05, 'Waze not stretched');
