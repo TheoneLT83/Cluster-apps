@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.4
+
+- Shaped hosts: up to six bites (`bite3_x` ... `bite6_h`), each with its own corners (`bite2_radius` ...
+  `bite6_radius`, 0: `bite_radius`), so a host can follow a stepped outline and round one bite softly, and the top
+  right corner on its own (`radius_right`, `radius_right_y`); the hello says `host_shape` 4.
+
 ## 0.9.3
 
 - Shaped hosts: `bite_feather`, the fade from the bites on its own (0: `feather`), so a bite can end close to its

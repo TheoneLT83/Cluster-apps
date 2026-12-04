@@ -306,20 +306,20 @@ static std::vector<const FakeQuad *> atlas_quads(FakeGraph *g)
 /* Expected video_trace.h tuples: hash, calls, write bytes, flushes, failed
  * flushes, failed writes. */
 static const uint64_t kMainTrace[2][6] = {
-    {0x12d078b4988028a0ull, 1176, 31669248, 227, 5, 0},
-    {0x161ad8a4723e957cull, 1285, 33012736, 256, 5, 8},
+    {0xfe87d704d1e8d11cull, 1186, 31669248, 227, 5, 0},
+    {0xef5e499bd00f2dc8ull, 1295, 33012736, 256, 5, 8},
 };
 /* A camera joining a shown map, and sets (video_trace.h join_trace). */
 static const uint64_t kMainJoinTrace[2][6] = {
-    {0xeac5f68c08729864ull, 2853, 21038592, 468, 0, 0},
-    {0x572ba8d522ae7e87ull, 2871, 21038592, 541, 0, 0},
+    {0xb1cd08dfbd1e1b3eull, 2861, 21038592, 468, 0, 0},
+    {0x442adeedfb0a17d3ull, 2879, 21038592, 541, 0, 0},
 };
 /* Two videos (video_trace.h two_video_trace). On the map the camera is opaque
  * over the map, which leaves the 15 tiles wholly under it unwritten
  * (occlusion_test.cpp). */
 static const uint64_t kMainTwoTrace[2][6] = {
-    {0x7faa9832eff03a0aull, 3213, 40503808, 396, 4, 21},
-    {0x57eb34c549c98274ull, 3067, 40896000, 507, 5, 0},
+    {0x89e8c966e4a96dbeull, 3233, 40503808, 396, 4, 21},
+    {0x78862a0e5b2b028cull, 3082, 40896000, 507, 5, 0},
 };
 
 static void single_video()
@@ -376,6 +376,46 @@ static void single_video()
     p->offer(frame(W, H, 2).data(), r.now);
     r.run(50);
     ok("a video on each of two targets: no composite", !r.comp->composite(r.map) && !r.comp->composite(r.panel));
+}
+
+/* ---- a shaped host ------------------------------------------------------- */
+
+/* Its six bites, each with its own corners, and its top right corner reach the picture's quads. */
+static void shaped()
+{
+    Rig r(5500 * 1024);
+    std::string err;
+    VideoLayer *v = r.video(1, r.map, R(0, 0, W, H), W, H, &err);
+    v->offer(frame(W, H, 1).data(), r.now);
+    r.show("map");
+    r.run(50);
+    VideoEdge e;
+    e.feather = 16;
+    e.shape = R(0, 0, W, H);
+    e.radius = 100;
+    e.radius_right = 140;
+    e.radius_right_y = 90;
+    e.bite_feather = 8;
+    for (int i = 0; i < VideoEdge::kBites; i++) {
+        e.bites[i] = R(10 + 20 * i, 300, 16, 40);
+        e.bite_r[i] = 2 + i;
+    }
+    ok("a shaped host: its edge taken", v->set_edge(e, 0, 0));
+    v->offer(frame(W, H, 2).data(), r.now);   /* drawn with the next picture */
+    r.run(50);
+    const std::vector<const FakeQuad *> qs = atlas_quads(r.g("map"));
+    bool all = !qs.empty();
+    for (const FakeQuad *q : qs) {
+        const auto b = q->uniforms.find("u_bites"), br = q->uniforms.find("u_bite_r"), tr = q->uniforms.find("u_shape_tr");
+        all = all && b != q->uniforms.end() && br != q->uniforms.end() && tr != q->uniforms.end() &&
+              b->second.size() == 4 * VideoEdge::kBites && br->second.size() == VideoEdge::kBites &&
+              b->second[4 * 5] == 110 && b->second[4 * 5 + 1] == 300 && b->second[4 * 5 + 3] == 40 &&
+              br->second[0] == 2 && br->second[5] == 7 && tr->second == std::vector<float>({140, 90});
+    }
+    ok("a shaped host: six bites with their own corners and the top right corner in the picture's uniforms", all);
+    VideoEdge f = e;
+    f.bites[4] = R(0, 0, 0, 0);
+    ok("a shaped host: a bite gone is a change", f != e && v->set_edge(f, 0, 0));
 }
 
 /* ---- the blend and the cells ---------------------------------------------- */
@@ -1508,6 +1548,7 @@ int main()
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);   /* each line out as it is decided */
     single_video();
+    shaped();
     blend();
     cells();
     two_videos();

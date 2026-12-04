@@ -179,11 +179,43 @@ const FLAT = [0.9, 0.62, 0.06, 0, 0, 0, 0, 0.2, 0.06, 0.1, 0.5, 0.25, 0];      /
 const SHINE = [0.6, 0.7, 0.03, 0, 0, 0, 0, 0.1, 0.04, 0.05, 0.7, 0.12, 0];    // the glint of the light itself
 const SKY = [182, 208, 250];              // the colour of what is mirrored
 const STRIDE = 8, RIM = 1.15;             // numbers kept for each corner; the width of the see-through rim in pixels
-let buf = { xy: new Float32Array(0), col: new Uint32Array(0), key: new Float64Array(0), face: new Uint8Array(0), order: [] }, work = new Float32Array(0);
+let buf = { xy: new Float32Array(0), col: new Uint32Array(0), key: new Float64Array(0), face: new Uint8Array(0), order: new Int32Array(0), spare: new Int32Array(0) }, work = new Float32Array(0);
+// a corner's colour, worked out once a model for the first material asked of it (most corners have one)
+let toned = { mat: new Int8Array(0), col: new Uint32Array(0) };
 function room(tris, edges, corners) {
     const most = tris + edges * 2;
-    if (buf.col.length < most * 3) buf = { xy: new Float32Array(most * 6), col: new Uint32Array(most * 3), key: new Float64Array(tris + edges), face: new Uint8Array(tris), order: [] };
+    if (buf.col.length < most * 3) {
+        buf = { xy: new Float32Array(most * 6), col: new Uint32Array(most * 3), key: new Float64Array(tris + edges), face: new Uint8Array(tris),
+            order: new Int32Array(tris + edges), spare: new Int32Array(tris + edges) };
+    }
     if (work.length < corners * STRIDE) work = new Float32Array(corners * STRIDE);
+    if (toned.mat.length < corners) toned = { mat: new Int8Array(corners), col: new Uint32Array(corners) };
+    toned.mat.fill(-1, 0, corners);
+}
+// The first n of `a` in the order of their keys, the earlier first among equal ones (a merge sort, with `b` as much
+// room again): returns the array that holds them, a or b.
+function sortBy(a, b, n, key) {
+    const RUN = 12;
+    for (let lo = 0; lo < n; lo += RUN) {
+        const hi = Math.min(n, lo + RUN);
+        for (let i = lo + 1; i < hi; i++) {
+            const v = a[i], k = key[v];
+            let j = i - 1;
+            while (j >= lo && key[a[j]] > k) { a[j + 1] = a[j]; j--; }
+            a[j + 1] = v;
+        }
+    }
+    for (let width = RUN; width < n; width *= 2) {
+        for (let lo = 0; lo < n; lo += 2 * width) {
+            const mid = Math.min(n, lo + width), hi = Math.min(n, lo + 2 * width);
+            let i = lo, j = mid, o = lo;
+            while (i < mid && j < hi) b[o++] = key[a[j]] < key[a[i]] ? a[j++] : a[i++];
+            while (i < mid) b[o++] = a[i++];
+            while (j < hi) b[o++] = a[j++];
+        }
+        const t = a; a = b; b = t;
+    }
+    return a;
 }
 // Draws one model: `o` is where it stands and how big it is ({ x, y, yaw, len, wid, hgt }), `project`
 // turns metres into pixels, `eye` is the viewpoint in metres, `fade` [red, green, blue, amount] what
@@ -219,7 +251,9 @@ function drawModel(cv, mesh, o, project, eye, colours, fade, solid) {
         w[b] = at[0]; w[b + 1] = at[1]; w[b + 2] = at[2];
         w[b + 3] = (0.22 + 0.14 * az) * open;                 // the light from all round
         w[b + 4] = 0.72 * lit * open;                        // the light from above
-        w[b + 5] = (Math.pow(glint, 90) + 0.04 * Math.pow(glint, 10)) * open;   // its glint: sharp, with a wide soft one round it
+        // its glint: sharp (to the 90th), with a wide soft one round it (to the 10th), by multiplying
+        const g2 = glint * glint, g8 = g2 * g2 * g2 * g2, g10 = g8 * g2, g80 = g10 * g10 * g10 * g10 * g10 * g10 * g10 * g10;
+        w[b + 5] = (g80 * g10 + 0.04 * g10) * open;
         w[b + 6] = there * (0.35 + 0.65 * open);             // what is mirrored
         w[b + 7] = flat * flat * flat * flat * flat;         // how flat the surface is seen: the flatter, the more it mirrors
     }
@@ -235,15 +269,15 @@ function drawModel(cv, mesh, o, project, eye, colours, fade, solid) {
         const f = layers[l].floats;
         lpos.push(gpos[layers[l].group] * 64 + (f >= 0 ? layers[f].rank * 2 + (ldepth[l] > ldepth[f] ? 0 : 2) : layers[l].rank * 2 + 1));
     }
-    const xy = buf.xy, col = buf.col, key = buf.key, face = buf.face, order = buf.order, q = mesh.q, m = mesh.m;
-    order.length = 0;
+    const xy = buf.xy, col = buf.col, key = buf.key, face = buf.face, q = mesh.q, m = mesh.m;
+    let order = buf.order, items = 0;
     for (let k = 0; k < T; k++) {
         const a = t[k * 3] * STRIDE, c = t[k * 3 + 1] * STRIDE, d = t[k * 3 + 2] * STRIDE;
         const area = (w[c] - w[a]) * (w[d + 1] - w[a + 1]) - (w[d] - w[a]) * (w[c + 1] - w[a + 1]);
         face[k] = area < -0.01 ? 1 : 0;                     // turned towards the viewpoint (on screen, y runs down)
         if (!face[k]) continue;
         key[k] = lpos[q[k]] * 1e6 - (w[a + 2] + w[c + 2] + w[d + 2]) / 3;
-        order.push(k);
+        order[items++] = k;
     }
     // the outline: an edge with a triangle towards the viewpoint on one side and none, or one turned away, or one made
     // of something else on the other.
@@ -253,13 +287,21 @@ function drawModel(cv, mesh, o, project, eye, colours, fade, solid) {
         if (fa && fb && (m[ka] === m[kb] || mesh.coarse)) continue;
         // straight after the triangles it lies between, so that whatever is nearer still covers it
         key[T + e] = Math.max(fa ? key[ka] : -Infinity, fb ? key[kb] : -Infinity) + 1e-5;
-        order.push(T + e);
+        order[items++] = T + e;
     }
-    order.sort((i, j) => key[i] - key[j]);
+    order = sortBy(order, buf.spare, items, key);
     const fr = fade[0], fg = fade[1], fb = fade[2], fk = fade[3], keep = 1 - fk;
     const cover = solid === undefined ? 255 : clamp(Math.round(solid * 255), 0, 255);
     const glows = colours.glow || GLOW;
+    const tm = toned.mat, tc = toned.col;
     const tone = (v, mat) => {
+        const i = v / STRIDE;
+        if (tm[i] === mat) return tc[i];
+        const c = shade(v, mat);
+        if (tm[i] < 0) { tm[i] = mat; tc[i] = c; }
+        return c;
+    };
+    const shade = (v, mat) => {
         const base = colours[mat];
         let r = base[0], g = base[1], bl = base[2];
         if (!glows[mat]) {
@@ -273,7 +315,7 @@ function drawModel(cv, mesh, o, project, eye, colours, fade, solid) {
     };
     let count = 0;
     const put = (x, y, c) => { xy[count * 2] = x; xy[count * 2 + 1] = y; col[count] = c; count++; };
-    for (let s = 0; s < order.length; s++) {
+    for (let s = 0; s < items; s++) {
         const item = order[s];
         if (item < T) {
             const mat = m[item];

@@ -108,13 +108,14 @@ const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360,
 /* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from under the dials' top
  * numbers (over BMW's logo) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its
  * edges faded into BMW's picture over MAP_FEATHER px, in the owner's outline (2026-12-01): an oval, rounded MAP_SHAPE at
- * the corners, less a soft bite over BMW's speed limit sign, bottom left (cluster-render's shaped host; an older one
- * fades a plain rectangle). No layer near BMW's gear (by D): any there leaves a black box
+ * the corners, less soft bites round BMW's speed limit signs (bottom left) and its eDRIVE (right) (cluster-render's
+ * shaped host; an older one fades a plain rectangle). No layer near BMW's gear (by D): any there leaves a black box
  * over the right-side widget in D until the next D/S change (cluster-render 0.6.27, measured on the car). */
 // over BMW's eDrive logo, the oval's corners clear of the dials' numbers (the left 100, the right 40), down to the speed limit sign
 // (the owner's photos, 2026-12-01); the page's shade starts at SHADE_TOP, under the right dial's numbers
-// the left edge clear of the left dial's numbers; the source cropped as much, so the map keeps its scale
-const MAP_HOST = { x: 184, y: 68, w: 1512, h: 556 }, MAP_SRC = { src_x: 18, src_y: 46, src_w: 1052, src_h: 388 };
+// the left edge clear of the left dial's numbers, the right one on the rev dial's inner rim under eDRIVE (2026-12-04); the
+// source cropped as much, so the map keeps its scale
+const MAP_HOST = { x: 184, y: 68, w: 1532, h: 556 }, MAP_SRC = { src_x: 18, src_y: 46, src_w: 1064, src_h: 388 };
 /* Turn View's or Side view's camera (main.js, want.cam): in the map's place, its shape and size (Side view's copy is
  * the hosted video; Turn View draws into the host's rect, its slot file 'turnview'), the speed kept, the page gone
  * meanwhile; back as before when the camera goes. CAM_SRC: Side view's picture (1088x372 of it seen) cropped to the
@@ -127,11 +128,18 @@ const COVER = { x: 0, y: 0, w: 1088, h: 480 };
 const COVER_FS = `#version 100
 precision mediump float;
 void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }`;
-// the top corners wide (clear of the dials' top numbers), the bottom ones tight (more map by Power %), the soft bite
-// round BMW's speed limit signs: the limit now, the next one just under the map's edge, and its distance beside it
-// (the owner's photos, 2026-12-03)
-const MAP_SHAPE = { radius: 700, radius_y: 278, radius_bottom: 280, radius_bottom_y: 250, bite_x: 498, bite_y: 520, bite_w: 230, bite_h: 160,
-    bite_radius: 40 };
+// the top corners wide (clear of the dials' top numbers; the right one on the rev dial's inner rim), the bottom ones
+// tight (more map by Power %); bites on the owner's red line (photo, 2026-12-04): stepped round BMW's speed limit
+// signs (the speedometer's km/h, over the signs, two steps down to the info bar), round at the rev dial's eDRIVE;
+// the map fades in from the bites over BITE_FEATHER px (cluster-render 0.9.4)
+const BITE_FEATHER = 28;
+const MAP_SHAPE = { radius: 700, radius_y: 278, radius_right: 740, radius_right_y: 278, radius_bottom: 280, radius_bottom_y: 250,
+    bite_feather: BITE_FEATHER, bite_radius: 12,
+    bite_x: 481, bite_y: 520, bite_w: 149, bite_h: 200,
+    bite2_x: 360, bite2_y: 583, bite2_w: 125, bite2_h: 140, bite2_radius: 24,
+    bite3_x: 626, bite3_y: 553, bite3_w: 51, bite3_h: 170,
+    bite4_x: 673, bite4_y: 605, bite4_w: 60, bite4_h: 120,
+    bite5_x: 1600, bite5_y: 290, bite5_w: 200, bite5_h: 62, bite5_radius: 31 };
 /* waze-on-cluster's settings that send a hosted map with less upload (its README, "Experimental"): asked of its patchd
  * (it owns features.conf) when the fullscreen map turns on, main.js. */
 const MAP_FEATURES = { always_packed: 1, hosted_vpp_scale: 1 };
@@ -519,7 +527,9 @@ class FullMap {
             l = this.layers[name] = { ref, key: null };
         }
         l.key = key;
-        const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
+        // the layer's own canvas, drawn on again (the renderer's client copies what it is given)
+        if (!l.cv || l.cv.w !== rect.w || l.cv.h !== rect.h) l.cv = new Canvas(rect.w, rect.h);
+        const cv = l.cv.clear([0, 0, 0, 0]);
         draw(cv);
         this.cr.pixels(l.ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
         count('full.' + name, cv.d.length);

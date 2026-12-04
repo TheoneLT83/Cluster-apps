@@ -774,8 +774,10 @@ class ClusterRender extends EventEmitter {
             ['edge_top', 'edge_bottom', 'edge_fade', 'edge_dim', 'edge_blur'].forEach((k) => { m[k] = opts[k] || 0; });
         /* the picture's own edges faded, px each side (an older service ignores it) */
         if (opts.feather) m.feather = opts.feather;
-        /* the shape it is shown in, with a feather: rounded corners, less one or two bites (an older service ignores them) */
-        ['radius', 'radius_y', 'radius_bottom', 'radius_bottom_y', 'bite_x', 'bite_y', 'bite_w', 'bite_h', 'bite_radius', 'bite2_x', 'bite2_y', 'bite2_w', 'bite2_h', 'bite_feather'].forEach((k) => { if (opts[k]) m[k] = opts[k]; });
+        /* the shape it is shown in, with a feather: rounded corners, less up to six bites (an older service ignores them) */
+        const keys = ['radius', 'radius_y', 'radius_bottom', 'radius_bottom_y', 'radius_right', 'radius_right_y', 'bite_x', 'bite_y', 'bite_w', 'bite_h', 'bite_radius', 'bite_feather'];
+        for (let b = 2; b <= 6; b++) ['x', 'y', 'w', 'h', 'radius'].forEach((p) => keys.push('bite' + b + '_' + p));
+        keys.forEach((k) => { if (opts[k]) m[k] = opts[k]; });
         return m;
     }
 

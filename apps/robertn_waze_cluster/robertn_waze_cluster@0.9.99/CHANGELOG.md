@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.9.99
+
+- Fullscreen map: the cut-out bottom left follows the owner's red line round BMW's speed limit signs in four steps
+  (from the speedometer's km/h over the signs, two steps down to the info bar), faded over 28 px; on the right the map
+  reaches the rev dial's inner rim, with a rounded cut-out at eDRIVE (Cluster renderer 0.9.4).
+- Road page: less memory, so the head unit no longer ends the app soon after the page opens (it did at 170 to 182 MB,
+  over the app's 150 MB): the map's roads round the car take about a quarter of the memory they did.
+- Road page: the vehicles' pictures are made about a third faster (the same picture), and the page is drawn up to 15
+  times a second while a picture is quick, fewer while it is slow, so it keeps to about a third of a core.
+- Fullscreen map and HUD: their layers are drawn on the same canvases again instead of new ones each time (less work
+  for the memory's clean-up while driving).
+
 ## 0.9.97
 
 - Fullscreen map: the soft bite round BMW's speed limit signs again, a little higher and wider than before 0.9.96, so

@@ -84,8 +84,10 @@ const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40;
 const PEAK_HOLD_MS = 3000, PEAK_FILE = 'power_top.json', SCALE_TOP = { power: 400, torque: 640 };
 /* The sport display's power counts this long after it came (the car sends it while the engine runs). */
 const SPORT_MS = 2000;
-/* The Road page's scene: frames a second (the car's sensors send about 10 to 25). */
-const ROAD_FPS = 10;   // a picture takes 40 to 75 ms on the head unit: more would take the maps' processor time
+/* The Road page's scene (the car's sensors send about 10 to 25 a second): up to ROAD_FPS frames a second, down to
+ * ROAD_MIN_FPS while a frame takes long, so the page keeps to about 1 / ROAD_SHARE of a core (the maps and BMW's own
+ * programs need the rest). */
+const ROAD_FPS = 15, ROAD_MIN_FPS = 8, ROAD_SHARE = 3;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
 const SIDE_HOLD_MS = 1500;
@@ -1381,7 +1383,7 @@ mgu.run({
         }
 
         let logsOpen = false;
-        let roadAt = 0;
+        let roadAt = 0, roadMs = 0;   // the last Road frame's start; the time a Road frame takes, averaged
         async function render(force) {
             if (!force && drawn === version) return;
             drawn = version;
@@ -1405,13 +1407,15 @@ mgu.run({
         ctx.onTab((i) => { if (i !== page && i < pagesNow().length) { page = i; changed(); } });
         ctx.onLayout(changed);
         G.onConfirm(changed);
-        // the Road page's scene moves: drawn again ROAD_FPS times a second while it is open (the renderer would take a
-        // frame each refresh: about half a core for the scene)
+        // the Road page's scene moves: drawn again ROAD_MIN_FPS to ROAD_FPS times a second while it is open, by how long
+        // a frame takes (the renderer would take a frame each refresh: about half a core for the scene)
         ctx.loop('MAIN', ROAD_FPS, () => {
             const onRoad = pagesNow()[page] === 'Road', now = Date.now();
-            if (onRoad && now - roadAt < 1000 / ROAD_FPS - 4) return render(false);
-            if (onRoad) roadAt = now;
-            return render(onRoad);
+            const gap = Math.min(1000 / ROAD_MIN_FPS, Math.max(1000 / ROAD_FPS, ROAD_SHARE * roadMs));
+            if (onRoad && now - roadAt < gap - 4) return render(false);
+            if (!onRoad) return render(false);
+            roadAt = now;
+            return render(true).then(() => { const ms = Date.now() - now; roadMs = roadMs ? roadMs * 0.8 + ms * 0.2 : ms; });
         });
         const redraw = () => { changed(); setTimeout(changed, 600); };
         ui.onVisible((name, on) => {

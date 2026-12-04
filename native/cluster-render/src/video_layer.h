@@ -90,23 +90,35 @@ struct VideoEdge {
     /* the host's fade of the picture's own edges, px each side (with the layer's own feather, the larger) */
     uint32_t feather = 0;
     /* the host's shape (PROTOCOL.md "Shaped hosts"): the picture shown in the rect shape (the host's, in the
-     * target's pixels) with corners radius across and radius_y down (0: as radius), less the rect bite with
-     * corners bite_radius (and the rect bite2 with the same corners), faded over feather px at every edge
-     * (from the bites over bite_feather px when set);
+     * target's pixels) with corners radius across and radius_y down (0: as radius), less the rects bites (w or h 0:
+     * none) with corners bite_r, faded over feather px at every edge (from the bites over bite_feather px when set);
      * shaped() only with a feather */
-    Rect shape, bite, bite2;
-    uint32_t radius = 0, radius_y = 0, bite_radius = 0;
-    /* the bottom corners' (0: as the top's) */
-    uint32_t radius_bottom = 0, radius_bottom_y = 0;
+    static const int kBites = 6;
+    Rect shape, bites[kBites];
+    uint32_t radius = 0, radius_y = 0, bite_r[kBites] = {0, 0, 0, 0, 0, 0};
+    /* the bottom corners' and the top right one's (0: as the top's) */
+    uint32_t radius_bottom = 0, radius_bottom_y = 0, radius_right = 0, radius_right_y = 0;
     uint32_t bite_feather = 0;
-    bool shaped() const { return feather && (radius || (bite.w && bite.h) || (bite2.w && bite2.h)); }
+    bool bitten() const
+    {
+        for (const Rect &b : bites)
+            if (b.w && b.h)
+                return true;
+        return false;
+    }
+    bool shaped() const { return feather && (radius || bitten()); }
     bool on() const { return top || bottom; }
     bool operator==(const VideoEdge &o) const
     {
-        return top == o.top && bottom == o.bottom && fade == o.fade && dim == o.dim && blur == o.blur &&
-               feather == o.feather && shape == o.shape && bite == o.bite && bite2 == o.bite2 && radius == o.radius &&
-               radius_y == o.radius_y && bite_radius == o.bite_radius && radius_bottom == o.radius_bottom &&
-               radius_bottom_y == o.radius_bottom_y && bite_feather == o.bite_feather;
+        if (!(top == o.top && bottom == o.bottom && fade == o.fade && dim == o.dim && blur == o.blur &&
+              feather == o.feather && shape == o.shape && radius == o.radius && radius_y == o.radius_y &&
+              radius_bottom == o.radius_bottom && radius_bottom_y == o.radius_bottom_y && radius_right == o.radius_right &&
+              radius_right_y == o.radius_right_y && bite_feather == o.bite_feather))
+            return false;
+        for (int i = 0; i < kBites; i++)
+            if (!(bites[i] == o.bites[i]) || bite_r[i] != o.bite_r[i])
+                return false;
+        return true;
     }
     bool operator!=(const VideoEdge &o) const { return !(*this == o); }
 };

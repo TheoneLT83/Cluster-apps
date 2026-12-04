@@ -928,10 +928,11 @@ A host with a `feather` can also give the shape the hosted picture shows in
 (all optional, in px, default 0): `radius` and `radius_y` (0: as `radius`),
 the elliptic corners across and down of a rounded box over the host's rect;
 `radius_bottom` and `radius_bottom_y`, the bottom corners' when they differ
-(0: as the top's); and a rounded box left out of it, `bite_x`, `bite_y`,
-`bite_w`, `bite_h` (in the target's pixels) with corners `bite_radius`, and
-a second, `bite2_x`, `bite2_y`, `bite2_w`, `bite2_h`, with the same corners
-(the two together make a stepped bite).
+(0: as the top's); `radius_right` and `radius_right_y`, the top right
+corner's (0: as the top's); and up to six rounded boxes left out of it (bites, in the
+target's pixels): `bite_x`, `bite_y`, `bite_w`, `bite_h` with corners
+`bite_radius`, and `bite2_x` ... `bite6_h` with corners `bite2_radius` ...
+`bite6_radius` (0: `bite_radius`); together they make a stepped bite.
 Every edge of the shape fades out over `feather` px, the bites' over
 `bite_feather` px where it is given (0: `feather`), so what lies under
 (the cluster's own picture, its pop-ups) shows through outside it. A shape
@@ -940,7 +941,8 @@ place. Send them only to a service whose hello has `host_shape` 1 or more
 (an older one ignores them and fades a plain rectangle); the second bite
 only to one with `host_shape` 2 (one with 1 leaves it out), `bite_feather`
 only to one with `host_shape` 3 (an older one fades the bites over
-`feather`).
+`feather`), the third to sixth bites, their own corners and the top right
+corner only to one with `host_shape` 4 (an older one leaves them out).
 
 ### Hosting from layers
 

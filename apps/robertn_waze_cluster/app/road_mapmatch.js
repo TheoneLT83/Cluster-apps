@@ -36,29 +36,37 @@ function flat(p, origin, k) { return [(p[0] - origin[0]) * EAST * k, (p[1] - ori
 function nameOf(p) { return Math.round(p[0] * 1e6) + ',' + Math.round(p[1] * 1e6); }
 
 // The roads of some squares, laid out flat round `origin` and sorted for looking up by place; with `reach` (metres),
-// only those with a corner within that far of it (less to hold).
+// only those with a corner within that far of it (less to hold). A piece of road (way `at`, from its corner i) is
+// held as one number, at * PIECE + i; a place's name (nameOf) is worked out from the way's own corners when asked.
+const PIECE = 65536;
 class Roads {
     constructor(tiles, origin, reach) {
         this.origin = origin; this.k = Math.cos(origin[1] * Math.PI / 180);
         this.ways = []; this.cells = {}; this.joins = {}; this.signs = [];
-        const have = {};
+        const have = {}, first = {};
         tiles.forEach(tile => {
             if (!tile) return;
             tile.ways.forEach(w => {
                 const id = w.id || ('n' + this.ways.length);
                 if (have[id]) return;      // a road that crosses a square's edge is in both squares
                 const xy = w.pts.map(p => flat(p, origin, this.k));
-                if (reach && !xy.some(p => Math.abs(p[0]) <= reach && Math.abs(p[1]) <= reach)) return;
+                if (reach && !xy.some(p => Math.abs(p[0]) <= reach && Math.abs(p[1]) <= reach) || w.pts.length > PIECE) return;
                 have[id] = true;
-                const at = this.ways.length, names = w.pts.map(nameOf);
-                this.ways.push({ way: w, xy: xy, names: names });
-                names.forEach((n, i) => { (this.joins[n] = this.joins[n] || []).push([at, i]); });
+                const at = this.ways.length;
+                this.ways.push({ way: w, xy: xy });
+                // where roads meet: a place two corners share (of two roads, or of one that comes round to itself)
+                w.pts.forEach((p, i) => {
+                    const n = nameOf(p), j = this.joins[n];
+                    if (j) j.push(at * PIECE + i);
+                    else if (first[n] !== undefined) { this.joins[n] = [first[n], at * PIECE + i]; }
+                    else first[n] = at * PIECE + i;
+                });
                 for (let i = 0; i + 1 < xy.length; i++) {
                     const a = xy[i], b = xy[i + 1];
                     const x0 = Math.floor(Math.min(a[0], b[0]) / CELL), x1 = Math.floor(Math.max(a[0], b[0]) / CELL);
                     const y0 = Math.floor(Math.min(a[1], b[1]) / CELL), y1 = Math.floor(Math.max(a[1], b[1]) / CELL);
                     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) continue;    // a single piece kilometres long: left out
-                    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) { const c = cx + ':' + cy; (this.cells[c] = this.cells[c] || []).push([at, i]); }
+                    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) { const c = cx + ':' + cy; (this.cells[c] = this.cells[c] || []).push(at * PIECE + i); }
                 }
             });
             tile.nodes.forEach(n => { const name = nameOf(n.at); if (!have['s' + name]) { have['s' + name] = true; this.signs.push({ kind: n.kind, facing: n.facing, name: name }); } });
@@ -66,13 +74,18 @@ class Roads {
     }
     // Places [longitude, latitude] in this layout's metres.
     lay(points) { return points.map(p => flat(p, this.origin, this.k)); }
-    // The pieces of road in the grid cells round a place.
+    // The pieces of road in the grid cells round a place: [way, corner] each.
     round(p) {
         const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL), out = [];
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = this.cells[(cx + a) + ':' + (cy + b)]; if (c) for (let i = 0; i < c.length; i++) out.push(c[i]); }
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = this.cells[(cx + a) + ':' + (cy + b)]; if (c) for (let i = 0; i < c.length; i++) out.push(piece(c[i])); }
         return out;
     }
+    // The place's name of way `at`'s corner i.
+    nameAt(at, i) { return nameOf(this.ways[at].way.pts[i]); }
+    // Every corner at a place where roads meet, [way, corner] each (none where only one corner lies there).
+    joinsAt(name) { const j = this.joins[name]; return j ? j.map(piece) : []; }
 }
+function piece(v) { const at = Math.floor(v / PIECE); return [at, v - at * PIECE]; }
 // A line of points with the distance along it at each, as ahead.js makes them.
 function lineOf(pts) {
     const at = [0];
@@ -150,8 +163,8 @@ function thingsOf(roads, samples, stretches) {
     stretches.forEach(st => {
         if (st.at < 0) return;
         const w = roads.ways[st.at];
-        w.names.forEach((name, i) => {
-            const where = alongOf(samples, st, w.xy[i]);
+        w.way.pts.forEach((p, i) => {
+            const name = nameOf(p), where = alongOf(samples, st, w.xy[i]);
             if (!where || where.s < st.from - STEP || where.s > st.to + STEP) return;
             if (!corners[name]) corners[name] = { s: where.s, h: where.h, at: st.at, i: i, forward: st.forward };
         });
@@ -159,7 +172,7 @@ function thingsOf(roads, samples, stretches) {
     Object.keys(corners).forEach(name => {
         const c = corners[name];
         // roads that join here: every other road through this place, by the direction it leaves in
-        (roads.joins[name] || []).forEach(j => {
+        roads.joinsAt(name).forEach(j => {
             if (mine[j[0]]) return;
             const o = roads.ways[j[0]];
             [1, -1].forEach(dir => {
@@ -187,7 +200,7 @@ function thingsOf(roads, samples, stretches) {
             // (a place where the map merely cuts one road in two is no junction: the other road must leave to a side)
             const joined = i => {
                 const a = w.xy[Math.max(0, i - 1)], b = w.xy[Math.min(w.xy.length - 1, i + 1)], own = Math.atan2(b[1] - a[1], b[0] - a[0]);
-                return (roads.joins[w.names[i]] || []).some(j => {
+                return roads.joinsAt(roads.nameAt(c.at, i)).some(j => {
                     if (j[0] === c.at) return false;
                     const o = roads.ways[j[0]], here = o.xy[j[1]];
                     return [1, -1].some(dir => { const n = o.xy[j[1] + dir]; if (!n) return false; const turn = Math.abs(wrap(Math.atan2(n[1] - here[1], n[0] - here[0]) - own)); return turn >= JOIN && turn <= Math.PI - JOIN; });
@@ -265,7 +278,7 @@ function follow(roads, p, heading, prev) {
         const tip = dir > 0 ? w.xy.length - 1 : 0, from = pts[pts.length - 2], to = pts[pts.length - 1];
         const going = Math.atan2(to[1] - from[1], to[0] - from[0]);
         let next = null, turns = 0;
-        (roads.joins[w.names[tip]] || []).forEach(k => {
+        roads.joinsAt(roads.nameAt(at, tip)).forEach(k => {
             const o = roads.ways[k[0]];
             [1, -1].forEach(step => {
                 const q = o.xy[k[1] + step];

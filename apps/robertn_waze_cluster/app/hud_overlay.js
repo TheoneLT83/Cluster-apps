@@ -371,7 +371,11 @@ class HudOverlay {
         }
         if (l.key === key) return;
         l.key = key;
-        const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
+        // two canvases taken in turn: the one drawn now, and the last one to tell what changed (the renderer's client
+        // copies what it is given)
+        const cvs = l.cvs || (l.cvs = [new Canvas(rect.w, rect.h), new Canvas(rect.w, rect.h)]);
+        l.turn = l.turn ? 0 : 1;
+        const cv = cvs[l.turn].clear([0, 0, 0, 0]);
         draw(cv);
         const px = Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length), box = l.px ? changedBox(l.px, px, rect.w, rect.h) : 'all';
         l.px = px;
