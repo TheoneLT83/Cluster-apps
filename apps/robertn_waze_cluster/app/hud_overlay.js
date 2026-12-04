@@ -55,8 +55,8 @@ const SPEED_RECT = { x: 200, y: 328, w: 70, h: 52 };
 const MAX_KW = 60;
 /* The info bar with the fullscreen map: on the panel target (1920 x 720), its middle and its bottom where it sits on the
  * map target in the Map view (from photos of the car's cluster, 2026-12-01). */
-// at the fullscreen map's bottom, in the middle of BMW's bottom strip (between its lines, over the street name)
-const PANEL_BAR = { mid: 962, bottom: 606 };
+// at the fullscreen map's bottom, clear above BMW's bottom strip and its notices (the owner's photo, 2026-12-04)
+const PANEL_BAR = { mid: 962, bottom: 590 };
 const GREEN = '#25e05a', WHITE = '#f2f5f8', AMBER = '#ffb020', DIM = '#8d98a3', HOT = '#ff1f3d';
 
 /* The map's place on the HUD as waze-on-cluster puts it (map_feed.cpp quad): its width as a share of the HUD's

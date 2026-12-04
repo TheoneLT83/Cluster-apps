@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The cluster's info bar sits higher: 10 px over the small map, 16 px on the fullscreen map, clear of BMW's
+  notices.
+
 - The fullscreen map's song timeline is drawn once a second: the HMI's and CarPlay's times no longer move its
   second back and forth.
 

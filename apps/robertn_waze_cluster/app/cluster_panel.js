@@ -34,7 +34,7 @@ const COLD_C = 70;
 const NUM_FONT = { font: 'woc-panel', literal: true }, UNIT_FONT = NUM_FONT, CAPS_FONT = { font: 'woc-panel-caps', spacing: 1.5, literal: true };
 const VALUE_SIZE = 36, UNIT_K = 0.5, LABEL_SIZE = 12;
 /* Where it sits: centred, its bottom this far over the map's bottom edge. */
-const BOTTOM_GAP = 16;          // clear of the cluster's dimmed edge under the map, low (the owner's photo, 2026-12-01)
+const BOTTOM_GAP = 26;          // clear of the cluster's dimmed edge under the map (the owner's photos, 2026-12-01, 2026-12-04)
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
