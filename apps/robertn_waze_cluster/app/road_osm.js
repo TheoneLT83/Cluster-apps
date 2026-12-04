@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.9.6 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.8 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // Roads from OpenStreetMap, for what neither the car nor BMW's map service gives an app: how many
 // lanes a road has, the arrows painted in them, where side roads join, and where traffic lights
@@ -47,9 +47,174 @@ function around(key, count) {
 }
 // The question for one square, in the Overpass server's own language: the roads with their tags and their
 // line, and the traffic lights, stop signs, give-way signs and level crossings.
-function query(key) {
+function query(key) { return queryBox(boxOf(key), 25); }
+// The same question for any box [south, west, north, east], with the seconds the server may take over it.
+function queryBox(box, seconds) {
+    const b = box.join(',');
+    return '[out:json][timeout:' + (seconds || 25) + '];(way["highway"~"^(' + ROADS.join('|') + ')$"](' + b + ');node["highway"~"^(' + HIGHWAY_KEYS.join('|') + ')$"](' + b + ');node["railway"="level_crossing"](' + b + '););out tags geom qt;';
+}
+
+/* ---------- many squares at once (from 0.9.7) ---------- */
+// A map for a wide area is thousands of squares. One question a square would be thousands of questions to a server
+// that is shared; so the squares of a block are asked for in one, and the answer is shared out here.
+const BLOCK = 3;        // squares along one side of a block: 9 squares in one question, about 17 km by 13 km
+// The block a square lies in: every square of it, row by row. Blocks lie on a fixed grid, so two cars ask for the same ones.
+function blockOf(key) {
+    const p = key.split('_').map(Number), a0 = Math.floor(p[0] / BLOCK) * BLOCK, b0 = Math.floor(p[1] / BLOCK) * BLOCK, out = [];
+    for (let a = 0; a < BLOCK; a++) for (let b = 0; b < BLOCK; b++) out.push((a0 + a) + '_' + (b0 + b));
+    return out;
+}
+// The box round some squares, and every square in it: [south, west, north, east] and the squares' names.
+function boxOfKeys(keys) {
+    const p = keys.map(k => k.split('_').map(Number)), r = v => Math.round(v * 1e4) / 1e4;
+    const a0 = Math.min.apply(null, p.map(q => q[0])), a1 = Math.max.apply(null, p.map(q => q[0])), b0 = Math.min.apply(null, p.map(q => q[1])), b1 = Math.max.apply(null, p.map(q => q[1]));
+    const all = [];
+    for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) all.push(a + '_' + b);
+    return { box: [r(a0 * TILE), r(b0 * TILE), r((a1 + 1) * TILE), r((b1 + 1) * TILE)], keys: all };
+}
+// The squares whose middle lies within `metres` of the middle of square `key`, the nearest first.
+function within(key, metres) {
+    const p = key.split('_').map(Number), lat0 = (p[0] + 0.5) * TILE, north = 111320, east = 111320 * Math.cos(lat0 * Math.PI / 180);
+    const da = Math.ceil(metres / (north * TILE)) + 1, db = Math.ceil(metres / (Math.max(east, 1000) * TILE)) + 1, out = [];
+    for (let a = -da; a <= da; a++) for (let b = -db; b <= db; b++) {
+        const y = a * TILE * north, x = b * TILE * east, d = Math.sqrt(x * x + y * y);
+        if (d <= metres && Math.abs(p[0] + a) < 1800) out.push([d, (p[0] + a) + '_' + (p[1] + b)]);
+    }
+    return out.sort((m, n) => m[0] - n[0]).map(o => o[1]);
+}
+// The squares a road's line touches. A piece that crosses a square without a point in it is followed in steps of a
+// quarter of a square.
+function squaresOf(geometry, into) {
+    let before = null;
+    geometry.forEach(g => {
+        if (!g || typeof g.lat !== 'number' || typeof g.lon !== 'number') return;
+        into[keyOf(g.lat, g.lon)] = true;
+        if (before) {
+            const steps = Math.ceil(Math.max(Math.abs(g.lat - before.lat), Math.abs(g.lon - before.lon)) / (TILE / 4));
+            for (let i = 1; i < steps && steps < 400; i++) into[keyOf(before.lat + (g.lat - before.lat) * i / steps, before.lon + (g.lon - before.lon) * i / steps)] = true;
+        }
+        before = g;
+    });
+    return into;
+}
+// The server's answer for a box, shared out to its squares: { name of the square: what of the answer lies in it }.
+// A road is put into every square it touches, whole, as the server does for a single square. Throws on anything
+// that is not a map answer.
+function shareOut(reply, keys) {
+    if (!reply || typeof reply !== 'object' || !Array.isArray(reply.elements)) throw new Error('not a map answer');
+    const parts = {};
+    keys.forEach(k => { parts[k] = []; });
+    reply.elements.forEach(e => {
+        if (!e || typeof e !== 'object') return;
+        if (e.type === 'way' && Array.isArray(e.geometry)) Object.keys(squaresOf(e.geometry, {})).forEach(k => { if (parts[k]) parts[k].push(e); });
+        else if (e.type === 'node' && typeof e.lat === 'number' && typeof e.lon === 'number') { const k = keyOf(e.lat, e.lon); if (parts[k]) parts[k].push(e); }
+    });
+    return parts;
+}
+// The answer for a box made slim: { name of the square: slim square }, one for every square of `keys`, an empty one
+// where no road lies.
+function slimBlock(reply, keys, day) {
+    const parts = shareOut(reply, keys), out = {};
+    keys.forEach(k => { out[k] = slim({ elements: parts[k] }, k, day); });
+    return out;
+}
+// The same, a square at a time, for the head unit: an answer for nine squares is ten million letters, and working
+// through all of it in one go would hold the picture up. The answer is shared out when the first square is taken,
+// and each square is made slim when it is: `take(name)` gives the slim square once, then null.
+function blockTiles(reply, keys, day) {
+    if (!reply || typeof reply !== 'object' || !Array.isArray(reply.elements)) throw new Error('not a map answer');
+    let parts = null;
+    return { keys: keys, take(key) {
+        if (!parts) parts = shareOut(reply, keys);
+        const mine = parts[key];
+        if (!mine) return null;
+        delete parts[key];
+        return slim({ elements: mine }, key, day);
+    } };
+}
+
+/* ---------- car parks (from 0.9.8) ---------- */
+// The map also has car parks: the outline of each, and the aisles driven in it. They are a layer of their own, asked
+// for and kept apart from the roads, and only for the squares near the car: for a wide area they would be half as
+// much again as the roads. Single spaces, driveways and parking along a street are not asked for.
+const PARKS = ['', 'surface', 'multi-storey', 'underground', 'rooftop', 'carports', 'garage_boxes', 'sheds'];   // '': the map does not say
+const ROADSIDE = { street_side: 1, lane: 1, on_kerb: 1, half_on_kerb: 1, shoulder: 1, on_street: 1 };           // along a street: no car park
+const ACCESS = ['', 'yes', 'customers', 'private', 'permit', 'permissive', 'no', 'residents', 'employees', 'destination', 'delivery'];
+const PSCALE = 1e5;     // their places are kept as whole hundred-thousandths of a degree (about a metre): a sketch, in less room
+const LOT_MOST = 400;   // corners one outline may have; a longer one is not kept
+function lotQuery(key) {
     const b = boxOf(key).join(',');
-    return '[out:json][timeout:25];(way["highway"~"^(' + ROADS.join('|') + ')$"](' + b + ');node["highway"~"^(' + HIGHWAY_KEYS.join('|') + ')$"](' + b + ');node["railway"="level_crossing"](' + b + '););out tags geom qt;';
+    return '[out:json][timeout:25];(way["amenity"="parking"](' + b + ');relation["amenity"="parking"](' + b + ');way["highway"="service"]["service"="parking_aisle"](' + b + '););out tags geom qt;';
+}
+// A line of the answer as it is kept: the first place whole, every further one as its step from the one before. An
+// outline (`closed`) must come back to where it began, and is kept without that last place. Null where it is no line.
+function packed(geometry, closed) {
+    if (!Array.isArray(geometry)) return null;
+    const flat = [];
+    geometry.forEach(g => {
+        if (!g || typeof g.lat !== 'number' || typeof g.lon !== 'number' || Math.abs(g.lat) > 90 || Math.abs(g.lon) > 180) return;
+        const a = Math.round(g.lat * PSCALE), b = Math.round(g.lon * PSCALE), n = flat.length;
+        if (!n || flat[n - 2] !== a || flat[n - 1] !== b) flat.push(a, b);
+    });
+    if (closed) {
+        const n = flat.length;
+        if (n < 8 || flat[0] !== flat[n - 2] || flat[1] !== flat[n - 1]) return null;
+        flat.length = n - 2;
+    }
+    if (flat.length < (closed ? 6 : 4) || flat.length > LOT_MOST * 2) return null;
+    const p = [flat[0], flat[1]];
+    for (let i = 2; i < flat.length; i += 2) p.push(flat[i] - flat[i - 2], flat[i + 1] - flat[i - 1]);
+    return p;
+}
+// The server's answer to lotQuery(), made slim: what is kept on the head unit. Throws on anything that is not such
+// an answer. A car park mapped as several outlines (a relation) is kept as each outer outline that is whole.
+function lotSlim(reply, key, day) {
+    if (!reply || typeof reply !== 'object' || !Array.isArray(reply.elements)) throw new Error('not a map answer');
+    const lots = [], aisles = [];
+    reply.elements.forEach(e => {
+        if (!e || typeof e !== 'object' || !e.tags || typeof e.tags !== 'object') return;
+        const t = e.tags;
+        if (t.amenity === 'parking') {
+            if (ROADSIDE[t.parking]) return;
+            const rings = e.type === 'way' ? [e.geometry] : e.type === 'relation' && Array.isArray(e.members) ? e.members.filter(m => m && m.type === 'way' && m.role !== 'inner').map(m => m.geometry) : [];
+            rings.forEach(g => {
+                const p = packed(g, true);
+                if (!p) return;
+                const lot = { p: p }, kind = PARKS.indexOf(t.parking), access = ACCESS.indexOf(t.access), spaces = whole(t.capacity, 1, 99) || (typeof t.capacity === 'string' && /^\d{3,5}$/.test(t.capacity) ? Number(t.capacity) : 0);
+                if (kind > 0) lot.k = kind;
+                if (access > 0) lot.a = access;
+                if (spaces) lot.c = spaces;
+                if (t.fee === 'yes' || t.fee === 'no') lot.f = t.fee === 'yes' ? 1 : 2;
+                lots.push(lot);
+            });
+        } else if (e.type === 'way' && t.highway === 'service' && t.service === 'parking_aisle') {
+            const p = packed(e.geometry, false);
+            if (!p) return;
+            const aisle = { p: p }, one = onewayOf(t);
+            if (one) aisle.o = one;
+            aisles.push(aisle);
+        }
+    });
+    return { v: 1, key: key, day: day, lots: lots, aisles: aisles };
+}
+// A slim square of car parks as the app uses it: every outline and aisle as [longitude, latitude] in degrees.
+// Null for anything that is not one.
+function lotOpen(tile) {
+    if (!tile || tile.v !== 1 || !Array.isArray(tile.lots) || !Array.isArray(tile.aisles)) return null;
+    const line = p => {
+        if (!Array.isArray(p) || p.length < 4 || p.length % 2) return null;
+        const pts = [];
+        let lat = 0, lon = 0;
+        for (let i = 0; i < p.length; i += 2) {
+            lat = i ? lat + p[i] : p[0]; lon = i ? lon + p[i + 1] : p[1];
+            pts.push([lon / PSCALE, lat / PSCALE]);
+        }
+        return pts;
+    };
+    const lots = [], aisles = [];
+    tile.lots.forEach(l => { const pts = l && line(l.p); if (pts && pts.length >= 3) lots.push({ kind: PARKS[l.k] || '', access: ACCESS[l.a] || '', spaces: l.c || 0, fee: l.f === 1 ? 'yes' : l.f === 2 ? 'no' : '', pts: pts }); });
+    tile.aisles.forEach(a => { const pts = a && line(a.p); if (pts) aisles.push({ one: a.o || 0, pts: pts }); });
+    return { key: tile.key, day: tile.day, lots: lots, aisles: aisles };
 }
 
 function whole(v, low, high) { const n = typeof v === 'string' && /^\d{1,2}$/.test(v.trim()) ? Number(v) : typeof v === 'number' ? v : NaN; return n >= low && n <= high && Math.round(n) === n ? n : 0; }
@@ -183,4 +348,5 @@ function layoutFor(way, forward) {
     }
     return { n: mine.n || 1, against: against, middle: Math.min(middle, 2), guess: !mine.n, how: mine.how, oneway: false };
 }
-module.exports = { TILE, ROADS, CONTROLS, keyOf, isKey, boxOf, around, query, slim, open, lanesFor, layoutFor, arrowsOf, onewayOf };
+module.exports = { TILE, ROADS, CONTROLS, BLOCK, PARKS, keyOf, isKey, boxOf, around, query, queryBox, blockOf, boxOfKeys, within, shareOut, slimBlock, blockTiles, slim, open, lanesFor, layoutFor, arrowsOf, onewayOf,
+    lotQuery, lotSlim, lotOpen };

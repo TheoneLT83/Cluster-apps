@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.9.6 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.8 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The drive view: the scene page as a calm picture of the road, drawn from what steady.js remembers
 // instead of from one moment's messages. A plain road that fades into the distance, vehicles as
@@ -10,6 +10,7 @@
 const { pathAt, slopeAt } = require('./road_steady.js');
 const base = require('./road_scene.js');
 const mesh = require('./road_mesh.js');
+const lotsOf = require('./road_lots.js');
 
 const W = 1600, H = 520, TOP = 30;   // the display covers the top 30 px
 const FAR = 115, BEHIND = -13;       // metres of road drawn ahead of and behind the car's zero point
@@ -727,6 +728,56 @@ function drawLeadTag(cv, m, view) {
     pill(cv, dist + (feet ? ' ft' : ' m') + (braking ? '  ' + braking : ''), top[0], top[1], 19, lead.brake ? P.amber : P.text);
 }
 
+/* ---------- the car park (from 0.9.8) ---------- */
+// The car park the car is in, from the downloaded map (lots.js): its outline as lighter ground with a pale edge, its
+// aisles as road. It is placed by the car's own position, which is good to a few metres: a sketch of the place and of
+// where its aisles run, not a measurement. Nothing of it is seen by the camera.
+const LOT_FAR = 78, LOT_BANDS = [[BEHIND, 10], [10, 26], [26, 46], [46, LOT_FAR]];
+// A shape with straight sides and no dents, cut off at a distance ahead: what lies beyond it, or what lies nearer.
+function cutAt(poly, x, beyond) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length], ina = beyond ? a[0] >= x : a[0] <= x, inb = beyond ? b[0] >= x : b[0] <= x;
+        if (ina) out.push(a);
+        if (ina !== inb) out.push([x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])]);
+    }
+    return out;
+}
+// Such a shape on the ground. The drawing surface fills four-cornered shapes: three corners are one with a corner twice.
+function ground(cv, poly, colour) {
+    const px = poly.map(p => project(p[0], p[1], 0));
+    if (px.length < 3 || px.some(p => !p)) return;
+    for (let i = 1; i + 1 < px.length; i += 2) quad(cv, [px[0], px[i], px[i + 1], px[Math.min(i + 2, px.length - 1)]], colour);
+}
+// A strip on the ground along a line, `wide` metres across, in pieces short enough to fade with the distance.
+function strip(cv, pts, wide, colour) {
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 0.05) continue;
+        const nx = -dy / len * wide / 2, ny = dx / len * wide / 2, n = Math.min(40, Math.max(1, Math.ceil(len / 7)));
+        for (let j = 0; j < n; j++) {
+            const p = [a[0] + dx * j / n, a[1] + dy * j / n], q = [a[0] + dx * (j + 1) / n, a[1] + dy * (j + 1) / n], mid = (p[0] + q[0]) / 2;
+            if (mid < BEHIND || mid > LOT_FAR) continue;
+            const c = [project(p[0] + nx, p[1] + ny, 0), project(q[0] + nx, q[1] + ny, 0), project(q[0] - nx, q[1] - ny, 0), project(p[0] - nx, p[1] - ny, 0)];
+            if (!c.some(v => !v)) quad(cv, c, colour(mid));
+        }
+    }
+}
+function drawLot(cv, lot) {
+    if (!lot || !lot.on || !Array.isArray(lot.lots)) return;
+    const tone = (hex, x) => mix(hex, P.haze, haze(Math.max(0, x)));
+    lot.lots.forEach(l => {
+        const base = mix(P.ground, P.verge, l.mine ? 1 : 0.55);
+        l.tris.forEach(t => {
+            const tri = [l.pts[t[0]], l.pts[t[1]], l.pts[t[2]]], xs = tri.map(p => p[0]);
+            if (Math.max.apply(null, xs) < BEHIND || Math.min.apply(null, xs) > LOT_FAR) return;
+            LOT_BANDS.forEach(b => { const part = cutAt(cutAt(tri, b[0], true), b[1], false); if (part.length >= 3) ground(cv, part, tone(base, (b[0] + b[1]) / 2)); });
+        });
+    });
+    lot.aisles.forEach(a => strip(cv, a.pts, lotsOf.AISLE_WIDE, x => tone(P.road, x)));
+    lot.lots.forEach(l => strip(cv, l.pts.concat([l.pts[0]]), 0.3, x => tone(l.mine ? P.kerb : P.pole, x)));
+}
+
 // The whole drive view. `m` is what scene.build() returned, `view` what Steady.update() made of it.
 // `smooth`: rounded, smoothly shaded models, for the head unit's own renderer; without it the light,
 // flat-sided ones, which the head unit can also draw by itself.
@@ -736,7 +787,8 @@ function drawDrive(cv, m, view, now, smooth) {
     depth = clamp(view.depth || FAR, FAR, FAR_MOST);
     sight = m.sky && m.sky.reach ? clamp(m.sky.reach, 30, depth) : m.sky && m.sky.kind === 'fog' ? 70 : depth;
     drawSky(cv);
-    // from the downloaded map: the side roads first, under the road itself
+    // from the downloaded map: the car park the car is in, under everything; then the side roads, under the road itself
+    drawLot(cv, m.lot);
     const mapped = view.things || [];
     mapped.filter(t => t.kind === 'road').forEach(t => drawSideRoad(cv, road, t));
     drawVerges(cv, road);
@@ -769,7 +821,9 @@ function drawDrive(cv, m, view, now, smooth) {
     if (m.parking && m.parking.nearest) base.drawParking(cv, m.parking);
     drawHud(cv, m, view);
     if (!m.live) pill(cv, 'No camera data yet: lanes and cars show while driving', CAM.cx, 250, 20, P.dim);
+    // in a car park of the downloaded map: what the map says of it, above the picture's middle where nothing else is drawn
+    else if (m.lot && m.lot.on) pill(cv, (lotsOf.words(m.lot.inside) || 'Car park') + ' (from the map)', CAM.cx, 62, 19, P.text);
     // the map only (a setting), and no road of the downloaded map here: the picture says why it has no road
     else if (view.laid && view.laid.none) pill(cv, 'Map only: ' + view.laid.why, CAM.cx, 150, 19, P.dim);
 }
-module.exports = { drawDrive, project, mix, haze, ring, pace, pacing, CAM, P, FAR, BEHIND, MARKS, EGO_NOSE, SHADES, PACE };
+module.exports = { drawDrive, drawLot, cutAt, project, mix, haze, ring, pace, pacing, CAM, P, FAR, BEHIND, MARKS, EGO_NOSE, SHADES, PACE };

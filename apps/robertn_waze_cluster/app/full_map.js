@@ -41,17 +41,55 @@ const LINE = { y: 9, h: 5, gap: 236, end: 322 };
 /* The shade under the page on the right (a layer of its own under it): it follows what the page draws, whatever page
  * it is - dark over the page's text, art and bars and FULL px round them, fading out over FADE px more (outlineShade).
  * Worked out on a grid of CELL px from the page's own pixels each time they change. */
-const WIDGET_SHADE_RECT = { x: 1124, y: 40, w: 656, h: 640 };
+// down to the gear's window (GEAR_WIN), not into it
+const WIDGET_SHADE_RECT = { x: 1124, y: 40, w: 656, h: 616 };
 const WIDGET_GLOW = { cell: 8, grow: 3, radius: 8, lo: 0.015, hi: 0.3, peak: 180, alpha: 40 };
 /* The shade under the speed, the widgets' way (outlineShade): round the number and its unit (SPEED_DARK, the panel's
  * px: the widest number, 0-299), smooth on every side, in a layer of its own drawn once. */
+// the cruise control, the limiter and the steering wheel symbol, above the speed (assist_state.js)
+const ASSIST_RECT = { x: 368, y: 262, w: 340, h: 64 };
 const SPEED_SHADE_RECT = { x: 232, y: 232, w: 520, h: 336 };
 const SPEED_DARK = { x: 392, y: 366, w: 200, h: 68 };
 const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 5, hi: 0.35 });
 const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
 /* The black round the badge's cover: LOGO_RECT, black inside LOGO_CORE (its px) and fading out over LOGO_FADE px
  * (the badge measured from the owner's photo of an M60i, 2026-12-02). */
-const LOGO_RECT = { x: 740, y: 0, w: 440, h: 132 }, LOGO_CORE = { x: 28, y: 0, w: 384, h: 100, r: 24 }, LOGO_FADE = 28;
+// black from the cluster's top (the sensor) down to the map's top edge (MAP_HOST), never over the map
+const LOGO_RECT = { x: 740, y: 0, w: 440, h: 112 }, LOGO_CORE = { x: 16, y: 0, w: 408, h: 96, r: 20 }, LOGO_FADE = 16;
+/* The smallest box holding every pixel that differs between RGBA images a and b (w x h), or null: the same. */
+function changedBox(a, b, w, h) {
+    const A = new Uint32Array(a.buffer, a.byteOffset, w * h), B = new Uint32Array(b.buffer, b.byteOffset, w * h);
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let y = 0; y < h; y++) {
+        const row = y * w;
+        let first = -1;
+        for (let x = 0; x < w; x++) if (A[row + x] !== B[row + x]) { first = x; break; }
+        if (first < 0) continue;
+        let last = first;
+        for (let x = w - 1; x > first; x--) if (A[row + x] !== B[row + x]) { last = x; break; }
+        if (y < y0) y0 = y;
+        y1 = y;
+        if (first < x0) x0 = first;
+        if (last > x1) x1 = last;
+    }
+    return y1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+/* The rows of box out of an RGBA image w wide, packed. */
+function boxPixels(px, w, box) {
+    const out = Buffer.allocUnsafe(box.w * box.h * 4);
+    for (let y = 0; y < box.h; y++) px.copy(out, y * box.w * 4, ((box.y + y) * w + box.x) * 4, ((box.y + y) * w + box.x + box.w) * 4);
+    return out;
+}
+/* Where no layer of ours may be: BMW's gear window (the D and its gear, bottom right; x 1380-1460, y 656-720 on the
+ * owner's and others' clusters). A layer of any app over it, even a clear one, makes the cluster black out a box of
+ * its own beside it (the "black box") and cuts the gear. Every layer's rect is checked (clearOf) before it is made:
+ * one over it is not made, and logged once. */
+const KEEP_OUT = [{ name: 'gear window', x: 1380, y: 656, w: 80, h: 64 }];
+const GEAR_WIN = KEEP_OUT[0];
+/* The keep-out zone rect r overlaps, or null. */
+function keepOutOf(r) {
+    return KEEP_OUT.find((k) => r.x < k.x + k.w && r.x + r.w > k.x && r.y < k.y + k.h && r.y + r.h > k.y) || null;
+}
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
@@ -115,14 +153,18 @@ const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360,
 // over BMW's eDrive logo, the oval's corners clear of the dials' numbers (the left 100, the right 40), down to the speed limit sign
 // (the owner's photos, 2026-12-01); the page's shade starts at SHADE_TOP, under the right dial's numbers
 // the left edge clear of the left dial's numbers, the right one on the rev dial's inner rim under eDRIVE (2026-12-04); the
-// source cropped as much, so the map keeps its scale
-const MAP_HOST = { x: 184, y: 68, w: 1532, h: 556 }, MAP_SRC = { src_x: 18, src_y: 46, src_w: 1064, src_h: 388 };
+// source cropped as much, so the map keeps its scale. On the owner's blue line (grid photo, 2026-12-04 17:36): from the
+// left dial's 60 to the rev dial's 0, from under the dials' top numbers down to the info bar; Waze's whole width, its
+// middle rows cropped to the host's shape
+// (the owner's line, 2026-12-04 18:05: the map's edge on it at the sides, so the dials' numbers stay clear; top y 104,
+// bottom y 616)
+const MAP_HOST = { x: 189, y: 104, w: 1549, h: 512 }, MAP_SRC = { src_x: 0, src_y: 60, src_w: 1088, src_h: 360 };
 /* Turn View's or Side view's camera (main.js, want.cam): in the map's place, its shape and size (Side view's copy is
  * the hosted video; Turn View draws into the host's rect, its slot file 'turnview'), the speed kept, the page gone
  * meanwhile; back as before when the camera goes. CAM_SRC: Side view's picture (1088x372 of it seen) cropped to the
  * map's shape. */
-const CAM_SRC = { src_x: 38, src_y: 0, src_w: 1012, src_h: 372 };
-const MAP_FEATHER = 64, SHADE_TOP = 140;
+const CAM_SRC = { src_x: 38, src_y: 18, src_w: 1012, src_h: 336 };
+const MAP_FEATHER = 40, SHADE_TOP = 140;
 /* The cluster's map slot (target `map`, 1088 x 480) kept black under the hosted map, so BMW's own map stays parked
  * behind it instead of showing round Waze's faded edges (an effect layer: nothing uploaded). */
 const COVER = { x: 0, y: 0, w: 1088, h: 480 };
@@ -133,14 +175,19 @@ void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }`;
 // tight (more map by Power %); bites on the owner's red line (photo, 2026-12-04): stepped round BMW's speed limit
 // signs (the speedometer's km/h, over the signs, two steps down to the info bar), round at the rev dial's eDRIVE;
 // the map fades in from the bites over BITE_FEATHER px (cluster-render 0.9.4)
-const BITE_FEATHER = 28;
-const MAP_SHAPE = { radius: 700, radius_y: 278, radius_right: 740, radius_right_y: 278, radius_bottom: 280, radius_bottom_y: 250,
-    bite_feather: BITE_FEATHER, bite_radius: 12,
-    bite_x: 481, bite_y: 520, bite_w: 149, bite_h: 200,
-    bite2_x: 360, bite2_y: 583, bite2_w: 125, bite2_h: 140, bite2_radius: 24,
-    bite3_x: 626, bite3_y: 553, bite3_w: 51, bite3_h: 170,
-    bite4_x: 673, bite4_y: 605, bite4_w: 60, bite4_h: 120,
-    bite5_x: 1600, bite5_y: 290, bite5_w: 200, bite5_h: 62, bite5_radius: 31 };
+const BITE_FEATHER = 24;
+// The map's edge on the owner's line (grid photos, 2026-12-04 18:05 and 18:15), faded inward, clear of the dials'
+// numbers. The top left corner is a wide ellipse, close to the owner's straight line past the speedometer's 100 and 140
+// (from x 233, y 268 to x 423, y 135; within about 14 px).
+const MAP_SHAPE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_y: 256, radius_bottom: 230, radius_bottom_y: 256,
+    bite_feather: BITE_FEATHER, bite_radius: 10,
+    // stepped round BMW's speed limit signs: the edge at y 528 over x 495-589, at y 554 to x 671
+    bite_x: 495, bite_y: 528, bite_w: 94, bite_h: 220,
+    bite2_x: 495, bite2_y: 554, bite2_w: 176, bite2_h: 200,
+    // the bottom left at y 572, clear of the speedometer's 20 and 0
+    bite3_x: 150, bite3_y: 572, bite3_w: 345, bite3_h: 100,
+    // the dent round the rev dial's eDRIVE and its 0
+    bite4_x: 1660, bite4_y: 298, bite4_w: 200, bite4_h: 38, bite4_radius: 14 };
 /* waze-on-cluster's settings that send a hosted map with less upload (its README, "Experimental"): asked of its patchd
  * (it owns features.conf) when the fullscreen map turns on, main.js. */
 const MAP_FEATURES = { always_packed: 1, hosted_vpp_scale: 1 };
@@ -314,6 +361,43 @@ function speedLine(cv) {
     rows(edge, 1);
     rows(col, 0);
 }
+/* The speed's line and unit alone, drawn once a unit: the number over them is text the renderer draws (speedFonts). */
+function drawSpeedBase(cv, s) {
+    speedLine(cv);
+    outlined(cv, s.unit || 'km/h', NUM_RIGHT + UNIT_DX, BASE - UNIT_UP, UNIT_SIZE, COL.white, { font: 'bold' });
+}
+/* The speed's number as text layers of the renderer (cluster-render PROTOCOL.md "Text"): its digits sent once as two
+ * fonts, the fill and its dark outline (outlined()'s), then a change of the number is a message of a few bytes the GPU
+ * draws, in place of a new SPEED_RECT picture (150 KB) up to SPEED_HZ a second. Each glyph a cell as high as SPEED_RECT,
+ * its ink SPEED_PAD in; drawn SPEED_PAD further left (left -2 pads), so the line ends at NUM_RIGHT as drawSpeed()'s and
+ * the outline is not cut at the layer's right edge (its rect SPEED_PAD wider). */
+const SPEED_CHARS = '0123456789-', SPEED_PAD = 4;
+const SPEED_OUTLINE = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]];
+function speedFonts() {
+    const opt = face('0', { font: 'num', literal: true }), H = SPEED_RECT.h, probe = new Canvas(1, 1);
+    const cells = Array.from(SPEED_CHARS).map((ch) => {
+        const adv = probe.textWidth(ch, NUM_SIZE, opt);
+        return { ch, adv, w: Math.ceil(adv) + 2 * SPEED_PAD };
+    });
+    const W = cells.reduce((n, c) => n + c.w, 0), cv = new Canvas(W, H).clear([0, 0, 0, 0]);
+    let x = 0;
+    cells.forEach((c) => { c.x = x; cv.text(c.ch, x + SPEED_PAD, BASE, NUM_SIZE, [255, 255, 255, 255], opt); x += c.w; });
+    const fill = Buffer.alloc(W * H), outline = Buffer.alloc(W * H);
+    for (let i = 0; i < W * H; i++) fill[i] = cv.d[i * 4 + 3];
+    cells.forEach((c) => {
+        for (let y = 0; y < H; y++) for (let px = c.x; px < c.x + c.w; px++) {
+            let m = 0;
+            SPEED_OUTLINE.forEach(([dx, dy]) => {
+                const sx = px - dx, sy = y - dy;
+                if (sx >= c.x && sx < c.x + c.w && sy >= 0 && sy < H) m = Math.max(m, fill[sy * W + sx]);
+            });
+            outline[y * W + px] = m;
+        }
+    });
+    const glyphs = cells.map((c) => c.ch.codePointAt(0) + ':' + [c.x, 0, c.w, H, -2 * SPEED_PAD, 0, Math.round(c.adv)].join(',')).join(' ');
+    const font = (pixels) => ({ target: 'panel', w: W, h: H, pixels, line: H, glyphs });
+    return { fill: font(fill), outline: font(outline) };
+}
 /* The speed under BMW's line: the number right-aligned at NUM_RIGHT, the unit after it. */
 function drawSpeed(cv, s) {
     speedLine(cv);
@@ -321,6 +405,82 @@ function drawSpeed(cv, s) {
     // bold, as BMW's own number
     outlined(cv, txt, NUM_RIGHT, BASE, NUM_SIZE, COL.white, { font: 'num', align: 'right' });
     outlined(cv, s.unit || 'km/h', NUM_RIGHT + UNIT_DX, BASE - UNIT_UP, UNIT_SIZE, COL.white, { font: 'bold' });
+}
+/* The steering wheel symbol at x: a ring with its spokes, green while it steers. */
+/* The assistance's symbols as BMW's cluster draws them above the speed (photos of the owner's cluster, 2026-12-04):
+ * green while it acts, grey on standby or while the accelerator overrides it, red for a warning. */
+const ASSIST_COL = { green: [118, 214, 38, 255], grey: [150, 156, 162, 255], red: [239, 68, 68, 255], road: [60, 66, 74, 200], slot: [96, 104, 112, 120] };
+/* BMW's cruise control symbol: a speedometer's arc with its needle (cx, cy its centre), and for the cruise control
+ * (wedge) the slanted bar before it. */
+function drawGauge(cv, cx, cy, col, wedge) {
+    if (wedge) cv.convex([[cx - 40, cy + 6], [cx - 31, cy - 6], [cx - 17, cy - 6], [cx - 22, cy + 6]], wedge);
+    cv.arc(cx, cy, 11, 15, -110, 110, col, { round: true });
+    cv.line(cx, cy, cx + 9, cy - 9, 3.5, col);
+    cv.circle(cx, cy, 3, col);
+}
+/* BMW's steering wheel: the rim, the spokes left, right and down, and the hub; filled in green while it steers. */
+function drawWheel(cv, cx, cy, col, active) {
+    if (active) cv.circle(cx, cy, 16, [col[0], col[1], col[2], 70]);
+    cv.arc(cx, cy, 13, 18, 0, 360, col);
+    cv.convex([[cx - 14, cy - 2], [cx + 14, cy - 2], [cx + 7, cy + 5], [cx - 7, cy + 5]], col);
+    cv.convex([[cx - 4, cy + 3], [cx + 4, cy + 3], [cx + 3, cy + 15], [cx - 3, cy + 15]], col);
+    cv.circle(cx, cy + 1, 5, col);
+}
+/* The distance kept to the car in front (1-4), as BMW's bars: a road narrowing into the distance, its bars from the
+ * nearest (bottom, widest) out, the ones not set as empty slots. x, y: the road's bottom left; w its bottom width. */
+function drawDistance(cv, x, y, w, h, n, col) {
+    const top = w * 0.45, at = (f) => { const ww = w - (w - top) * f; return [x + (w - ww) / 2, ww]; };
+    const [tx, tw] = at(1);
+    cv.convex([[x, y], [x + w, y], [tx + tw, y - h], [tx, y - h]], ASSIST_COL.road);
+    for (let i = 0; i < 4; i++) {
+        const f0 = 0.06 + i * 0.235, f1 = f0 + 0.16, [x0, w0] = at(f0), [x1, w1] = at(f1);
+        const p = [[x0 + 3, y - h * f0], [x0 + w0 - 3, y - h * f0], [x1 + w1 - 3, y - h * f1], [x1 + 3, y - h * f1]];
+        cv.convex(p, i < n ? col : ASSIST_COL.slot);
+    }
+}
+/* What BMW shows of the assistance (assist_state.js state()), where BMW shows it: the cruise control's symbol, or the
+ * limiter's with LIM; its set speed; the distance bars; the steering wheel. */
+function drawAssist(cv, a) {
+    const cy = 36;
+    let x = 4;
+    if (a.cruise || a.limiter) {
+        const lim = !a.cruise, on = lim ? a.limiter === 'active' : a.active, col = on ? ASSIST_COL.green : ASSIST_COL.grey;
+        drawGauge(cv, x + 58, cy + 4, col, lim ? null : col);
+        x += 78;
+        if (lim) { outlined(cv, 'LIM', x, cy + 12, 22, col, { font: 'bold' }); x += 50; }
+        if (isNum(a.speed)) { outlined(cv, String(a.speed), x, cy + 12, 24, col, { font: 'bold' }); x += 14 * String(a.speed).length + 12; }
+    }
+    if (a.distance) {
+        const col = a.distanceColour === 'green' ? ASSIST_COL.green : a.distanceColour === 'red' ? ASSIST_COL.red : ASSIST_COL.grey;
+        drawDistance(cv, x, 58, 50, 50, Math.min(4, a.distance), col);
+        x += 62;
+    }
+    if (a.wheel) {
+        const col = a.wheel === 'green' ? ASSIST_COL.green : a.wheel === 'warning' ? ASSIST_COL.red : ASSIST_COL.grey;
+        drawWheel(cv, Math.min(x + 20, ASSIST_RECT.w - 22), cy, col, a.wheel === 'green');
+    }
+}
+/* The developer grid (setting fullGrid): a pixel grid over the whole panel, to mark the map's outline:
+ * a line every 40 px, a brighter one and its number every 120 px, the host's rect in cyan, each bite in orange with its number. */
+// drawn at half size and shown twice as large: the renderer's 16 MB of pixel memory holds no full-panel image beside the rest
+// down to the gear's window (GEAR_WIN): the bottom row has nothing of the map's outline
+const GRID_RECT = { x: 0, y: 0, w: 1920, h: 648, iw: 960, ih: 324 };
+function drawGrid(cv) {
+    // in panel pixels, drawn at half size
+    const H = 0.5, rect = (x, y, w, h, c) => cv.fillRect(Math.round(x * H), Math.round(y * H), Math.max(1, Math.round(w * H)), Math.max(1, Math.round(h * H)), c);
+    for (let x = 0; x < 1920; x += 40) rect(x, 0, x % 120 ? 2 : 4, 720, x % 120 ? [255, 255, 255, 80] : [255, 255, 0, 190]);
+    for (let y = 0; y < 720; y += 40) rect(0, y, 1920, y % 120 ? 2 : 4, y % 120 ? [255, 255, 255, 80] : [255, 255, 0, 190]);
+    for (let x = 120; x < 1920; x += 120) for (let y = 120; y < 720; y += 240) outlined(cv, String(x), (x + 4) * H, (y + 26) * H, 11, '#ffff60', { font: 'bold' });
+    for (let y = 120; y < 720; y += 120) for (let x = 0; x < 1920; x += 480) outlined(cv, 'y' + y, (x + 4) * H, (y - 6) * H, 11, '#60ffff', { font: 'bold' });
+    const box = (r, c) => { rect(r.x, r.y, r.w, 4, c); rect(r.x, r.y + r.h - 4, r.w, 4, c); rect(r.x, r.y, 4, r.h, c); rect(r.x + r.w - 4, r.y, 4, r.h, c); };
+    box(MAP_HOST, [0, 230, 255, 230]);
+    for (let n = 1; n <= 6; n++) {
+        const p = n === 1 ? 'bite_' : 'bite' + n + '_';
+        if (!MAP_SHAPE[p + 'w']) continue;
+        const r = { x: MAP_SHAPE[p + 'x'], y: MAP_SHAPE[p + 'y'], w: MAP_SHAPE[p + 'w'], h: MAP_SHAPE[p + 'h'] };
+        box(r, [255, 120, 0, 240]);
+        outlined(cv, String(n), (r.x + 8) * H, (r.y + 30) * H, 13, '#ff8a00', { font: 'bold' });
+    }
 }
 /* Black inside LOGO_CORE, fading out round it over LOGO_FADE px. */
 function drawLogoCover(cv) {
@@ -445,22 +605,29 @@ function drawTyres(cv, t, alert) {
     outlined(cv, 'Press BC to dismiss', mx, 398, 17, COL.grey, { font: 'label', align: 'center' });
 }
 
-/* Trip & powertrain: two columns of readings under a header (Cluster+'s Trip & Powertrain). */
+/* Trip & powertrain: two narrow columns of readings, three rows down, under a header (Cluster+'s Trip & Powertrain; three
+ * columns ran the average into the range, 2026-12-04). */
 function drawTrip(cv, p) {
-    const mx = 194, lx = 48, rx = 340, f = p.fuel || {};
+    const mx = 194, lx = 82, rx = 306, f = p.fuel || {};
     outlined(cv, 'TRIP & POWERTRAIN', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
     cv.fillRect(lx, 134, rx - lx, 2, COL.divider);
     const cell = (label, text, x, y, align, col) => {
         outlined(cv, label, x, y, 15, COL.tag, { font: 'bold', align });
         outlined(cv, text, x, y + 30, 28, col || COL.white, { font: 'num', align });
     };
-    // the temperatures over the fuel: oil, coolant, gearbox; the average, the range, a hybrid's electric range
+    // an electric car (vehicle_kind.js): no engine, gearbox oil or fuel; its range and charge
+    if (p.kind === 'bev') {
+        cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', lx, 164, 'left', COL.cyan);
+        cell('CHARGE', isNum(p.soc) ? Math.round(p.soc) + '%' : '--%', rx, 164, 'right');
+        return;
+    }
+    // oil and coolant; the gearbox and the average; the range and a hybrid's electric range
     cell('OIL', deg(p.oil), lx, 164, 'left', !isNum(p.oil) ? COL.white : p.oil < OIL_COLD ? COL.icy : p.oil >= OIL_HOT ? COL.amber : COL.white);
-    cell('COOLANT', deg(p.coolant), mx, 164, 'center', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white);
-    cell('GEARBOX', deg(p.gearbox), rx, 164, 'right', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white);
-    cell('AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', lx, 226, 'left');
-    cell('RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', p.hybrid ? mx : rx, 226, p.hybrid ? 'center' : 'right');
-    if (p.hybrid) cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 226, 'right', COL.cyan);
+    cell('COOLANT', deg(p.coolant), rx, 164, 'right', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white);
+    cell('GEARBOX', deg(p.gearbox), lx, 226, 'left', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white);
+    cell('AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', rx, 226, 'right');
+    cell('RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', lx, 288, 'left');
+    if (p.hybrid) cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 288, 'right', COL.cyan);
 }
 
 /* Power & torque: the two empty crescents (their fill and the drive's most on the renderer: FullMap._arc), each
@@ -536,22 +703,40 @@ class FullMap {
         let l = this.layers[name];
         if (l && l.key === key) return l;
         if (!l) {
+            if (!this._clearOf(name, rect)) return { key, now: null };
             const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: z === undefined ? 10 : z,
-                x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.w, ih: rect.h, fps: 25, sampling: 'nearest' });
+                x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.iw || rect.w, ih: rect.ih || rect.h, fps: 25, sampling: 'nearest' });
             l = this.layers[name] = { ref, key: null };
         }
         l.key = key;
-        // the layer's own canvas, drawn on again (the renderer's client copies what it is given)
-        if (!l.cv || l.cv.w !== rect.w || l.cv.h !== rect.h) l.cv = new Canvas(rect.w, rect.h);
-        const cv = l.cv.clear([0, 0, 0, 0]);
+        // two canvases taken in turn: the one drawn now, and the last one to tell what changed (the renderer's client
+        // copies what it is given)
+        const iw = rect.iw || rect.w, ih = rect.ih || rect.h;
+        if (!l.cvs || l.cvs[0].w !== iw || l.cvs[0].h !== ih) { l.cvs = [new Canvas(iw, ih), new Canvas(iw, ih)]; l.px = null; }
+        l.turn = l.turn ? 0 : 1;
+        const cv = l.cvs[l.turn].clear([0, 0, 0, 0]);
         draw(cv);
-        this.cr.pixels(l.ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
-        count('full.' + name, cv.d.length);
+        const px = Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length), box = l.px ? changedBox(l.px, px, iw, ih) : 'all';
+        l.px = px;
+        if (!box) return l;
+        // only the box that changed (a digit, the song's time) goes to the renderer, unless it is most of the layer
+        const whole = box === 'all' || box.w * box.h * 2 > iw * ih || !this.cr.pixels(l.ref, [box], boxPixels(px, iw, box));
+        if (whole) this.cr.pixels(l.ref, null, px);
+        count('full.' + name, whole ? px.length : box.w * box.h * 4);
         return l;
     }
 
     /* A layer drawn at most hz a second: the last asked for when its turn comes; at once while it has none yet or its
      * part `now` of the key (the page) changed. */
+    /* Whether rect keeps out of the keep-out zones (KEEP_OUT); a layer over one is logged once and not made. */
+    _clearOf(name, rect) {
+        const k = keepOutOf(rect);
+        if (!k) return true;
+        this.refused = this.refused || {};
+        if (!this.refused[name]) { this.refused[name] = true; this.log.warn(`fullscreen map: ${name} not shown: it would be over BMW's ${k.name} (black box)`); }
+        return false;
+    }
+
     _paced(name, hz, rect, key, now, draw, z) {
         const l = this.layers[name];
         if (l && l.key === key) return;
@@ -581,6 +766,26 @@ class FullMap {
         });
     }
 
+    /* The speed as text the renderer draws (speedFonts): its line and unit a picture drawn once a unit, the number two text
+     * layers over it, the outline under the fill; each change of the number a message of a few bytes. */
+    _speedText(w) {
+        this._drop('speed');
+        this._layer('speedbase', SPEED_RECT, String(w.unit), (cv) => drawSpeedBase(cv, w), 10);
+        if (!this.speedFont) {
+            const f = speedFonts();
+            this.speedFont = { outline: this.cr.font(f.outline), fill: this.cr.font(f.fill) };
+            count('full.speedfont', 2 * f.fill.pixels.length);
+        }
+        const txt = isNum(w.speed) ? String(Math.round(w.speed)) : '--';
+        const rect = { target: 'panel', klass: 'overlay', x: SPEED_RECT.x, y: SPEED_RECT.y, w: NUM_RIGHT + SPEED_PAD, h: SPEED_RECT.h, max: 4, align: 'right' };
+        [['speedout', this.speedFont.outline, COL.outline.map((v) => v / 255), 11], ['speednum', this.speedFont.fill, [0.949, 0.961, 0.98, 1], 12]].forEach(([name, font, color, z]) => {
+            if (!this.layers[name] && this._clearOf(name, rect)) this.layers[name] = { ref: this.cr.text(Object.assign({ font, color, z, text: txt }, rect)), key: txt };
+            else if (this.layers[name].key !== txt) { this.layers[name].key = txt; this.cr.setText(this.layers[name].ref, txt); count('full.' + name, txt.length); }
+        });
+    }
+
+    _dropSpeedText() { ['speednum', 'speedout', 'speedbase'].forEach((n) => this._drop(n)); }
+
     _drop(name) { if (this.layers[name]) { this.cr.drop(this.layers[name].ref); delete this.layers[name]; } }
 
     _draw() {
@@ -595,11 +800,19 @@ class FullMap {
             const ref = this.cr.effect(Object.assign({ target: 'map', klass: 'ambient', z: -1000, contend: 1, fs: COVER_FS }, COVER));
             this.layers.cover = { ref, key: null, u: {} };
         }
-        // speed off: no number, no line over it and no shade under it
-        if (w.unit === null) { this._drop('speedshade'); this._drop('speed'); } else {
-            this._layer('speedshade', SPEED_SHADE_RECT, 'shade', (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [SPEED_DARK]), undefined, SPEED_GLOW), 9);
-            this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));
+        // speed off: no number, no line over it and no shade under it. The shade's layer stays, drawn clear: the renderer
+        // hosts the map only while a layer of this client is drawn over the host's rect (cluster-render compositor.cpp
+        // host_eligibility), and without it the fullscreen map ends
+        if (w.unit === null) { this._drop('speed'); this._dropSpeedText(); this._layer('speedshade', SPEED_SHADE_RECT, 'clear', () => {}, 9); } else {
+            this._layer('speedshade', SPEED_SHADE_RECT, 'shade',(cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [SPEED_DARK]), undefined, SPEED_GLOW), 9);
+            if (this.cr.ready && this.cr.texts) this._speedText(w);
+            else { this._dropSpeedText(); this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w)); }
         }
+        if (w.grid) this._layer('grid', GRID_RECT, 'grid', drawGrid, 60);
+        else this._drop('grid');
+        const a = w.assist;
+        if (a && (a.cruise || a.limiter || a.wheel)) this._layer('assist', ASSIST_RECT, JSON.stringify(a), (cv) => drawAssist(cv, a), 11);
+        else this._drop('assist');
         if (w.hideLogo) this._layer('logo', LOGO_RECT, '1', drawLogoCover, 8);
         else this._drop('logo');
         const r = (v) => (isNum(v) ? Math.round(v) : null);
@@ -607,7 +820,8 @@ class FullMap {
         else this._drop('corner');
         if (isNum(w.soc)) this._layer('soc', SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
         else this._drop('soc');
-        if (cam) { ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline'].forEach((n) => this._drop(n)); this.drawn = null; return; }
+        // a phone call on: BMW's call card comes up on the right, our page steps aside (call_state.js)
+        if (cam || w.call) { ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline'].forEach((n) => this._drop(n)); this.drawn = null; return; }
         // No widget ('none'): the map alone
         const page = w.alert ? 'alert' : w.page === 'none' ? null : w.page;
         // the page, then its shade from what it drew (the power values and the song's timeline counted in)
@@ -649,10 +863,11 @@ class FullMap {
         }
         this.hosted = false;
         this.layers = {};
+        this.speedFont = null;
         this.connected = false;
         this.want = null;
     }
 }
 
-module.exports = { ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

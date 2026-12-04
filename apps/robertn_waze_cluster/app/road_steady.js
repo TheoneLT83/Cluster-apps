@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.9.6 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.8 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The memory between frames.
 //
@@ -18,6 +18,7 @@
 //
 // Nothing here knows about pixels. Every time and distance below is this app's own choice; none is
 // tuned against a recording from a car.
+const { Gauge } = require('./road_gauge.js');
 const TIME = {
     along: 0.22, across: 0.34, turn: 0.55,   // smoothing of a road user's position and heading, seconds
     settle: 0.3, locked: 3,                  // its size: quick in its first second, nearly fixed after
@@ -211,6 +212,7 @@ class Steady {
         const opts = options || {};
         this.car = opts.car || { len: 5, wid: 1.9 };
         this.viewHalf = KEEP.half;   // how far the camera sees to each side, as far as it has shown (kept over a reset: it is the camera's, not the drive's)
+        this.gauge = new Gauge();    // the scale of the camera's distances, measured against the car's speed (gauge.js; kept over a reset too)
         this.reset(0);
     }
     reset(now) {
@@ -225,6 +227,7 @@ class Steady {
         this.stamps = {}; this.travel = 0; this.leadKey = ''; this.leadWant = ''; this.leadSince = 0;
         this.light = { since: 0, seen: 0, value: null }; this.shown = {};
         this.cameraSeen = 0;   // when the camera's list of road users last spoke
+        if (this.gauge) this.gauge.pause();
         this.ownSeen = 0;      // when the camera last had a road user ahead in the car's own lane
     }
     // Whether a source has sent something new since the frame before. Without a counter every frame counts as new.
@@ -256,6 +259,8 @@ class Steady {
         const newCamera = this._fresh('camera', stamps.camera), newScene = this._fresh('scene', stamps.scene);
         // the camera's list is alive while it names a road user, or while its messages are fresh (an empty road is still the camera's word)
         if ((m.camera && m.camera.length) || (typeof m.objectAge === 'number' && m.objectAge < 1500)) this.cameraSeen = now;
+        // the camera's distances against the car's own speed: parked and stopped road users come nearer as fast as the car drives
+        this.gauge.note(m.camera || [], speed, now, dt, newCamera);
         this._follow('camera', m.camera || [], now, dt, newCamera, cold, nav, road, speed);
         this._follow('scene', m.bmw ? m.bmw.objects.map(o => this._fromScene(o, m.bmw, road)) : [], now, dt, newScene, cold, nav, road, speed);
         this._pair(road);

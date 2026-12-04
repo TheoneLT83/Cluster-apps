@@ -48,6 +48,9 @@ const { LightMap } = require('./light_map.js');
 const { Store } = require('./road_mapstore.js');
 const { Units } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
+const { AssistState } = require('./assist_state.js');
+const { CallState } = require('./call_state.js');
+const { VehicleKind, fits } = require('./vehicle_kind.js');
 const { NowPlaying } = require('./now_playing.js');
 const { RoadPage } = require('./road_page.js');
 const { FullMap, WIDGETS, MAP_FEATURES } = require('./full_map.js');
@@ -76,8 +79,8 @@ const fullItemOn = (settings, key) => settings.get(key) !== false;
 /* A tyre this far under its target (bar), or under FULL_RED_BAR, makes the fullscreen map's tyre alert red (else amber). */
 const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
- * button press counts once in BC_MS. */
-const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40;
+ * button press counts once in BC_MS; one held BC_LONG_MS or longer (BMW's trip reset) is no press. */
+const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40, BC_LONG_MS = 1000;
 /* Power & torque: the peak's mark held this long, then it follows the value again; each scale's top BMW's own (SCALE_TOP,
  * in the units shown, as the car's sport display has them), or the most this car has shown where it is more (kept in the
  * data folder, PEAK_FILE), in steps of 50. */
@@ -122,7 +125,7 @@ const PANEL_ITEMS = [['power', 'clusterKw', 'Battery kW usage'], ['soc', 'cluste
     ['torque', 'clusterTorque', 'TORQUE'], ['speed', 'clusterSpeed', 'Real speed'], ['tyres', 'clusterTyres', 'Tyre pressures'],
     ['gearbox', 'clusterGearbox', 'Gearbox oil'], ['fuel', 'clusterFuel', 'Fuel range'], ['clock', 'clusterClock', 'Clock'],
     ['drive', 'clusterDrive', 'Drive time']];
-const PANEL_MAX = 4;
+const PANEL_MAX = 4, VEHICLE_MS = 2000;
 /* The fullscreen map's speed on the left (setting fullSpeed), and its words. */
 const SPEED_CHOICES = ['off', 'kmh', 'mph'];
 const SPEED_WORDS = { off: 'Off', kmh: 'Km/h', mph: 'Mph' };
@@ -141,10 +144,12 @@ function onBattery(hv, rpm) {
     const km = hv.range();
     return hv.installed() && (!G.isNum(rpm) || rpm < 300) && !(G.isNum(km) && km < 1);
 }
-/* An info bar item the car and the settings offer: the battery's only with eDrive, Real speed only with its setting. */
-const offers = (k, hv, settings) => (k !== 'power' && k !== 'soc' || hv.installed()) && (k !== 'speed' || !!settings.get('realSpeedCluster'));
-/* The HUD's readings this car has: the battery's with eDrive. */
-const offersHud = (k, hv) => (k !== 'kw' && k !== 'ev' && k !== 'soc') || hv.installed();
+/* An info bar item the car and the settings offer: the battery's only with eDrive, Real speed only with its setting; and
+ * only what fits the car's kind (vehicle_kind.js: no battery on a petrol or diesel car, no engine on an electric one). */
+const offers = (k, hv, settings, kind) => (k !== 'power' && k !== 'soc' || hv.installed()) && (k !== 'speed' || !!settings.get('realSpeedCluster'))
+    && fits(k, kind, k === 'power' || k === 'soc');
+/* The HUD's readings this car has: the battery's with eDrive (the HUD's power is the engine's and the battery's). */
+const offersHud = (k, hv, kind) => ((k !== 'kw' && k !== 'ev' && k !== 'soc') || hv.installed()) && fits(k, kind, k === 'kw' || k === 'ev' || k === 'soc');
 /* What each reading is, under its name on the Display page (cluster and HUD alike, by the reading). */
 const READING_NOTE = { power: 'Hybrid battery, in and out, kW', kw: 'Hybrid battery, in and out, kW', soc: 'Hybrid battery, % charged',
     ev: 'Distance left on the battery', oil: 'Engine oil temperature, °C', coolant: 'Engine coolant temperature, °C', boost: 'Turbo pressure',
@@ -240,6 +245,8 @@ async function background(bg) {
         [Engine.SIGNAL[0]]: engine.handlers(),
         'de.bmw.infotainment.drivingexcitement.FES': {
             statusSwitchDriveDynamicSport2: (v) => { const r = v && v.displayBoostPressure; boost = G.isNum(r) && r !== 255 ? r * 0.01 : null; },
+            // the driving mode: a plug-in hybrid's own modes say what drives the car (vehicle_kind.js)
+            statusFESVehicleDynamicSwitchHMI: (v) => vehicle.mode(v && v.actualValueModeDrivingExperience),
             statusVehicleDynamicEngine: (v) => { const r = v && v.displaySportEnginePower; sportPct = G.isNum(r) && r !== 255 ? r : null; sportAt = Date.now(); },
         },
         // S or M beside the gear, as the cluster shows it
@@ -266,6 +273,13 @@ async function background(bg) {
     const hvAsked = () => ['hudKw', 'hudEv', 'hudSoc', 'clusterKw', 'clusterSoc', 'hudAuto', 'clusterAuto'].some((k) => settings.get(k) === true);
     const hv = new HvData({ log, appRoot: bg.dataDir && path.dirname(bg.dataDir), asked: hvAsked });
     hv.probe();
+    // what drives the car (vehicle_kind.js): only what it has offered and shown; seen every VEHICLE_MS
+    const vehicle = new VehicleKind({ log, dataDir: bg.dataDir });
+    const kind = () => vehicle.kind();
+    setInterval(() => {
+        const d = car.data();
+        if (d && !d.demo) vehicle.see({ rpm: d.rpm, oil: d.oil, speed: d.speed, fuelRange: more.range(), hvSoc: hv.soc(), hvRange: hv.range() });
+    }, VEHICLE_MS);
     // tyre pressures, gearbox oil, the fuel range, the clock and the drive time (more_data.js)
     // the gearbox unit is asked over the diagnostic link (as M Vitals) only while the gearbox oil is shown and the car's
     // broadcast has none
@@ -283,7 +297,7 @@ async function background(bg) {
     }
     /* The readings of the cluster's info bar and of the HUD's row, by which ('cluster', 'hud'): [reading, setting, words],
      * those this car has; the most shown at once. */
-    const READINGS = { cluster: () => PANEL_ITEMS.filter(([k]) => offers(k, hv, settings)), hud: () => HUD_DATA.filter(([k]) => offersHud(k, hv)) };
+    const READINGS = { cluster: () => PANEL_ITEMS.filter(([k]) => offers(k, hv, settings, kind())), hud: () => HUD_DATA.filter(([k]) => offersHud(k, hv, kind())) };
     const MOST = { cluster: PANEL_MAX, hud: HUD_DATA_MAX };
     const ORDER_KEY = { cluster: 'clusterOrder', hud: 'hudOrder' };
     /* The readings switched on, in their places from the left: the saved order (clusterOrder, hudOrder), then any switched
@@ -406,7 +420,7 @@ async function background(bg) {
     const panelKinds = () => {
         // Auto only among items chosen: all switched off, the bar goes
         if (settings.get('clusterAuto') !== true || !panelManual().length) return panelManual();
-        const a = autoPick(), ok = (l) => l.filter((k) => offers(k, hv, settings));
+        const a = autoPick(), ok = (l) => l.filter((k) => offers(k, hv, settings, kind()));
         const l = a === 'rev' ? ok(G.isNum(boost) ? ['rpm', 'boost'] : ['rpm']) : a === 'cold' ? ok(['oil', 'coolant'])
             : a === 'ev' ? ok(['power', 'soc']) : [];
         return withAuto(l, panelManual(), PANEL_MAX);
@@ -506,6 +520,13 @@ async function background(bg) {
      * (full_map.js CAM_HOST); the Waze map leaves the cluster meanwhile, so the fullscreen map is held without it. */
     const fullCam = { tv: null };
     const camShows = () => !!(fullCam.tv && (fullCam.tv.shows() || fullCam.tv.sideNow));
+    // the cruise control, the speed limiter and the steering wheel symbol as BMW's cluster shows them (assist_state.js)
+    const assist = new AssistState({ signals: bg.signals, log });
+    assist.onChange(() => { if (full.map) toFull(); });
+    assist.start();
+    // the phone, while the fullscreen map shows: our page steps aside for BMW's call card (call_state.js)
+    const call = new CallState({ signals: bg.signals, log });
+    call.onChange(() => { if (full.map) toFull(); });
     const fullOn = () => {
         if (settings.get('clusterFull') !== true || more.left()) return false;
         if (camShows() && full.map) { full.since = Date.now(); return true; }
@@ -522,15 +543,23 @@ async function background(bg) {
             return;
         }
         // the BC button: bit 0x40 of the indicator stalk's buttons (Light.IndicatorSteeringColumn), set while it is held
-        // (found on the car, 2026-12-01; the cluster's KombiSelection stays invalid there); a press is the bit coming on
+        // (found on the car, 2026-12-01; the cluster's KombiSelection stays invalid there); a press is the bit going off
+        // again within BC_LONG_MS (held longer, BMW's cluster resets the trip: no page turned), unless the cluster's own
+        // choice already counted it while held
         full.bcHeld = false;
+        full.bcDown = 0;
         full.stalk = bg.signals.watch('de.bmw.body.Light', '1', {
             IndicatorSteeringColumn: (v) => {
                 const n = v && typeof v === 'object' ? v.operationColumnStalks : null;
                 if (typeof n !== 'number' || n === 255) return;
                 const held = (n & BC_BIT) !== 0, was = full.bcHeld;
                 full.bcHeld = held;
-                if (held && !was) bcPress('stalk');
+                if (held && !was) full.bcDown = Date.now();
+                else if (!held && was) {
+                    const now = Date.now(), long = now - full.bcDown >= BC_LONG_MS;
+                    if (long) log.info('BC button: held ' + (now - full.bcDown) + ' ms, the trip reset: no page turned');
+                    else if (full.bcAt < full.bcDown) bcPress('stalk');
+                }
             },
         }, log).catch((e) => { log.warn('BC button: stalk: ' + (e && e.message || e)); return null; });
         // on cars whose cluster reports it: its choice of board computer content, changed with each press
@@ -595,8 +624,8 @@ async function background(bg) {
         if (page === 'trip') {
             const f = full.fuel, now = f && f.now(), average = f && f.average(), r1 = (v) => (G.isNum(v) ? Math.round(v * 10) / 10 : null), r = (v) => (G.isNum(v) ? Math.round(v) : null);
             const trip = { fuel: { now, learned: !!(f && f.k), average }, oil: real.oil, coolant: real.coolant, gearbox: more.gearbox(), range: more.range(),
-                hybrid: hv.installed(), evRange: hv.range() };
-            return { data: { trip }, key: [average, r(trip.oil), r(trip.coolant), r(trip.gearbox), r(trip.range), trip.hybrid, r(trip.evRange)] };
+                hybrid: hv.installed() && kind() !== 'ice', kind: kind(), evRange: hv.range(), soc: hv.soc() };
+            return { data: { trip }, key: [average, r(trip.oil), r(trip.coolant), r(trip.gearbox), r(trip.range), trip.hybrid, r(trip.evRange), trip.kind, r(trip.soc)] };
         }
         return { data: null, key: null };
     };
@@ -646,6 +675,7 @@ async function background(bg) {
         bcWatch(on || (!!full.bc && settings.get('clusterFull') === true && !more.left()));
         if (!on) {
             fuelWatch(false);
+            call.watch(false);
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
             tvSlot(false);
             if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off (' + fullWhy() + ')'); }
@@ -653,6 +683,7 @@ async function background(bg) {
         }
         if (!full.map) { full.map = new FullMap({ log }); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
         tvSlot(true);
+        call.watch(true);
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
         fuelWatch(full.page === 'trip');
         const d = car.data(), real = d && !d.demo ? d : {};
@@ -668,13 +699,14 @@ async function background(bg) {
         else if (!(song && nowPlaying.playing) && full.tick) { clearInterval(full.tick); full.tick = null; }
         // the oil and coolant bottom left (setting fullCorner); a hybrid's battery charge bottom right (no gear: any layer
         // by BMW's D leaves a black box, full_map.js)
-        const corner = settings.get('fullCorner') !== false;
+        const corner = settings.get('fullCorner') !== false && kind() !== 'bev';
         // the speed on the left (setting fullSpeed): km/h, mph, or none
         const sp = settings.get('fullSpeed'), mph = sp === 'mph', speedOn = sp !== 'off';
         full.map.update({ speed: speedOn && G.isNum(real.speed) ? (mph ? real.speed / 1.609344 : real.speed) : null, unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
             hideLogo: ctl.hideGuidance() === true,
-            soc: hv.installed() && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
-            widgetKey: JSON.stringify(wd.key), song, cam: camShows() });
+            soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
+            widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), call: call.busy(), // the developer grid (Settings, Developer options)
+            grid: settings.get('fullGrid') === true });
         return true;
     }
     const toPanel = () => {

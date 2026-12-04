@@ -2,7 +2,7 @@
   "id": "robertn_waze_cluster",
   "title": "Cluster functions",
   "description": "The phone's map on the instrument cluster and the HUD (CarPlay and Android Auto), with the HUD map's size, place and brightness; turn signals, the gear, the real speed and readings on the HUD and the cluster: electric range, oil and coolant, boost, power and torque, engine speed, tyre pressures, gearbox oil, fuel range, the clock and the drive time",
-  "version": "0.9.101",
+  "version": "0.9.122",
   "vendor": "Robert Nisipeanu",
   "loggingId": "WOCA",
   "memoryKB": 153600,
@@ -43,7 +43,8 @@
       "statusActualValueTorque2": "rs",
       "statusSwitchDriveDynamicSport2": "rs",
       "statusVehicleDynamicEngine": "rs",
-      "_optional": "boost, power and torque on the HUD"
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "_optional": "boost, power and torque on the HUD; the driving mode, to tell a plug-in hybrid"
     },
     "de.bmw.infotainment.misc.MDrive": {
       "dataDisplayGearbox": "s",
@@ -56,8 +57,9 @@
       "_optional": "the turn signals on the HUD; the BC button (on the indicator stalk)"
     },
     "de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl": {
-      "_optional": "the green light alert (BMW's own traffic-light display)",
-      "displayForesight": "s"
+      "_optional": "the green light alert (BMW's own traffic-light display); the cruise control, the speed limiter and the steering wheel symbol on the fullscreen map",
+      "displayForesight": "s",
+      "displayDriverAssistanceLongitudinal": "s"
     },
     "de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLegacy": {
       "_optional": "the green light alert (the camera's traffic lights)",
@@ -311,6 +313,30 @@
       "_broadcasts": [
         "positioning"
       ]
+    },
+    "de.bmw.infotainment.fasus.FASuS": {
+      "_optional": "the cruise control, the speed limiter and the steering wheel symbol on the fullscreen map",
+      "displayDriverAssistenceSystemLongitudinalGuidance": "s"
+    },
+    "de.bmw.dass.driverassistanceapplications.DisplayDriverAssistanceLateralCoordinated": {
+      "_optional": "the cruise control, the speed limiter and the steering wheel symbol on the fullscreen map",
+      "displaySteeringWheel": "s"
+    },
+    "de.bmw.dass.driverassistanceapplications.StatusDisplayXADAndSpeed": {
+      "_optional": "the cruise control, the speed limiter and the steering wheel symbol on the fullscreen map",
+      "statusDisplayXAD": "s"
+    },
+    "de.bmw.infotainment.displaydata.DisplayDataServer2": {
+      "_optional": "the cruise control, the speed limiter and the steering wheel symbol on the fullscreen map",
+      "functionalLibraryData": "s"
+    },
+    "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+      "_optional": "a call on: the fullscreen map's page steps aside for BMW's call card",
+      "aggregatedCallState": "rs"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_optional": "the cruise control, the speed limiter and the steering wheel symbol on the fullscreen map",
+      "functionalLibraryData": "s"
     }
   },
   "screens": [
@@ -897,6 +923,13 @@
           "Never"
         ]
       ]
+    },
+    {
+      "key": "fullGrid",
+      "label": "Grid layer",
+      "type": "bool",
+      "default": false,
+      "group": "Developer options"
     }
   ]
 }

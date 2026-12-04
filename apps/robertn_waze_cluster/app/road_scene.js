@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Road Sight 0.9.6 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
+// Road Sight 0.9.8 by Raslin777 (github.com/Raslin777/mgu-private-apps), MIT: LICENSE-road-sight.txt
 'use strict';
 // The scene page: a picture of what the front camera reports, redrawn from the
 // latest values the collector holds. Read-only.
@@ -8,6 +8,8 @@
 // second, a road user's heading is in radians and a lane line's angle in degrees,
 // x points ahead of the car and y to its left, and the entries of the object
 // events line up by list position.
+const { gapFor, text: gaugeText } = require('./road_gauge.js');
+const { words: lotWords } = require('./road_lots.js');
 const FRESH_MS = 1500;        // lanes and objects arrive about 17 times a second; older values are not drawn
 const SIGN_HOLD_MS = 2500;    // signs are only sent while one is in view
 const LAST_SIGN_MS = 120000;  // how long the panel still names the last sign
@@ -116,6 +118,9 @@ const CAR = { len: 5, wid: 1.9 };   // metres, used until the car says otherwise
 // metres counted from the middle of the own car's rear axle (BMW's usual zero point) to the middle
 // of the road user: on the test car 4.1 m from the axle to the nose, plus half the other vehicle.
 // Good to about a metre and a half; no number of the list itself has been photographed.
+// The owner has since reported, three times, road users at about half the distance shown. From 0.9.7 the app
+// measures what the number counts in against the car's own speed (gauge.js); this reading is what is drawn while
+// that measurement says metres, or says nothing yet.
 const AXLE = { nose: 4.1, share: 0.78 };   // rear axle to the nose: on the test car (G12), and as a share of a length the car sends
 const NEAR_LINE = 0.3;   // the car's side closer than this to the line: amber
 const ON_LINE = 0.05;    // closer than this, or over it: red
@@ -373,7 +378,10 @@ function warn(bmw, lines) {
 
 /* ---------- road users ---------- */
 function within(v, low, high, fallback) { const n = num(v); return n !== null && n > low && n < high ? n : fallback; }
-function objects(snapshot, car) {
+// `scale` (from 0.9.7): what the camera's number along the road is divided by, where the app has measured that it
+// does not count in metres, or the owner has set it (gauge.js). 1 or nothing: the reading above, unchanged.
+function objects(snapshot, car, scale) {
+    const k = typeof scale === 'number' && isFinite(scale) && scale > 0 ? scale : 1;
     const event = (member, key) => fresh(latest(snapshot, OBJECTS, member), FRESH_MS, key) || {};
     const pos = event('ObjectPosition', 'objectPositionInfo');
     const places = list(pos.objectPositionInfo);
@@ -408,8 +416,12 @@ function objects(snapshot, car) {
         const flash = name(cam.statusFlashlight, FLASH), brake = name(cam.statusBrakingLight, BRAKE);
         const sent = num((probs[i] || {}).existenceProbability), sure = sent === null || sent === 255 || sent < 0 ? null : sent > 1 ? Math.min(sent, 100) / 100 : sent;
         // its middle in this app's frame, and the gap: from the car's nose to the nearest part of it
-        const x = px - (fx * cos - fy * sin) - shift, reach = (Math.abs(cos) * len + Math.abs(sin) * wid) / 2;
-        out.push({ id: num(r.objectID), kind: kind, x: x, y: py - (fx * sin + fy * cos), dist: x - EGO_NOSE - reach, sent: px, side: py,
+        const reach = (Math.abs(cos) * len + Math.abs(sin) * wid) / 2;
+        let x = px - (fx * cos - fy * sin) - shift, dist = x - EGO_NOSE - reach;
+        // with another scale the number is taken as counted to the road user's nearest face (gauge.js, ANCHOR); ahead of
+        // the car it is never drawn into the car's own nose
+        if (k !== 1) { dist = gapFor(px, k); if (px > 0) dist = Math.max(0.3, dist); x = EGO_NOSE + dist + reach; }
+        out.push({ id: num(r.objectID), kind: kind, x: x, y: py - (fx * sin + fy * cos), dist: dist, sent: px, side: py,
             yaw: yaw, len: len, wid: wid, hgt: hgt, tube: name(r.drivingTubeMapping, TUBE),
             state: moving ? 'moving' : /^STOPPED/.test(movement) ? 'stopped' : /^STATIONARY/.test(movement) ? 'parked' : '',
             oncoming: oncoming, crossing: /CROSSING/.test(movement),
@@ -673,10 +685,13 @@ function countOf(snapshot, service, member) { const m = latest(snapshot, service
 function ageOf(snapshot, service, member) { const m = latest(snapshot, service, member); return m ? m.age : null; }
 
 // Everything the picture needs, as plain values.
-function build(snapshot) {
+// `opts.gap` (from 0.9.7): gauge.scaleFor()'s { k, how, measured }, the scale of the camera's distances and where it comes from.
+function build(snapshot, opts) {
     const car = ownCar(snapshot), road = lanes(snapshot, car.wid / 2), seen = signs(snapshot), bmw = bmwScene(snapshot);
-    const camera = objects(snapshot, car), users = mergeUsers(camera, bmw, bend(road.lines));
+    const gap = opts && opts.gap ? opts.gap : null;
+    const camera = objects(snapshot, car, gap ? gap.k : 1), users = mergeUsers(camera, bmw, bend(road.lines));
     return { lanes: road.lines, lanesOut: road.out, lanesRaw: road.raw, model: roadModel(snapshot), bmw: bmw, car: car, warned: bmw ? warn(bmw, road.lines) : [],
+        gap: gap,
         change: bmw && bmw.change ? { dir: bmw.change, kind: bmw.searching ? 'LOOKING_FOR_A_GAP' : 'LANE_CHANGE', sure: null, shown: true } : laneChange(snapshot),
         beside: beside(snapshot),
         laneWidth: road.width, visibility: road.visibility, routing: road.routing,
@@ -1165,6 +1180,7 @@ function rawText(m) {
     // the road user ahead: the camera's number as sent (rear axle to its middle), its length, and the gap made of the two;
     // beside them the cruise control's own distance and the older signal, to check the gap from one photo
     if (m.lead && typeof m.lead.sent === 'number') rows.push('ahead as sent: ' + two(m.lead.sent) + ', long ' + two(m.lead.len) + ' | gap ' + two(Math.max(0, m.lead.dist)) + ' m' +
+        (m.gap && m.gap.k !== 1 ? ' (number / ' + two(m.gap.k) + ')' : '') +
         (m.bmw && m.bmw.actual !== null ? ' | cruise control ' + two(m.bmw.actual) : '') + (m.ahead && m.ahead.seen && m.ahead.gap !== null ? ' | older signal ' + m.ahead.gap : ''));
     // BMW's finished scene takes the place of its raw inputs: the road model
     if (m.bmw) {
@@ -1244,6 +1260,12 @@ function navText(m) {
     if (m.twins) m.twins.split(' | ').forEach((t, i) => rows.push(i ? t : 'BMW road users: ' + t));
     // the road users drawn from memory after the camera stopped reporting them (steady.js, KEEP)
     if (m.kept) m.kept.split(' | ').forEach(t => rows.push(t));
+    // the car park the car is in, from the downloaded map and the car's own position (lots.js): a sketch, never seen by the camera
+    if (m.lot) rows.push(m.lot.on ? 'car park (from the map): ' + (m.lot.inside ? lotWords(m.lot.inside) : 'on an aisle of one') + ' | ' + m.lot.near.lots + (m.lot.near.lots === 1 ? ' outline' : ' outlines') + ' and ' +
+        m.lot.near.aisles + (m.lot.near.aisles === 1 ? ' aisle' : ' aisles') + ' round the car' + (m.lotWhy ? ' | not drawn: ' + m.lotWhy : '')
+        : 'car park: the car is in none of the map (' + m.lot.near.lots + (m.lot.near.lots === 1 ? ' outline' : ' outlines') + ' round the car)');
+    // the scale of the camera's distances: what is used, and what the app has measured against the car's speed (gauge.js)
+    if (m.gap) gaugeText(m.gap).split(' | ').forEach(t => rows.push(t));
     if (m.pieces) rows.push('road pieces: ' + m.pieces.pieces + ', lines ' + m.pieces.lines + ', own ' + code(m.pieces.own) +
         (m.pieces.points ? ', first centre line ' + m.pieces.points + ' points from ' + m.pieces.first + ' to ' + m.pieces.last : ''));
     const first = list(m.camera)[0];

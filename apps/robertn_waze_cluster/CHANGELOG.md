@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.9.122
+
+- Fullscreen map: the cruise control, the speed limiter and the steering assistant shown above the speed as BMW's
+  cluster shows them, from the cluster's own display data: the cruise control's symbol (a slanted bar and a
+  speedometer), the limiter's with LIM, the set speed, the distance kept to the car in front as BMW's bars (1-4, set
+  with the distance buttons) and the steering wheel. Green while it acts, grey on standby or while the accelerator
+  overrides it, red when too close.
+- Fullscreen map: the page on the right steps aside while a call rings, is on, is dialled or is held, so BMW's call
+  card shows whole.
+- The car's kind told by itself (petrol or diesel, plug-in hybrid, electric; from its driving modes, the engine and
+  eDrive's battery data) and kept: the battery's readings not offered on a petrol or diesel car, the engine's (oil,
+  coolant, boost, revs, gearbox, fuel) not on an electric one; an electric car's Trip page shows its range and charge.
+  The idea from Hyperionism's idrive7-cockpit-plus.
+- Fullscreen map: no layer over BMW's gear window (the D, bottom right), which makes the cluster black out a box: the
+  page's shade and the grid layer end above it, and any layer over it is not made (logged).
+- Fullscreen map: each layer sends the renderer only the box that changed since its last draw (the whole layer when
+  most of it changed), as the HUD does: less to copy and upload when a digit or the song's time changes.
+- Fullscreen map: the speed drawn by the renderer from a font of its own (text layers), not as a picture from the
+  app: less work for the app each time the speed changes. The picture as before on a renderer without text layers.
+- Fullscreen map with **Speed** off: the map stays fullscreen with the left side clear (it closed the fullscreen map
+  before).
+- Fullscreen map's shape on the cluster's own lines: clear of the speedometer's and the rev dial's numbers, the speed
+  limit signs and eDRIVE; the top left corner a straight line past 100 and 140; the map a little smaller, so more
+  roads show.
+- **Hide logo on the cluster**: the black cover only above the map's top edge, never over the map.
+- Fullscreen map: the BC button turns the page when let go, and not at all when held a second or longer (BMW's
+  trip reset).
+- Trip & powertrain page: two columns, three rows (three columns ran the average into the range).
+- Settings: **Developer options** last, with **Grid layer**: a pixel grid over the cluster with the map's outline, to
+  mark where the map should end.
+- Road page: Raslin777's Road Sight 0.9.8. The camera's distances to road users are measured against the car's own
+  speed (parked and stopped road users come nearer as fast as the car drives) and corrected once the app is sure,
+  the scale kept for the next drive. The car park the car is in is drawn from the downloaded map (fetched with the
+  roads for the squares near the car). The map keeps within its 12 MB, the squares furthest from the car removed
+  first when one does not fit.
+- Road page: the downloaded map is left out by the memory the app really holds (the JS heap and its buffers), not the
+  process's size, which never falls again: the map comes back once memory is free.
+- Cluster renderer 0.9.5 or later (the map's shape uses its six cutouts and its own top right corner).
+
 ## 0.9.101
 
 - Fullscreen map: the speed and the pages in lettering near the cluster's own (Barlow, SIL OFL), Europe's Latin

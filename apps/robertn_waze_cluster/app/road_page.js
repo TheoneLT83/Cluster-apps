@@ -2,7 +2,7 @@
 'use strict';
 /**
  * road_page - the Road page: the road as the car's cameras and sensors see it (lanes, road users, signs, the traffic
- * light, parking sensors), drawn by Raslin777's Road Sight 0.9.6 (road_*.js, MIT): its 3D vehicle models, built one
+ * light, parking sensors), drawn by Raslin777's Road Sight 0.9.8 (road_*.js, MIT): its 3D vehicle models, built one
  * or two steps simpler while a picture takes too long to make (road_drive.js pace), and distance marks in the car's lane. Read-only: it subscribes to the
  * driver-assistance and position services of road_services.js while the page is open, and to nothing once it closes.
  *
@@ -31,12 +31,19 @@ const { Maps } = require('./road_maps.js');
 const { Position } = require('./road_position.js');
 const osm = require('./road_osm.js');
 const { wrongWay } = require('./light_map.js');
+// the scale of the camera's distances, measured against the car's speed (Road Sight 0.9.7) and kept for the next drive
+const { scaleFor, keepable } = require('./road_gauge.js');
+const fs = require('fs');
+const path = require('path');
 
 const TICK_MS = 1000, NEAREST = 12, PACE_MS = 3000;
 const WRONG_MS = 3000, WRONG_MPS = 5.5;   // wrong way on a motorway this long, faster than this (20 km/h), before the warning
-/* The app is ended by the head unit at about 150 MB (app.json memoryKB): from LEAN_MB the downloaded map's roads are laid
- * out over a smaller area, from OFF_MB not at all (road_maps.js squeeze), each step back once the app is BACK_MB under it. */
-const LEAN_MB = 115, OFF_MB = 130, BACK_MB = 12;
+/* The app is ended by the head unit at about 150 MB (app.json memoryKB). What the app really holds (the JS heap in use and
+ * the buffers outside it) decides: from LEAN_MB the downloaded map's roads are laid out over a smaller area, from OFF_MB
+ * not at all (road_maps.js squeeze), each step back once it is BACK_MB under it. Not the process's RSS: V8 keeps the pages
+ * it freed, so the RSS never falls again and the map, once left out, never came back (2026-12-04: the fullscreen map and
+ * HUD hold the app at about 95 MB RSS, and the Road page took it to 131 MB within a minute). */
+const LEAN_MB = 80, OFF_MB = 100, BACK_MB = 12;
 const MB = 1024 * 1024;
 
 class RoadPage {
@@ -48,12 +55,15 @@ class RoadPage {
         this.store = o.store || null;   // the map squares on the head unit (road_mapstore.js), shared with the green light's map check
         this.mapOnline = o.mapOnline || (() => false);
         this.busy = o.busy || (() => false);   // the fullscreen map is on: the page can be slow (a line at its foot)
-        this.rss = o.rss || (() => process.memoryUsage().rss);
+        this.used = o.used || (() => { const u = process.memoryUsage(); return u.heapUsed + u.external; });
         this.collector = null;
         this.trail = null;
         this.steady = null;
         this.maps = null;
         this.mapFailed = false;
+        // the camera's distance scale the app became sure of on an earlier drive (dataDir/road_gauge.json), or null
+        this.gapSaved = null;
+        try { const k = JSON.parse(fs.readFileSync(path.join(this.dataDir, 'road_gauge.json'), 'utf8')).k; if (typeof k === 'number' && isFinite(k)) this.gapSaved = k; } catch (e) { /* none yet */ }
         this.wrongSince = 0;       // the car on a motorway against its direction since (0: not)
         this.detail = pacing();
         this.spent = { ms: 0, n: 0, since: 0 };
@@ -109,7 +119,7 @@ class RoadPage {
 
     /* The app's memory against its limit: the downloaded map's layouts smaller, or none, while it is short. */
     _memory() {
-        const mb = this.rss() / MB, was = this.maps.level;
+        const mb = this.used() / MB, was = this.maps.level;
         let level = was;
         if (mb >= OFF_MB) level = 2;
         else if (mb >= LEAN_MB && level < 1) level = 1;
@@ -117,7 +127,9 @@ class RoadPage {
         if (level === 1 && mb < LEAN_MB - BACK_MB) level = 0;
         if (level === was) return;
         this.maps.squeeze(level);
-        this.log.info('road: ' + Math.round(mb) + ' MB in use: the downloaded map ' + ['in full', 'over a smaller area', 'left out'][level]);
+        const u = process.memoryUsage(), m = (n) => Math.round(n / MB);
+        this.log.info('road: ' + Math.round(mb) + ' MB in use (heap ' + m(u.heapUsed) + ' of ' + m(u.heapTotal) + ', outside the heap ' + m(u.external) + ', RSS ' + m(u.rss) +
+            '): the downloaded map ' + ['in full', 'over a smaller area', 'left out'][level]);
     }
 
     /* the NEAREST squares round the car's square that are not on the head unit, asked for once each time it enters one */
@@ -132,9 +144,14 @@ class RoadPage {
 
     /* the road ahead from the downloaded map and the car's own position (the speed from BMW's scene, else the position's) */
     _road(now) {
-        const pos = this._spot(now), p = this.place;
-        const speed = p.speed !== null && now - p.speedAt <= 3000 ? Math.max(0, p.speed) / p.scale : pos ? pos.speed : null;
-        return this._careful(() => this.maps.own(pos, now, speed), null);
+        const pos = this._spot(now);
+        return this._careful(() => this.maps.own(pos, now, this._speed(now, pos)), null);
+    }
+
+    /* the car's speed in metres a second: BMW's scene's, else the position's; null where not known */
+    _speed(now, pos) {
+        const p = this.place;
+        return p.speed !== null && now - p.speedAt <= 3000 ? Math.max(0, p.speed) / p.scale : pos ? pos.speed : null;
     }
 
     /* The drive view (the memory between frames, road_steady.js) once it holds a picture, else the plain scene; the
@@ -142,7 +159,8 @@ class RoadPage {
     draw(cv, now) {
         if (!this.collector) return;
         scene.setLamps(this.lamps());
-        const picture = scene.build(this.collector.snapshot());
+        // the camera's distances at the scale the app measured (road_gauge.js), from this drive or an earlier one
+        const picture = scene.build(this.collector.snapshot(), { gap: scaleFor('auto', this.steady.gauge.value(), this.gapSaved) });
         picture.trail = this.trail ? this.trail.list() : [];
         picture.asked = null; picture.frame = '';
         const ahead = this._road(now), osm = ahead ? this._careful(() => this.maps.look(ahead), null) : null;
@@ -152,6 +170,9 @@ class RoadPage {
         picture.osm = osm; picture.osmDraw = true;
         if (picture.nav || use) picture.nav = Object.assign({}, picture.nav, { row: use });
         picture.laid = osm && osm.road ? osm.road : null;
+        // the car park the car is in, from the downloaded map (Road Sight 0.9.8): in the car's frame, no place in it
+        const pos = this._spot(now);
+        picture.lot = this._careful(() => this.maps.lot(pos, now, this._speed(now, pos)), null); picture.lotWhy = this.maps.lotWhy || '';
         const memory = this.steady, seen = memory.update(picture, now);
         picture.mapped = seen ? seen.mapped : null; picture.twins = seen ? seen.twins : ''; picture.kept = seen ? seen.kept : '';
         picture.laidOut = seen ? seen.laid : null;
@@ -175,6 +196,13 @@ class RoadPage {
         if (now - t.since < PACE_MS) return;
         const before = this.detail.less;
         pace(this.detail, t.ms / t.n, now);
+        // a distance scale the app has become sure of is kept for the next drive
+        const keep = keepable(this.steady.gauge.value(), this.gapSaved);
+        if (keep !== null && this.dataDir) {
+            this.gapSaved = keep;
+            try { fs.writeFileSync(path.join(this.dataDir, 'road_gauge.json'), JSON.stringify({ k: keep })); } catch (e) { this.log.warn('road: distance scale not kept: ' + (e && e.code || e)); }
+            this.log.info("road: the camera's distances measured at " + keep + ' times the metres, kept');
+        }
         if (this.detail.less !== before) this.log.info('road: ' + Math.round(t.ms / t.n) + ' ms a picture: models ' + this.detail.less + ' steps simpler');
         t.ms = 0; t.n = 0; t.since = now;
     }
