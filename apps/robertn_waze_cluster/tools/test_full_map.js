@@ -158,6 +158,9 @@ async function main() {
     waze.connect();
     waze.video({ target: 'map', vw: 1088, vh: 480 });
     const cr = new ClusterRender('robertn_waze_cluster', sock);
+    // the speed as a picture first (a service without text layers); its text layers at the end
+    let noText = true;
+    Object.defineProperty(cr, 'texts', { get() { return noText ? false : this._texts; }, set(v) { this._texts = v; }, configurable: true });
     const drawn = {};
     const pixels = cr.pixels.bind(cr);
     cr.pixels = (ref, rects, px) => { drawn[ref] = (drawn[ref] || 0) + 1; return pixels(ref, rects, px); };
@@ -243,6 +246,21 @@ async function main() {
         fm.close();
         await sleep(300);
         eq(Object.keys(fm.layers), [], 'closed: every layer dropped');
+        // a service with text layers: the speed as its base picture and two text layers (outline, fill), no speed picture
+        noText = false;
+        if (cr.texts) {
+            fm.update(base);
+            const T = fm.layers;
+            ok(await until(() => T.speednum && layer[T.speednum.ref] === 'shown' && T.speedout && T.speedbase, 3000), 'text speed: its layers shown');
+            ok(!T.speed && T.speednum.key === '87', 'text speed: no speed picture, the number as text (' + (T.speednum && T.speednum.key) + ')');
+            fm.update(Object.assign({}, base, { speed: 92.2 }));
+            eq(T.speednum.key, '92', 'text speed: a new speed is a new text');
+            fm.close();
+            await sleep(300);
+            eq(Object.keys(fm.layers), [], 'text speed: closed, every layer dropped');
+        } else {
+            console.log('text speed: this service has no text layers; not checked');
+        }
     } finally {
         fm.close();
         waze.close();
