@@ -7,7 +7,8 @@
  * BMW's own sits. The right-side pages, the corner readings and their places follow Cluster+ (chyiz/idrive7-cluster-plus,
  * GPL-3.0, measured on the car); the cluster hides its own right-side widget while anything is drawn outside the map.
  *
- *   speed      the car's real speed (the info bar's KM/H) on a tile in place of BMW's number on the left
+ *   speed      the car's real speed in `unit` ('km/h', 'mph'; null: none, with neither BMW's line over it nor its shade)
+ *              in place of BMW's number on the left
  *   corner     the engine oil and coolant temperatures in the bottom left corner
  *   soc        a hybrid's battery charge in the bottom right corner
  *   logo       with Hide logo on the cluster, black round BMW's badge (top middle): the cover cluster-render holds over
@@ -581,8 +582,11 @@ class FullMap {
             const ref = this.cr.effect(Object.assign({ target: 'map', klass: 'ambient', z: -1000, contend: 1, fs: COVER_FS }, COVER));
             this.layers.cover = { ref, key: null, u: {} };
         }
-        this._layer('speedshade', SPEED_SHADE_RECT, 'shade', (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [SPEED_DARK]), undefined, SPEED_GLOW), 9);
-        this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));
+        // speed off: no number, no line over it and no shade under it
+        if (w.unit === null) { this._drop('speedshade'); this._drop('speed'); } else {
+            this._layer('speedshade', SPEED_SHADE_RECT, 'shade', (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [SPEED_DARK]), undefined, SPEED_GLOW), 9);
+            this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w));
+        }
         if (w.hideLogo) this._layer('logo', LOGO_RECT, '1', drawLogoCover, 8);
         else this._drop('logo');
         const r = (v) => (isNum(v) ? Math.round(v) : null);

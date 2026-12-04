@@ -42,6 +42,10 @@ const CDS = 'de.bmw.infotainment.vehicle.CDS', FES = 'de.bmw.infotainment.drivin
     const realNow = Date.now;
     let now = realNow();
     Date.now = () => now;
+    car.need(['rpm', 'temps', 'speed', 'torque', 'statusSwitchDriveDynamicSport2']);
+    await settle();
+    eq(open(CDS), [['statusEngineSpeed2', 'statusEngineTemperature']], 'the first need(): at once');
+    eq(open(V2), [['statusCarSpeed2']], 'the first need(): at once, fewer');
     car.need(['temps', 'speed']);
     await settle();
     eq(open(CDS), [['statusEngineSpeed2', 'statusEngineTemperature']], 'fewer: held a while');

@@ -340,6 +340,27 @@
    "hidden": true
   },
   {
+   "key": "fullSpeed",
+   "label": "Speed",
+   "type": "choice",
+   "default": "kmh",
+   "options": [
+    [
+     "off",
+     "Off"
+    ],
+    [
+     "kmh",
+     "Km/h"
+    ],
+    [
+     "mph",
+     "Mph"
+    ]
+   ],
+   "hidden": true
+  },
+  {
    "key": "clusterKw",
    "label": "kW",
    "type": "bool",

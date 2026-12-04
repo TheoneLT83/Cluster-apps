@@ -17,6 +17,13 @@
   115 MB), or left out (from 130 MB), so the head unit does not end the app; a line at the foot says when the
   fullscreen map is on, as the page can be slow then.
 - The green light and its map check run only while the green light is switched on for the HUD or the cluster.
+- HUD gear: always white (R amber); the red from the shift point is left to Redline's shift lights. Engine speed is
+  then read for the gear only on a car that does not send its gear.
+- Fullscreen map: only the page on screen reads its data (Power & torque: engine speed, torque, the sport display's
+  power; Trip & powertrain: the fuel used and the gearbox unit's oil temperature), so with Now Playing on screen none
+  of them is read; the power and torque most are marked while their page shows.
+- Fullscreen map: Speed (Off | Km/h | Mph, Km/h by default) on the Display page; Off leaves out the number, BMW's line
+  over it and the shade under it.
 
 ## 0.9.99
 

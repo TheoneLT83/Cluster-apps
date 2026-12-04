@@ -218,6 +218,11 @@ async function main() {
         eq(Object.keys(L).sort(), ['corner', 'cover', 'soc', 'speed', 'speedshade', 'widget', 'wshade'], 'the corner and the charge shown, no gear');
         fm.update(Object.assign({}, media, { page: 'trip', gear: null, oil: 95, coolant: 90, soc: null }));
         eq(Object.keys(L).sort(), ['corner', 'cover', 'speed', 'speedshade', 'widget', 'wshade'], 'no battery: the charge dropped');
+        // the speed Off: neither its number with BMW's line nor its shade; Mph: drawn again in its unit
+        fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, speed: null, unit: null }));
+        eq(Object.keys(L).sort(), ['corner', 'cover', 'widget', 'wshade'], 'speed off: the number, its line and its shade gone');
+        fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, speed: 54.3, unit: 'mph' }));
+        ok(L.speed && L.speedshade && /mph/.test(L.speed.key), 'mph: the speed again, in mph');
         // Hide logo on the cluster: black round the badge's cover, top middle, clear of the speed, the page and the corners
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, hideLogo: true }));
         ok(L.logo && made[L.logo.ref].target === 'panel', 'hidden logo: the black round its cover');

@@ -217,16 +217,18 @@ class Car {
      * Only these are read from now on: groups ('rpm', 'temps', ...) and fields of `extra` by name. An interface none of
      * whose fields is wanted is let go (its proxy shut down), so the car stops sending them; a group no longer read loses
      * its value (data() has none). A new field is watched at once; fewer are let go after NEED_HOLD_MS of not being
-     * wanted, so a choice that comes and goes (Auto) does not build proxies over and over.
+     * wanted, so a choice that comes and goes (Auto) does not build proxies over and over, except at the first call.
      */
     need(list) {
+        const first = this.wanted === null;
         this.wanted = new Set(list);
-        this._sync(Date.now());
+        this._sync(Date.now(), first);
     }
     /** Whether a group, or an extra field, is read now. */
     watching(name) { return this.wanted === null || this.wanted.has(name); }
 
-    _sync(now) {
+    /* now: fewer fields held NEED_HOLD_MS from it; at once (the first need()) */
+    _sync(now, atOnce) {
         Object.keys(this.watches).forEach((iface) => {
             const all = this.watches[iface], fields = Object.keys(all).filter((f) => this.watching(FIELD_GROUP[f] || f));
             const cur = this.subs[iface], have = cur ? cur.fields : [];
@@ -234,7 +236,7 @@ class Car {
             if (!more && !fewer) { if (cur) cur.shrinkAt = 0; return; }
             if (!more && fewer) {
                 if (!cur.shrinkAt) cur.shrinkAt = now;
-                if (now - cur.shrinkAt < NEED_HOLD_MS) return;
+                if (now - cur.shrinkAt < NEED_HOLD_MS && !atOnce) return;
             }
             const gone = have.filter((f) => fields.indexOf(f) < 0);
             gone.forEach((f) => (LIVE_KEYS[FIELD_GROUP[f]] || []).forEach((k) => { delete this.live[k]; }));

@@ -29,6 +29,8 @@ const eq = (got, want, msg) => { checks += 1; assert.deepStrictEqual(got, want, 
 /* Words shown in English in every language (the owner's choice: no translations for them). */
 const ENGLISH_ONLY = ['BATTERY', 'CPU report', 'Oil, coolant, gearbox; average and range', 'The map alone; the BC button shows the next', 'No widget', 'map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Camera codes: learned on the car', 'Camera codes: learning', 'Camera codes learned: green', 'red', 'Side view', 'Off while Turn View is on', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
     'GEARBOX', 'RANGE', 'TIME', 'DRIVE', 'TYRES', 'Low tyre pressure', 'Turn View',
+    // the fullscreen map's speed
+    'Speed', 'Off', 'Km/h', 'Mph', 'In place of BMW\'s, left',
     // the Display page's
     '1 reading', '{0} readings', 'Map on', 'Map off', 'Head-up display', 'HUD readings', '+ Add',
     'Pick a reading for place {0}', 'Revs, a cold engine, eDrive: their readings', 'Not sent by this car',
@@ -54,7 +56,7 @@ const DYNAMIC = {
     'waze_cluster_control.js': ['t(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
-    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(text)',
+    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(text)',
         "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(p)']
 };
 const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js'];
@@ -79,7 +81,7 @@ const list = (name) => {
     return Array.isArray(v) ? v : Object.values(v);
 };
 list('PAGES').forEach((w) => used.add(w));
-['SWITCH_NOTE', 'READING_NOTE'].forEach((n) => list(n).forEach((w) => used.add(w)));
+['SWITCH_NOTE', 'READING_NOTE', 'SPEED_WORDS'].forEach((n) => list(n).forEach((w) => used.add(w)));
 // the Display page's switches and readings: [setting or value, words]
 // the info bar's items: [item, setting, words]
 Function(`return ${/const PANEL_ITEMS = (\[[\s\S]*?\]\]);/.exec(MAIN)[1]};`)().forEach((it) => used.add(it[2]));

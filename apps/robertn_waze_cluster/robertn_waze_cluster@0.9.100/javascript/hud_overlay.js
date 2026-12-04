@@ -277,10 +277,10 @@ function drawGear(cv, gear, o) {
     const p = o || {}, k = p.k || 1, x = p.x || 0, y = p.y || 0;
     const col = (c) => (p.alpha === undefined ? c : withAlpha(c, p.alpha));
     const g = String(gear || ''), size = 24 * k, gap = 3 * k;
-    // as small as BMW's km/h over it, the letters spread wider; R in amber, red from the shift point (hot)
+    // as small as BMW's km/h over it, the letters spread wider; R in amber
     let at = x + 1 * k;
     for (const ch of g) {
-        cv.text(ch, at, y + Math.round((GEAR_H * k + 0.7 * size) / 2), size, col(g.charAt(0) === 'R' ? AMBER : p.hot ? HOT : WHITE), { font: 'gear' });
+        cv.text(ch, at, y + Math.round((GEAR_H * k + 0.7 * size) / 2), size, col(g.charAt(0) === 'R' ? AMBER : WHITE), { font: 'gear' });
         at += cv.textWidth(ch, size, { font: 'gear' }) + gap;
     }
 }
@@ -427,7 +427,7 @@ class HudOverlay {
             this._layer(name, rect, (cv) => { if (lit) drawArrow(cv, rect.w, rect.h, side === 'left' ? -1 : 1, GREEN); }, (lit ? 'on' : 'off') + rect.w);
         });
         if (w.showGear && w.gear) {
-            this._layer('gear', gearRect(w.map, w.arrowSize), (cv) => drawGear(cv, w.gear, { hot: w.gearHot }), 'g' + w.gear + (w.gearHot ? '!' : ''));
+            this._layer('gear', gearRect(w.map, w.arrowSize), (cv) => drawGear(cv, w.gear), 'g' + w.gear);
         } else {
             this._drop('gear');
         }
