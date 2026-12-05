@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.9.6
+
+robertnisipeanu/idrive-apps' 0.8.24:
+- The remembered upload ceiling is kept per head-unit software version only (one learned before the writes were held to the cap is still dropped).
+- On head-unit software without vsomeip 3 (2019 software), the service stays idle and answers every app with Not supported, instead of failing at each start.
+
 ## 0.9.5
 
 robertnisipeanu/idrive-apps' 0.8.23 (this renderer has given way to calls on the HUD since 0.4.3): `hud_yield_slots` ships

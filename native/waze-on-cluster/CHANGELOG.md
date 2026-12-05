@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.14.33
+
+robertnisipeanu/idrive-apps' 0.14.29 (their numbering):
+- The cluster coding is read as the head unit's own software publishes it, not from a fixed place in the coding data, so cars whose coding data is laid out differently (older software, other coding versions) are recognised as the cluster they are coded as.
+- On head-unit software without vsomeip 3 (2019 software), Maps on cluster says Not supported on this head unit and patches nothing.
+- Save logs adds coding.txt: the cluster the car is coded with, as the firmware's provider names it.
+
 ## 0.14.32
 
 robertnisipeanu/idrive-apps' 0.14.27 and 0.14.28:

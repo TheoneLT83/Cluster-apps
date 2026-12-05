@@ -140,7 +140,7 @@ function targets(o) {
             foreignIn: function () { return require('./carplay_patch.js').foreignIn(o.carplay); },
             /* the plan's arguments for a patch in the file put back (drec, its record) */
             planArgs: function (drec) {
-                return ['--panel', 'high', '--coding', CODING];
+                return ['--panel', 'high'];
             },
             check: function (i, cur) {
                 if (!exists(o.carplay + '.woc-orig')) return null;
@@ -161,13 +161,13 @@ function targets(o) {
         aapd: {
             name: 'aapd', unit: 'aapd.service', target: o.aapd, files: [o.aapd, o.aapdConf], floors: [fileMode.EXEC, fileMode.READ],
             inmem: true,
-            foreignIn: function () { return require('./aapd_patch.js').foreignIn({ target: o.aapd, conf: o.aapdConf, coding: CODING }); },
+            foreignIn: function () { return require('./aapd_patch.js').foreignIn({ target: o.aapd, conf: o.aapdConf }); },
             /* the owner's density and turn-card setting, as patchd plans them */
             planArgs: function (drec) {
                 var ac = require('./aapd_conf.js'), dpi = parseInt(readText(path.join(dir, 'aa-density')), 10), card = readText(path.join(dir, 'aa-card')).trim();
                 if (ac.DENSITIES.indexOf(dpi) < 0) dpi = ac.DEFAULT_DPI;
                 if (ac.CARDS.indexOf(card) < 0) card = ac.DEFAULT_CARD;
-                return ['--conf', o.aapdConf, '--coding', CODING, '--dpi', String(dpi), '--card', card];
+                return ['--conf', o.aapdConf, '--dpi', String(dpi), '--card', card];
             },
             check: function (i, cur) {
                 var ap = require('./aapd_patch.js'), f = i ? o.aapdConf : o.aapd;
@@ -228,8 +228,6 @@ var RECORDS = process.env.WOC_RESTART_RECORDS || '/var/opt/waze-on-cluster/resta
 var RECORD_MAX = 64 * 1024;
 var RECORD_BOOTS = 5;
 var MOUNT = process.env.WOC_MOUNT || '/bin/mount';
-/* The cluster coding the plan reads (carplay_patch.js plan --coding). */
-var CODING = process.env.WOC_CODING || '/dev/shm/rawcodingdata';
 var PROC_MOUNTS = process.env.WOC_PROC_MOUNTS || '/proc/mounts';
 var PROC = process.env.WOC_PROC || '/proc';
 var boot = require('./boot_id.js');
@@ -909,6 +907,7 @@ function Recovery(opts) {
     this._log = opts.log || log;
     this._after = opts.after || function (ms, fn) { return setTimeout(fn, ms); };
     this._restartMtimes = null;
+    this._bootMtimes = null;          // the boot step's first look at the restart records (startBoot)
 
     this.restoring = false;
     this._restored = [];        /* callbacks waiting for the restore to end */
@@ -1109,10 +1108,11 @@ Recovery.prototype._waitClock = function (cb) {
 Recovery.prototype.startBoot = function (cb) {
     cb = cb || function () {};
     var self = this;
-    /* Snapshot restart records before waiting: recmgr and crashhandler
-     * delete their restartInfo.xml when they start, in parallel with this
-     * step. */
-    this._restartMtimes = this._bootStep ? readRestartMtimes(this.target) : null;
+    /* Restart records as the boot step found them before it waited (for
+     * the coding or a plan): recmgr and crashhandler delete their
+     * restartInfo.xml when they start, in parallel with this step. */
+    this._restartMtimes = this._bootStep ? (this._bootMtimes || readRestartMtimes(this.target)) : null;
+    this._bootMtimes = null;
     /* First, whatever the count or the patch: an original that lacks the
      * access its service's user needs gets its mode and owner back. A stop
      * meanwhile waits for it, as for a restore (whenRestored), and nothing
@@ -1600,7 +1600,7 @@ module.exports = {
     RESTORE_BOUND_MS: RESTORE_BOUND_MS, BOOT_BOUND_MS: BOOT_BOUND_MS, BOOT_EXIT_MS: BOOT_EXIT_MS, CLOCK_WAIT_MS: CLOCK_WAIT_MS, CLOCK_FLOOR_MS: CLOCK_FLOOR_MS,
     restoreTarget: restoreTarget, repairModes: repairModes, freeInputRelays: freeInputRelays, serviceIds: serviceIds, AA_RELAYS_MS: AA_RELAYS_MS,
     PROVE_RETRY_MS: PROVE_RETRY_MS,
-    realSystemState: realSystemState, recmgrCrashKey: recmgrCrashKey, retryPlan: retryPlan, codingMoved: codingMoved, keepRestartRecords: keepRestartRecords, RECORD_MAX: RECORD_MAX, RECORD_BOOTS: RECORD_BOOTS,
+    realSystemState: realSystemState, recmgrCrashKey: recmgrCrashKey, retryPlan: retryPlan, codingMoved: codingMoved, codingRead: codingRead, keepRestartRecords: keepRestartRecords, RECORD_MAX: RECORD_MAX, RECORD_BOOTS: RECORD_BOOTS,
 };
 
 /* ---- run as the boot step or the watcher ---- */
@@ -1620,6 +1620,7 @@ function runBoot(name) {
         abandonRestore(exitBoot);
     }, BOOT_BOUND_MS).unref();
     var t0 = monoMs();
+    var mtimes = readRestartMtimes(t);
     if (t.name === 'carplay') {
         try {
             var kept = keepRestartRecords(t, RECORDS, boot.bootId());
@@ -1628,6 +1629,7 @@ function runBoot(name) {
     }
     rec = new Recovery({ target: t, bootStep: true, restore: function (fails, cb, why) { restoreTarget(t, true, fails, cb, BOOT_LOCK_WAIT_MS, why); },
         repairModes: function (cb) { repairModes(t, BOOT_LOCK_WAIT_MS, cb); } });
+    rec._bootMtimes = mtimes;
     function done(r) {
         log(t.name + ' boot check: ' + r.action + (r.patch ? ' (' + r.patch + ' patch, ' + r.fails + ' failed)' : '') +
             (r.repaired ? ', mode and owner set on ' + r.repaired + ' file' + (r.repaired === 1 ? '' : 's') : '') +
@@ -1635,13 +1637,21 @@ function runBoot(name) {
         exitBoot();
     }
     /* A plan made for another coding than the car reads becomes a plan
-     * still to make (codingMoved). A plan still to make is made first
+     * still to make (codingMoved), once the coding reads: an enabled plan
+     * waits up to BOOT_CODING_WAIT_MS for it (codingRead), so a provider
+     * late to publish it does not arm a plan made for another cluster.
+     * A plan still to make is made first
      * (BOOT_PLAN_MS at most), unless
      * our backup is beside the binary: the step puts that back first.
      * After the step put a patch in the file back, an enabled record is
      * planned (when it has no plan) and armed, so this start applies it;
      * the boot's bound still holds over all of it. */
-    (t.inmem && !exists(t.backups[0]) ? function (cb) { codingMoved(t.name); retryPlan(t.name, cb, BOOT_CODING_WAIT_MS, BOOT_PLAN_MS); } : function (cb) { cb(false); })(function () {
+    (t.inmem && !exists(t.backups[0]) ? function (cb) {
+        var ir = inmem.readRecord(t.name);
+        codingRead(ir && ir.enabled === true && !ir.needsPlan ? BOOT_CODING_WAIT_MS : 0, function () {
+            codingMoved(t.name, function () { retryPlan(t.name, cb, BOOT_CODING_WAIT_MS, BOOT_PLAN_MS); });
+        });
+    } : function (cb) { cb(false); })(function () {
         rec.startBoot(function (r) {
             var ir = t.inmem && rec._putBack && r.action !== 'restore-failed' ? inmem.readRecord(t.name) : null;
             if (!ir || ir.enabled !== true) { done(r); return; }
@@ -1670,7 +1680,7 @@ function retryPlan(name, cb, waitMs, planMs, anyCoding, counter) {
     if (!rec || !rec.needsPlan || rec.enabled !== true) { cb(false); return; }
     var until = monoMs() + (waitMs || 0);
     (function wait() {
-        var cd = require('./coding.js').readCoding(CODING);
+        var cd = require('./coding.js').readCoding();
         if (cd.err && monoMs() < until) { setTimeout(wait, 1000); return; }
         if (cd.err && !anyCoding) { log(name + ': the cluster coding cannot be read yet (' + cd.err + '); the watcher plans the patch'); cb(false); return; }
         var cur = inmem.readRecord(name);
@@ -1700,24 +1710,40 @@ function retryPlan(name, cb, waitMs, planMs, anyCoding, counter) {
     })();
 }
 
-/* A plan made for another cluster coding than the car reads (one made
- * while the coding could not be read, or by a release that did not record
- * it, is for 7): it cannot work there, so its record becomes a plan still
+/* A plan made for another cluster coding than the car reads (the record
+ * keeps its KI_KOMBI_VARIANT, coding.js NUMBER; one made while the coding
+ * could not be read, or by a release that did not record it, is for 7,
+ * high_4_1): it cannot work there, so its record becomes a plan still
  * to make, nothing is armed for the next start, and retryPlan plans it for
  * the coding the car reads, with every check a plan has. Only a coding
- * that reads, and a record that describes the file as it is, count.
- * true when so. */
-function codingMoved(name) {
+ * that reads once it holds still (coding.js settled), and a record that
+ * describes the file as it is, count. cb(true) when so. */
+function codingMoved(name, cb) {
+    function usable(r) { return !!r && r.enabled === true && !r.needsPlan && inmem.describes(name, r); }
     var rec = inmem.readRecord(name);
-    if (!rec || rec.enabled !== true || rec.needsPlan || !inmem.describes(name, rec)) return false;
-    var cd = require('./coding.js').readCoding(CODING), was = typeof rec.coding === 'number' ? rec.coding : 7;
-    if (cd.err || cd.variant === was) return false;
-    log(name + ': the patch was planned for KI_KOMBI_VARIANT ' + was + ' and the car reads ' + cd.variant + ': planned again for it');
-    try {
-        inmem.disarm(name);
-        inmem.planFailed(name, rec.args || [], 'planned for KI_KOMBI_VARIANT ' + was + ', the car reads ' + cd.variant);
-    } catch (e) { log(name + ': ' + e.message); return false; }
-    return true;
+    if (!usable(rec)) { cb(false); return; }
+    var coding = require('./coding.js'), was = typeof rec.coding === 'number' ? rec.coding : 7;
+    coding.settled(undefined, function (cd) {
+        var cur = inmem.readRecord(name);
+        if (cd.err || coding.NUMBER[cd.kombi] === was || !usable(cur) || cur.planSha256 !== rec.planSha256) { cb(false); return; }
+        var wasName = Object.keys(coding.NUMBER).filter(function (n) { return coding.NUMBER[n] === was; })[0] || 'KI_KOMBI_VARIANT ' + was;
+        log(name + ': the patch was planned for ' + wasName + ' and the car reads ' + cd.kombi + ': planned again for it');
+        try {
+            inmem.disarm(name);
+            inmem.planFailed(name, rec.args || [], 'planned for ' + wasName + ', the car reads ' + cd.kombi);
+        } catch (e) { log(name + ': ' + e.message); cb(false); return; }
+        cb(true);
+    });
+}
+
+/* cb() once the cluster coding reads, polled every 100 ms for up to ms,
+ * and at ms whether it reads or not. */
+function codingRead(ms, cb) {
+    var until = monoMs() + ms;
+    (function poll() {
+        if (!require('./coding.js').readCoding().err || monoMs() >= until) { cb(); return; }
+        setTimeout(poll, 100);
+    })();
 }
 
 /* cb() once the cluster coding reads, polled every second for up to ms;
@@ -1725,7 +1751,7 @@ function codingMoved(name) {
 function whenCoding(ms, cb) {
     var until = monoMs() + ms;
     (function poll() {
-        if (!require('./coding.js').readCoding(CODING).err) { cb(); return; }
+        if (!require('./coding.js').readCoding().err) { cb(); return; }
         if (monoMs() < until) setTimeout(poll, 1000);
     })();
 }
@@ -1745,7 +1771,7 @@ function runWatcher() {
             if (rec && rec.needsPlan && rec.enabled === true) retryPlan(n, function () { go(); }, 120000, 60000, true, r);
             else go();
         };
-        r.after = function () { whenCoding(120000, function () { if (codingMoved(n)) retryPlan(n, function () {}, 0, 60000, true, r); }); };
+        r.after = function () { whenCoding(120000, function () { codingMoved(n, function (moved) { if (moved) retryPlan(n, function () {}, 0, 60000, true, r); }); }); };
         return r;
     }));
 }
