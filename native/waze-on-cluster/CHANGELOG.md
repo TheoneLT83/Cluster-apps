@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.14.34
+
+robertnisipeanu/idrive-apps' 0.14.30 and 0.14.31 (their numbering):
+- Boot recovery's watcher and the journal keeper, which run all the time, are native (Rust): each needs a few MB of memory where it needed about 50, less CPU, and keeps the same files. So are the boot checks that run before CarPlay and Android Auto start, which take milliseconds instead of starting Node.
+- On the F Series HUD (480x240, seen on a Z4 G29 and a 1 Series F40), the HUD map's Standard size is 57 % of the HUD's width, centred with room around it: not cut off at the edges, Position moves it in every direction and Size makes it larger and smaller.
+
 ## 0.14.33
 
 robertnisipeanu/idrive-apps' 0.14.29 (their numbering):

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.7
+
+robertnisipeanu/idrive-apps' 0.8.25 (their numbering):
+- When the cluster keeps failing to load the map or HUD (as after the cluster restarts with the head unit), the renderer offers the picture again and reconnects to the cluster, instead of asking again forever with nothing on screen.
+
 ## 0.9.6
 
 robertnisipeanu/idrive-apps' 0.8.24:
