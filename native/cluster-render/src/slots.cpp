@@ -734,14 +734,18 @@ bool SlotManager::subscribed(uint64_t scene_id) const
     return s != subs_.end() && !s->second.empty();
 }
 
+bool SlotManager::fetched(int target) const
+{
+    const TargetState s = t_[target].status.state;
+    return s == TargetState::Shown || s == TargetState::Lingering || s == TargetState::Parked ||
+           (s == TargetState::Loaded && t_[target].load_done);
+}
+
 bool SlotManager::other_fetched(int i) const
 {
-    for (size_t j = 0; j < t_.size(); j++) {
-        const TargetState s = t_[j].status.state;
-        if ((int)j != i && (s == TargetState::Shown || s == TargetState::Lingering || s == TargetState::Parked ||
-                            (s == TargetState::Loaded && t_[j].load_done)))
+    for (size_t j = 0; j < t_.size(); j++)
+        if ((int)j != i && fetched((int)j))
             return true;
-    }
     return false;
 }
 
@@ -836,7 +840,10 @@ void SlotManager::acquire(int i, int64_t now_ms)
         set(i, TargetState::Waiting, Holder::None, "scene id in use by another target", now_ms, now_ms);
         return;
     }
-    if (!prepare(i, now_ms))
+    preparing_ = i;
+    const bool prepared = prepare(i, now_ms);
+    preparing_ = -1;
+    if (!prepared)
         return;
     t.requested = true;
     t.remapped = false;
@@ -863,14 +870,17 @@ void SlotManager::load(int i, int64_t now_ms)
         set(i, TargetState::Waiting, Holder::None, "scene id in use by another target", now_ms, now_ms);
         return;
     }
-    if (!prepare(i, now_ms))
+    preparing_ = i;
+    const bool prepared = prepare(i, now_ms);
+    preparing_ = -1;
+    if (!prepared)
         return;
     log_info("target %s: a layer has preload 1: fetching scene 0x%llx, not mapping it", spec.name.c_str(),
              (unsigned long long)spec.scene_id);
     t.loaded = true;
     t.load_done = t.unmapping = false;
     t.still_mapped_ms = -1;
-    t.last_request_ms = t.watch_ms = now_ms;
+    t.last_request_ms = t.watch_ms = t.load_ms = now_ms;
     t.unmapped_ms = -1;
     port_->load(spec);
     set(i, TargetState::Loading, Holder::None, "", now_ms);
@@ -1063,6 +1073,8 @@ void SlotManager::drop_kept(const char *why, int64_t now_ms)
 
 void SlotManager::on_availability(bool up, int64_t now_ms)
 {
+    if (on_display)
+        on_display(up, now_ms);
     if (!slots_.empty())
         status_gen_++;
     slots_.clear();
@@ -1728,6 +1740,7 @@ void SlotManager::tick(int64_t now_ms)
     const bool up = port_->available();
     const bool holding = up && boot_holds(now_ms);
     const bool settling = available_since_ms_ >= 0 && (now_ms - available_since_ms_ < kSettleMs || holding);
+    settling_ = settling;
     bool poll_slots = false;
 
     for (size_t k = 0; k < specs_.size(); k++) {

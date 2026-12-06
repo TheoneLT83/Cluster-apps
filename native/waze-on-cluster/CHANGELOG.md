@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.14.35
+
+robertnisipeanu/idrive-apps' 0.14.32 and 0.14.33 (their numbering):
+- Save logs adds `kombi-net.txt`: the head unit's link to the cluster as it was when the Logs page opened (a ping of the cluster, the IPsec associations and counters, the sockets to it and vsomeipd's lines about its services), so a report of the map going with "display service not available" shows whether the cluster still answers.
+- `kombi-net.txt` is collected when you press Save logs; like the rest of the archive it is gathered in RAM and reaches the head unit's flash only inside the saved archive.
+- The log file on the head unit's flash takes at most 512 bytes a second (64 KB in reserve), so no run of repeated lines can wear it; the journal still gets every line.
+
 ## 0.14.34
 
 robertnisipeanu/idrive-apps' 0.14.30 and 0.14.31 (their numbering):
