@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.124
+
+- The head unit gives the app 192 MB of memory and 60% of a core, as for other apps: with the fullscreen map and the HUD on, it ended the app at 150 MB and the map started again.
+
 ## 0.9.123
 
 - The cluster renderer's quarantine of an app whose layers keep restarting the cluster (cluster-render 0.9.8): the app stops sending to it while quarantined, and starts again when the connection comes back.

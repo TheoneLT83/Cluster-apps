@@ -38,7 +38,7 @@ const path = require('path');
 
 const TICK_MS = 1000, NEAREST = 12, PACE_MS = 3000;
 const WRONG_MS = 3000, WRONG_MPS = 5.5;   // wrong way on a motorway this long, faster than this (20 km/h), before the warning
-/* The app is ended by the head unit at about 150 MB (app.json memoryKB). What the app really holds (the JS heap in use and
+/* The app is ended by the head unit at about 192 MB (app.json memoryKB). What the app really holds (the JS heap in use and
  * the buffers outside it) decides: from LEAN_MB the downloaded map's roads are laid out over a smaller area, from OFF_MB
  * not at all (road_maps.js squeeze), each step back once it is BACK_MB under it. Not the process's RSS: V8 keeps the pages
  * it freed, so the RSS never falls again and the map, once left out, never came back (2026-12-04: the fullscreen map and
