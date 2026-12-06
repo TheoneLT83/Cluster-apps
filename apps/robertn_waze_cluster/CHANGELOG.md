@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.123
+
+- The cluster renderer's quarantine of an app whose layers keep restarting the cluster (cluster-render 0.9.8): the app stops sending to it while quarantined, and starts again when the connection comes back.
+
 ## 0.9.122
 
 - Fullscreen map: the cruise control, the speed limiter and the steering assistant shown above the speed as BMW's
