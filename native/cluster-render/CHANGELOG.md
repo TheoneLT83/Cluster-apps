@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.11
+
+robertnisipeanu/idrive-apps' 0.9.4 (their numbering):
+- On iDrive 7, the cluster map no longer stays black after a head-unit restart: when BMW's navigation map fails to load into the map area, which makes the cluster hide that area, the map is mapped again and shows.
+
 ## 0.9.10
 
 robertnisipeanu/idrive-apps' 0.9.3 (their numbering):
