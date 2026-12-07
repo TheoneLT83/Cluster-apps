@@ -327,7 +327,11 @@ them (`0x2078f1`) is what `SetVideoParams` and the view-area report carry.
 The IC_MID builder (`0x20caa0`) is never written: `--panel mid` advertises
 stock 1920x720, and switching high → mid restores the IC_HIGH immediates, so
 the binary carries one panel's geometry at a time. `--res WxH` (even, up to
-1920x1080) picks another pixel size at the same physical size; `--res stock`
+1920x1080) picks another pixel size at the same physical size; `--zoom 125`
+or `--zoom 150` a larger size at the same pixel density (1360x600 at 173x76 mm,
+1632x720 at 207x92 mm; 100 is the default), so the phone draws more map at
+the same detail and the render scales it to the map area: patchd plans the
+owner's choice (`cp-zoom`); `--res stock`
 keeps stock. The size is negotiated at phone connection, so it applies from
 the next CarPlay session after CarPlay restarts.
 

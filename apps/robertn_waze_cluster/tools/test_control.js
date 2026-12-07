@@ -1453,6 +1453,29 @@ test('CarPlay Wi-Fi: the band patchd knows, the line to turn the iPhone\'s Wi-Fi
     c.close();
 });
 
+test('CarPlay zoom: - shows more map (the next larger size), + less; none at the ends, while busy, or from a patchd before it', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('original', () => c.statusText() === 'Status: Not patched');
+    assert.deepStrictEqual([c.cpZoomText(), c.canZoomCp(-1), c.canZoomCp(1)], ['Zoom: —', false, false], 'a patchd before it');
+    patch.zoom = 100;
+    patch.announce('patched', 'high', null);
+    await until('100 %', () => c.cpZoomText() === 'Zoom: 100 %');
+    assert.deepStrictEqual([c.canZoomCp(-1), c.canZoomCp(1)], [true, false], 'at 100 %: only out');
+    c.zoomCp(-1);
+    await until('125 %', () => c.cpZoomText() === 'Zoom: 125 %');
+    c.zoomCp(-1);
+    await until('150 %', () => c.cpZoomText() === 'Zoom: 150 %');
+    assert.deepStrictEqual([c.canZoomCp(-1), c.canZoomCp(1)], [false, true], 'at 150 %: only in');
+    c.zoomCp(-1);
+    c.zoomCp(1);
+    await until('back to 125 %', () => c.cpZoomText() === 'Zoom: 125 %');
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'cp-zoom').map((m) => m.value), [125, 150, 125]);
+    patch.announce('patched', 'high', null, 'deferred');
+    await until('after restart', () => c.cpZoomText() === 'Zoom: 125 % (after restart)');
+    c.close();
+});
+
 test('CarPlay Wi-Fi from a patchd before it: none', async (render, patch) => {
     const c = control();
     c.open();

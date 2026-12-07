@@ -243,6 +243,7 @@ class FakePatch extends LineServer {
         this.reboots = 0;     /* reboot commands honoured */
         this.restart = { state: 'idle' };
         this.wifi = null;          /* CarPlay's Wi-Fi band: { band: '5' | '2.4', iface, freq } or null */
+        this.zoom = undefined;     /* CarPlay's map zoom (per cent); undefined: a patchd before it */
         this.rebootFails = null;   /* 'refused' | 'stayed' | 'error': the restart fails so */
         this.mute = false;         /* commands received and not answered */
         this.holdAa = false;       /* an Android Auto change stays busy until releaseAa(failure) */
@@ -303,7 +304,7 @@ class FakePatch extends LineServer {
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
-            restart: this.restart, wifi: this.wifi };
+            restart: this.restart, wifi: this.wifi, ...(this.zoom !== undefined ? { zoom: this.zoom, zooms: [100, 125, 150] } : {}) };
     }
 
     /* patchd's profileCmd: the settings in effect saved into the entry they
@@ -385,6 +386,11 @@ class FakePatch extends LineServer {
         }
         if (this.busy || this.aa.state === 'busy' || this._rebooting) {
             this._send(socket, { ev: 'refused', cmd: msg.cmd, reason: 'another operation is running' });
+            return;
+        }
+        if (msg.cmd === 'cp-zoom') {
+            this.zoom = msg.value;
+            this._broadcast(this._status());
             return;
         }
         clearTimeout(this._timer);

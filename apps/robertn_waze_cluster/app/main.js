@@ -1200,8 +1200,13 @@ mgu.run({
             // why the patch cannot be applied (patchd's own words), else the Wi-Fi band or the zoom, and the restart's
             const why = ctl.conflictDetail(!cp).replace(/^not supported on this car \((.*)\)$/, '$1');
             const dy = py + 126;
-            small(cv, th, [why || (cp ? ctl.wifiText() : ctl.zoomText()), ctl.restartText()].filter(Boolean).join('  ·  '), 48, dy, cp ? 712 : 230, why ? th.warn : th.dim);
-            if (!cp) {
+            small(cv, th, [why || (cp ? ctl.cpZoomText() : ctl.zoomText()), ctl.restartText()].filter(Boolean).join('  ·  '), 48, dy, 230, why ? th.warn : th.dim);
+            // zoom: - shows more map (CarPlay: a larger size; Android Auto: a lower density)
+            if (cp) {
+                G.button(cv, th, 286, dy - 26, 44, 36, '-', () => ctl.zoomCp(-1), { busy: !ctl.canZoomCp(-1), key: 'cp-zoom-', glyph: 'minus', round: true });
+                G.button(cv, th, 338, dy - 26, 44, 36, '+', () => ctl.zoomCp(1), { busy: !ctl.canZoomCp(1), key: 'cp-zoom+', glyph: 'plus', round: true });
+                small(cv, th, ctl.wifiText(), 400, dy, 360, th.dim);
+            } else {
                 G.button(cv, th, 286, dy - 26, 44, 36, '-', () => ctl.zoom(-ZOOM_STEP), { busy: !ctl.canZoom(-ZOOM_STEP), key: 'zoom-', glyph: 'minus', round: true });
                 G.button(cv, th, 338, dy - 26, 44, 36, '+', () => ctl.zoom(ZOOM_STEP), { busy: !ctl.canZoom(ZOOM_STEP), key: 'zoom+', glyph: 'plus', round: true });
                 cv.text(fit(cv, ctl.cardText(), 19, 290, 'label'), 400, dy, 19, ctl.canToggleCard() ? th.text : th.dim, { font: 'label' });

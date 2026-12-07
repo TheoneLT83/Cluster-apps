@@ -153,7 +153,9 @@ function targets(o) {
             foreignIn: function () { return require('./carplay_patch.js').foreignIn(o.carplay); },
             /* the plan's arguments for a patch in the file put back (drec, its record) */
             planArgs: function (drec) {
-                return ['--panel', 'high'];
+                /* the owner's map zoom, as patchd plans it */
+                var z = parseInt(readText(path.join(dir, 'cp-zoom')), 10);
+                return [100, 125, 150].indexOf(z) > 0 ? ['--panel', 'high', '--zoom', String(z)] : ['--panel', 'high'];
             },
             check: function (i, cur) {
                 if (!exists(o.carplay + '.woc-orig')) return null;

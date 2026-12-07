@@ -4,6 +4,7 @@
 
 ## 0.14.37
 
+- CarPlay's map zoom: Cluster functions' Zoom (100, 125 or 150 %) has the patch advertise a larger cluster screen at the same pixel density (1360x600 at 173x76 mm, 1632x720 at 207x92 mm), so the phone draws more map at the same detail and the cluster shows it scaled to the map. The car's arrow stays in the middle (the safe area scales with it). The zoom is kept across updates and takes effect from CarPlay's next start.
 - Save logs adds `system.txt`: how `/var/opt` is mounted and its free space, and for the cluster renderer, the map's services, Turn View and the Store's renderer and updater their state, their last result and how often systemd restarted them in this boot. `deploy.txt` adds the deploy tool's last check of new versions (each version ok, or its error and whether it went back), and `varopt-open.txt` lists the files processes hold open on `/var/opt` (written to or deleted ones keep the head unit from its sleep).
 
 robertnisipeanu/idrive-apps' 0.15.2 (their numbering):

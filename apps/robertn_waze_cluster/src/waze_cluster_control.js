@@ -30,6 +30,7 @@
  *                       {"cmd":"revert"}
  *                       {"cmd":"aa-apply"} | {"cmd":"aa-revert"}
  *                       {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
+ *                       {"cmd":"cp-zoom","value":100|125|150}
  *                       {"cmd":"reboot"}  activate a deferred change, CarPlay's or
  *                        Android Auto's, with a normal head-unit restart
  *     daemon -> app     {"ev":"status","state":"original"|"patched"|"unknown"|
@@ -1160,6 +1161,33 @@ class WazeClusterControl extends EventEmitter {
             return conflictText(aa.conflict || 'no Android Auto', 'Android Auto');
         }
         return aa.state === 'patched' ? t('Patched') : aa.state === 'original' ? (aa.removed === 'user' ? t('Removed') : t('Not patched')) : t('Partly patched');
+    }
+
+    /* ---- CarPlay's map zoom (patchd's zoom and zooms, per cent) ---- */
+    /* Zoom out shows more map: the next larger size. */
+    canZoomCp(step) {
+        const ps = this._idleStatus();
+        if (!ps || !Array.isArray(ps.zooms) || ps.zoom == null || unsupported(ps.conflict)) {
+            return false;
+        }
+        const i = ps.zooms.indexOf(ps.zoom) - Math.sign(step);
+        return i >= 0 && i < ps.zooms.length;
+    }
+
+    zoomCp(step) {
+        if (this.canZoomCp(step)) {
+            const ps = this.patchStatus;
+            this.patch.send({ cmd: 'cp-zoom', value: ps.zooms[ps.zooms.indexOf(ps.zoom) - Math.sign(step)] });
+        }
+    }
+
+    /* The zoom chosen, marked while CarPlay takes it at the next start. */
+    cpZoomText() {
+        const ps = this.connectedPatch() && this.patchStatus;
+        if (!ps || ps.zoom == null) {
+            return t('Zoom: {0}', '—');
+        }
+        return t('Zoom: {0}', t('{0} %', ps.zoom)) + afterRestart(ps.carplay === 'deferred');
     }
 
     /* ---- CarPlay's Wi-Fi band ---- */

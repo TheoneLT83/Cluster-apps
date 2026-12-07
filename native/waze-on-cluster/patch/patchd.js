@@ -37,6 +37,11 @@
  *                  {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
  *                                   save the choice and, with the patch on,
  *                                   plan it again (one change per DENSITY_SPACING_MS)
+ *                  {"cmd":"cp-zoom","value":100|125|150}
+ *                                   CarPlay's map zoom (the size the phone
+ *                                   draws its cluster map at, carplay_patch.js
+ *                                   --zoom): saved and, with the patch on,
+ *                                   planned again; from CarPlay's next start
  *                  {"cmd":"reboot"} activate a deferred patch with a normal
  *                                   head-unit restart through NSM (so carplay
  *                                   and aapd next start from the patched
@@ -109,6 +114,8 @@
  *                    patch of ours on disk, waiting for a restart or not);
  *                    aa.removable the same for aapd and aapd.conf
  *                    mode (when patched): fifo | udp | avb
+ *                    zoom, zooms: CarPlay's map zoom chosen (per cent) and
+ *                    the ones offered; res says the size the running plan has
  *                    res, safe (when the IC_HIGH geometry is patched): the
  *                    advertised size "WxH" and its safe area "WxH+X+Y", else
  *                    null; safe is null too while it is the default this
@@ -229,6 +236,10 @@ var aapdConf = require('./aapd_conf.js');
 var STATE_DIR = process.env.WOC_STATE_DIR || '/var/opt/waze-on-cluster';
 var AA_DPI_FILE = path.join(STATE_DIR, 'aa-density');
 var AA_CARD_FILE = path.join(STATE_DIR, 'aa-card');
+/* CarPlay's map zoom the owner chose (per cent, CP_ZOOMS; 100 the map area's
+ * own size). */
+var CP_ZOOM_FILE = path.join(STATE_DIR, 'cp-zoom');
+var CP_ZOOMS = [100, 125, 150];
 /* With the turn card hidden, the crop waze-on-cluster.service passes to the
  * render (EnvironmentFile): the card's rows grow with the density. The
  * shipped waze-on-cluster.conf holds the crop for the card shown. */
@@ -266,6 +277,7 @@ var busy = null;             /* the target an operation runs for: 'carplay' | 'a
 var rebooting = false;       /* a reboot was requested; ignore further requests */
 var quitting = false;        /* SIGTERM: finish the active patch operation */
 var lastDensityAt = -Infinity;
+var lastZoomAt = -Infinity;
 var aaError = null;          /* why the last Android Auto change failed, until one succeeds */
 var restartFail = null;      /* the last restart that failed: {code, reason}, until the next is taken */
 
@@ -874,6 +886,7 @@ function statusStatKey(t) {
     var ip = inmem.paths(t.name);
     var files = [t.target, t.target + '.woc-orig', record.recordPath(t.target), t.pending,
         ip.record, ip.plan, ip.env, ip.result, ip.err];
+    if (t === CP) files.push(CP_ZOOM_FILE);
     if (t === AA) {
         files.push(AAPD_CONF, AAPD_CONF + '.woc-orig', AA_DPI_FILE, AA_CARD_FILE, AA_CROP_ENV);
         if (ip.copies && ip.copies[0]) files.push(ip.copies[0].state, ip.copies[0].run);
@@ -1230,7 +1243,7 @@ function status(extra, aaExtra, opts) {
         var cpBusy = busy === 'carplay';
         /* safe: null for the default (the protocol, above) */
         var msg = { ev: 'status', state: cpBusy ? 'busy' : st.state, panel: st.panel, mode: st.mode, res: st.res, safe: st.safeDefault ? null : st.safe, mapurl: st.mapurl,
-                    removable: !!(st.restorable || st.removable), busy: busy || (rebooting ? 'restart' : null), restart: restartMsg() };
+                    zoom: cpZoom(), zooms: CP_ZOOMS, removable: !!(st.restorable || st.removable), busy: busy || (rebooting ? 'restart' : null), restart: restartMsg() };
         if (restartOffered()) msg.offered = true;
         if (!cpBusy && st.reason) msg.reason = st.reason;
         if (!cpBusy && st.carplay) msg.carplay = st.carplay;
@@ -1976,7 +1989,26 @@ function planArgs(panel, mode) {
     var args = ['--panel', panel];
     if (mode === 'udp') args.push('--sink', 'udp://127.0.0.1:' + UDP_PORT + '?mime_type=video/H264');
     else if (mode !== 'avb') args.push('--capture', FIFO);
-    return args;
+    return withZoom(args);
+}
+
+/* The CarPlay zoom the owner chose, else 100. */
+function cpZoom() {
+    var n = parseInt(readText(CP_ZOOM_FILE), 10);
+    return CP_ZOOMS.indexOf(n) >= 0 ? n : 100;
+}
+
+/* A plan's arguments with the chosen zoom: on the high panel without --res,
+ * --zoom for any zoom but 100. */
+function withZoom(args) {
+    var out = [];
+    for (var i = 0; i < args.length; i++) {
+        if (args[i] === '--zoom') { i++; continue; }
+        out.push(args[i]);
+    }
+    var high = out.indexOf('--panel') >= 0 && out[out.indexOf('--panel') + 1] === 'high';
+    if (high && out.indexOf('--res') < 0 && cpZoom() !== 100) out.push('--zoom', String(cpZoom()));
+    return out;
 }
 
 /* Android Auto's: aapd.conf and the owner's density and turn-card
@@ -2237,7 +2269,7 @@ function inmemHook(which, cb) {
          * whose sites the patcher finds and verifies is planned, on trial
          * until it ran healthy on this car. */
         var keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args : null;
-        inmemApply(CP, keep || planArgs('high', 'avb'), true, function (err, roErr, activation, conflict2, why) {
+        inmemApply(CP, keep ? withZoom(keep) : planArgs('high', 'avb'), true, function (err, roErr, activation, conflict2, why) {
             if (roErr) log('WARNING: ' + roErr.message + ' — the next head-unit start mounts / read-only again');
             if (conflict2) { out(0, 'carplay left as it is: ' + conflict2, conflict2); return; }
             if (err) { out(1, 'applying the map patch failed: ' + err.message); return; }
@@ -2745,6 +2777,25 @@ function handle(line, sock) {
         operate('aa', 'applying', aaEnable);
     } else if (msg.cmd === 'aa-revert') {
         operate('aa', 'reverting', function (cb) { aaRevert(false, false, cb); });
+    } else if (msg.cmd === 'cp-zoom') {
+        var z = Number(msg.value), znow = monoMs();
+        if (CP_ZOOMS.indexOf(z) < 0) { refuse('zoom must be ' + CP_ZOOMS.join(', ')); return; }
+        if (znow - lastZoomAt < DENSITY_SPACING_MS) { refuse('changed moments ago; try again in a few seconds'); return; }
+        lastZoomAt = znow;
+        try { saveFile(CP_ZOOM_FILE, z + '\n'); } catch (e) { refuse('saving the choice failed: ' + e.message); return; }
+        log('CarPlay: map zoom ' + z + ' % chosen');
+        invalidateStatusCache(CP);
+        /* With the patch on, planned again with the new size, as its Patch
+         * button does; otherwise the choice waits for the next apply. */
+        var crec = inmem.readRecord('carplay');
+        if (crec && crec.enabled === true && Array.isArray(crec.args) && crec.args.length) {
+            var zargs = withZoom(crec.args);
+            operate('carplay', 'applying', function (cb) {
+                inmemApply(CP, zargs, false, function (e, r, a, conflict, why) { cb(e || (conflict || why ? new Error(conflict || why) : null), r, a); });
+            });
+            return;
+        }
+        status();
     } else if (msg.cmd === 'aa-density' || msg.cmd === 'aa-card') {
         var density = msg.cmd === 'aa-density', v = density ? Number(msg.value) : String(msg.value), now = monoMs();
         if ((density ? aapdConf.DENSITIES : aapdConf.CARDS).indexOf(v) < 0) {

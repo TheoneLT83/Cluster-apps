@@ -3,6 +3,7 @@
 ## 0.9.126
 
 - Fullscreen map, Now playing: a Bluetooth or USB song's picture stays until the next one comes, so it no longer goes blank between songs or for a moment while one plays; a new song without its picture asks the centre screen for it again after 1.2 and 1.8 s.
+- Maps, CarPlay: Zoom - and + (100, 125 or 150 %). - shows more map: CarPlay draws a larger map at the same detail and the cluster shows it smaller, so street names and icons get smaller too. It takes effect when CarPlay next starts (waze-on-cluster 0.14.37, which the app needs).
 - Gearbox oil: a car whose broadcast sends a gearbox oil temperature that never changes gets it from the gearbox unit (22 6000 or 22 DA12) instead; when that does not answer, the broadcast's value stays.
 
 ## 0.9.125

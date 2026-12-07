@@ -89,7 +89,7 @@
  *
  *   carplay_patch.js status  [--target <file>] [--kombi <dir>]
  *   carplay_patch.js probe   [<file>]
- *   carplay_patch.js plan    --panel high|mid [--sink <url> | --capture <fifo>] [--res WxH|stock] [--safe WxH+X+Y|full] --out <file> [--target <file>] [--kombi <dir>] [--unproven]
+ *   carplay_patch.js plan    --panel high|mid [--sink <url> | --capture <fifo>] [--res WxH|stock | --zoom 100|125|150] [--safe WxH+X+Y|full] --out <file> [--target <file>] [--kombi <dir>] [--unproven]
  *   carplay_patch.js overlay --plan <file> [--target <file>]
  *   carplay_patch.js revert  [--target <file>] [--yes] [--drop-backup]
  *   carplay_patch.js verify  [--target <file>]
@@ -151,9 +151,19 @@ var SHIPPED = {
 
 /* The geometry `--panel high` advertises: the cluster's 1088x480 central map
  * area (138x61 mm of glass), which the render's texture covers pixel for
- * pixel. Every geometry this tool writes has this physical size, which tells
- * it from a build's stock geometry. */
+ * pixel. */
 var RES_DEFAULT = { w: 1088, h: 480, mmw: 138, mmh: 61 };
+/* `--zoom`: a larger screen at the same pixel density, so the phone draws
+ * more map at the same detail and the render scales it down to the map area
+ * (100: the map area itself). Every geometry this tool writes has one of
+ * these physical sizes, which tells it from a build's stock geometry
+ * (234x110 mm). */
+var ZOOMS = {
+    100: { w: 1088, h: 480, mmw: 138, mmh: 61 },
+    125: { w: 1360, h: 600, mmw: 173, mmh: 76 },
+    150: { w: 1632, h: 720, mmw: 207, mmh: 92 },
+};
+function zoomMm(mmw, mmh) { return Object.keys(ZOOMS).some(function (z) { return ZOOMS[z].mmw === mmw && ZOOMS[z].mmh === mmh; }); }
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
@@ -274,7 +284,7 @@ function resState(buf, r) {
     if (!r.ok) return { state: 'unknown', reason: r.reason };
     var g = readRes(buf, r);
     var inside = g.w > 0 && g.h > 0 && g.safew > 0 && g.safeh > 0 && g.safex + g.safew <= g.w && g.safey + g.safeh <= g.h;
-    var ours = g.mmw === RES_DEFAULT.mmw && g.mmh === RES_DEFAULT.mmh;
+    var ours = zoomMm(g.mmw, g.mmh);
     if (inside && !ours && g.mmw > 0 && g.mmh > 0) return { state: 'original', res: g };
     if (inside && ours && g.viewx === 0 && g.viewy === 0) return { state: 'patched', res: g };
     return { state: 'unknown', reason: 'resolution: geometry not recognised', res: g };
@@ -455,14 +465,19 @@ function sinkUrlFor(capture, sink) {
 /* The geometry the patch writes, or null for the build's stock IC_HIGH
  * geometry (--res stock and the mid panel; the mid builder is never
  * rewritten). The high panel advertises this tool's display size: --res WxH,
- * or the default, at the map area's physical size, with the default safe
+ * or the default, at the map area's physical size, or --zoom's size and
+ * physical size (ZOOMS), with the default safe
  * area for that size (safe_area.js: mapAlone, the build's ShowUI URL edit
  * written), --safe WxH+X+Y, or --safe full (the whole frame). */
-function resFor(panel, res, safe, mapAlone) {
+function resFor(panel, res, safe, mapAlone, zoom) {
     if (res !== undefined && panel !== 'high') die('--res rewrites the IC_HIGH geometry; it goes with --panel high');
+    if (zoom !== undefined && panel !== 'high') die('--zoom rewrites the IC_HIGH geometry; it goes with --panel high');
+    if (zoom !== undefined && res !== undefined) die('--zoom sets the size; it goes without --res');
+    var z = zoom === undefined ? null : ZOOMS[zoom];
+    if (zoom !== undefined && !z) die('--zoom must be ' + Object.keys(ZOOMS).join(', ') + ' (per cent)');
     if (safe !== undefined && (panel !== 'high' || res === 'stock')) die('--safe sets the safe area of the advertised size; it goes with --panel high, not --res stock');
     if (panel !== 'high' || res === 'stock') return null;
-    var w = RES_DEFAULT.w, h = RES_DEFAULT.h;
+    var w = z ? z.w : RES_DEFAULT.w, h = z ? z.h : RES_DEFAULT.h;
     if (res !== undefined) {
         var m = /^([0-9]+)x([0-9]+)$/.exec(res || '');
         if (!m) die('--res needs WxH (e.g. 1088x480) or "stock"');
@@ -471,7 +486,7 @@ function resFor(panel, res, safe, mapAlone) {
             die('--res ' + res + ' out of range: width 16..1920, height 16..1080, both even (H.264)');
     }
     var d = safeArea.defaultSafe(w, h, mapAlone);
-    var g = { w: w, h: h, mmw: RES_DEFAULT.mmw, mmh: RES_DEFAULT.mmh, safew: d.safew, safeh: d.safeh, safex: d.safex, safey: d.safey };
+    var g = { w: w, h: h, mmw: z ? z.mmw : RES_DEFAULT.mmw, mmh: z ? z.mmh : RES_DEFAULT.mmh, safew: d.safew, safeh: d.safeh, safex: d.safex, safey: d.safey };
     if (safe === 'full') {
         g.safew = w; g.safeh = h; g.safex = 0; g.safey = 0;
     } else if (safe !== undefined) {
@@ -845,7 +860,7 @@ function overlay(buf, text) {
  * 'unreadable'), variant (the coding's KI_KOMBI_VARIANT, coding.js NUMBER;
  * null when unreadable), writes,
  * planSha256. */
-function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
+function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile, zoom) {
     var hu = headUnit.refused();
     if (hu) die('refusing: ' + hu);
     if (!outFile) die('plan needs --out <file>');
@@ -859,7 +874,7 @@ function cmdPlan(target, panel, capture, sink, res, safe, kombiDir, outFile) {
     var why = notPristine(c);
     if (why) die('in memory needs the pristine build on disk: ' + why);
     /* the default safe area for what the plan asks the phone for */
-    var wantRes = resFor(panel, res, safe, c.showui.state !== 'absent');
+    var wantRes = resFor(panel, res, safe, c.showui.state !== 'absent', zoom);
     var e = edited(buf, c, buf, panel, sinkUrl, wantRes);
     if (e.wrong) die('refusing: the edited image does not verify (' + e.wrong + ')');
     var p = planText(buf, e.out, c);
@@ -930,6 +945,8 @@ function parseArgs(argv) {
             a.sink = (i + 1 < argv.length && argv[i + 1].indexOf('--') !== 0) ? argv[++i] : null;
         } else if (t === '--res') {
             a.res = (i + 1 < argv.length && argv[i + 1].indexOf('--') !== 0) ? argv[++i] : null;
+        } else if (t === '--zoom') {
+            a.zoom = (i + 1 < argv.length && argv[i + 1].indexOf('--') !== 0) ? argv[++i] : null;
         } else if (t === '--safe') {
             a.safe = (i + 1 < argv.length && argv[i + 1].indexOf('--') !== 0) ? argv[++i] : null;
         } else a._.push(t);
@@ -945,9 +962,9 @@ function main() {
     else if (cmd === 'probe') cmdProbe(a.target || a._[1] || '/usr/bin/carplay');
     else if (cmd === 'revert') cmdRevert(target, a.yes, a.force, a.dropBackup);
     else if (cmd === 'verify') cmdVerify(target);
-    else if (cmd === 'plan') cmdPlan(target, a.panel, a.capture, a.sink, a.res, a.safe, a.kombi, a.out);
+    else if (cmd === 'plan') cmdPlan(target, a.panel, a.capture, a.sink, a.res, a.safe, a.kombi, a.out, a.zoom);
     else if (cmd === 'overlay') { cmdOverlay(target, a.plan); line('end', 'complete'); }
-    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--kombi <dir>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
+    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--kombi <dir>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock | --zoom 100|125|150] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
 }
 
 /* Whether target holds a change besides our edits, against its original
