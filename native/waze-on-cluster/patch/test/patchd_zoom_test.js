@@ -77,18 +77,21 @@ function last(got, ev) { return got.filter(function (m) { return m.ev === ev; })
 (async function () {
     await start();
     var g = await ask({ cmd: 'status' }), st = last(g, 'status');
-    ok('nothing chosen: zoom 100 of 100, 125, 150', st && st.zoom === 100 && JSON.stringify(st.zooms) === '[100,125,150]', JSON.stringify(st));
+    ok('nothing chosen: zoom 100 of 100, 133, 176', st && st.zoom === 100 && JSON.stringify(st.zooms) === '[100,133,176]', JSON.stringify(st));
     g = await ask({ cmd: 'cp-zoom', value: 200 });
-    ok('200: refused, nothing saved', /zoom must be 100, 125, 150/.test((last(g, 'refused') || {}).reason) && saved() === null, JSON.stringify(g));
-    g = await ask({ cmd: 'cp-zoom', value: 150 });
+    ok('200: refused, nothing saved', /zoom must be 100, 133, 176/.test((last(g, 'refused') || {}).reason) && saved() === null, JSON.stringify(g));
+    g = await ask({ cmd: 'cp-zoom', value: 176 });
     st = last(g, 'status');
-    ok('150: saved, in the status, no plan without a patch', !last(g, 'refused') && saved() === '150\n' && st && st.zoom === 150 &&
+    ok('176: saved, in the status, no plan without a patch', !last(g, 'refused') && saved() === '176\n' && st && st.zoom === 176 &&
         !fs.existsSync(path.join(dir, 'inmem')), JSON.stringify(g));
-    g = await ask({ cmd: 'cp-zoom', value: 125 });
-    ok('again at once: refused, 150 kept', /changed moments ago/.test((last(g, 'refused') || {}).reason) && saved() === '150\n', JSON.stringify(g));
+    g = await ask({ cmd: 'cp-zoom', value: 133 });
+    ok('again at once: refused, 176 kept', /changed moments ago/.test((last(g, 'refused') || {}).reason) && saved() === '176\n', JSON.stringify(g));
     await sleep(5000);
     g = await ask({ cmd: 'cp-zoom', value: 100 });
     ok('after the spacing: 100 saved', !last(g, 'refused') && saved() === '100\n' && last(g, 'status').zoom === 100, JSON.stringify(g));
+    fs.writeFileSync(path.join(dir, 'cp-zoom'), '150\n');
+    g = await ask({ cmd: 'status' });
+    ok("an earlier release's 150: read as 133", last(g, 'status').zoom === 133, JSON.stringify(g));
     p.kill();
     process.stdout.write(passed + '/' + total + ' passed\n');
     process.exit(passed === total ? 0 : 1);

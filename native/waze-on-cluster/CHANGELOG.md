@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.14.38
+
+- CarPlay's map zoom goes further out: the sizes are 1452x640 at 184x81 mm and 1920x848 at 244x108 mm (Cluster functions shows them as 75 % and 57 %), at the same pixel density as the map area's 1088x480. A zoom chosen with an earlier release (125 or 150) is taken as the first of them.
+
 ## 0.14.37
 
 - CarPlay's map zoom: Cluster functions' Zoom (100, 125 or 150 %) has the patch advertise a larger cluster screen at the same pixel density (1360x600 at 173x76 mm, 1632x720 at 207x92 mm), so the phone draws more map at the same detail and the cluster shows it scaled to the map. The car's arrow stays in the middle (the safe area scales with it). The zoom is kept across updates and takes effect from CarPlay's next start.

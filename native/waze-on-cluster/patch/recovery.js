@@ -155,7 +155,8 @@ function targets(o) {
             planArgs: function (drec) {
                 /* the owner's map zoom, as patchd plans it */
                 var z = parseInt(readText(path.join(dir, 'cp-zoom')), 10);
-                return [100, 125, 150].indexOf(z) > 0 ? ['--panel', 'high', '--zoom', String(z)] : ['--panel', 'high'];
+                z = { 125: 133, 150: 133 }[z] || z;
+                return [100, 133, 176].indexOf(z) > 0 ? ['--panel', 'high', '--zoom', String(z)] : ['--panel', 'high'];
             },
             check: function (i, cur) {
                 if (!exists(o.carplay + '.woc-orig')) return null;

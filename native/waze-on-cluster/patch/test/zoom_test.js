@@ -38,8 +38,8 @@ function plan(extra) {
 }
 
 [['100', '1088x480 at 138x61mm, safe 8x368 at 534,72'],
- ['125', '1360x600 at 173x76mm, safe 10x460 at 668,90'],
- ['150', '1632x720 at 207x92mm, safe 12x552 at 801,108']].forEach(function (c) {
+ ['133', '1452x640 at 184x81mm, safe 10x491 at 713,96'],
+ ['176', '1920x848 at 244x108mm, safe 14x650 at 942,127']].forEach(function (c) {
     var r = plan(['--zoom', c[0]]);
     ok('--zoom ' + c[0] + ': planned', r.code === 0 && r.planned, r.out);
     var o = run(['overlay', '--target', tgt, '--plan', out]);
@@ -48,18 +48,18 @@ function plan(extra) {
 });
 
 /* The same pixel density at every zoom: px per mm within 2 % of 1088/138. */
-[[1088, 138, 480, 61], [1360, 173, 600, 76], [1632, 207, 720, 92]].forEach(function (z) {
+[[1088, 138, 480, 61], [1452, 184, 640, 81], [1920, 244, 848, 108]].forEach(function (z) {
     var d = 1088 / 138, e = 480 / 61;
     ok('density at ' + z[0] + 'x' + z[2], Math.abs(z[0] / z[1] - d) / d < 0.02 && Math.abs(z[2] / z[3] - e) / e < 0.02);
 });
 
-[[['--zoom', '200'], /--zoom must be 100, 125, 150/, 'a zoom not offered'],
+[[['--zoom', '150'], /--zoom must be 100, 133, 176/, 'a zoom not offered'],
  [['--zoom'], /--zoom must be/, '--zoom without a value'],
- [['--zoom', '150', '--res', '1632x720'], /without --res/, '--zoom with --res']].forEach(function (c) {
+ [['--zoom', '176', '--res', '1920x848'], /without --res/, '--zoom with --res']].forEach(function (c) {
     var r = plan(c[0]);
     ok(c[2] + ': refused, no plan', r.code !== 0 && c[1].test(r.out) && !r.planned, r.out);
 });
-var r = run(['plan', '--panel', 'mid', '--zoom', '150', '--target', tgt, '--out', out, '--unproven']);
+var r = run(['plan', '--panel', 'mid', '--zoom', '176', '--target', tgt, '--out', out, '--unproven']);
 ok('--zoom with --panel mid: refused', r.code !== 0 && /--panel high/.test(r.out), r.out);
 
 process.stdout.write(fails ? fails + ' failed\n' : 'zoom: all passed\n');

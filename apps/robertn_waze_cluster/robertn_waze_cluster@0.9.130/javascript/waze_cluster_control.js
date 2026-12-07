@@ -108,8 +108,8 @@ const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed 
 
 /* The native central-map slot's size, which the patch advertises to the phone. */
 const SIZE = '1088x480';
-/* The IC_HIGH sizes of CarPlay's map zooms (patchd's zooms, the per cent of SIZE's area side): each is ours. */
-const ZOOM_SIZES = ['1088x480', '1360x600', '1632x720'];
+/* The IC_HIGH sizes of CarPlay's map zooms (patchd's zooms), and those of earlier releases until the next plan: each is ours. */
+const ZOOM_SIZES = ['1088x480', '1452x640', '1920x848', '1360x600', '1632x720'];
 /* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
  * whole), HUD_SIZE_STEPS of them. Standard (0) counts as HUD_STANDARD_PCT, about what the fitted box is. */
 const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 57;

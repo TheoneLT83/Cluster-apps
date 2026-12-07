@@ -270,26 +270,6 @@ async function main() {
         svc.kill();
         fs.rmSync(STAGE, { recursive: true, force: true });
     }
-    // Now Playing's shade in the cover's colours: dark tones of its two main colours, none for a grey or black cover
-    const cover = (fn) => { const n = 32, d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) d.set([...fn(i % n), 255], i * 4); return { w: n, h: n, rgba: d }; };
-    const two = F.artTint(cover((x) => (x < 16 ? [240, 40, 160] : [30, 60, 230])));
-    ok(two && two.length === 2 && two.every((c) => Math.max(...c) <= 95 && Math.max(...c) >= 85), 'two colours, each dark: ' + JSON.stringify(two));
-    ok(two[0][2] > two[0][0] || two[1][2] > two[1][0], 'the blue half counts');
-    eq(F.artTint(cover(() => [120, 120, 120])), null, 'a grey cover: the shade stays black');
-    eq(F.artTint(cover(() => [4, 4, 4])), null, 'a black cover: the shade stays black');
-    eq(F.artTint(null), null, 'no cover');
-    const one = cover(() => [250, 130, 20]);
-    ok(F.artTint(one) === F.artTint(one), 'worked out once per picture');
-    {
-        const { Canvas } = require(path.join(REPO, 'kit', 'runtime', 'canvas'));
-        const R = F.WIDGET_SHADE_RECT, cells = { gw: Math.ceil(R.w / 8), gh: Math.ceil(R.h / 8), cells: new Uint8Array(Math.ceil(R.w / 8) * Math.ceil(R.h / 8)).fill(1) };
-        const black = new Canvas(R.w, R.h), tinted = new Canvas(R.w, R.h), tint = F.artTint(one), mid = (Math.floor(R.h / 2) * R.w + Math.floor(R.w / 2)) * 4;
-        F.outlineShade(black, cells, undefined, undefined, null);
-        F.outlineShade(tinted, cells, undefined, undefined, tint);
-        eq([black.d[mid], black.d[mid + 1], black.d[mid + 2]], [0, 0, 0], 'untinted: black');
-        eq(Array.from(tinted.d.slice(mid, mid + 3)), tint[0], 'tinted: the cover\'s colour');
-        eq(tinted.d[mid + 3], black.d[mid + 3], 'as see-through as the black one');
-    }
     // waze-on-cluster's upload settings asked of its patchd (it owns features.conf)
     eq(F.MAP_FEATURES, { always_packed: 1, hosted_vpp_scale: 1 }, 'both upload settings asked for');
     // the speed's digits: one advance each, so a digit keeps its place whatever the others are

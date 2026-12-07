@@ -37,7 +37,7 @@
  *                  {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
  *                                   save the choice and, with the patch on,
  *                                   plan it again (one change per DENSITY_SPACING_MS)
- *                  {"cmd":"cp-zoom","value":100|125|150}
+ *                  {"cmd":"cp-zoom","value":100|133|176}
  *                                   CarPlay's map zoom (the size the phone
  *                                   draws its cluster map at, carplay_patch.js
  *                                   --zoom): saved and, with the patch on,
@@ -239,7 +239,9 @@ var AA_CARD_FILE = path.join(STATE_DIR, 'aa-card');
 /* CarPlay's map zoom the owner chose (per cent, CP_ZOOMS; 100 the map area's
  * own size). */
 var CP_ZOOM_FILE = path.join(STATE_DIR, 'cp-zoom');
-var CP_ZOOMS = [100, 125, 150];
+var CP_ZOOMS = [100, 133, 176];
+/* An earlier release's choice: its nearest zoom. */
+var CP_ZOOM_EARLIER = { 125: 133, 150: 133 };
 /* With the turn card hidden, the crop waze-on-cluster.service passes to the
  * render (EnvironmentFile): the card's rows grow with the density. The
  * shipped waze-on-cluster.conf holds the crop for the card shown. */
@@ -1995,6 +1997,7 @@ function planArgs(panel, mode) {
 /* The CarPlay zoom the owner chose, else 100. */
 function cpZoom() {
     var n = parseInt(readText(CP_ZOOM_FILE), 10);
+    n = CP_ZOOM_EARLIER[n] || n;
     return CP_ZOOMS.indexOf(n) >= 0 ? n : 100;
 }
 

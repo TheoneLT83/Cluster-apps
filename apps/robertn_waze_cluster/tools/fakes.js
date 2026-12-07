@@ -304,7 +304,7 @@ class FakePatch extends LineServer {
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
-            restart: this.restart, wifi: this.wifi, ...(this.zoom !== undefined ? { zoom: this.zoom, zooms: [100, 125, 150] } : {}) };
+            restart: this.restart, wifi: this.wifi, ...(this.zoom !== undefined ? { zoom: this.zoom, zooms: [100, 133, 176] } : {}) };
     }
 
     /* patchd's profileCmd: the settings in effect saved into the entry they

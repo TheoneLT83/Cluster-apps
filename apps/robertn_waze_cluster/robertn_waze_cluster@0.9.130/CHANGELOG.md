@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.130
+
+- Maps, CarPlay: Zoom goes 100, 75 and 57 % (57 % the widest screen CarPlay takes here), with waze-on-cluster 0.14.38, which the app needs. A zoom chosen before is taken as 75 %.
+- Fullscreen map, Now playing: the shade under the song is black again, whatever the cover.
+
 ## 0.9.129
 
 - Fullscreen map, Now playing: the cover or music note, the song and the timeline sit in the middle of the right dial's opening.

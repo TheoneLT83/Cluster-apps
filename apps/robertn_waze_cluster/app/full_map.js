@@ -311,50 +311,10 @@ function cellsKey(g) {
     for (let i = 0; i < g.cells.length; i++) h = Math.imul(h ^ g.cells[i], 16777619);
     return (h >>> 0).toString(36);
 }
-/* The cover's glow under Now Playing, the idea of Afterglow's (github.com/T3RRORTOAST/afterglow): the cover's
- * two main colours (a 16 x 16 sample in 12 hue groups, each pixel counted by how colourful and bright it is), each made
- * dark (TINT.val) and a little more colourful, so the shade keeps white text readable and only takes the cover's colour.
- * null for a grey or dark cover (the shade stays black). Kept per picture. */
-const TINT = { val: 0.36, sat: 1.2, min: 0.18 };
-const tints = new WeakMap();
-function hsvOf(r, g, b) {
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-    let h = 0;
-    if (d > 0) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    return [h / 6, mx > 0 ? d / mx : 0, mx / 255];
-}
-function rgbOf(h, s, v) {
-    const i = Math.floor(h * 6) % 6, f = h * 6 - Math.floor(h * 6), p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
-    return [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i].map((x) => Math.round(x * 255));
-}
-function artTint(art) {
-    if (!art || !art.rgba || !art.w || !art.h) return null;
-    if (tints.has(art)) return tints.get(art);
-    const bins = Array.from({ length: 12 }, () => ({ n: 0, r: 0, g: 0, b: 0 }));
-    for (let sy = 0; sy < 16; sy++) {
-        for (let sx = 0; sx < 16; sx++) {
-            const o = (Math.floor((sy + 0.5) * art.h / 16) * art.w + Math.floor((sx + 0.5) * art.w / 16)) * 4;
-            const r = art.rgba[o], g = art.rgba[o + 1], b = art.rgba[o + 2], [h, sat, v] = hsvOf(r, g, b), wgt = sat * v;
-            if (wgt < 0.05) continue;
-            const bin = bins[Math.floor(h * 12) % 12];
-            bin.n += wgt; bin.r += r * wgt; bin.g += g * wgt; bin.b += b * wgt;
-        }
-    }
-    const ranked = bins.filter((b) => b.n > 0).sort((a, b) => b.n - a.n), total = ranked.reduce((t, b) => t + b.n, 0);
-    let out = null;
-    if (ranked.length && total / 256 >= TINT.min * 0.5) {
-        const tone = (b) => { const [h, sat] = hsvOf(b.r / b.n, b.g / b.n, b.b / b.n); return rgbOf(h, Math.min(1, sat * TINT.sat), TINT.val); };
-        const a = tone(ranked[0]);
-        out = [a, ranked[1] && ranked[1].n >= ranked[0].n * 0.25 ? tone(ranked[1]) : a];
-    }
-    tints.set(art, out);
-    return out;
-}
-
 /* The shade round what the cells hold: the cells blurred wide (three box passes each way, RADIUS cells: near a gaussian),
  * so the dark follows the page's shape with soft round edges and fills the gaps between its parts; that coverage,
  * spread smooth between cell centres, made dark from LO up to full at HI; faded in from clipTop (the map's top) over 48 px. */
-function outlineShade(cv, g, clipTop, glow, tint) {
+function outlineShade(cv, g, clipTop, glow) {
     const G = glow || WIDGET_GLOW, { gw, gh, cells } = g;
     let a = Float32Array.from(cells), b = new Float32Array(gw * gh);
     const pass = (src, dst, n, step, count, r) => {     // a box blur along one axis: n lines of count cells
@@ -382,10 +342,7 @@ function outlineShade(cv, g, clipTop, glow, tint) {
             const v = (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
             if (v <= G.lo) continue;
             const t = clamp((v - G.lo) / (G.hi - G.lo), 0, 1), o = (y * cv.w + x) * 4;
-            if (tint) {     // the cover's colours, the first at the top left going into the second at the bottom right
-                const f = clamp(0.6 * x / cv.w + 0.4 * y / cv.h, 0, 1);
-                for (let k = 0; k < 3; k++) cv.d[o + k] = Math.round(tint[0][k] + (tint[1][k] - tint[0][k]) * f);
-            } else cv.d[o] = cv.d[o + 1] = cv.d[o + 2] = 0;
+            cv.d[o] = cv.d[o + 1] = cv.d[o + 2] = 0;
             cv.d[o + 3] = Math.round(G.peak * t * t * (3 - 2 * t) * top);
         }
     }
@@ -885,11 +842,8 @@ class FullMap {
                 const g = glowCells(this.drawn, extra);
                 this.glow = { cv: this.drawn, gk, g, key: cellsKey(g) };
             }
-            const g = this.glow.g, m = page === 'media' && w.widget && w.widget.media;
-            // under a song with its cover: the shade in the cover's colours
-            const tint = m && (m.title || m.artist) ? artTint(m.art) : null;
-            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key + (tint ? ':' + tint.join('/') : ''),
-                (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, undefined, tint), 9);
+            const g = this.glow.g;
+            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y), 9);
         } else this._drop('wshade');
         // Power & torque's bars and values, between the page's draws
         const pw = page === 'power' && w.widget && w.widget.power;
@@ -920,5 +874,5 @@ class FullMap {
     }
 }
 
-module.exports = { changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, artTint, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

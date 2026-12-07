@@ -89,7 +89,7 @@
  *
  *   carplay_patch.js status  [--target <file>] [--kombi <dir>]
  *   carplay_patch.js probe   [<file>]
- *   carplay_patch.js plan    --panel high|mid [--sink <url> | --capture <fifo>] [--res WxH|stock | --zoom 100|125|150] [--safe WxH+X+Y|full] --out <file> [--target <file>] [--kombi <dir>] [--unproven]
+ *   carplay_patch.js plan    --panel high|mid [--sink <url> | --capture <fifo>] [--res WxH|stock | --zoom 100|133|176] [--safe WxH+X+Y|full] --out <file> [--target <file>] [--kombi <dir>] [--unproven]
  *   carplay_patch.js overlay --plan <file> [--target <file>]
  *   carplay_patch.js revert  [--target <file>] [--yes] [--drop-backup]
  *   carplay_patch.js verify  [--target <file>]
@@ -160,10 +160,15 @@ var RES_DEFAULT = { w: 1088, h: 480, mmw: 138, mmh: 61 };
  * (234x110 mm). */
 var ZOOMS = {
     100: { w: 1088, h: 480, mmw: 138, mmh: 61 },
-    125: { w: 1360, h: 600, mmw: 173, mmh: 76 },
-    150: { w: 1632, h: 720, mmw: 207, mmh: 92 },
+    133: { w: 1452, h: 640, mmw: 184, mmh: 81 },
+    176: { w: 1920, h: 848, mmw: 244, mmh: 108 },
 };
-function zoomMm(mmw, mmh) { return Object.keys(ZOOMS).some(function (z) { return ZOOMS[z].mmw === mmw && ZOOMS[z].mmh === mmh; }); }
+/* Physical sizes of geometries earlier releases wrote (1360x600, 1632x720): ours too, until the next plan. */
+var ZOOM_MM_EARLIER = [[173, 76], [207, 92]];
+function zoomMm(mmw, mmh) {
+    return Object.keys(ZOOMS).some(function (z) { return ZOOMS[z].mmw === mmw && ZOOMS[z].mmh === mmh; }) ||
+        ZOOM_MM_EARLIER.some(function (m) { return m[0] === mmw && m[1] === mmh; });
+}
 /* The default safe areas (safe_area.js): a safe area an earlier release
  * wrote (504x368 at 286,72 on a build with the ShowUI URL edit; 476x306 at
  * 306,72 by 0.10.6) reads as patched, and the patch writes the default in
@@ -964,7 +969,7 @@ function main() {
     else if (cmd === 'verify') cmdVerify(target);
     else if (cmd === 'plan') cmdPlan(target, a.panel, a.capture, a.sink, a.res, a.safe, a.kombi, a.out, a.zoom);
     else if (cmd === 'overlay') { cmdOverlay(target, a.plan); line('end', 'complete'); }
-    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--kombi <dir>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock | --zoom 100|125|150] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
+    else { process.stderr.write('usage: carplay_patch.js status|probe|revert|verify|plan|overlay [--target <file>] [--kombi <dir>] [--panel high|mid] [--capture <fifo> | --sink <url>] [--res WxH|stock | --zoom 100|133|176] [--safe WxH+X+Y|full] [--unproven] [--yes] [--force] [--drop-backup]\n'); process.exit(2); }
 }
 
 /* Whether target holds a change besides our edits, against its original
