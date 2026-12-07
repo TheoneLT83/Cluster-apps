@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.127
+
+- Fullscreen map, Now playing: the see-through shade under the song takes the colours of its cover (dark tones of its two main colours, as in T3RRORTOAST's Afterglow) instead of black, as see-through as before so the title and the map stay readable; a grey or black cover keeps the black shade.
+
 ## 0.9.126
 
 - Fullscreen map, Now playing: a Bluetooth or USB song's picture stays until the next one comes, so it no longer goes blank between songs or for a moment while one plays; a new song without its picture asks the centre screen for it again after 1.2 and 1.8 s.
