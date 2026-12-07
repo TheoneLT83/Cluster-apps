@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.133
+
+- Fullscreen map, Now playing: the page back where it was before 0.9.129, clear of the rev counter; the music note in the middle of its tile.
+
 ## 0.9.132
 
 - Fullscreen map: the speed's digits are whole and upright again, without bits of other digits.

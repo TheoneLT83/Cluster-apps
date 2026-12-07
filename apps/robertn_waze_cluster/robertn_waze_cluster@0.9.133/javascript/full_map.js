@@ -141,8 +141,8 @@ void main() {
     gl_FragColor = o;
 }`;
 const POWER_VALUES = { x: WIDGET_RECT.x + 40, y: WIDGET_RECT.y + POWER.bottom + 4, w: 312, h: 68 };
-/* Now Playing's art, in the middle of the widget (the right dial's opening), and the middle of what is under it; the timeline under the artist. */
-const ART = { x: WIDGET_RECT.w / 2 - 88, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
+/* Now Playing's art and the middle of what is under it; the timeline under the artist. */
+const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
 const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360, h: 52 };
 /* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from under the dials' top
  * numbers (over BMW's logo) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its
@@ -519,11 +519,13 @@ function drawSoc(cv, soc) {
 function noteTile(cv) {
     cv.roundRect(ART.x, ART.y, ART.side, ART.side, 4, COL.tile);
     cv.strokeRoundRect(ART.x, ART.y, ART.side, ART.side, 4, 2, COL.rim);
-    cv.roundRect(MID - 29, ART.y + 98, 26, 22, 11, COL.icy);
-    cv.roundRect(MID + 7, ART.y + 90, 26, 22, 11, COL.icy);
-    cv.fillRect(MID - 8, ART.y + 52, 5, 56, COL.icy);
-    cv.fillRect(MID + 28, ART.y + 46, 5, 54, COL.icy);
-    cv.fillRect(MID - 8, ART.y + 46, 41, 8, COL.icy);
+    // the note's ink (62 x 74) centred in the tile
+    const x = MID - 31, y = ART.y + 51;
+    cv.roundRect(x, y + 52, 26, 22, 11, COL.icy);
+    cv.roundRect(x + 36, y + 44, 26, 22, 11, COL.icy);
+    cv.fillRect(x + 21, y + 6, 5, 56, COL.icy);
+    cv.fillRect(x + 57, y, 5, 54, COL.icy);
+    cv.fillRect(x + 21, y, 41, 8, COL.icy);
 }
 
 /* Now Playing: the art alone (no backdrop of it), the title and the artist under it (the timeline: drawTimeline). */
