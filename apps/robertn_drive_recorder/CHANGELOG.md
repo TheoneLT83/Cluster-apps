@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The camera request as IterioDev's Drive Recorder 2.5.4: when the head unit's camera service (ICAM2Proxy) gives
+  no camera and the camera unit is off, the camera unit is asked itself (XView3D changePerspective, DR_ACTIVE then
+  DR_STANDBY, front then front + rear); the path that worked is kept in the settings, and the camera unit is put back
+  off when recording stops. Never asked over a parking view, a crash recording or another app's camera view. Not yet
+  tried on a car (as IterioDev says too).
+
 ## 1.0.20
 
 - The kit's text: a font of an app's own that holds every letter of a line draws it (Cluster functions' fullscreen
