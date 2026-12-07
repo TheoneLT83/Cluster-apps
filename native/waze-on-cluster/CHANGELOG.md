@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.14.37
+
+robertnisipeanu/idrive-apps' 0.15.2 (their numbering):
+- The turn card writes road names in Korean, Japanese, Chinese (Simplified and Traditional), Hebrew, Arabic, Persian, Thai, Georgian and Armenian where it showed question marks: Arabic joined, Hebrew and Arabic right to left. Each script's letters are read from its own file the first time a road name needs them. Their fonts' licence (SIL Open Font License 1.1) is installed with the tool.
+
 ## 0.14.36
 
 robertnisipeanu/idrive-apps' 0.15.0 and 0.15.1 (their numbering):

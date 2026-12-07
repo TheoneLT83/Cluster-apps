@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.14.36",
+  "version": "0.14.37",
   "license": "GPL-3.0-or-later",
   "title": "Waze on cluster",
   "description": "Shows the CarPlay or Android Auto map on the instrument cluster: a root helper applies the reversible carplay and aapd patches where each is supported, and the capture, running from boot, decodes the map's H.264 and draws it through the cluster renderer whenever the stream flows",
@@ -216,6 +216,56 @@
     {
       "path": "LICENSE-Apache-2.0.txt",
       "from": "LICENSES/Apache-2.0.txt",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE-OFL-1.1.txt",
+      "from": "LICENSES/OFL-1.1.txt",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-ko.font",
+      "from": "fonts/card-ko.font",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-ja.font",
+      "from": "fonts/card-ja.font",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-zh-hans.font",
+      "from": "fonts/card-zh-hans.font",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-zh-hant.font",
+      "from": "fonts/card-zh-hant.font",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-he.font",
+      "from": "fonts/card-he.font",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-ar.font",
+      "from": "fonts/card-ar.font",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-th.font",
+      "from": "fonts/card-th.font",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-ka.font",
+      "from": "fonts/card-ka.font",
+      "mode": "0644"
+    },
+    {
+      "path": "fonts/card-hy.font",
+      "from": "fonts/card-hy.font",
       "mode": "0644"
     }
   ],
