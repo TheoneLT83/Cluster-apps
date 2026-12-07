@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.134
+
+- Green light: until the camera's codes are learned on the car, a light it could be wrong about is not shown, so a green no longer shows as red.
+
 ## 0.9.133
 
 - Fullscreen map, Now playing: the page back where it was before 0.9.129, clear of the rev counter; the music note in the middle of its tile.

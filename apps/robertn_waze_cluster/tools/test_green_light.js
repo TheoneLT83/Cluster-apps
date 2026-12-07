@@ -42,7 +42,7 @@ eq([foresightColour('AMPEL_ROT'), foresightColour(13), foresightColour('AMPEL_GE
         on: async (p, name, fn) => { camera = fn; },
         call: async (p, m, v) => { gongs.push([m, v.identifier]); },
     };
-    const g = new GreenLight({ signals, log, speed: () => kmh, now: () => t });
+    const g = new GreenLight({ signals, log, speed: () => kmh, now: () => t, codes: () => 'a' });
     // a light the camera reports steadily (every 100 ms) for CAM_CONFIRM_MS
     const steady = (v) => { for (let i = 0; i * 100 <= CAM_CONFIRM_MS; i++) { if (i) t += 100; camera(v); } };
     const shown = [];
@@ -154,7 +154,8 @@ eq([foresightColour('AMPEL_ROT'), foresightColour(13), foresightColour('AMPEL_GE
             for (let i = 0; i < 20; i++) { t3 += 100; one(2); }       // green
             kmh3 = 8; g3.tick(); t3 += 100; one(2); kmh3 = 30; t3 += 20000; g3.tick();
         };
-        eq(g3.colourOf(0), null, 'before learning: the default codes (0 no light)');
+        eq([0, 1, 2, 3, 6, 15].map((c) => g3.colourOf(c)), [null, 'red', null, null, 'red', null],
+            'before learning: only a code red in both sets (2 and 3 each a set\'s green: neither shown)');
         stop();
         eq(keep.length, 0, 'once: not taken yet');
         stop();

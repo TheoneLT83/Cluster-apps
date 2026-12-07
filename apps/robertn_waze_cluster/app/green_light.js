@@ -15,7 +15,8 @@
  *     none more than ASIDE_M beside the car's line. Where the camera sends no usable place, the light ahead is the
  *     last one reported, a green kept for CAM_MIX_MS against the others.
  *     Its trafficLightColor codes are not documented and differ from car to car, so the car's set is a setting
- *     (codes()): 'auto' (default): learned on the car (learn()), CODES.a until then; 'a': RAW_GREEN (3) green, RAW_OFF
+ *     (codes()): 'auto' (default): learned on the car (learn()), until then only a code that is red in both sets
+ *     (UNSURE: 0, 2 and 3 none, as either set's green or no light reads the other's red); 'a': RAW_GREEN (3) green, RAW_OFF
  *     (0) and RAW_NONE (15) no light; 'b': 2 green, 0 red, RAW_NONE (15) no light (a G12's, matched on the car by
  *     Raslin777's Road Sight). Any other lit code shows as red, a learned red and yellow as that. Each code seen is logged
  *     once and listed by seen().
@@ -48,6 +49,7 @@ const EVENTS = { AMPEL_ROT: 12, AMPEL_ROT_GELB: 13, AMPEL_GELB: 14, AMPEL_GRUEN:
     AMPEL_GRUEN_SCHILD_RECHTS_OBEN: 17, AMPEL_GRUEN_SCHILD_RECHTS_UNTEN: 18 };
 const RAW_OFF = 0, RAW_GREEN = 3, RAW_NONE = 15;
 const CODES = { a: { green: RAW_GREEN, off: [RAW_OFF, RAW_NONE] }, b: { green: 2, off: [RAW_NONE] } };
+const UNSURE = { green: null, off: [RAW_OFF, 2, RAW_GREEN, RAW_NONE] };
 const CAM_CONFIRM_MS = 300;      // a camera colour counts once reported again this long after its first report
 const CAM_KEEP_MS = 5000;         // and is shown this long after its last report
 const CAM_MIX_MS = 1500;          // no place sent: a non-green camera object this soon after a green is another light in view
@@ -146,7 +148,7 @@ class GreenLight extends EventEmitter {
     table() {
         const pick = this.codes(), l = this.learned;
         if (pick === 'a' || pick === 'b') return Object.assign({ yellow: [] }, CODES[pick]);
-        if (l.green === null) return Object.assign({ yellow: [] }, CODES.a);
+        if (l.green === null) return Object.assign({ yellow: [] }, UNSURE);
         const off = [RAW_NONE].concat(l.red.indexOf(RAW_OFF) < 0 && l.yellow.indexOf(RAW_OFF) < 0 && l.green !== RAW_OFF ? [RAW_OFF] : []);
         return { green: l.green, off, yellow: l.yellow.slice() };
     }
@@ -162,7 +164,7 @@ class GreenLight extends EventEmitter {
     lamps() {
         const out = {}, set = this.table();
         [0, 1, 2, 3, 4, 5, 6, 7].forEach((c) => { const k = this.colourOf(c); if (k) out[c] = k === 'redyellow' ? 'yellow' : k; });
-        out[set.green] = 'green';
+        if (set.green !== null) out[set.green] = 'green';
         return out;
     }
 
