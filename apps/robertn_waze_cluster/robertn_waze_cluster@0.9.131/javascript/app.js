@@ -49,7 +49,6 @@ const { Store } = require('./road_mapstore.js');
 const { Units } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
 const { AssistState } = require('./assist_state.js');
-const { CallState } = require('./call_state.js');
 const { VehicleKind, fits } = require('./vehicle_kind.js');
 const { NowPlaying } = require('./now_playing.js');
 const { RoadPage } = require('./road_page.js');
@@ -524,9 +523,6 @@ async function background(bg) {
     const assist = new AssistState({ signals: bg.signals, log });
     assist.onChange(() => { if (full.map) toFull(); });
     assist.start();
-    // the phone, while the fullscreen map shows: our page steps aside for BMW's call card (call_state.js)
-    const call = new CallState({ signals: bg.signals, log });
-    call.onChange(() => { if (full.map) toFull(); });
     const fullOn = () => {
         if (settings.get('clusterFull') !== true || more.left()) return false;
         if (camShows() && full.map) { full.since = Date.now(); return true; }
@@ -679,7 +675,6 @@ async function background(bg) {
         bcWatch(on || (!!full.bc && settings.get('clusterFull') === true && !more.left()));
         if (!on) {
             fuelWatch(false);
-            call.watch(false);
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
             tvSlot(false);
             if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off (' + fullWhy() + ')'); }
@@ -687,7 +682,6 @@ async function background(bg) {
         }
         if (!full.map) { full.map = new FullMap({ log }); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
         tvSlot(true);
-        call.watch(true);
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
         fuelWatch(full.page === 'trip');
         const d = car.data(), real = d && !d.demo ? d : {};
@@ -709,7 +703,7 @@ async function background(bg) {
         full.map.update({ speed: speedOn && G.isNum(real.speed) ? (mph ? real.speed / 1.609344 : real.speed) : null, unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
             hideLogo: ctl.hideGuidance() === true,
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
-            widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), call: call.busy(), // the developer grid (Settings, Developer options)
+            widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), // the developer grid (Settings, Developer options)
             grid: settings.get('fullGrid') === true });
         return true;
     }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.131
+
+- Fullscreen map: the page on the right stays during a phone call.
+
 ## 0.9.130
 
 - Maps, CarPlay: Zoom goes 100, 75 and 57 % (57 % the widest screen CarPlay takes here), with waze-on-cluster 0.14.38, which the app needs. A zoom chosen before is taken as 75 %.

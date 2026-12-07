@@ -825,8 +825,7 @@ class FullMap {
         else this._drop('corner');
         if (isNum(w.soc)) this._layer('soc', SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
         else this._drop('soc');
-        // a phone call on: BMW's call card comes up on the right, our page steps aside (call_state.js)
-        if (cam || w.call) { ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline'].forEach((n) => this._drop(n)); this.drawn = null; return; }
+        if (cam) { ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline'].forEach((n) => this._drop(n)); this.drawn = null; return; }
         // No widget ('none'): the map alone
         const page = w.alert ? 'alert' : w.page === 'none' ? null : w.page;
         // the page, then its shade from what it drew (the power values and the song's timeline counted in)
