@@ -13,7 +13,7 @@ Changed here: the tool's id, service, data folder and control socket (`turn-view
 The cluster-design centre-widget support (IterioDev tool 0.11.0, commit f6e2b75) is ported into `scene.js`,
 `cluster_render_client.js` and `turnview.js` here: Turn View can draw in the IterioDev cluster design's hosted map
 slot (`panel`) when its slot file says `turnview`, the camera's middle part filling the slot (`--crop`, as 0.11.0).
-`mgu-camcluster` is IterioDev's build of tool 0.11.0 (commit f6e2b75); its head-unit picture (`--hu`) and Night Vision
+`mgu-camcluster` is IterioDev's build of tool 0.11.1 (commit ffc5569: also the DR_STANDBY picture); its head-unit picture (`--hu`) and Night Vision
 (`--nv`) are not used here.
 
 `mgu-camcluster` is IterioDev's build, shipped here unchanged with their permission. It is GPL-3.0-or-later as a whole

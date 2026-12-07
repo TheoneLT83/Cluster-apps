@@ -3,6 +3,8 @@
 /**
  * more_data.js - the info bars' other readings, from what the car sends by itself (read only):
  *
+ *   temps()    { FL, FR, RL, RR } tyre temperatures, deg C, or null   TPMS.statusTyreTemperature (raw - 40 in the car's
+ *              temperature unit: deg F on a car that sends psi; 65532 and up, or out of -40..150 deg C: none)
  *   tyres()    { FL, FR, RL, RR } bar, or null      TPMS.statusTyrePressure (0.1 per bit in the car's pressure unit:
  *              targets()  the same from statusTargetTyrePressure  bar, psi or kPa; each unit's tyre pressures lie apart)
  *   lowTyre()  the tyre(s) LOW_BAR or more under their target (no target: under MIN_BAR)
@@ -48,6 +50,12 @@ function bar(raw) {
     if (v >= 60 && v <= 600) return v / 100;
     return null;
 }
+/* A raw tyre temperature in deg C: raw - 40 in the car's unit (deg F on a car whose pressures come in psi). */
+function tyreC(raw, fahrenheit) {
+    if (!isNum(raw) || raw >= 65532) return null;
+    const v = fahrenheit ? (raw - 40 - 32) * 5 / 9 : raw - 40;
+    return v >= -40 && v <= 150 ? v : null;
+}
 const two = (n) => (n < 10 ? '0' : '') + n;
 
 class MoreData extends EventEmitter {
@@ -56,7 +64,7 @@ class MoreData extends EventEmitter {
         this.signals = o.signals; this.log = o.log || { info() {}, warn() {} };
         this.now = o.now || (() => new Date());
         this.started = this.now().getTime();
-        this._p = null; this._t = null; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null;
+        this._p = null; this._t = null; this._temps = null; this._psi = false; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null;
         this.diag = o.diag || null; this._egs = null; this._wantGear = false; this._basicT = 0; this._left = false; this._offset = null; this._zoneLogged = false;
     }
 
@@ -70,7 +78,21 @@ class MoreData extends EventEmitter {
         };
         // a car that stands may not send its pressures again: asked every 10 s
         watch(TPMS, {
-            statusTyrePressure: (v) => { this._p = wheels(v, 'actualValuePressureTyre'); this.emit('change'); },
+            statusTyrePressure: (v) => {
+                // pressures in psi (raw x 0.1 between 6 and 60): its temperatures come in deg F
+                this._psi = Object.keys(WHEELS).some((w) => { const r = v && v['actualValuePressureTyre' + WHEELS[w]]; return isNum(r) && r < 65532 && r * 0.1 > 6 && r * 0.1 < 60; });
+                this._p = wheels(v, 'actualValuePressureTyre'); this.emit('change');
+            },
+            // a change only when a whole degree changes (it comes every few seconds)
+            statusTyreTemperature: (v) => {
+                const out = {};
+                Object.keys(WHEELS).forEach((w) => { out[w] = tyreC(v && v['actualValueTemperatureTyre' + WHEELS[w]], this._psi); });
+                const now = Object.keys(out).some((w) => out[w] !== null) ? out : null;
+                const key = (o) => (o ? Object.keys(WHEELS).map((w) => (o[w] === null ? '-' : Math.round(o[w]))).join() : '');
+                const changed = key(now) !== key(this._temps);
+                this._temps = now;
+                if (changed) this.emit('change');
+            },
             statusTargetTyrePressure: (v) => { this._t = wheels(v, 'targetPressureTyre'); this.emit('change'); },
         }, { pollMs: 10000 });
         // the car locked and left (its own state: parked or standby, nobody in it): the gearbox unit is not asked, so
@@ -136,6 +158,7 @@ class MoreData extends EventEmitter {
     }
 
     tyres() { return this._p; }
+    temps() { return this._temps; }
     targets() { return this._t; }
     lowTyre() {
         const p = this._p, t = this._t;

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- The app's screen draws again for the car's samples only on its Display page, at most 4 times a second: each sample
+  (speed and engine speed, tens a second) drew whatever page was open again, 8 to 56 ms each (most of the 40 % of a
+  core a CPU report measured with the screen open).
+- Fullscreen map, Tyre pressure: each tyre's temperature beside its corner's name, when the car sends it
+  (TPMS statusTyreTemperature, read with the pressures; a change drawn only when a whole degree changes).
+- **Turn View: the camera unit asked itself** (IterioDev's Turn View 1.7.3, turn-view with their camera build of
+  tool 0.11.1): when the head unit's camera service gives no front view and the camera unit is off, the front camera
+  is asked of the camera unit (XView3D changePerspective, DR_ACTIVE then DR_STANDBY, view 1 then 5); the path that
+  worked is remembered (camreq.json in the app's data) and the camera unit put back off when Turn View stops. The
+  cluster also shows the camera unit's DR_STANDBY picture. Never asked over a parking view, a crash recording or
+  another app's camera view (Drive recorder's all-cameras view 7 is now left alone instead of counted as the front:
+  the cluster draws no front camera from it); view 7 is no longer asked. Side view, the kept claim and the parking
+  view giving the camera back work as before. Not yet tried on a car.
+
 ## 0.9.136
 
 - Fullscreen map, Now playing: the song's time still changes each second, its bar moves every 5 seconds, less work for the head unit.

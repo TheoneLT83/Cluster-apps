@@ -90,6 +90,9 @@ const SPORT_MS = 2000;
  * ROAD_MIN_FPS while a frame takes long, so the page keeps to about 1 / ROAD_SHARE of a core (the maps and BMW's own
  * programs need the rest). */
 const ROAD_FPS = 15, ROAD_MIN_FPS = 8, ROAD_SHARE = 3;
+/* The app's screen drawn again for the car's samples at most this often, and only on the page that shows them (Display):
+ * each sample (speed and engine speed come tens of times a second) drew the open page again, 8 to 56 ms of JS a time. */
+const SAMPLE_DRAW_MS = 250;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
 const SIDE_HOLD_MS = 1500;
@@ -607,8 +610,9 @@ async function background(bg) {
         }
         if (page === 'tyres') {
             const f = units.boost(1), unit = { name: f.unit, fmt: (v) => (f.unit === 'bar' ? (v * f.value).toFixed(1) : String(Math.round(v * f.value))) };
-            const bar = more.tyres() || {}, target = more.targets() || {}, low = more.lowTyre();
-            return { data: { tyres: { bar, target, low, unit } }, key: [bar, target, low, f.unit] };
+            const bar = more.tyres() || {}, target = more.targets() || {}, low = more.lowTyre(), temp = more.temps() || {};
+            const tk = Object.keys(temp).map((w) => (G.isNum(temp[w]) ? Math.round(temp[w]) : '-')).join();
+            return { data: { tyres: { bar, target, low, unit, temp } }, key: [bar, target, low, f.unit, tk] };
         }
         if (page === 'power') {
             const p = units.power(G.isNum(full.kw) ? full.kw : NaN), q = units.torque(G.isNum(full.nm) ? full.nm : NaN), pf = units.power(1).value, qf = units.torque(1).value;
@@ -804,7 +808,9 @@ async function background(bg) {
     }));
     // the HUD is drawn on its HUD_MS tick below, not at every sample (the car sends engine speed and speed tens of
     // times a second: a layer drawn at each was most of this app's processor time)
-    car.onSample(changed);
+    // the app's screen told of the car's samples apart (onSample): only its Display page shows them
+    const sampleListeners = [];
+    car.onSample(() => sampleListeners.forEach((fn) => fn()));
     // a flash, and a warning's end, need the HUD drawn again between the car's samples
     let warnShown = false;
     setInterval(() => {
@@ -829,8 +835,9 @@ async function background(bg) {
     let sdk = null;
     try { sdk = require('oap-sdk').someipBuilders || null; } catch (e) { /* a preview: no camera request */ }
     if (!sdk) log.warn('turn view: no SOME/IP builders: the front camera is not asked for');
+    // (memoFile: the camera path that gave the front view, ICAM2Proxy or XView3D, kept over starts: IterioDev 1.7.3)
     const tvLog = (...a) => log.info('turn view: ' + a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
-    const tv = new TurnView({ log, ctl, hudOk, store: settings, camreq: sdk ? turnviewCamreq.create({ someipBuilders: sdk, log: tvLog }) : null }).start();
+    const tv = new TurnView({ log, ctl, hudOk, store: settings, camreq: sdk ? turnviewCamreq.create({ someipBuilders: sdk, log: tvLog, memoFile: bg.dataDir ? path.join(bg.dataDir, 'camreq.json') : null }) : null }).start();
     // the front or a side camera asked of the camera unit given back before the app exits (else BMW's own camera
     // views can find the unit still in our view: "Camera failure")
     mgu.onShutdown(() => tv.close());
@@ -1010,7 +1017,7 @@ async function background(bg) {
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
     const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps(),
         busy: () => !!full.map });
-    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn),
+    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn), onSample: (fn) => sampleListeners.push(fn),
         screen: (on) => { if (screenShown !== on) { screenShown = on; carWanted(); } } };
 }
 
@@ -1029,6 +1036,14 @@ mgu.run({
             if (ctx.display.screen) ctx.display.screen.title = t('Cluster functions');
         };
         b.onChange(changed);
+        // a car sample: drawn again only on the Display page, at most every SAMPLE_DRAW_MS (the 1 s tick below the rest)
+        let sampleAt = 0;
+        b.onSample(() => {
+            const now = Date.now();
+            if (now - sampleAt < SAMPLE_DRAW_MS || PAGES[page] !== 'Display') return;
+            sampleAt = now;
+            changed();
+        });
         // the turn signals' blink; the Display page's pictures move with it
         setInterval(() => { blink = !blink; if (turns.state().test || pagesNow()[page] === 'Display') changed(); }, 400);
         setInterval(changed, 1000);

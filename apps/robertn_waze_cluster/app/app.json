@@ -79,8 +79,9 @@
       "_optional": "the HUD dimmer at night"
     },
     "de.bmw.infotainment.vehicle.TPMS": {
-      "_optional": "tyre pressures in the info bars",
+      "_optional": "tyre pressures and temperatures in the info bars and on the fullscreen map's tyre page",
       "statusTyrePressure": "rs",
+      "statusTyreTemperature": "rs",
       "statusTargetTyrePressure": "rs"
     },
     "de.bmw.infrastructure.analytics.BasicDataSet": {

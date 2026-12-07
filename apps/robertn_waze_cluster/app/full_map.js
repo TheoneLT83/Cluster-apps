@@ -583,7 +583,8 @@ function drawTimeBar(cv, t, x = 0, y0 = 0) {
     for (let r = 0; r < h; r++) cv.fillRect(x, y + r, end - r, 1, col);
 }
 
-/* The four tyres round a car seen from above, each its pressure and its target (or none); the alert's tyres amber. */
+/* The four tyres round a car seen from above, each its pressure and its target (or none), its temperature by its
+ * corner's name; the alert's tyres amber. */
 function tyreBlock(cv, t, carY, frontY, rearY, hot) {
     const mx = 198, lx = 42, rx = 354, cw = 58, ch = 148, cx = mx - cw / 2, unit = t.unit || { fmt: (v) => v.toFixed(1), name: 'bar' };
     cv.roundRect(cx, carY, cw, ch, 18, [16, 28, 46, 225]);
@@ -598,7 +599,9 @@ function tyreBlock(cv, t, carY, frontY, rearY, hot) {
         if (low) cv.roundRect(wx - 3, wy - 3, 17, 34, 5, sev === 'red' ? [239, 68, 68, 95] : [255, 179, 71, 95]);
         cv.roundRect(wx, wy, 11, 28, 3, wCol);
         const pCol = sev === 'red' ? COL.red : sev === 'amber' ? COL.amber : COL.white;
-        outlined(cv, k, tx, ty, 14, low ? pCol : COL.tag, { font: 'bold', align });
+        // the corner, then the tyre's temperature (when the car sends it)
+        const tc = (t.temp || {})[k], tag = isNum(tc) ? (align === 'left' ? k + '   ' + deg(tc) : deg(tc) + '   ' + k) : k;
+        outlined(cv, tag, tx, ty, 16, low ? pCol : COL.tag, { font: 'bold', align });
         outlined(cv, isNum(p) ? unit.fmt(p) + ' ' + unit.name : '-- ' + unit.name, tx, ty + 31, 30, pCol, { font: 'num', align });
         outlined(cv, isNum(tg) ? 'target ' + unit.fmt(tg) : '', tx, ty + 56, 20, COL.soft, { font: 'bold', align });
     });

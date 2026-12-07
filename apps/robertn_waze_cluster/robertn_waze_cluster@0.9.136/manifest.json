@@ -209,6 +209,7 @@
       "instances": "1",
       "attributes": {
         "statusTyrePressure": "rs",
+        "statusTyreTemperature": "rs",
         "statusTargetTyrePressure": "rs"
       }
     },

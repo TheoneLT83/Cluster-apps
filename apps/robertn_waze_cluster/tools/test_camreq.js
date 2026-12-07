@@ -50,7 +50,7 @@ const cam = create({ someipBuilders: { buildAndInitTypedProxy: (n) => (/XView3D/
     for (let i = 0; i < 120 && !(st2 && st2.state === 'on'); i++) { run(100); await new Promise((r) => setImmediate(r)); fs.utimesSync(file, new Date(t), new Date(t)); }
     assert(asked[0] === 3 && st2 && st2.state === 'on' && /left camera on/.test(st2.text), 'the left camera asked and on: ' + JSON.stringify([asked, st2]));
     console.log('ok   side view: the left camera alone asked (view 3) and on');
-    // Drive recorder's all cameras (view 7) already on: the front camera is in its frames, nothing asked
+    // Drive recorder's all cameras (view 7) already on: another app's view, never asked over (camcluster draws no front from 7)
     const asked3 = [];
     const dr = { application: 'DR_ACTIVE', mode: 'MODE_MOSAIK', perspective: 7 };
     const icam3 = { currentState: { getValue: () => dr }, changeState: (a) => { asked3.push(a.desiredState.perspective); return Promise.resolve(); },
@@ -62,8 +62,8 @@ const cam = create({ someipBuilders: { buildAndInitTypedProxy: (n) => (/XView3D/
     let st3 = null;
     cam3.on('change', (s) => { st3 = s; });
     for (let i = 0; i < 200; i++) { run(100); await new Promise((r) => setImmediate(r)); fs.utimesSync(file, new Date(t), new Date(t)); }
-    assert(asked3.length === 0 && st3 && st3.state === 'on', 'view 7 taken as on, nothing asked: ' + JSON.stringify([asked3, st3]));
-    console.log('ok   Drive recorder\'s all cameras (view 7) on: Turn View takes it, asks nothing');
+    assert(asked3.length === 0 && st3 && st3.state === 'refused' && /another app/.test(st3.text), 'view 7 left alone, nothing asked: ' + JSON.stringify([asked3, st3]));
+    console.log('ok   Drive recorder\'s all cameras (view 7) on: never asked over (another app has the cameras, 1.7.3)');
     // Side view without camcluster (no showing file): the right camera asked all the same
     fs.rmSync(file, { force: true });
     const asked4 = [];
@@ -135,7 +135,30 @@ const cam = create({ someipBuilders: { buildAndInitTypedProxy: (n) => (/XView3D/
     for (let i = 0; i < 20; i++) { run(100); await new Promise((r) => setImmediate(r)); }
     assert(asked7.length === 4 && asked7[3] === 3 && cam7.sideOn(), 'asked once ready: ' + JSON.stringify(asked7));
     console.log('ok   the cameras ready again: the left camera asked');
+    // IterioDev 1.7.3: ICAM2Proxy takes none of our asks and XView3D is OFF: XView3D changePerspective asked
+    // (DR_ACTIVE / 1 first); once its CurrentState is that, on via XView3D, the path remembered, and XView3D put back
+    // to OFF when the period ends
+    fs.writeFileSync(file, 'front\n');
+    const asked8 = [], xv8 = [];
+    let x8 = { application: 'OFF', mode: 'MODE_MOSAIK', perspective: 0 };
+    const icam8 = { currentState: { getValue: () => ({ application: 'OFF', mode: 'MODE_MOSAIK', perspective: 0 }) },
+        changeState: (a) => { asked8.push(a.desiredState.perspective); return Promise.resolve(); },
+        clientAttach: () => Promise.resolve({ cookie: 80 }), clientDetach: () => Promise.resolve() };
+    const xvp8 = { CurrentState: { getValue: () => x8 }, changePerspective: (a) => { xv8.push(a.xView3DState); x8 = Object.assign({}, a.xView3DState); return Promise.resolve(); } };
+    const memo8 = path.join(dir, 'camreq.json');
+    const cam8 = create({ someipBuilders: { buildAndInitTypedProxy: (n) => (/ICAM2Proxy/.test(n) ? Promise.resolve(icam8) : /XView3D/.test(n) ? Promise.resolve(xvp8) : Promise.reject(new Error('no'))) },
+        showingFile: file, cookieFile: null, memoFile: memo8, now: () => t, setTimer });
+    cam8.start();
+    for (let i = 0; i < 600; i++) { run(100); await new Promise((r) => setImmediate(r)); fs.utimesSync(file, new Date(t), new Date(t)); if (cam8.status().state === 'on') break; }
+    assert(asked8.join() === '1,1,1,5,2' && xv8.length >= 1 && xv8[0].application === 'DR_ACTIVE' && xv8[0].perspective === 1
+        && /via XView3D/.test(cam8.status().text), 'XView3D path: ' + JSON.stringify([asked8, xv8, cam8.status()]));
+    assert(JSON.parse(fs.readFileSync(memo8, 'utf8')).path === 'xv', 'XView3D path remembered');
+    console.log('ok   ICAM2Proxy gives no front view, XView3D OFF: changePerspective DR_ACTIVE / 1, on via XView3D, remembered');
+    fs.rmSync(file, { force: true });
+    for (let i = 0; i < 400; i++) { run(100); await new Promise((r) => setImmediate(r)); }
+    assert(x8.application === 'OFF' && cam8.status().state === 'idle', 'put back: ' + JSON.stringify([x8, cam8.status()]));
+    console.log('ok   the period over: XView3D put back to OFF');
     fs.rmSync(dir, { recursive: true, force: true });
-    console.log('camreq: 10 checks pass');
+    console.log('camreq: 12 checks pass');
     process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
