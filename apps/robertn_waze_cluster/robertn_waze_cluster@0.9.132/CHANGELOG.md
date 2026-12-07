@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.132
+
+- Fullscreen map: the speed's digits are whole and upright again, without bits of other digits.
+
 ## 0.9.131
 
 - Fullscreen map: the page on the right stays during a phone call.

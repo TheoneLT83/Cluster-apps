@@ -275,6 +275,7 @@ async function main() {
     // the speed's digits: one advance each, so a digit keeps its place whatever the others are
     const adv = F.speedFonts().fill.glyphs.split(' ').map((g) => g.split(',').pop());
     eq(new Set(adv).size, 1, 'every speed character as wide as the widest digit');
+    eq(F.speedFonts().fill.w % 4, 0, 'the speed font a multiple of 4 pixels wide, its rows 4-byte aligned for the GPU');
     console.log(`full map: ${checks} checks pass`);
 }
 

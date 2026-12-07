@@ -384,7 +384,8 @@ const SPEED_OUTLINE = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1,
 function speedFonts() {
     const opt = face('0', { font: 'num', literal: true }), H = SPEED_RECT.h, probe = new Canvas(1, 1), dw = digitW(probe);
     const cells = Array.from(SPEED_CHARS).map((ch) => ({ ch, ink: probe.textWidth(ch, NUM_SIZE, opt), adv: dw, w: dw + 2 * SPEED_PAD }));
-    const W = cells.reduce((n, c) => n + c.w, 0), cv = new Canvas(W, H).clear([0, 0, 0, 0]);
+    // a row a multiple of 4 bytes: the GPU reads a one-byte texture's rows 4-byte aligned, else each row slides a pixel
+    const W = Math.ceil(cells.reduce((n, c) => n + c.w, 0) / 4) * 4, cv = new Canvas(W, H).clear([0, 0, 0, 0]);
     let x = 0;
     cells.forEach((c) => { c.x = x; cv.text(c.ch, x + SPEED_PAD + (dw - c.ink) / 2, BASE, NUM_SIZE, [255, 255, 255, 255], opt); x += c.w; });
     const fill = Buffer.alloc(W * H), outline = Buffer.alloc(W * H);
