@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.136
+
+- Fullscreen map, Now playing: the song's time still changes each second, its bar moves every 5 seconds, less work for the head unit.
+- Fullscreen map: the shade under the speed as wide as the number shown, one, two or three digits.
+
 ## 0.9.135
 
 - Fullscreen map: the shade under the speed reaches further left, past its first digit at 100 km/h and over; it and the page's shade fade out more softly.

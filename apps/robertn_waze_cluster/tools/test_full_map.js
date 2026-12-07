@@ -214,8 +214,13 @@ async function main() {
         eq(drawn[L.timeline.ref], tl, 'within the second: not drawn again');
         fm.update(Object.assign({}, media, { song: { elapsed: 11.1, total: 200 } }));
         eq(drawn[L.timeline.ref], tl + 1, 'the next second: drawn again');
+        const bar = drawn[L.tbar.ref];
+        fm.update(Object.assign({}, media, { song: { elapsed: 12.1, total: 200 } }));
+        eq(drawn[L.tbar.ref], bar, 'the bar: not drawn again each second');
+        fm.update(Object.assign({}, media, { song: { elapsed: 15.1, total: 200 } }));
+        eq(drawn[L.tbar.ref], bar + 1, 'the bar: drawn again each BAR_S');
         fm.update(Object.assign({}, media, { page: 'trip' }));
-        ok(!L.timeline, 'another page: the timeline dropped');
+        ok(!L.timeline && !L.tbar, 'another page: the timeline dropped');
         // the corners: a hybrid's charge; gone with it; a gear asked for draws nothing
         fm.update(Object.assign({}, media, { page: 'trip', gear: '4', oil: 95, coolant: 90, soc: 55 }));
         eq(Object.keys(L).sort(), ['corner', 'cover', 'soc', 'speed', 'speedshade', 'widget', 'wshade'], 'the corner and the charge shown, no gear');
@@ -275,6 +280,8 @@ async function main() {
     // the speed's digits: one advance each, so a digit keeps its place whatever the others are
     const adv = F.speedFonts().fill.glyphs.split(' ').map((g) => g.split(',').pop());
     eq(new Set(adv).size, 1, 'every speed character as wide as the widest digit');
+    eq([1, 2, 3].map((n) => F.speedDark(n).x + F.speedDark(n).w), [600, 600, 600], 'the speed\'s shade: to the unit\'s end whatever the number');
+    eq(F.speedDark(1).x - F.speedDark(2).x, F.speedDark(2).x - F.speedDark(3).x, 'a digit\'s width more for each digit');
     eq(F.speedFonts().fill.w % 4, 0, 'the speed font a multiple of 4 pixels wide, its rows 4-byte aligned for the GPU');
     console.log(`full map: ${checks} checks pass`);
 }

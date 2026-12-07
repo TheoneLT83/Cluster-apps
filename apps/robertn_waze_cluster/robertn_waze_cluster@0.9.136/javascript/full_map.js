@@ -20,7 +20,7 @@
  *              on average, the engine oil and coolant, the gearbox oil, the fuel range, a hybrid's electric range), Power & torque (two bars filling up)
  *
  * Every layer is drawn again only when what it shows changed (each has a key); the speed at most SPEED_HZ a second,
- * the page's values WIDGET_HZ (another page at once), the song's timeline once a second.
+ * the page's values WIDGET_HZ (another page at once), the song's time once a second and its bar each BAR_S.
  *
  *   const fm = new FullMap({ log });
  *   fm.update({ speed, unit, oil, coolant, soc, hideLogo, page, pages, alert, widget: { ... }, widgetKey, song });
@@ -45,11 +45,17 @@ const LINE = { y: 9, h: 5, gap: 236, end: 322 };
 const WIDGET_SHADE_RECT = { x: 1064, y: 8, w: 796, h: 648 };
 const WIDGET_GLOW = { cell: 8, grow: 3, radius: 10, lo: 0.015, hi: 0.3, peak: 180, alpha: 40 };
 /* The shade under the speed, the widgets' way (outlineShade): round the number and its unit (SPEED_DARK, the panel's
- * px: three digits, a digit's width each), smooth on every side, in a layer of its own drawn once. */
+ * px for three digits, a digit's width each; speedDark() for the number shown), smooth on every side, in a layer of its own drawn once. */
 // the cruise control, the limiter and the steering wheel symbol, above the speed (assist_state.js)
 const ASSIST_RECT = { x: 368, y: 262, w: 340, h: 64 };
 const SPEED_SHADE_RECT = { x: 200, y: 208, w: 600, h: 384 };
 const SPEED_DARK = { x: 322, y: 366, w: 278, h: 68 };
+/* SPEED_DARK for a number of n characters: from DARK_IN px before its first one to the unit's end. */
+const DARK_IN = 27;
+function speedDark(n) {
+    const x = SPEED_RECT.x + NUM_RIGHT - n * digitW(new Canvas(1, 1)) - DARK_IN;
+    return Object.assign({}, SPEED_DARK, { x, w: SPEED_DARK.x + SPEED_DARK.w - x });
+}
 const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 7, hi: 0.35 });
 const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
 /* The black round the badge's cover: LOGO_RECT, black inside LOGO_CORE (its px) and fading out over LOGO_FADE px
@@ -144,6 +150,9 @@ const POWER_VALUES = { x: WIDGET_RECT.x + 40, y: WIDGET_RECT.y + POWER.bottom + 
 /* Now Playing's art and the middle of what is under it; the timeline under the artist. */
 const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
 const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360, h: 52 };
+/* Its two layers: the time (drawn again each second) over the bar (each BAR_S seconds, or paused or not). */
+const TIME_NUM = { x: TIMELINE.x + TIMELINE.w - 160, y: TIMELINE.y, w: 160, h: 28 };
+const TIME_BAR = { x: TIMELINE.x, y: TIMELINE.y + 28, w: TIMELINE.w, h: TIMELINE.h - 28 }, BAR_S = 5;
 /* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from under the dials' top
  * numbers (over BMW's logo) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its
  * edges faded into BMW's picture over MAP_FEATHER px, in the owner's outline (2026-12-01): an oval, rounded MAP_SHAPE at
@@ -553,17 +562,25 @@ const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padSta
  * a thin light line a little over the bar's foot. */
 const TIME_BLUE = [64, 170, 255, 255], TIME_TRACK = [206, 212, 220, 215], TIME_GAP = 4;
 function drawTimeline(cv, t) {
-    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0, fill = Math.round(w * f), y = 32, h = 12;
-    clean(cv, (t.paused ? 'PAUSED  ' : '') + mmss(Math.max(0, t.elapsed)), w, 22, 20, t.paused ? COL.amber : '#e4eaf2', { font: 'bold', align: 'right' });
+    drawTimeNum(cv, t, TIMELINE.w - TIME_NUM.w, 0);
+    drawTimeBar(cv, t, 0, TIME_BAR.y - TIMELINE.y);
+}
+/* The time played, its right end at the timeline's (x, y: where TIME_NUM's corner is in cv). */
+function drawTimeNum(cv, t, x = 0, y = 0) {
+    clean(cv, (t.paused ? 'PAUSED  ' : '') + mmss(Math.max(0, t.elapsed)), x + TIME_NUM.w, y + 22, 20, t.paused ? COL.amber : '#e4eaf2', { font: 'bold', align: 'right' });
+}
+/* The bar (x, y: where TIME_BAR's corner is in cv). */
+function drawTimeBar(cv, t, x = 0, y0 = 0) {
+    const w = TIMELINE.w, f = t.total > 0 ? clamp(t.elapsed / t.total, 0, 1) : 0, fill = Math.round(w * f), y = y0 + 4, h = 12;
     // the bar's rows each a pixel shorter than the one over it: the slanted end, at least h wide; the line's rows
     // (from LINE_ROW) each TIME_GAP px after the bar's end in that row, so its start is slanted with it
     const LINE_ROW = h - 5, end = Math.max(h, fill), col = t.paused ? [255, 179, 71, 255] : TIME_BLUE;
     // none once the song is at its end (only a sliver past the slant would be left)
     for (let r = LINE_ROW; fill < w && r < LINE_ROW + 3; r++) {
         const from = end - r + TIME_GAP;
-        if (from < w) cv.fillRect(from, y + r, w - from, 1, TIME_TRACK);
+        if (from < w) cv.fillRect(x + from, y + r, w - from, 1, TIME_TRACK);
     }
-    for (let r = 0; r < h; r++) cv.fillRect(0, y + r, end - r, 1, col);
+    for (let r = 0; r < h; r++) cv.fillRect(x, y + r, end - r, 1, col);
 }
 
 /* The four tyres round a car seen from above, each its pressure and its target (or none); the alert's tyres amber. */
@@ -812,7 +829,9 @@ class FullMap {
         // hosts the map only while a layer of this client is drawn over the host's rect (cluster-render compositor.cpp
         // host_eligibility), and without it the fullscreen map ends
         if (w.unit === null) { this._drop('speed'); this._dropSpeedText(); this._layer('speedshade', SPEED_SHADE_RECT, 'clear', () => {}, 9); } else {
-            this._layer('speedshade', SPEED_SHADE_RECT, 'shade',(cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [SPEED_DARK]), undefined, SPEED_GLOW), 9);
+            // as wide as the number: drawn again when its count of characters changes
+            const n = isNum(w.speed) ? String(Math.round(w.speed)).length : 2;
+            this._layer('speedshade', SPEED_SHADE_RECT, 'shade' + n, (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [speedDark(n)]), undefined, SPEED_GLOW), 9);
             if (this.cr.ready && this.cr.texts) this._speedText(w);
             else { this._dropSpeedText(); this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w)); }
         }
@@ -828,7 +847,7 @@ class FullMap {
         else this._drop('corner');
         if (isNum(w.soc)) this._layer('soc', SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
         else this._drop('soc');
-        if (cam) { ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline'].forEach((n) => this._drop(n)); this.drawn = null; return; }
+        if (cam) { ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline', 'tbar'].forEach((n) => this._drop(n)); this.drawn = null; return; }
         // No widget ('none'): the map alone
         const page = w.alert ? 'alert' : w.page === 'none' ? null : w.page;
         // the page, then its shade from what it drew (the power values and the song's timeline counted in)
@@ -854,10 +873,13 @@ class FullMap {
                 (cv) => drawPowerValues(cv, pw), 11);
             powerBars(pw).forEach((b, i) => this._arc('pbar' + i, b));
         } else ['pvals', 'pbar0', 'pbar1'].forEach((n) => this._drop(n));
-        // the song's timeline under Now Playing, drawn again each second it moves
+        // the song's timeline under Now Playing: its time drawn again each second it moves, its bar each BAR_S
         const song = page === 'media' && w.song && w.song.total > 0 ? w.song : null;
-        if (song) this._layer('timeline', TIMELINE, Math.floor(song.elapsed) + '/' + Math.round(song.total) + (song.paused ? 'p' : ''), (cv) => drawTimeline(cv, song), 11);
-        else this._drop('timeline');
+        if (song) {
+            const p = song.paused ? 'p' : '';
+            this._layer('timeline', TIME_NUM, Math.floor(song.elapsed) + p, (cv) => drawTimeNum(cv, song), 11);
+            this._layer('tbar', TIME_BAR, Math.floor(song.elapsed / BAR_S) + '/' + Math.round(song.total) + p, (cv) => drawTimeBar(cv, song), 11);
+        } else ['timeline', 'tbar'].forEach((n) => this._drop(n));
     }
 
     close() {
@@ -876,5 +898,5 @@ class FullMap {
     }
 }
 
-module.exports = { changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
