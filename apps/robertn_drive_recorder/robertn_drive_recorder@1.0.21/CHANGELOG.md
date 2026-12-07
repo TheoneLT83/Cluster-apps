@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.21
 
 - The camera request as IterioDev's Drive Recorder 2.5.4: when the head unit's camera service (ICAM2Proxy) gives
   no camera and the camera unit is off, the camera unit is asked itself (XView3D changePerspective, DR_ACTIVE then

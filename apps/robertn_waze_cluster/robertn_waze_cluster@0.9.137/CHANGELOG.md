@@ -1,13 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.9.137
 
 - The app's screen draws again for the car's samples only on its Display page, at most 4 times a second: each sample
   (speed and engine speed, tens a second) drew whatever page was open again, 8 to 56 ms each (most of the 40 % of a
   core a CPU report measured with the screen open).
 - Fullscreen map, Tyre pressure: each tyre's temperature beside its corner's name, when the car sends it
   (TPMS statusTyreTemperature, read with the pressures; a change drawn only when a whole degree changes).
-- **Turn View: the camera unit asked itself** (IterioDev's Turn View 1.7.3, turn-view with their camera build of
+- **Turn View: the camera unit asked itself** (IterioDev's Turn View 1.7.3, turn-view 0.8.6 with their camera build of
   tool 0.11.1): when the head unit's camera service gives no front view and the camera unit is off, the front camera
   is asked of the camera unit (XView3D changePerspective, DR_ACTIVE then DR_STANDBY, view 1 then 5); the path that
   worked is remembered (camreq.json in the app's data) and the camera unit put back off when Turn View stops. The
