@@ -597,11 +597,15 @@ async function background(bg) {
     /* The page's values and their key (drawn again only when it changes): in the steps shown. */
     const fullWidget = (page, real) => {
         if (page === 'media') {
-            const s = nowPlaying.current(), song = s && (s.title || s.artist) ? s : null, cover = song ? nowPlaying.cover() : '';
-            const key = song ? [cover, song.title, song.artist].join('|') : '';
+            // the centre screen's picture (the radio's station logo too), else CarPlay's album art
+            const s = nowPlaying.current(), song = s && (s.title || s.artist) ? s : null;
+            const hmi = song ? nowPlaying.picture() : null, cover = song && !hmi ? nowPlaying.cover() : '';
+            const key = song ? [hmi ? hmi.key : cover, song.title, song.artist].join('|') : '';
             if (key !== full.artKey) {
                 full.artKey = key; full.pic = null; full.picN++;
-                if (cover) full.art.load(cover, (pic) => { if (full.artKey === key && pic) { full.pic = pic; full.picN++; toFull(); } }, key);
+                const got = (pic) => { if (full.artKey === key && pic) { full.pic = pic; full.picN++; toFull(); } };
+                if (hmi) full.art.loadBytes(hmi.bytes, got, key);
+                else if (cover) full.art.load(cover, got, key);
             }
             return { data: { media: song && { title: song.title, artist: song.artist, art: full.pic } }, key: [key, full.picN] };
         }

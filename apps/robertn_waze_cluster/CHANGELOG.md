@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.125
+
+- Fullscreen map, Now playing: the radio shows its station and its text, with the station's logo; every source shows the picture the centre screen shows, CarPlay's album art where there is none.
+- CarPlay's patch puts the car's arrow in the middle of the cluster map (waze-on-cluster 0.14.36, which the app needs), with waze-on-cluster's turn card at the top of the map.
+
 ## 0.9.124
 
 - The head unit gives the app 192 MB of memory and 60% of a core, as for other apps: with the fullscreen map and the HUD on, it ended the app at 150 MB and the map started again.

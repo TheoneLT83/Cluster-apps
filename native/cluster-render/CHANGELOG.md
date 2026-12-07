@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.9
+
+robertnisipeanu/idrive-apps' 0.9.2 (their numbering):
+- With a moving map on both the cluster and the HUD, the HUD's frames go as packed blocks while the cluster waits for upload, a third of the bytes, so the cluster map no longer drops to half its frame rate and the HUD keeps its own. Otherwise a HUD video goes exact, alone past the cap too.
+
 ## 0.9.8
 
 robertnisipeanu/idrive-apps' 0.9.0 and 0.9.1 (their numbering):

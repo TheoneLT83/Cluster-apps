@@ -94,7 +94,7 @@ function offline() {
     eq([pic.rgba[0], pic.rgba[2], pic.rgba[3]], [0, 255, 255], 'the middle square: the sides cut off');
     eq(decode(Buffer.from('not a picture')), null, 'not a picture: none');
     // CarPlay names the art's file with the song
-    eq(fromCarPlay([{ key: 'TITLE', value: 'Song' }, { key: 'COVER_FILE', value: '/var/carplay/art.jpg\0' }]), { title: 'Song', artist: '', cover: '/var/carplay/art.jpg' },
+    eq(fromCarPlay([{ key: 'TITLE', value: 'Song' }, { key: 'COVER_FILE', value: '/var/carplay/art.jpg\0' }]), { title: 'Song', artist: '', cover: '/var/carplay/art.jpg', carplay: true },
         'CarPlay\'s COVER_FILE: the art\'s file');
 
     // each page drawn without throwing, with values and without

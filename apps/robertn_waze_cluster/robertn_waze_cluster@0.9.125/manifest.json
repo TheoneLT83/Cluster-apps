@@ -133,7 +133,8 @@
       "instances": "HMI_CID",
       "attributes": {
         "playerMetadata": "rs",
-        "trackProgress": "rs"
+        "trackProgress": "rs",
+        "coverArt": "rs"
       }
     },
     "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {

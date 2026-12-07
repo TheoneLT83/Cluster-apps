@@ -16,8 +16,8 @@ const eq = (a, b, m) => { checks += 1; assert.deepStrictEqual(a, b, m); };
 eq(fromHmi({ firstLineText: 'Song', firstLineType: 'TITLE', secondLineText: 'Band', secondLineType: 'ARTIST' }), { title: 'Song', artist: 'Band' }, 'typed lines');
 eq(fromHmi({ firstLineText: 'Band', firstLineType: 'LINE_TYPE_ARTIST', secondLineText: 'Album', secondLineType: 'ALBUM' }), { title: '', artist: 'Band' }, 'artist and album');
 eq(fromHmi({ firstLineText: { value: 'A  b' }, secondLineText: 'C' }), { title: 'A b', artist: 'C' }, 'untyped lines');
-eq(fromCarPlay([{ key: 'ARTIST', value: 'Band' }, { key: { value: 3 }, value: 'Song 🎵' }, { key: 7, value: 'Album' }]), { title: 'Song', artist: 'Band', cover: '' }, 'CarPlay keys');
-eq(fromCarPlay(null), { title: '', artist: '', cover: '' }, 'nothing');
+eq(fromCarPlay([{ key: 'ARTIST', value: 'Band' }, { key: { value: 3 }, value: 'Song 🎵' }, { key: 7, value: 'Album' }]), { title: 'Song', artist: 'Band', cover: '', carplay: true }, 'CarPlay keys');
+eq(fromCarPlay(null), { title: '', artist: '', cover: '', carplay: true }, 'nothing');
 
 let t = 1000;
 const np = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
@@ -56,6 +56,39 @@ eq(np.progress(), null, 'no progress: none');
 np.gotTime({ elapsed: 5, total: 100 });
 np.got({ title: 'Third', artist: 'C' });
 eq(np.progress(), null, 'another song: none until it says');
+
+// the radio: its lines UNDEFINED, the station first
+eq(fromHmi({ firstLineText: 'LRT Radijas', firstLineType: 'UNDEFINED', secondLineText: 'Žinios', secondLineType: 'UNDEFINED' }),
+    { title: 'LRT Radijas', artist: 'Žinios' }, 'radio: the station, then its text');
+eq(fromHmi({ firstLineText: 'Song', firstLineType: 'TITLE', secondLineText: 'Album', secondLineType: 'ALBUM' }),
+    { title: 'Song', artist: '' }, 'typed lines: by their types');
+
+// the centre screen's picture: whole, in chunks, the rear screens' left out, none
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6]);
+const np3 = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
+np3.gotPicture({ coverArt: PNG, coverArtId: 7, trackId: 1, offset: 0, totalSize: PNG.length, sink: 'FRONT' });
+eq(np3.picture() && np3.picture().bytes, PNG, 'picture: whole');
+const k1 = np3.picture().key;
+np3.gotPicture({ coverArt: PNG.slice(0, 4), coverArtId: 8, trackId: 1, offset: 0, totalSize: PNG.length, sink: 'FRONT' });
+eq(np3.picture().key, k1, 'picture: half of the next one keeps the last');
+np3.gotPicture({ coverArt: PNG.slice(4), coverArtId: 8, trackId: 1, offset: 4, totalSize: PNG.length, sink: 'FRONT' });
+eq(np3.picture().key, k1, 'picture: the same bytes again, the same key');
+const PNG2 = Buffer.concat([PNG, Buffer.from([9])]);
+np3.gotPicture({ coverArt: PNG2.slice(0, 6), coverArtId: 9, trackId: 2, offset: 0, totalSize: PNG2.length, sink: 'FRONT' });
+np3.gotPicture({ coverArt: PNG2.slice(6), coverArtId: 9, trackId: 2, offset: 6, totalSize: PNG2.length, sink: 'FRONT' });
+eq(np3.picture().bytes, PNG2, 'picture: from its chunks');
+np3.gotPicture({ coverArt: PNG, coverArtId: 3, trackId: 3, offset: 0, totalSize: PNG.length, sink: 'FOND_LEFT' });
+eq(np3.picture().bytes, PNG2, 'picture: a rear screen\'s left out');
+np3.gotPicture({ coverArt: [], totalSize: 0, sink: 'FRONT' });
+eq(np3.picture(), null, 'picture: none');
+
+// CarPlay's cover only while its song plays
+np3.got({ title: 'Dreamer', artist: 'Sako', cover: '/tmp/a.jpg', carplay: true });
+np3.first = false;
+np3.got({ title: 'Dreamer • Lossless', artist: 'Sako' });
+eq(np3.cover(), '/tmp/a.jpg', 'cover: the centre screen\'s name for CarPlay\'s song');
+np3.got({ title: 'LRT Radijas', artist: 'Žinios' });
+eq(np3.cover(), '', 'cover: none over the radio');
 
 const np2 = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
 const seen2 = [];

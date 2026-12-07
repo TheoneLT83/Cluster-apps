@@ -4,7 +4,9 @@
  * now_playing - the song that just started, for the HUD's info bar (setting hudSong). Read-only, from two signals
  * (the sources nhocleopro's HUD Widgets reads):
  *   - HmiMediaState / HMI_CID playerMetadata: the centre screen's media lines, whatever plays (CarPlay, Bluetooth,
- *     USB, radio); each line's type (TITLE / ARTIST / ALBUM) in firstLineType / secondLineType.
+ *     USB, radio); each line's type (TITLE / ARTIST / ALBUM) in firstLineType / secondLineType, UNDEFINED for the
+ *     radio's (the station, then its text); and coverArt: the picture the centre screen shows (a station's logo, an
+ *     album's art), in chunks of its bytes.
  *   - MediaPlayer / CarPlayMedia currentItemMetadata: CarPlay's [{ key: TITLE (3) | ARTIST (5) | ALBUM (7), value }].
  * A change is a title and artist other than the last ones; the first after start is not one (the song already
  * playing). An item without a title waits UNTITLED_MS for a titled one from the other source (the HMI may list artist
@@ -12,7 +14,8 @@
  *
  *   const np = new NowPlaying({ signals, log, now });  np.start();
  *   np.on('song', ({ title, artist }) => ...)          np.current() -> { title, artist, at } | null
- *   np.cover() -> the album art's file CarPlay names for the song playing, or ''
+ *   np.cover() -> the album art's file CarPlay names for the song playing (while CarPlay's song is the one playing), or ''
+ *   np.picture() -> { key, bytes } the centre screen's picture (a JPEG or PNG), or null
  *   np.progress() -> { elapsed, total } seconds into the song playing, or null: the HMI's trackProgress and CarPlay's
  *              currentItemTime ({ elapsed, total }: seconds, or ms over 6 h), counted on while playing (playerState); a
  *              time within DRIFT_S (1.5 s) of the one counted keeps it
@@ -21,7 +24,9 @@ const EventEmitter = require('events');
 
 const HMI = ['de.bmw.infotainment.hmi.hmimediastate.HmiMediaState', 'HMI_CID'];
 const CARPLAY = ['de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer', 'CarPlayMedia'];
-const UNTITLED_MS = 1500, TITLED_MS = 60000, DRIFT_S = 1.5;
+const UNTITLED_MS = 1500, TITLED_MS = 60000, DRIFT_S = 1.5, PICTURE_MAX = 1536 * 1024;
+/* A picture's bytes told apart from another's of the same id and size (FNV-1a). */
+const crc = (b) => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193) >>> 0; return h.toString(16); };
 const ROLE = { TITLE: 'title', 3: 'title', ARTIST: 'artist', 5: 'artist', ALBUM: 'album', 7: 'album', COVER_FILE: 'cover', 17: 'cover' };
 
 const en = (v) => { if (v && typeof v === 'object' && !Array.isArray(v)) v = v.name !== undefined ? v.name : v.value; return v === undefined || v === null ? '' : String(v); };
@@ -41,11 +46,13 @@ const plain = (s) => String(s || '').replace(/[\u201e\u201c\u201d\u00ab\u00bb\u2
     .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
 const clean = (s) => plain(s).replace(/[\ud800-\udbff][\udc00-\udfff]/g, '').replace(/[☀-➿️]/g, '').replace(/\s+/g, ' ').trim();
 
-/* playerMetadata -> { title, artist } (by the lines' types; untyped: the first line the title, the second the artist). */
+/* playerMetadata -> { title, artist } (by the lines' types; untyped or UNDEFINED, as the radio's: the first line the
+ * title, the second the artist). */
+const UNTYPED = (ty) => !ty || ty === '0' || /UNDEFINED$/.test(ty);
 function fromHmi(v) {
     const out = { title: '', artist: '' }, d = v || {};
     [['firstLineText', 'firstLineType'], ['secondLineText', 'secondLineType']].forEach(([t, ty], i) => {
-        const s = clean(text(d[t])), role = ROLE[en(d[ty]).replace(/^.*_/, '')] || (en(d[ty]) ? null : i ? 'artist' : 'title');
+        const s = clean(text(d[t])), type = en(d[ty]), role = UNTYPED(type) ? (i ? 'artist' : 'title') : ROLE[type.replace(/^.*_/, '')];
         if (s && role && role !== 'album' && !out[role]) out[role] = s;
     });
     return out;
@@ -53,7 +60,7 @@ function fromHmi(v) {
 
 /* currentItemMetadata -> { title, artist, cover } (cover: the album art's file, CarPlay's COVER_FILE, or '') */
 function fromCarPlay(v) {
-    const out = { title: '', artist: '', cover: '' };
+    const out = { title: '', artist: '', cover: '', carplay: true };
     (Array.isArray(v) ? v : []).forEach((e) => {
         const r = ROLE[en(e && e.key)];
         if ((r === 'title' || r === 'artist') && !out[r]) out[r] = clean(text(e.value));
@@ -73,6 +80,9 @@ class NowPlaying extends EventEmitter {
         this.titledAt = -Infinity;
         this.wait = null;
         this.coverFile = '';
+        this.carplaySong = null;   // CarPlay's last { title, artist }: its cover is the song's only while that one plays
+        this.pic = null;           // { key, bytes }: the centre screen's picture
+        this.picPart = null;       // { key, size, buf, got }: one coming in chunks
         this.time = null;          // { elapsed, total, at }
         this.playing = true;
     }
@@ -92,11 +102,12 @@ class NowPlaying extends EventEmitter {
         const time = (v) => this.gotTime(v);
         await Promise.all([watch(HMI, 'playerMetadata', fromHmi, 'media lines'), watch(CARPLAY, 'currentItemMetadata', fromCarPlay, 'CarPlay'),
             watch(HMI, 'trackProgress', time, 'track progress'), watch(CARPLAY, 'currentItemTime', time, 'CarPlay time'),
-            watch(CARPLAY, 'playerState', (v) => this.gotState(v), 'CarPlay state')]
+            watch(CARPLAY, 'playerState', (v) => this.gotState(v), 'CarPlay state'), watch(HMI, 'coverArt', (v) => this.gotPicture(v), 'picture')]
             .map((p) => p.catch((e) => this.log.warn('song: ' + (e && e.message || e)))));
     }
 
     got(m) {
+        if (m && m.carplay && (m.title || m.artist)) this.carplaySong = { title: m.title, artist: m.artist };
         if (m && 'cover' in m && m.cover !== this.coverFile && (m.title || m.artist || !m.cover)) this.coverFile = m.cover;
         if (!m || (!m.title && !m.artist)) return;
         const t = this.now();
@@ -151,9 +162,40 @@ class NowPlaying extends EventEmitter {
         this.emit('song', this.last);
     }
 
+    /* coverArt: { coverArt: bytes, coverArtId, trackId, offset, totalSize, sink }; the rear screens' (sink FOND_*) left
+     * out; totalSize 0: none */
+    gotPicture(v) {
+        if (!v || typeof v !== 'object' || /FOND/.test(en(v.sink)) || v.sink === 1 || v.sink === 2) return undefined;
+        const raw = v.coverArt, b = Buffer.isBuffer(raw) ? raw : raw instanceof Uint8Array || Array.isArray(raw) ? Buffer.from(raw) : null;
+        const size = Number(v.totalSize) > 0 ? Number(v.totalSize) : b ? b.length : 0, at = Number(v.offset) > 0 ? Number(v.offset) : 0;
+        if (!size) { this.pic = null; this.picPart = null; return undefined; }
+        if (!b || !b.length || size > PICTURE_MAX) return undefined;
+        const key = [en(v.coverArtId), en(v.trackId), size].join(':');
+        if (at === 0 && b.length >= size) { this.picPart = null; this.setPicture(key, b.slice(0, size)); return undefined; }
+        if (at === 0 || !this.picPart || this.picPart.key !== key) this.picPart = { key, size, buf: Buffer.alloc(size), got: 0 };
+        const p = this.picPart, n = Math.max(0, Math.min(b.length, size - at));
+        b.copy(p.buf, at, 0, n);
+        p.got = Math.max(p.got, at + n);
+        if (p.got >= size) { this.picPart = null; this.setPicture(key, p.buf); }
+        return undefined;
+    }
+
+    setPicture(key, bytes) {
+        if (this.pic && this.pic.bytes.equals(bytes)) return;
+        this.pic = { key: key + ':' + crc(bytes), bytes };
+    }
+
     current() { return this.last; }
 
-    cover() { return this.coverFile; }
+    /* CarPlay's file while its song is the one playing: the same title, or one the other starts with (the centre
+     * screen adds " • Lossless" and the like), or the same artist */
+    cover() {
+        const a = this.last, c = this.carplaySong;
+        const same = a && c && ((a.title && c.title && (a.title.startsWith(c.title) || c.title.startsWith(a.title))) || (!a.title && a.artist && a.artist === c.artist));
+        return same ? this.coverFile : '';
+    }
+
+    picture() { return this.pic; }
 }
 
 module.exports = { NowPlaying, fromHmi, fromCarPlay, UNTITLED_MS, TITLED_MS };

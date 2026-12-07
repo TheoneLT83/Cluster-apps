@@ -8,6 +8,7 @@
  *
  *   const art = new CoverArt({ log });
  *   art.load(file, (pic) => ..., key)   pic: { w: SIZE, h: SIZE, rgba } or null (no file, not readable, not a picture)
+ *   art.loadBytes(bytes, (pic) => ..., key)   the same from a picture's bytes (the centre screen's: a station's logo)
  */
 const fs = require('fs');
 const zlib = require('zlib');
@@ -98,6 +99,18 @@ class CoverArt {
         this.key = key; this.pic = null;
         if (!file || typeof file !== 'string' || file.length > 400) { setImmediate(() => done(null)); return; }
         this._read(file, done, seq, 0);
+    }
+
+    loadBytes(bytes, done, key) {
+        if (key === this.key) { const pic = this.pic; setImmediate(() => done(pic)); return; }
+        const seq = ++this.seq;
+        this.key = key; this.pic = null;
+        setImmediate(() => {
+            if (seq !== this.seq) return;
+            try { this.pic = bytes && bytes.length <= MAX_BYTES ? decode(bytes) : null; } catch (x) { this.pic = null; }
+            if (!this.pic && this.log) this.log.warn('picture: not one (' + (bytes ? bytes.length : 0) + ' bytes)');
+            done(this.pic);
+        });
     }
 
     /* CarPlay names the file before it writes it: a missing or empty file is read again, RETRY_MS apart */
