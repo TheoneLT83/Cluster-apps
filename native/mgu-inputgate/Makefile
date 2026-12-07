@@ -1,0 +1,17 @@
+# mgu-inputgate: the controller gate, loaded into the HMI (README.md).
+#   make target     build/target/mgu-inputgate.so, in the head unit's userland (docker/target)
+DOCKER ?= docker
+TARGET_IMAGE = mgu-inputgate-target
+RUN = $(DOCKER) run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -w /w
+
+.PHONY: target in-build
+target:
+	$(DOCKER) build -q --platform linux/amd64 -t $(TARGET_IMAGE) docker/target >/dev/null
+	$(RUN) --platform linux/amd64 $(TARGET_IMAGE) make -s in-build
+
+in-build: build/target/mgu-inputgate.so
+
+build/target/mgu-inputgate.so: src/mgu-inputgate.cpp
+	@mkdir -p build/target
+	$(CXX) -std=c++14 -O2 -g0 -Wall -shared -fPIC -Ivsomeip-include/interface/compat -o $@ $< -ldl
+

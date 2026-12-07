@@ -56,8 +56,10 @@ Photos from a 2021 X5 xDrive45e (G05), street names blurred. HUD support was con
 
 Cluster-apps is a default source of [TheoneLT83's MGU Store](https://github.com/TheoneLT83/mgu-store) and of the
 iDrive7 Assistant: install **Cluster functions** in the Store. The Store installs its requirements first: the deploy
-tool and the Store's renderer `mgu-render` from the Store's own source, then `cluster-render` and `waze-on-cluster`
-from here. One head-unit start activates the CarPlay patch, and the Android Auto patch on a car that supports it. The
+tool and the Store's renderer `mgu-render` from the Store's own source, then `cluster-render`, `waze-on-cluster`,
+`turn-view` and the controller gate `mgu-inputgate` from here. robertnisipeanu's Store installs it too, with this
+repository added as a source (Releases), once its own Cluster functions, Waze on cluster and cluster-render are
+removed: the ids are the same. One head-unit start activates the CarPlay patch, and the Android Auto patch on a car that supports it. The
 Store removes them again: the app, then the tool, then the renderer.
 
 | Path | |
@@ -65,6 +67,7 @@ Store removes them again: the app, then the tool, then the renderer.
 | [`apps/robertn_waze_cluster`](apps/robertn_waze_cluster) | **Cluster functions**, the iDrive app, drawn by the Store's renderer with the idrive7-apps kit |
 | [`native/cluster-render`](native/cluster-render) | the cluster renderer: one service that draws every app's layers on the instrument cluster and the HUD |
 | [`native/waze-on-cluster`](native/waze-on-cluster) | the CarPlay or Android Auto map on the cluster and the HUD, drawn through cluster-render |
+| [`native/mgu-inputgate`](native/mgu-inputgate) | the controller gate, the same as mgu-store's, so the apps here have the iDrive controller |
 | [`kit`](kit) | the idrive7-apps app kit (MIT) the app is built with |
 | [`release`](release) | builds and publishes the Store catalog |
 

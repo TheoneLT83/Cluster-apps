@@ -22,5 +22,9 @@
   "iteriodev-drplay": {
     "title": "Drive Recorder player",
     "description": "By IterioDev: records the car's cameras and plays, locks, deletes and copies the clips for Drive recorder. Installed with it."
+  },
+  "mgu-inputgate": {
+    "title": "Vezérlőkapu",
+    "description": "A renderelő által rajzolt alkalmazásoknak adja az iDrive vezérlőt (fülek, oldalgombok, beállítások); a következő indításkor töltődik be a HMI-be (iDrive 7 és iDrive 8)"
   }
 }
