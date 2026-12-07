@@ -15,7 +15,9 @@
  *   const np = new NowPlaying({ signals, log, now });  np.start();
  *   np.on('song', ({ title, artist }) => ...)          np.current() -> { title, artist, at } | null
  *   np.cover() -> the album art's file CarPlay names for the song playing (while CarPlay's song is the one playing), or ''
- *   np.picture() -> { key, bytes } the centre screen's picture (a JPEG or PNG), or null
+ *   np.picture() -> { key, bytes } the centre screen's picture (a JPEG or PNG), or null. It stays until another comes:
+ *              an empty one clears it only while a new song waits for its picture (CLEAR_MS on), and a new song
+ *              without one asks the HMI for it ASK_MS after the change
  *   np.progress() -> { elapsed, total } seconds into the song playing, or null: the HMI's trackProgress and CarPlay's
  *              currentItemTime ({ elapsed, total }: seconds, or ms over 6 h), counted on while playing (playerState); a
  *              time within DRIFT_S (1.5 s) of the one counted keeps it
@@ -25,6 +27,9 @@ const EventEmitter = require('events');
 const HMI = ['de.bmw.infotainment.hmi.hmimediastate.HmiMediaState', 'HMI_CID'];
 const CARPLAY = ['de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer', 'CarPlayMedia'];
 const UNTITLED_MS = 1500, TITLED_MS = 60000, DRIFT_S = 1.5, PICTURE_MAX = 1536 * 1024;
+const ASK_MS = [1200, 1800], FRESH_MS = 1200, EMPTY_MS = 1500, CLEAR_MS = 5000;
+/* JPEG or PNG bytes */
+const image = (b) => b.length >= 16 && ((b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47));
 /* A picture's bytes told apart from another's of the same id and size (FNV-1a). */
 const crc = (b) => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 0x01000193) >>> 0; return h.toString(16); };
 const ROLE = { TITLE: 'title', 3: 'title', ARTIST: 'artist', 5: 'artist', ALBUM: 'album', 7: 'album', COVER_FILE: 'cover', 17: 'cover' };
@@ -83,6 +88,11 @@ class NowPlaying extends EventEmitter {
         this.carplaySong = null;   // CarPlay's last { title, artist }: its cover is the song's only while that one plays
         this.pic = null;           // { key, bytes }: the centre screen's picture
         this.picPart = null;       // { key, size, buf, got }: one coming in chunks
+        this.picAt = -Infinity;    // when the picture came
+        this.picWait = false;      // a new song waits for its picture
+        this.emptyAt = -Infinity;  // when the HMI last said it has none
+        this.picSub = null;        // the coverArt subscription (its proxy asks again)
+        this.timers = [];
         this.time = null;          // { elapsed, total, at }
         this.playing = true;
     }
@@ -98,11 +108,12 @@ class NowPlaying extends EventEmitter {
             };
             const s = await this.signals.watch(iface, inst, h, this.log);
             if (s && s.error) this.log.warn('song: ' + name + ': ' + s.error);
+            return s;
         };
         const time = (v) => this.gotTime(v);
         await Promise.all([watch(HMI, 'playerMetadata', fromHmi, 'media lines'), watch(CARPLAY, 'currentItemMetadata', fromCarPlay, 'CarPlay'),
             watch(HMI, 'trackProgress', time, 'track progress'), watch(CARPLAY, 'currentItemTime', time, 'CarPlay time'),
-            watch(CARPLAY, 'playerState', (v) => this.gotState(v), 'CarPlay state'), watch(HMI, 'coverArt', (v) => this.gotPicture(v), 'picture')]
+            watch(CARPLAY, 'playerState', (v) => this.gotState(v), 'CarPlay state'), watch(HMI, 'coverArt', (v) => this.gotPicture(v), 'picture').then((s) => { this.picSub = s; })]
             .map((p) => p.catch((e) => this.log.warn('song: ' + (e && e.message || e)))));
     }
 
@@ -157,22 +168,56 @@ class NowPlaying extends EventEmitter {
         if (this.last && this.last.title === m.title && this.last.artist === m.artist) return;
         if (this.last) this.time = null;
         this.last = { title: m.title, artist: m.artist, at: this.now() };
+        this.songChanged();
         if (this.first) { this.first = false; return; }
         this.log.info('song: ' + m.title + (m.artist ? ' - ' + m.artist : ''));
         this.emit('song', this.last);
     }
 
+    /* A new song: it waits for its picture unless one came just before it (the HMI may send it first); without one in
+     * ASK_MS the HMI is asked again, and when the HMI said it has none just before, the old one goes in CLEAR_MS. */
+    songChanged() {
+        const t = this.now();
+        this.picWait = !(this.pic && t - this.picAt <= FRESH_MS);
+        if (!this.picWait) return;
+        ASK_MS.forEach((ms) => this.later(ms, () => { if (this.picWait) this.askPicture(); }));
+        if (this.pic && t - this.emptyAt <= EMPTY_MS && this.emptyAt > this.picAt) this.clearLater();
+    }
+
+    askPicture() {
+        const px = this.picSub && this.picSub.proxy;
+        if (px && typeof px.getValue === 'function') px.getValue('coverArt', 2500).then((v) => this.gotPicture(v, true)).catch(() => {});
+    }
+
+    clearLater() {
+        if (this.clearing) return;
+        this.clearing = true;
+        this.later(CLEAR_MS, () => { this.clearing = false; if (this.picWait) this.pic = null; });
+    }
+
+    later(ms, fn) {
+        const id = setTimeout(() => { this.timers = this.timers.filter((x) => x !== id); fn(); }, ms);
+        if (id.unref) id.unref();
+        this.timers.push(id);
+    }
+
     /* coverArt: { coverArt: bytes, coverArtId, trackId, offset, totalSize, sink }; the rear screens' (sink FOND_*) left
-     * out; totalSize 0: none */
-    gotPicture(v) {
+     * out; totalSize 0: none. A transfer starts at offset 0; a chunk of none, or past what came, is
+     * dropped. */
+    gotPicture(v, asked) {
         if (!v || typeof v !== 'object' || /FOND/.test(en(v.sink)) || v.sink === 1 || v.sink === 2) return undefined;
         const raw = v.coverArt, b = Buffer.isBuffer(raw) ? raw : raw instanceof Uint8Array || Array.isArray(raw) ? Buffer.from(raw) : null;
         const size = Number(v.totalSize) > 0 ? Number(v.totalSize) : b ? b.length : 0, at = Number(v.offset) > 0 ? Number(v.offset) : 0;
-        if (!size) { this.pic = null; this.picPart = null; return undefined; }
+        if (!size) {
+            if (!asked) { this.picPart = null; this.emptyAt = this.now(); }
+            if (this.picWait || !this.pic) this.clearLater();
+            return undefined;
+        }
         if (!b || !b.length || size > PICTURE_MAX) return undefined;
         const key = [en(v.coverArtId), en(v.trackId), size].join(':');
         if (at === 0 && b.length >= size) { this.picPart = null; this.setPicture(key, b.slice(0, size)); return undefined; }
-        if (at === 0 || !this.picPart || this.picPart.key !== key) this.picPart = { key, size, buf: Buffer.alloc(size), got: 0 };
+        if (at === 0) this.picPart = { key, size, buf: Buffer.alloc(size), got: 0 };
+        else if (!this.picPart || this.picPart.key !== key || at > this.picPart.got) return undefined;
         const p = this.picPart, n = Math.max(0, Math.min(b.length, size - at));
         b.copy(p.buf, at, 0, n);
         p.got = Math.max(p.got, at + n);
@@ -181,6 +226,9 @@ class NowPlaying extends EventEmitter {
     }
 
     setPicture(key, bytes) {
+        if (!image(bytes)) return;
+        this.picAt = this.now();
+        this.picWait = false;
         if (this.pic && this.pic.bytes.equals(bytes)) return;
         this.pic = { key: key + ':' + crc(bytes), bytes };
     }

@@ -7,9 +7,11 @@
  *              targets()  the same from statusTargetTyrePressure  bar, psi or kPa; each unit's tyre pressures lie apart)
  *   lowTyre()  the tyre(s) LOW_BAR or more under their target (no target: under MIN_BAR)
  *   gearbox()  gearbox oil, deg C, or null            BasicDataSet.basicDataSet valueTemperatureTransmissionOil (- 48); a
- *              car that leaves it empty: the gearbox unit (EGS 0x18) asked over the diagnostic link, as M Vitals does,
- *              while wantGearbox(true): ZF 8HP 22 6000 (deg C + 40), else 22 DA12 (deg C + 48), every EGS_MS (never with the
- *              car locked and left, its VehicleCondition parked or standby: the car can sleep)
+ *              car that leaves it empty, or sends one value that never moves: the gearbox unit (EGS 0x18) asked over the
+ *              diagnostic link, as M Vitals does, while wantGearbox(true): ZF 8HP 22 6000 (deg C + 40), else 22 DA12
+ *              (deg C + 48), every EGS_MS (never with the car locked and left, its VehicleCondition parked or standby: the
+ *              car can sleep). Its answer wins for EGS_FRESH_MS; after EGS_TRIES rounds without one, the broadcast's
+ *              value stays and the unit is not asked again.
  *   range()    km left in the tank, or null           KombiIF.statusRangeTankStatus range
  *   clock()    'H:MM' as the car's clock shows it: UTC and the time zone set in BMW's menu, from the cluster
  *              (KombiIF.timeDateUTC: statusTimeZonesId, a CommonTypes.TimeZone, and summer time when
@@ -24,7 +26,7 @@ const EventEmitter = require('events');
 const TPMS = 'de.bmw.infotainment.vehicle.TPMS', BASIC = 'de.bmw.infrastructure.analytics.BasicDataSet', KOMBI = 'de.bmw.infotainment.KombiIF';
 const WHEELS = { FL: 'FLH', FR: 'FRH', RL: 'RLH', RR: 'RRH' };
 const LOW_BAR = 0.5, MIN_BAR = 1.8;
-const EGS = 0x18, EGS_MS = 5000, BASIC_WAIT_MS = 10000;
+const EGS = 0x18, EGS_MS = 5000, BASIC_WAIT_MS = 10000, EGS_FRESH_MS = 20000, EGS_TRIES = 3;
 const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
 // statusConditionVehicle, names or wire numbers (the kit's car.js): 1-3 = parked or standby, nobody in the car
 const CONDITIONS = { PARKEN_BN_NIO: 1, PARKEN_BN_IO: 2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG: 3, WOHNEN: 5,
@@ -54,7 +56,7 @@ class MoreData extends EventEmitter {
         this.signals = o.signals; this.log = o.log || { info() {}, warn() {} };
         this.now = o.now || (() => new Date());
         this.started = this.now().getTime();
-        this._p = null; this._t = null; this._gear = null; this._range = null;
+        this._p = null; this._t = null; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null;
         this.diag = o.diag || null; this._egs = null; this._wantGear = false; this._basicT = 0; this._left = false; this._offset = null; this._zoneLogged = false;
     }
 
@@ -87,7 +89,10 @@ class MoreData extends EventEmitter {
         watch(BASIC, {
             basicDataSet: (v) => {
                 const raw = v && v.valueTemperatureTransmissionOil;
-                if (isNum(raw) && raw !== 255) { this._gear = raw - 48; this._basicT = Date.now(); this.emit('change'); }
+                if (!isNum(raw) || raw === 255) return;
+                if (this._basicFirst === undefined) this._basicFirst = raw;
+                else if (raw !== this._basicFirst) this._basicMoved = true;
+                this._basic = raw - 48; this._basicT = Date.now(); this.emit('change');
             },
         });
         watch(KOMBI, {
@@ -111,17 +116,18 @@ class MoreData extends EventEmitter {
     /* The gearbox unit asked while the gearbox oil is shown and the car's broadcast has none (recently). */
     wantGearbox(on) { this._wantGear = !!on; }
     _askEgs() {
-        if (!this.diag || !this._wantGear || this._left || this._asking || Date.now() - this._basicT < BASIC_WAIT_MS) return;
+        const basic = Date.now() - this._basicT < BASIC_WAIT_MS;
+        if (!this.diag || !this._wantGear || this._left || this._asking || (basic && (this._basicMoved || this._egsFails >= EGS_TRIES))) return;
         const tries = this._egs ? [this._egs] : EGS_DIDS;
         this._asking = true;
         const next = (i) => {
-            if (i >= tries.length) { this._asking = false; return; }
+            if (i >= tries.length) { this._egsFails = (this._egsFails || 0) + 1; this._asking = false; return; }
             const c = tries[i];
             this.diag.physical(EGS, 0x22, c.did, 2500, (u) => (u[0] === 0x62 && u[1] === c.did[0] && u[2] === c.did[1]) || (u[0] === 0x7f && u[1] === 0x22))
                 .then((u) => {
                     if (u && u[0] === 0x62 && u.length > 3 && u[3] !== 0xff) {
                         if (!this._egs) this.log.info('gearbox oil: from the gearbox unit, 22 ' + c.did.map((b) => b.toString(16)).join(''));
-                        this._egs = c; this._gear = u[3] + c.offset; this.emit('change');
+                        this._egs = c; this._egsC = u[3] + c.offset; this._egsT = Date.now(); this._egsFails = 0; this.emit('change');
                         this._asking = false;
                     } else next(i + 1);
                 }, () => next(i + 1));
@@ -137,7 +143,10 @@ class MoreData extends EventEmitter {
         return Object.keys(p).filter((w) => isNum(p[w]) && (t && isNum(t[w]) ? p[w] <= t[w] - LOW_BAR : p[w] < MIN_BAR));
     }
     left() { return this._left; }
-    gearbox() { return this._gear; }
+    gearbox() {
+        if (isNum(this._egsC) && Date.now() - this._egsT < EGS_FRESH_MS) return this._egsC;
+        return isNum(this._basic) ? this._basic : isNum(this._egsC) ? this._egsC : null;
+    }
     range() { return this._range; }
     clock() {
         const d = this.now();

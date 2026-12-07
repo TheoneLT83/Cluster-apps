@@ -129,6 +129,28 @@ mk('var/opt/mgu-deploy/state.json', JSON.stringify({
     pending_reboot: [{ id: 'waze-on-cluster', reason: 'new units', boot: 'boot-now' }, { id: 'cluster-render', reason: 'done', boot: 'boot-old' }],
     lastBounceAt: 1794170000,
     vin: 'WBA8E9C50GK123456', position: { lat: 48.137154, lon: 11.576124 }, data_stash: { a: [{ path: '/var/opt/x' }] } }));
+mk('var/opt/mgu-deploy/last-verify.json', JSON.stringify({ at: 1794170100000, results: [
+    { id: 'cluster-render', version: '0.4.3', ok: true },
+    { id: 'waze-on-cluster', version: '0.9.8', ok: false, error: 'did not start', previous: '0.9.7', rolledBack: true, token: 'ghp_FAKEtoken0123456789abcdefghijklmnop' }] }));
+/* processes holding files on /var/opt: one writing, one reading a deleted
+ * file, one running from a deleted program, one elsewhere */
+function proc(pid, cmd, fds, exe) {
+    mk('proc/' + pid + '/cmdline', cmd.join('\0') + '\0');
+    fs.mkdirSync(path.join(U, 'proc', pid, 'fd'), { recursive: true });
+    Object.keys(fds).forEach(function (fd) {
+        fs.symlinkSync(fds[fd][0], path.join(U, 'proc', pid, 'fd', fd));
+        mk('proc/' + pid + '/fdinfo/' + fd, 'pos:\t0\nflags:\t' + fds[fd][1] + '\nmnt_id:\t30\n');
+    });
+    if (exe) fs.symlinkSync(exe, path.join(U, 'proc', pid, 'exe'));
+}
+proc('412', ['node', '/var/opt/waze-on-cluster/current/logs.js'], { 3: ['/var/opt/waze-on-cluster/saved/a.log', '0102001'], 4: ['/dev/null', '02'] });
+proc('97', ['carplay'], { 9: ['/var/opt/carplay/db (deleted)', '0100000'] }, '/var/opt/cluster-render/versions/0.4.2/cluster-render (deleted)');
+proc('7', ['init'], { 1: ['/etc/fstab', '0100000'] });
+mk('proc/mounts', '/dev/root / ext4 ro 0 0\n/dev/mmcblk0p9 /var/opt ext4 rw,noatime 0 0\n');
+var SYSTEMCTL = mk('fake-systemctl', '#!/bin/sh\ncase "$2" in\ncluster-render.service) printf "ActiveState=active\\nSubState=running\\nResult=success\\nNRestarts=2\\n' +
+    'ExecMainStatus=0\\nExecMainCode=0\\nActiveEnterTimestamp=Mon 2026-12-07 05:40:00 UTC\\n" ;;\n' +
+    '*) printf "ActiveState=inactive\\nSubState=dead\\nResult=success\\nNRestarts=0\\nExecMainStatus=0\\nExecMainCode=0\\nActiveEnterTimestamp=\\n" ;;\nesac\n');
+fs.chmodSync(SYSTEMCTL, 0o755);
 mk('var/opt/mgu-deploy/config.json', '{"token":"ghp_FAKEtoken0123456789abcdefghijklmnop"}\n');
 mk('var/opt/mgu-updater/credentials/token-0a1b2c3d', 'ghp_FAKEtoken0123456789abcdefghijklmnop\n');
 mk('var/opt/mgu-updater/sources.json', '{"wifi":{"psk":"hunter2-wifi-passphrase"},"key":"-----BEGIN PRIVATE KEY-----"}\n');
@@ -175,7 +197,7 @@ mk('var/opt/public/oap/oap_12215/apps/edrive/notes.log', 'not a data folder\n');
 /* aapd: a stand-in file, which the aapd patcher's status reads as no
  * known build and prints the coding of */
 var AAPD = mk('usr/bin/aapd', 'not an aapd build\n');
-var XENV = Object.assign({}, ENV, { WOC_LOGS_ROOT: U, WOC_LOGS_SNAPSHOT: SNAP, WOC_BOOT_ID: path.join(U, 'boot_id'), WOC_PERF_MS: '200', WOC_AAPD: AAPD });
+var XENV = Object.assign({}, ENV, { WOC_LOGS_ROOT: U, WOC_LOGS_SNAPSHOT: SNAP, WOC_BOOT_ID: path.join(U, 'boot_id'), WOC_PERF_MS: '200', WOC_AAPD: AAPD, WOC_SYSTEMCTL: SYSTEMCTL });
 var asRoot = process.getuid && process.getuid() === 0;
 if (!asRoot) {
     fs.mkdirSync(SNAP);
@@ -202,7 +224,14 @@ assert(get('aapd-status.txt').indexOf('target:          ' + AAPD + '\n') === 0 &
 assert(/^file: +.*\/usr\/bin\/aapd$|^error: /m.test(get('aapd-probe.txt')), get('aapd-probe.txt'));
 assert.strictEqual(get('deploy.txt'), 'mgu-deploy 0.8.9\ntools installed (/var/opt/<id>/current):\n  tool cluster-render 0.4.3\n' +
     '  tool waze-on-cluster 0.9.7\nstate.json:\n  tool waze-on-cluster 0.9.7 firmware S18A-23-07-550\n  app robertn_store 1.4.0\n' +
-    '  pending restart: waze-on-cluster - new units\n  last bounce: 2026-11-08T20:33:20Z\n');
+    '  pending restart: waze-on-cluster - new units\n  last bounce: 2026-11-08T20:33:20Z\n' +
+    'last check of new versions 2026-11-08T20:35:00Z:\n  cluster-render 0.4.3 ok\n  waze-on-cluster 0.9.8 FAILED: did not start (back to 0.9.7)\n');
+var system = get('system.txt');
+assert(system.indexOf('/var/opt mount:\n  /dev/mmcblk0p9 /var/opt ext4 rw,noatime 0 0\n\nfree space (df -k):\n') === 0, system);
+assert(/\nservices \(systemctl show\):\n  cluster-render: ActiveState=active SubState=running Result=success NRestarts=2 ExecMainStatus=0 ExecMainCode=0 ActiveEnterTimestamp=Mon 2026-12-07 05:40:00 UTC\n$/.test(system), system);
+assert.strictEqual(get('varopt-open.txt'), 'pid 97 exe DELETED /var/opt/cluster-render/versions/0.4.2/cluster-render (deleted) [carplay]\n' +
+    'pid 97 fd 9 read DELETED /var/opt/carplay/db (deleted) [carplay]\n' +
+    'pid 412 fd 3 WRITE /var/opt/waze-on-cluster/saved/a.log [node /var/opt/waze-on-cluster/current/logs.js]\n3 open on /var/opt\n');
 assert.strictEqual(get('restartInfo-recmgr.xml'), '<RestartInfo><name>carplay</name><crashID><VIN>-carplay</crashID>' +
     '<vin7><VIN></vin7><resets>3</resets></RestartInfo>\n');
 var big = fs.statSync(path.join(A, 'restartInfo-crashhandler.xml')).size;
@@ -304,7 +333,7 @@ cp.execFileSync('rm', ['-rf', path.join(U, 'var/opt/public/sin/recmgr'), path.jo
 var snap3 = path.join(dir, 'snap3');
 fs.mkdirSync(snap3);
 cp.execFileSync(process.execPath, [path.join(CUR, 'logs_extra.js'), 'snapshot', snap3], { env: XENV });
-assert.deepStrictEqual(fs.readdirSync(snap3).sort(), ['aapd-crashes.txt', 'app-edrive.log', 'app-edrive.log.1', 'coding.txt', 'core-dumps.txt', 'perf.txt', 'restartInfo-crashhandler.xml']);
+assert.deepStrictEqual(fs.readdirSync(snap3).sort(), ['aapd-crashes.txt', 'app-edrive.log', 'app-edrive.log.1', 'coding.txt', 'core-dumps.txt', 'perf.txt', 'restartInfo-crashhandler.xml', 'varopt-open.txt']);
 assert(fs.readFileSync(path.join(snap3, 'core-dumps.txt'), 'utf8').indexOf('kerneldump') < 0);
 console.log('ok   a hung sqlite3 is killed at 2 s; what is absent is left out');
 

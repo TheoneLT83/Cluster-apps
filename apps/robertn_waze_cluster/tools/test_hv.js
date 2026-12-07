@@ -30,7 +30,34 @@ function inUse() {
   hs.VehicleCondition({statusConditionVehicle:10}); assert.strictEqual(n,0,'first state: no inUse');
   hs.VehicleCondition({statusConditionVehicle:2}); hs.VehicleCondition({statusConditionVehicle:10}); hs.VehicleCondition({statusConditionVehicle:8});
   assert.strictEqual(n,1,'inUse once after locked and left');
-  spike();
+  gearbox();
+}
+
+// MoreData gearbox(): a broadcast value that never moves asks the gearbox unit, whose answer wins; one that moves is
+// kept; EGS_TRIES rounds without an answer stop the asking
+function gearbox() {
+  const {MoreData}=require(path.join(__dirname, '..', 'app', 'more_data.js'));
+  const mk=(answer)=>{ const hs={}, asked=[]; const signals={ watch(iface, id, h){ Object.assign(hs, h); return Promise.resolve(); } };
+    const diag={ physical(ecu, sid, did){ asked.push(did.map((b)=>(b+0x100).toString(16).slice(1)).join('')); return Promise.resolve(answer ? [0x62].concat(did, [answer]) : [0x7f, 0x22, 0x31]); } };
+    const md=new MoreData({signals, diag}); md.start(); md.wantGearbox(true); return {md, hs, asked}; };
+  const flush=()=>new Promise((r)=>setImmediate(r));
+  (async()=>{
+    let a=mk(120); a.hs.basicDataSet({valueTemperatureTransmissionOil:100}); a.hs.basicDataSet({valueTemperatureTransmissionOil:100});
+    assert.strictEqual(a.md.gearbox(),52,'broadcast value');
+    a.md._askEgs(); await flush(); await flush();
+    assert.deepStrictEqual(a.asked,['6000'],'a stuck broadcast: the gearbox unit asked');
+    assert.strictEqual(a.md.gearbox(),80,'the gearbox unit\'s answer wins');
+    let b=mk(120); b.hs.basicDataSet({valueTemperatureTransmissionOil:100}); b.hs.basicDataSet({valueTemperatureTransmissionOil:101});
+    b.md._askEgs(); await flush();
+    assert.deepStrictEqual(b.asked,[],'a moving broadcast: not asked'); assert.strictEqual(b.md.gearbox(),53,'moving broadcast kept');
+    let c=mk(0); c.hs.basicDataSet({valueTemperatureTransmissionOil:100});
+    for (let i=0;i<5;i++) { c.md._askEgs(); await flush(); await flush(); await flush(); }
+    assert.strictEqual(c.asked.length,6,'no answer: two IDs a round, three rounds'); assert.strictEqual(c.md.gearbox(),52,'no answer: the broadcast stays');
+    spike(); done();
+  })().catch((e)=>{ console.error(e); process.exit(1); });
+}
+
+function done() {
   console.log('hv probe ok'); process.exit(0);   // MoreData's gearbox timer has no stop
 }
 

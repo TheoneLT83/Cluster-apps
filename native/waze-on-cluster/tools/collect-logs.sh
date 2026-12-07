@@ -26,8 +26,11 @@
 # lines for them, the aapd patch's status (aapd_patch.js status: its build,
 # edits and backups, and the cluster coding), and what logs_extra.js reads:
 # the patch records, the aapd boot recovery's state, the restart records the
-# boot step kept, the deploy tool's versions and state, and the cluster the
-# car is coded with, BMW's restart records, recmgr's crash table, the list of
+# boot step kept, the deploy tool's versions, state and last check of new
+# versions, system.txt (how /var/opt is mounted, its free space, and each tool's
+# service: its state, last result and how often systemd restarted it), the
+# files held open on /var/opt (varopt-open.txt: what keeps the head unit from
+# its sleep), and the cluster the car is coded with, BMW's restart records, recmgr's crash table, the list of
 # kept core dumps and the apps' own logs (app-<id>.log: eDrive's and the other
 # kit apps', the newest part) (root's to read: the logs service gets them from
 # the snapshot its firewall unit takes as root for each save, in SNAPSHOT; run

@@ -4,6 +4,8 @@
 
 ## 0.14.37
 
+- Save logs adds `system.txt`: how `/var/opt` is mounted and its free space, and for the cluster renderer, the map's services, Turn View and the Store's renderer and updater their state, their last result and how often systemd restarted them in this boot. `deploy.txt` adds the deploy tool's last check of new versions (each version ok, or its error and whether it went back), and `varopt-open.txt` lists the files processes hold open on `/var/opt` (written to or deleted ones keep the head unit from its sleep).
+
 robertnisipeanu/idrive-apps' 0.15.2 (their numbering):
 - The turn card writes road names in Korean, Japanese, Chinese (Simplified and Traditional), Hebrew, Arabic, Persian, Thai, Georgian and Armenian where it showed question marks: Arabic joined, Hebrew and Arabic right to left. Each script's letters are read from its own file the first time a road name needs them. Their fonts' licence (SIL Open Font License 1.1) is installed with the tool.
 

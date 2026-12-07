@@ -64,7 +64,7 @@ eq(fromHmi({ firstLineText: 'Song', firstLineType: 'TITLE', secondLineText: 'Alb
     { title: 'Song', artist: '' }, 'typed lines: by their types');
 
 // the centre screen's picture: whole, in chunks, the rear screens' left out, none
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6]);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 const np3 = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
 np3.gotPicture({ coverArt: PNG, coverArtId: 7, trackId: 1, offset: 0, totalSize: PNG.length, sink: 'FRONT' });
 eq(np3.picture() && np3.picture().bytes, PNG, 'picture: whole');
@@ -79,8 +79,33 @@ np3.gotPicture({ coverArt: PNG2.slice(6), coverArtId: 9, trackId: 2, offset: 6, 
 eq(np3.picture().bytes, PNG2, 'picture: from its chunks');
 np3.gotPicture({ coverArt: PNG, coverArtId: 3, trackId: 3, offset: 0, totalSize: PNG.length, sink: 'FOND_LEFT' });
 eq(np3.picture().bytes, PNG2, 'picture: a rear screen\'s left out');
+np3.gotPicture({ coverArt: Buffer.alloc(20, 7), coverArtId: 4, trackId: 4, offset: 0, totalSize: 20, sink: 'FRONT' });
+eq(np3.picture().bytes, PNG2, 'picture: bytes of no image left out');
+np3.gotPicture({ coverArt: PNG.slice(4), coverArtId: 5, trackId: 5, offset: 4, totalSize: PNG.length, sink: 'FRONT' });
+eq(np3.picture().bytes, PNG2, 'picture: a chunk of a transfer that never started left out');
 np3.gotPicture({ coverArt: [], totalSize: 0, sink: 'FRONT' });
-eq(np3.picture(), null, 'picture: none');
+eq(np3.picture().bytes, PNG2, 'picture: none during the song keeps it');
+
+// a new song: asks again until its picture comes; the HMI's none then clears the old one CLEAR_MS on
+const due = [], asked = [];
+np3.later = (ms, fn) => due.push([ms, fn]);
+np3.picSub = { proxy: { getValue: (f) => { asked.push(f); return Promise.resolve({ coverArt: [], totalSize: 0 }); } } };
+t += 10000;
+np3.take({ title: 'Next', artist: 'Band' });
+eq(due.map((d) => d[0]), [1200, 1800], 'new song: asks again at 1.2 s and 1.8 s');
+due.splice(0).forEach((d) => d[1]());
+eq(asked, ['coverArt', 'coverArt'], 'new song: asked for its picture');
+np3.gotPicture({ coverArt: [], totalSize: 0, sink: 'FRONT' });
+eq(due.map((d) => d[0]), [5000], 'new song, none: the old picture goes later');
+eq(np3.picture().bytes, PNG2, 'new song, none: kept meanwhile');
+due.splice(0).forEach((d) => d[1]());
+eq(np3.picture(), null, 'new song, none: then gone');
+np3.take({ title: 'Third', artist: 'Band' });
+due.length = 0;
+np3.gotPicture({ coverArt: PNG, coverArtId: 6, trackId: 6, offset: 0, totalSize: PNG.length, sink: 'FRONT' });
+np3.gotPicture({ coverArt: [], totalSize: 0, sink: 'FRONT' });
+eq(due.length, 0, 'new song with its picture: none after it keeps it');
+np3.later = NowPlaying.prototype.later;
 
 // CarPlay's cover only while its song plays
 np3.got({ title: 'Dreamer', artist: 'Sako', cover: '/tmp/a.jpg', carplay: true });

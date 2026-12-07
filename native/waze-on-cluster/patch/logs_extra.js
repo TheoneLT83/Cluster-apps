@@ -26,9 +26,18 @@
  *                          version); and from the deploy tool's state.json
  *                          the tools' versions and firmware, the apps'
  *                          versions, the restarts pending in this boot and
- *                          the last bounce. Nothing else of it or of the
- *                          updater: not their tokens, credentials, sources,
- *                          config or backups.
+ *                          the last bounce; and from last-verify.json the
+ *                          outcome of its last check of new versions at a
+ *                          start (each tool's version, ok or its error, and
+ *                          whether it went back). Nothing else of it or of
+ *                          the updater: not their tokens, credentials,
+ *                          sources, config or backups.
+ *       system.txt         how /var/opt is mounted (rw, or ro once the
+ *                          head unit prepares to sleep) and its free space
+ *                          (df), and for each tool's service (SERVICES) its
+ *                          state, its last result and exit status and how
+ *                          often systemd restarted it (systemctl show
+ *                          NRestarts) in this boot
  *
  *   node logs_extra.js snapshot [dir]
  *       as root (waze-on-cluster-logs-fw.service before the logs service
@@ -60,6 +69,12 @@
  *                          firmware's provider gives it (coding.js), from
  *                          /run/variant/kombi, which only root and the
  *                          provider read
+ *       varopt-open.txt    every file a process holds open on /var/opt, and
+ *                          programs running from a deleted file there: the
+ *                          pid, fd, read or WRITE, DELETED, the file and the
+ *                          command line. One open to write, or deleted,
+ *                          keeps /var/opt from its read-only remount, and
+ *                          the head unit from its sleep (varOptOpenText)
  *       aapd-crashes.txt   of the crash handler's records of aapd's newest
  *                          CONTEXTS crashes, where it crashed: signal,
  *                          kernel stack, executable mappings, crash ids and
@@ -134,6 +149,11 @@ var INCIDENTS = 2000;
 var SCRUB_MS = Number(process.env.WOC_SCRUB_MS) || 60000;
 var SCRUB_FILE_MAX = 8 * 1024 * 1024;
 var CODING = '/dev/shm/rawcodingdata';
+var SYSTEMCTL = process.env.WOC_SYSTEMCTL || 'systemctl';
+var SERVICES = ['cluster-render', 'waze-on-cluster', 'waze-on-cluster-side', 'waze-on-cluster-patchd', 'waze-on-cluster-journal', 'turn-view', 'mgu-render', 'mgu-updater'];
+var SHOW = ['ActiveState', 'SubState', 'Result', 'NRestarts', 'ExecMainStatus', 'ExecMainCode', 'ActiveEnterTimestamp'];
+var CMD_MS = 3000;
+var OPEN_MAX = 400;
 var KOMBI = require('./coding.js').KOMBI_DIR;
 var CONTEXTS = 3;
 var CONTEXT_MAX = 4 * 1024 * 1024;
@@ -246,6 +266,40 @@ function deployText() {
         });
         if (typeof s.lastBounceAt === 'number' && s.lastBounceAt > 0) out.push('  last bounce: ' + iso(s.lastBounceAt * 1000));
     }
+    var lv = null;
+    try { lv = readJson(path.join(varOpt, 'mgu-deploy', 'last-verify.json')); } catch (e) { out.push('last-verify.json: ' + (e.code || 'not JSON')); }
+    if (lv && typeof lv === 'object') {
+        out.push('last check of new versions' + (typeof lv.at === 'number' && lv.at > 0 ? ' ' + iso(lv.at < 1e12 ? lv.at * 1000 : lv.at) : '') + ':');
+        (Array.isArray(lv.results) ? lv.results : []).forEach(function (x) {
+            if (!x || typeof x !== 'object') return;
+            out.push('  ' + str(x.id) + ' ' + str(x.version) + (x.ok ? ' ok' : ' FAILED' + (x.error ? ': ' + str(x.error).slice(0, 200) : '')) +
+                (x.rolledBack ? ' (back to ' + str(x.previous) + ')' : ''));
+        });
+    }
+    return out.join('\n') + '\n';
+}
+
+/* A command's output (fixed arguments, no shell, killed after CMD_MS), or
+ * why there is none. */
+function cmdText(file, args) {
+    try { return cp.execFileSync(file, args, { timeout: CMD_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+    catch (e) { return '(' + file + ': ' + (e.code || e.status || e.message) + ')\n' + (e.stdout || ''); }
+}
+
+function systemText() {
+    var out = ['/var/opt mount:'];
+    var mounts = '';
+    try { mounts = fs.readFileSync(r('/proc/mounts'), 'utf8'); } catch (e) { out.push('  (' + e.code + ')'); }
+    mounts.split('\n').forEach(function (l) { if (l.split(' ')[1] === '/var/opt') out.push('  ' + l); });
+    out.push('', 'free space (df -k):', cmdText('df', ['-k', r('/var/opt'), r('/tmp')]).replace(/\n$/, ''), '', 'services (systemctl show):');
+    SERVICES.forEach(function (u) {
+        var props = {};
+        cmdText(SYSTEMCTL, ['show', u + '.service'].concat(SHOW.reduce(function (a, p) { return a.concat(['-p', p]); }, [])))
+            .split('\n').forEach(function (l) { var i = l.indexOf('='); if (i > 0) props[l.slice(0, i)] = l.slice(i + 1); });
+        if (props.ActiveState === 'inactive' && props.NRestarts === '0' && !props.ActiveEnterTimestamp) return;
+        out.push('  ' + u + ': ' + SHOW.filter(function (p) { return props[p] !== undefined && props[p] !== ''; })
+            .map(function (p) { return p + '=' + props[p]; }).join(' '));
+    });
     return out.join('\n') + '\n';
 }
 
@@ -261,6 +315,7 @@ function report(dir) {
         ['inmem-carplay-result.json', fileText(r('/run/woc-preload/carplay.result'))],
         ['inmem-aapd-result.json', fileText(r('/run/woc-preload/aapd.result'))],
         ['deploy.txt', deployText],
+        ['system.txt', systemText],
     ].concat(names.map(function (n) { return ['restart-record-' + n, fileText(path.join(records, n))]; })));
 }
 
@@ -487,9 +542,38 @@ function snapshot(dir) {
         ['recmgr-crashes.txt', crashesText],
         ['core-dumps.txt', dumpsText],
         ['aapd-crashes.txt', aapdCrashesText],
+        ['varopt-open.txt', varOptOpenText],
         // what uses the CPU and memory now, by app and unit, and the busiest threads (perf.js)
         ['perf.txt', function () { return require('./perf.js').report(); }],
     ]));
+}
+
+/* Every file open on /var/opt and every program running from a deleted
+ * file there, from /proc (root reads every process's fds): at most
+ * OPEN_MAX lines, then the count. fdinfo's flags are octal, their last digit
+ * the access mode: 1 write only, 2 read and write. */
+function varOptOpenText() {
+    var proc = r('/proc'), out = [], n = 0, pids = [];
+    var link = function (f) { try { return fs.readlinkSync(f); } catch (e) { return ''; } };
+    try { pids = fs.readdirSync(proc).filter(function (x) { return /^\d+$/.test(x); }).sort(function (a, b) { return a - b; }); } catch (e) { return '(' + e.code + ')\n'; }
+    pids.forEach(function (pid) {
+        var p = path.join(proc, pid), fds = [], cmd = null;
+        try { fds = fs.readdirSync(path.join(p, 'fd')); } catch (e) { /* gone, or a kernel thread */ }
+        var line = function (what) {
+            if (cmd === null) { try { cmd = fs.readFileSync(path.join(p, 'cmdline'), 'utf8').replace(/\0+$/, '').replace(/\0/g, ' ').slice(0, 100); } catch (e) { cmd = '?'; } }
+            if (++n <= OPEN_MAX) out.push('pid ' + pid + ' ' + what + ' [' + cmd + ']');
+        };
+        var exe = link(path.join(p, 'exe'));
+        if (exe.indexOf('/var/opt/') === 0 && / \(deleted\)$/.test(exe)) line('exe DELETED ' + exe);
+        fds.filter(function (x) { return /^\d+$/.test(x); }).sort(function (a, b) { return a - b; }).forEach(function (fd) {
+            var f = link(path.join(p, 'fd', fd));
+            if (f.indexOf('/var/opt/') !== 0) return;
+            var fl = '';
+            try { fl = (/^flags:\s*([0-7]+)/m.exec(fs.readFileSync(path.join(p, 'fdinfo', fd), 'utf8')) || [])[1] || ''; } catch (e) { /* closed meanwhile */ }
+            line('fd ' + fd + ' ' + (/[12]$/.test(fl) ? 'WRITE' : 'read') + (/ \(deleted\)$/.test(f) ? ' DELETED' : '') + ' ' + f);
+        });
+    });
+    return out.concat([n + ' open on /var/opt' + (n > OPEN_MAX ? ' (the first ' + OPEN_MAX + ' listed)' : '')]).join('\n') + '\n';
 }
 
 /* The snapshot into SNAPSHOT.new, then renamed into place whole: a copy
