@@ -141,8 +141,8 @@ void main() {
     gl_FragColor = o;
 }`;
 const POWER_VALUES = { x: WIDGET_RECT.x + 40, y: WIDGET_RECT.y + POWER.bottom + 4, w: 312, h: 68 };
-/* Now Playing's art and the middle of what is under it; the timeline under the artist. */
-const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
+/* Now Playing's art, in the middle of the widget (the right dial's opening), and the middle of what is under it; the timeline under the artist. */
+const ART = { x: WIDGET_RECT.w / 2 - 88, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
 const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360, h: 52 };
 /* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from under the dials' top
  * numbers (over BMW's logo) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its

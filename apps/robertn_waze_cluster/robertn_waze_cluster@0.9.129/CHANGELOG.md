@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.129
+
+- Fullscreen map, Now playing: the cover or music note, the song and the timeline sit in the middle of the right dial's opening.
+
 ## 0.9.128
 
 - Maps, CarPlay: the zoom reads as a map zoom, 100 % the standard map and - going to 80 % and 67 % to show more of it; a zoomed-out map no longer asks for Reinstall patch.
