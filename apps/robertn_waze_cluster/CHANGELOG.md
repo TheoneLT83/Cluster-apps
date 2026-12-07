@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.135
+
+- Fullscreen map: the shade under the speed reaches further left, past its first digit at 100 km/h and over; it and the page's shade fade out more softly.
+
 ## 0.9.134
 
 - Green light: until the camera's codes are learned on the car, a light it could be wrong about is not shown, so a green no longer shows as red.

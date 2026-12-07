@@ -42,15 +42,15 @@ const LINE = { y: 9, h: 5, gap: 236, end: 322 };
  * it is - dark over the page's text, art and bars and FULL px round them, fading out over FADE px more (outlineShade).
  * Worked out on a grid of CELL px from the page's own pixels each time they change. */
 // down to the gear's window (GEAR_WIN), not into it
-const WIDGET_SHADE_RECT = { x: 1124, y: 40, w: 656, h: 616 };
-const WIDGET_GLOW = { cell: 8, grow: 3, radius: 8, lo: 0.015, hi: 0.3, peak: 180, alpha: 40 };
+const WIDGET_SHADE_RECT = { x: 1064, y: 8, w: 796, h: 648 };
+const WIDGET_GLOW = { cell: 8, grow: 3, radius: 10, lo: 0.015, hi: 0.3, peak: 180, alpha: 40 };
 /* The shade under the speed, the widgets' way (outlineShade): round the number and its unit (SPEED_DARK, the panel's
- * px: the widest number, 0-299), smooth on every side, in a layer of its own drawn once. */
+ * px: three digits, a digit's width each), smooth on every side, in a layer of its own drawn once. */
 // the cruise control, the limiter and the steering wheel symbol, above the speed (assist_state.js)
 const ASSIST_RECT = { x: 368, y: 262, w: 340, h: 64 };
-const SPEED_SHADE_RECT = { x: 232, y: 232, w: 520, h: 336 };
-const SPEED_DARK = { x: 392, y: 366, w: 200, h: 68 };
-const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 5, hi: 0.35 });
+const SPEED_SHADE_RECT = { x: 200, y: 208, w: 600, h: 384 };
+const SPEED_DARK = { x: 322, y: 366, w: 278, h: 68 };
+const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 7, hi: 0.35 });
 const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
 /* The black round the badge's cover: LOGO_RECT, black inside LOGO_CORE (its px) and fading out over LOGO_FADE px
  * (the badge measured from the owner's photo of an M60i, 2026-12-02). */
