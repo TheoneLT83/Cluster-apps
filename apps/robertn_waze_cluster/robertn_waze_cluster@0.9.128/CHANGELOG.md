@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.128
+
+- Maps, CarPlay: the zoom reads as a map zoom, 100 % the standard map and - going to 80 % and 67 % to show more of it; a zoomed-out map no longer asks for Reinstall patch.
+- Fullscreen map: the speed's digits keep their places, each as wide as the widest digit, so a changing last digit no longer moves the others.
+
 ## 0.9.127
 
 - Fullscreen map, Now playing: the see-through shade under the song takes the colours of its cover (dark tones of its two main colours, as in T3RRORTOAST's Afterglow) instead of black, as see-through as before so the title and the map stay readable; a grey or black cover keeps the black shade.

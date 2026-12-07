@@ -108,6 +108,8 @@ const RESTART_FAILED = { refused: 'not accepted', stayed: 'the head unit stayed 
 
 /* The native central-map slot's size, which the patch advertises to the phone. */
 const SIZE = '1088x480';
+/* The IC_HIGH sizes of CarPlay's map zooms (patchd's zooms, the per cent of SIZE's area side): each is ours. */
+const ZOOM_SIZES = ['1088x480', '1360x600', '1632x720'];
 /* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
  * whole), HUD_SIZE_STEPS of them. Standard (0) counts as HUD_STANDARD_PCT, about what the fitted box is. */
 const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 57;
@@ -989,7 +991,7 @@ class WazeClusterControl extends EventEmitter {
      * none), or the URLs the phone is asked for in a form an earlier release wrote. */
     _outdated(ps) {
         return !!((ps.mode && ps.mode !== 'avb') || (ps.panel && ps.panel !== 'high') ||
-            (ps.res && ps.res !== SIZE) || ps.safe || ps.mapurl === 'outdated');
+            (ps.res && !ZOOM_SIZES.includes(ps.res)) || ps.safe || ps.mapurl === 'outdated');
     }
 
     /* ---- BMW's turn box ---- */
@@ -1187,7 +1189,8 @@ class WazeClusterControl extends EventEmitter {
         if (!ps || ps.zoom == null) {
             return t('Zoom: {0}', '—');
         }
-        return t('Zoom: {0}', t('{0} %', ps.zoom)) + afterRestart(ps.carplay === 'deferred');
+        // as a map zoom: 100 % the standard map, lower showing more of it (the size patchd gives CarPlay, inverted)
+        return t('Zoom: {0}', t('{0} %', Math.round(10000 / ps.zoom))) + afterRestart(ps.carplay === 'deferred');
     }
 
     /* ---- CarPlay's Wi-Fi band ---- */

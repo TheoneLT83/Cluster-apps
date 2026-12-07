@@ -1463,16 +1463,19 @@ test('CarPlay zoom: - shows more map (the next larger size), + less; none at the
     await until('100 %', () => c.cpZoomText() === 'Zoom: 100 %');
     assert.deepStrictEqual([c.canZoomCp(-1), c.canZoomCp(1)], [true, false], 'at 100 %: only out');
     c.zoomCp(-1);
-    await until('125 %', () => c.cpZoomText() === 'Zoom: 125 %');
+    await until('80 %', () => c.cpZoomText() === 'Zoom: 80 %');
     c.zoomCp(-1);
-    await until('150 %', () => c.cpZoomText() === 'Zoom: 150 %');
-    assert.deepStrictEqual([c.canZoomCp(-1), c.canZoomCp(1)], [false, true], 'at 150 %: only in');
+    await until('67 %', () => c.cpZoomText() === 'Zoom: 67 %');
+    assert.deepStrictEqual([c.canZoomCp(-1), c.canZoomCp(1)], [false, true], 'at 67 %: only in');
     c.zoomCp(-1);
     c.zoomCp(1);
-    await until('back to 125 %', () => c.cpZoomText() === 'Zoom: 125 %');
+    await until('back to 80 %', () => c.cpZoomText() === 'Zoom: 80 %');
     assert.deepStrictEqual(patch.received.filter((m) => m.cmd === 'cp-zoom').map((m) => m.value), [125, 150, 125]);
     patch.announce('patched', 'high', null, 'deferred');
-    await until('after restart', () => c.cpZoomText() === 'Zoom: 125 % (after restart)');
+    await until('after restart', () => c.cpZoomText() === 'Zoom: 80 % (after restart)');
+    patch.res = '1360x600';
+    patch.announce('patched', 'high', null);
+    await until('zoomed size is ours', () => c.statusText() === 'Status: Patched' && !c.reinstallWanted());
     c.close();
 });
 

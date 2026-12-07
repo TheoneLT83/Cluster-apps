@@ -413,18 +413,23 @@ function drawSpeedBase(cv, s) {
  * fonts, the fill and its dark outline (outlined()'s), then a change of the number is a message of a few bytes the GPU
  * draws, in place of a new SPEED_RECT picture (150 KB) up to SPEED_HZ a second. Each glyph a cell as high as SPEED_RECT,
  * its ink SPEED_PAD in; drawn SPEED_PAD further left (left -2 pads), so the line ends at NUM_RIGHT as drawSpeed()'s and
- * the outline is not cut at the layer's right edge (its rect SPEED_PAD wider). */
+ * the outline is not cut at the layer's right edge (its rect SPEED_PAD wider). Every character is as wide as the widest
+ * digit (DIGIT_W), its ink centred, so a digit stays in its place whatever the others are. */
 const SPEED_CHARS = '0123456789-', SPEED_PAD = 4;
+/* The widest digit's advance at NUM_SIZE: the width of every character of the speed. */
+let digitWidth = null;
+function digitW(cv) {
+    if (digitWidth) return digitWidth;
+    const opt = face('0', { font: 'num', literal: true });
+    return (digitWidth = Math.ceil(Math.max(...Array.from('0123456789').map((ch) => cv.textWidth(ch, NUM_SIZE, opt)))));
+}
 const SPEED_OUTLINE = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]];
 function speedFonts() {
-    const opt = face('0', { font: 'num', literal: true }), H = SPEED_RECT.h, probe = new Canvas(1, 1);
-    const cells = Array.from(SPEED_CHARS).map((ch) => {
-        const adv = probe.textWidth(ch, NUM_SIZE, opt);
-        return { ch, adv, w: Math.ceil(adv) + 2 * SPEED_PAD };
-    });
+    const opt = face('0', { font: 'num', literal: true }), H = SPEED_RECT.h, probe = new Canvas(1, 1), dw = digitW(probe);
+    const cells = Array.from(SPEED_CHARS).map((ch) => ({ ch, ink: probe.textWidth(ch, NUM_SIZE, opt), adv: dw, w: dw + 2 * SPEED_PAD }));
     const W = cells.reduce((n, c) => n + c.w, 0), cv = new Canvas(W, H).clear([0, 0, 0, 0]);
     let x = 0;
-    cells.forEach((c) => { c.x = x; cv.text(c.ch, x + SPEED_PAD, BASE, NUM_SIZE, [255, 255, 255, 255], opt); x += c.w; });
+    cells.forEach((c) => { c.x = x; cv.text(c.ch, x + SPEED_PAD + (dw - c.ink) / 2, BASE, NUM_SIZE, [255, 255, 255, 255], opt); x += c.w; });
     const fill = Buffer.alloc(W * H), outline = Buffer.alloc(W * H);
     for (let i = 0; i < W * H; i++) fill[i] = cv.d[i * 4 + 3];
     cells.forEach((c) => {
@@ -444,9 +449,9 @@ function speedFonts() {
 /* The speed under BMW's line: the number right-aligned at NUM_RIGHT, the unit after it. */
 function drawSpeed(cv, s) {
     speedLine(cv);
-    const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--';
-    // bold, as BMW's own number
-    outlined(cv, txt, NUM_RIGHT, BASE, NUM_SIZE, COL.white, { font: 'num', align: 'right' });
+    const txt = isNum(s.speed) ? String(Math.round(s.speed)) : '--', dw = digitW(cv);
+    // bold, as BMW's own number; each character centred in a digit's width from NUM_RIGHT leftwards (speedFonts')
+    Array.from(txt).forEach((ch, i) => outlined(cv, ch, NUM_RIGHT - (txt.length - i - 0.5) * dw, BASE, NUM_SIZE, COL.white, { font: 'num', align: 'center' }));
     outlined(cv, s.unit || 'km/h', NUM_RIGHT + UNIT_DX, BASE - UNIT_UP, UNIT_SIZE, COL.white, { font: 'bold' });
 }
 /* The steering wheel symbol at x: a ring with its spokes, green while it steers. */

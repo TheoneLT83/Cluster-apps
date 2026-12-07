@@ -292,6 +292,9 @@ async function main() {
     }
     // waze-on-cluster's upload settings asked of its patchd (it owns features.conf)
     eq(F.MAP_FEATURES, { always_packed: 1, hosted_vpp_scale: 1 }, 'both upload settings asked for');
+    // the speed's digits: one advance each, so a digit keeps its place whatever the others are
+    const adv = F.speedFonts().fill.glyphs.split(' ').map((g) => g.split(',').pop());
+    eq(new Set(adv).size, 1, 'every speed character as wide as the widest digit');
     console.log(`full map: ${checks} checks pass`);
 }
 
