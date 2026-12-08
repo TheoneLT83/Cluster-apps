@@ -6,6 +6,8 @@
   BMW's dials around it are no longer darkened.
 - Fullscreen map, Now playing: no timeline on the radio (the head unit says it has no time; CarPlay's, still sent
   from the background, was shown instead). The bar moves every 2 seconds.
+- Turn View (turn-view 0.8.7): switched off, it draws nothing in the fullscreen map's place on iDrive 7 (it drew its
+  dark shade and "Turn View is off" over the map and the dials' numbers); iDrive 8's picked widget still says it is off.
 
 ## 0.9.137
 

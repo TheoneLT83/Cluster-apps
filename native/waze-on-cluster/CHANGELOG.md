@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.14.39
+
+- Logs: the QR code opens the page also when the car takes its internet from the phone's hotspot: the page is on
+  the address the car has on that Wi-Fi (wlan0), else on the car's own hotspot as before.
+
 ## 0.14.38
 
 - CarPlay's map zoom goes further out: the sizes are 1452x640 at 184x81 mm and 1920x848 at 244x108 mm (Cluster functions shows them as 75 % and 57 %), at the same pixel density as the map area's 1088x480. A zoom chosen with an earlier release (125 or 150) is taken as the first of them.

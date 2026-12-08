@@ -133,7 +133,9 @@ function createScene(cr, o) {
             if (!refs) return;
             const st = view.state, drawn = !!DRAWN[st], decoding = camera === 'decoding';
             const off = st === 'off', self = !!SELF_SHOWN[target];
-            const offNote = off && disabled && !self;       // switched off: said, not black (iDrive 8's picked widget)
+            // switched off: said, not black, only in iDrive 8's picked widget; iDrive 7's map and the design's slot
+            // (`panel`, the fullscreen map's host) get nothing, so the map shows there with no shade or notice over it
+            const offNote = off && disabled && !self && target !== 'panel';
             const gone = self && noFront;                   // iDrive 7, no front camera: the map area given back
             const shade = !gone && (offNote || (!off && (noFront || (view.video && !decoding))));
             const n = offNote ? 'off' : shade ? noticeOf(view, t) : null;
