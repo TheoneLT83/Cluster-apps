@@ -64,6 +64,18 @@ eq(fromHmi({ firstLineText: 'Song', firstLineType: 'TITLE', secondLineText: 'Alb
     { title: 'Song', artist: '' }, 'typed lines: by their types');
 
 // the centre screen's picture: whole, in chunks, the rear screens' left out, none
+// the radio: the HMI says it has no time; CarPlay's, still sent from the background, is left out until the HMI has one
+const npr = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
+npr.gotTime({ elapsed: 30, total: 200 }, true);
+eq(npr.progress(), { elapsed: 30, total: 200 }, 'CarPlay\'s time');
+npr.gotTime({ elapsed: 0, total: 0, hasProgress: false });
+eq(npr.progress(), null, 'the radio: none');
+npr.gotTime({ elapsed: 31, total: 200 }, true);
+eq(npr.progress(), null, 'the radio: CarPlay\'s time left out');
+npr.gotTime({ elapsed: 40, total: 200, hasProgress: true });
+npr.gotTime({ elapsed: 40, total: 200 }, true);
+eq(npr.progress(), { elapsed: 40, total: 200 }, 'a song again: its time');
+
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 const np3 = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
 np3.gotPicture({ coverArt: PNG, coverArtId: 7, trackId: 1, offset: 0, totalSize: PNG.length, sink: 'FRONT' });

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.138
+
+- Fullscreen map: the shades under the page and the speed stop where the map does, with the map's own soft edge, so
+  BMW's dials around it are no longer darkened.
+- Fullscreen map, Now playing: no timeline on the radio (the head unit says it has no time; CarPlay's, still sent
+  from the background, was shown instead). The bar moves every 2 seconds.
+
 ## 0.9.137
 
 - The app's screen draws again for the car's samples only on its Display page, at most 4 times a second: each sample

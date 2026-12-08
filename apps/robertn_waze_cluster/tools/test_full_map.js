@@ -215,9 +215,9 @@ async function main() {
         fm.update(Object.assign({}, media, { song: { elapsed: 11.1, total: 200 } }));
         eq(drawn[L.timeline.ref], tl + 1, 'the next second: drawn again');
         const bar = drawn[L.tbar.ref];
-        fm.update(Object.assign({}, media, { song: { elapsed: 12.1, total: 200 } }));
+        fm.update(Object.assign({}, media, { song: { elapsed: 11.9, total: 200 } }));
         eq(drawn[L.tbar.ref], bar, 'the bar: not drawn again each second');
-        fm.update(Object.assign({}, media, { song: { elapsed: 15.1, total: 200 } }));
+        fm.update(Object.assign({}, media, { song: { elapsed: 12.1, total: 200 } }));
         eq(drawn[L.tbar.ref], bar + 1, 'the bar: drawn again each BAR_S');
         fm.update(Object.assign({}, media, { page: 'trip' }));
         ok(!L.timeline && !L.tbar, 'another page: the timeline dropped');
@@ -283,6 +283,25 @@ async function main() {
     eq([1, 2, 3].map((n) => F.speedDark(n).x + F.speedDark(n).w), [600, 600, 600], 'the speed\'s shade: to the unit\'s end whatever the number');
     eq(F.speedDark(1).x - F.speedDark(2).x, F.speedDark(2).x - F.speedDark(3).x, 'a digit\'s width more for each digit');
     eq(F.speedFonts().fill.w % 4, 0, 'the speed font a multiple of 4 pixels wide, its rows 4-byte aligned for the GPU');
+    // the shades stop where the map does: nothing over BMW's dials
+    eq(F.mapFade(F.MAP_HOST.x + F.MAP_HOST.w / 2, F.MAP_HOST.y + F.MAP_HOST.h / 2), 1, 'the map\'s middle: shown');
+    eq(F.mapFade(1840, 300), 0, 'the rev dial (right of the map): none');
+    eq(F.mapFade(1700, 316), 0, 'in the eDRIVE bite: none');
+    eq(F.mapFade(300, 150), 0, 'the speedometer\'s top corner: none');
+    {
+        const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
+        const R = F.WIDGET_SHADE_RECT, cv = new Canvas(R.w, R.h), g = { gw: Math.ceil(R.w / 8), gh: Math.ceil(R.h / 8) };
+        g.cells = new Uint8Array(g.gw * g.gh).fill(1);
+        F.outlineShade(cv, g, undefined, undefined, R);
+        const t0 = Date.now();
+        F.outlineShade(cv, g, undefined, undefined, R);
+        const ms = Date.now() - t0, plain = Date.now();
+        F.outlineShade(new Canvas(R.w, R.h), g);
+        console.log('widget shade drawn again in ' + ms + ' ms (' + (Date.now() - plain) + ' ms without the map\'s outline)');
+        let out = 0;
+        for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) if (F.mapFade(R.x + x + 0.5, R.y + y + 0.5) === 0 && cv.d[(y * R.w + x) * 4 + 3]) out++;
+        eq(out, 0, 'the widget shade: nothing where the map is not');
+    }
     console.log(`full map: ${checks} checks pass`);
 }
 

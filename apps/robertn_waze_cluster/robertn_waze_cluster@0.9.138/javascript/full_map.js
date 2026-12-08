@@ -152,7 +152,7 @@ const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
 const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360, h: 52 };
 /* Its two layers: the time (drawn again each second) over the bar (each BAR_S seconds, or paused or not). */
 const TIME_NUM = { x: TIMELINE.x + TIMELINE.w - 160, y: TIMELINE.y, w: 160, h: 28 };
-const TIME_BAR = { x: TIMELINE.x, y: TIMELINE.y + 28, w: TIMELINE.w, h: TIMELINE.h - 28 }, BAR_S = 5;
+const TIME_BAR = { x: TIMELINE.x, y: TIMELINE.y + 28, w: TIMELINE.w, h: TIMELINE.h - 28 }, BAR_S = 2;
 /* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from under the dials' top
  * numbers (over BMW's logo) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its
  * edges faded into BMW's picture over MAP_FEATHER px, in the owner's outline (2026-12-01): an oval, rounded MAP_SHAPE at
@@ -197,6 +197,43 @@ const MAP_SHAPE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_
     bite3_x: 150, bite3_y: 572, bite3_w: 345, bite3_h: 100,
     // the dent round the rev dial's eDRIVE and its 0
     bite4_x: 1660, bite4_y: 298, bite4_w: 200, bite4_h: 38, bite4_radius: 14 };
+/* How much of the map shows at panel pixel (x, y), 0 to 1: cluster-render's shape_fade (kit/yuv_atlas.cpp) for
+ * MAP_HOST and MAP_SHAPE, so a shade over the map stops where the map does and leaves BMW's dials clear. */
+const smooth = (e, v) => { const t = clamp(v / e, 0, 1); return t * t * (3 - 2 * t); };
+function roundBox(px, py, cx, cy, hx, hy, rx, ry) {
+    rx = Math.max(rx, 0.5); ry = Math.max(ry, 0.5);
+    const qx = Math.abs(px - cx) - hx + rx, qy = Math.abs(py - cy) - hy + ry;
+    if (qx > 0 && qy > 0) { const kx = qx / rx, ky = qy / ry, l = Math.hypot(kx, ky); return (l - 1) * l / Math.hypot(kx / rx, ky / ry); }
+    return Math.max(qx - rx, qy - ry);
+}
+const MAP_BITES = [1, 2, 3, 4, 5, 6].map((n) => (n === 1 ? 'bite_' : 'bite' + n + '_')).filter((p) => MAP_SHAPE[p + 'w'] && MAP_SHAPE[p + 'h'])
+    .map((p) => ({ x: MAP_SHAPE[p + 'x'], y: MAP_SHAPE[p + 'y'], w: MAP_SHAPE[p + 'w'], h: MAP_SHAPE[p + 'h'], r: MAP_SHAPE[p + 'radius'] || MAP_SHAPE.bite_radius }));
+function mapFade(px, py) {
+    const S = MAP_SHAPE, R = MAP_HOST, hx = R.w / 2, hy = R.h / 2, cx = R.x + hx, cy = R.y + hy;
+    let rx = S.radius, ry = S.radius_y || S.radius;
+    if (S.radius_bottom && py > cy) { rx = S.radius_bottom; ry = S.radius_bottom_y || S.radius_bottom; }
+    else if (S.radius_right && px > cx) { rx = S.radius_right; ry = S.radius_right_y || S.radius_right; }
+    let a = smooth(MAP_FEATHER, -roundBox(px, py, cx, cy, hx, hy, Math.min(rx, hx), Math.min(ry, hy)));
+    if (a <= 0 || !MAP_BITES.length) return a;
+    let d = Infinity;
+    for (const b of MAP_BITES) {
+        const bx = b.w / 2, by = b.h / 2;
+        d = Math.min(d, roundBox(px, py, b.x + bx, b.y + by, bx, by, Math.min(b.r, bx), Math.min(b.r, by)));
+    }
+    return a * smooth(S.bite_feather || MAP_FEATHER, d);
+}
+/* mapFade over a layer's rect, worked out once (0 to 255 a pixel; a shade drawn again reads it) */
+const FADE_MASKS = new Map();
+function fadeMask(R) {
+    const k = R.x + ',' + R.y + ',' + R.w + ',' + R.h;
+    let m = FADE_MASKS.get(k);
+    if (!m) {
+        m = new Uint8Array(R.w * R.h);
+        for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) m[y * R.w + x] = Math.round(255 * mapFade(R.x + x + 0.5, R.y + y + 0.5));
+        FADE_MASKS.set(k, m);
+    }
+    return m;
+}
 /* waze-on-cluster's settings that send a hosted map with less upload (its README, "Experimental"): asked of its patchd
  * (it owns features.conf) when the fullscreen map turns on, main.js. */
 const MAP_FEATURES = { always_packed: 1, hosted_vpp_scale: 1 };
@@ -322,8 +359,9 @@ function cellsKey(g) {
 }
 /* The shade round what the cells hold: the cells blurred wide (three box passes each way, RADIUS cells: near a gaussian),
  * so the dark follows the page's shape with soft round edges and fills the gaps between its parts; that coverage,
- * spread smooth between cell centres, made dark from LO up to full at HI; faded in from clipTop (the map's top) over 48 px. */
-function outlineShade(cv, g, clipTop, glow) {
+ * spread smooth between cell centres, made dark from LO up to full at HI; faded in from clipTop (the map's top) over 48 px;
+ * place (the layer's rect on the panel): none where the map is not (mapFade), so BMW's dials stay clear. */
+function outlineShade(cv, g, clipTop, glow, place) {
     const G = glow || WIDGET_GLOW, { gw, gh, cells } = g;
     let a = Float32Array.from(cells), b = new Float32Array(gw * gh);
     const pass = (src, dst, n, step, count, r) => {     // a box blur along one axis: n lines of count cells
@@ -341,7 +379,7 @@ function outlineShade(cv, g, clipTop, glow) {
         pass(a, b, gh, 1, gw, G.radius); [a, b] = [b, a];
         pass(a, b, gw, gw, gh, G.radius); [a, b] = [b, a];
     }
-    const at = (x, y) => a[clamp(y, 0, gh - 1) * gw + clamp(x, 0, gw - 1)];
+    const at = (x, y) => a[clamp(y, 0, gh - 1) * gw + clamp(x, 0, gw - 1)], mask = place ? fadeMask(place) : null;
     for (let y = 0; y < cv.h; y++) {
         const top = clipTop === undefined ? 1 : clamp((y - clipTop) / 48, 0, 1);
         if (top <= 0) continue;
@@ -350,9 +388,11 @@ function outlineShade(cv, g, clipTop, glow) {
             const fx = (x + 0.5) / G.cell - 0.5, x0 = Math.floor(fx), tx = fx - x0;
             const v = (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
             if (v <= G.lo) continue;
+            const m = mask ? mask[y * cv.w + x] / 255 : 1;
+            if (m <= 0) continue;
             const t = clamp((v - G.lo) / (G.hi - G.lo), 0, 1), o = (y * cv.w + x) * 4;
             cv.d[o] = cv.d[o + 1] = cv.d[o + 2] = 0;
-            cv.d[o + 3] = Math.round(G.peak * t * t * (3 - 2 * t) * top);
+            cv.d[o + 3] = Math.round(G.peak * t * t * (3 - 2 * t) * top * m);
         }
     }
 }
@@ -834,7 +874,7 @@ class FullMap {
         if (w.unit === null) { this._drop('speed'); this._dropSpeedText(); this._layer('speedshade', SPEED_SHADE_RECT, 'clear', () => {}, 9); } else {
             // as wide as the number: drawn again when its count of characters changes
             const n = isNum(w.speed) ? String(Math.round(w.speed)).length : 2;
-            this._layer('speedshade', SPEED_SHADE_RECT, 'shade' + n, (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [speedDark(n)]), undefined, SPEED_GLOW), 9);
+            this._layer('speedshade', SPEED_SHADE_RECT, 'shade' + n, (cv) => outlineShade(cv, rectCells(SPEED_SHADE_RECT, [speedDark(n)]), undefined, SPEED_GLOW, SPEED_SHADE_RECT), 9);
             if (this.cr.ready && this.cr.texts) this._speedText(w);
             else { this._dropSpeedText(); this._paced('speed', SPEED_HZ, SPEED_RECT, JSON.stringify([isNum(w.speed) ? Math.round(w.speed) : null, w.unit]), '', (cv) => drawSpeed(cv, w)); }
         }
@@ -867,7 +907,7 @@ class FullMap {
                 this.glow = { cv: this.drawn, gk, g, key: cellsKey(g) };
             }
             const g = this.glow.g;
-            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y), 9);
+            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, undefined, WIDGET_SHADE_RECT), 9);
         } else this._drop('wshade');
         // Power & torque's bars and values, between the page's draws
         const pw = page === 'power' && w.widget && w.widget.power;
@@ -901,5 +941,5 @@ class FullMap {
     }
 }
 
-module.exports = { speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

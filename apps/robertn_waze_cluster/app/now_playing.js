@@ -20,7 +20,7 @@
  *              without one asks the HMI for it ASK_MS after the change
  *   np.progress() -> { elapsed, total } seconds into the song playing, or null: the HMI's trackProgress and CarPlay's
  *              currentItemTime ({ elapsed, total }: seconds, or ms over 6 h), counted on while playing (playerState); a
- *              time within DRIFT_S (1.5 s) of the one counted keeps it
+ *              time within DRIFT_S (1.5 s) of the one counted keeps it; none while the HMI says it has none (the radio)
  */
 const EventEmitter = require('events');
 
@@ -94,6 +94,7 @@ class NowPlaying extends EventEmitter {
         this.picSub = null;        // the coverArt subscription (its proxy asks again)
         this.timers = [];
         this.time = null;          // { elapsed, total, at }
+        this.noProgress = false;   // the HMI said the source has no time (the radio)
         this.playing = true;
     }
 
@@ -110,9 +111,9 @@ class NowPlaying extends EventEmitter {
             if (s && s.error) this.log.warn('song: ' + name + ': ' + s.error);
             return s;
         };
-        const time = (v) => this.gotTime(v);
+        const time = (v) => this.gotTime(v), cpTime = (v) => this.gotTime(v, true);
         await Promise.all([watch(HMI, 'playerMetadata', fromHmi, 'media lines'), watch(CARPLAY, 'currentItemMetadata', fromCarPlay, 'CarPlay'),
-            watch(HMI, 'trackProgress', time, 'track progress'), watch(CARPLAY, 'currentItemTime', time, 'CarPlay time'),
+            watch(HMI, 'trackProgress', time, 'track progress'), watch(CARPLAY, 'currentItemTime', cpTime, 'CarPlay time'),
             watch(CARPLAY, 'playerState', (v) => this.gotState(v), 'CarPlay state'), watch(HMI, 'coverArt', (v) => this.gotPicture(v), 'picture').then((s) => { this.picSub = s; })]
             .map((p) => p.catch((e) => this.log.warn('song: ' + (e && e.message || e)))));
     }
@@ -134,9 +135,12 @@ class NowPlaying extends EventEmitter {
         this.take(m);
     }
 
-    /* { elapsed, total } (seconds, or ms when either is over 6 h; hasProgress false: none) */
-    gotTime(v) {
+    /* { elapsed, total } (seconds, or ms when either is over 6 h; hasProgress false: none). The HMI's hasProgress
+     * false (the radio) holds until it has a time again: CarPlay's, still sent from the background, is left out. */
+    gotTime(v, carplay) {
         const e = v && Number(v.elapsed), tot = v && Number(v.total);
+        if (!carplay && v) this.noProgress = v.hasProgress === false;
+        if (carplay && this.noProgress) return undefined;
         if (!v || v.hasProgress === false || !isFinite(e) || !isFinite(tot) || tot <= 0 || e < 0 || tot >= 0xfffffff0) { if (v && v.hasProgress === false) this.time = null; return undefined; }
         const k = tot > 21600 || e > 21600 ? 1000 : 1;
         if (tot / k > 21600 || e / k > tot / k + 2) return undefined;
