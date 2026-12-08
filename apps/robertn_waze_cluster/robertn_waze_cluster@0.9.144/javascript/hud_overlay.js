@@ -53,12 +53,30 @@ const GEAR_W = GEAR_RECT.w, GEAR_H = GEAR_RECT.h;
 /* The real speed, left of BMW's own speed and right of its speed-limit sign (the same photo), right-aligned. */
 const SPEED_RECT = { x: 200, y: 328, w: 70, h: 52 }, SPEED_SIZE = 40;
 const MAX_KW = 60;
-/* The real speed in a SPEED_RECT canvas, right-aligned: at most SPEED_SIZE, smaller where the font's digits would run
- * past the rect's left edge into the speed-limit sign (the car's own font's are wider than the kit's). */
+/* The real speed in a SPEED_RECT canvas, right-aligned at SPEED_SIZE: where the font's digits are wider than the rect
+ * (the car's own font from 100 km/h), drawn full size and squeezed across to fit, its height kept, so it stays clear of
+ * the speed-limit sign on its left. */
 function drawSpeed(cv, speed) {
-    const txt = String(speed), opt = { font: 'bold', align: 'right' }, room = SPEED_RECT.w - 4;
-    const size = Math.min(SPEED_SIZE, Math.floor(SPEED_SIZE * room / Math.max(1, cv.textWidth(txt, SPEED_SIZE, opt))));
-    cv.text(txt, SPEED_RECT.w - 2, SPEED_RECT.h - 8, size, WHITE, opt);
+    const txt = String(speed), opt = { font: 'bold', align: 'right' }, room = SPEED_RECT.w - 4, x = SPEED_RECT.w - 2, y = SPEED_RECT.h - 8;
+    const tw = Math.ceil(cv.textWidth(txt, SPEED_SIZE, opt));
+    if (tw <= room) { cv.text(txt, x, y, SPEED_SIZE, WHITE, opt); return; }
+    const W = tw + 4, H = cv.h, wide = new Canvas(W, H).clear([0, 0, 0, 0]);
+    wide.text(txt, W - 2, y, SPEED_SIZE, WHITE, opt);
+    // each target column the average of the wide columns it covers (premultiplied, so the edges stay clean)
+    const k = W / room, x0 = x - room;
+    for (let px = 0; px < room; px++) {
+        const a = px * k, b = a + k;
+        for (let py = 0; py < H; py++) {
+            let r = 0, g = 0, bl = 0, al = 0;
+            for (let sx = Math.floor(a); sx < Math.ceil(b) && sx < W; sx++) {
+                const wgt = Math.min(b, sx + 1) - Math.max(a, sx), o = (py * W + sx) * 4, aa = wide.d[o + 3] * wgt;
+                r += wide.d[o] * aa; g += wide.d[o + 1] * aa; bl += wide.d[o + 2] * aa; al += aa;
+            }
+            if (al <= 0) continue;
+            const o = (py * cv.w + x0 + px) * 4;
+            cv.d[o] = r / al; cv.d[o + 1] = g / al; cv.d[o + 2] = bl / al; cv.d[o + 3] = Math.min(255, al / k);
+        }
+    }
 }
 /* The info bar with the fullscreen map: on the panel target (1920 x 720), its middle and its bottom where it sits on the
  * map target in the Map view (from photos of the car's cluster, 2026-12-01). */

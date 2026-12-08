@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.144
+
+- HUD: the real speed keeps its height when its digits are wider than its place (the car's BMW font, from 100 km/h):
+  it is squeezed across to fit instead of drawn smaller, clear of the speed-limit sign.
+
 ## 0.9.143
 
 - HUD: the real speed shrinks to fit its place when its digits are wider (the car's BMW font: from 100 km/h), so it
