@@ -26,7 +26,7 @@ To remove, remove the app in the Store, then the Waze tool, which reverts the pa
 |---|---|
 | **Maps** | **Show on**: Cluster, HUD or Cluster + HUD; the cluster map's and the HUD map's state; **Hide BMW logo on cluster**. **CarPlay** or **Android Auto**: its patch's state, **Patch** (**Reinstall patch** while another tool's or an older app's patch is on carplay: Remove patch where Patch is not taken, then Patch) and **Remove patch** (a confirm step), CarPlay's Wi-Fi band, Android Auto's zoom (- / +) and **Hide phone's turn card**, and **Restart head unit** (a confirm step) while a change waits for it or after a patch applied without one. **HUD map**: a picture of the HUD with the map, the turn arrows and the gear where they show; **Size** (5 % a step, 30-85 %, 65 % by default), **Brightness** (10 % a step, 10-100 %, 50 % by default: the map alone dims, BMW's own HUD content keeps its brightness), **Position** (10 px a press, 20 px right and 30 px up by default, the middle button centres it). The HUD map's settings are greyed while the map is not on the HUD or the cluster renderer keeps the HUD off after errors |
 | **Display** | **On the HUD**: **Turn signals** and **Gear** on or off, and **Between the turn signals** one reading: **None**, **Electric range**, **Oil and coolant**, **Boost**, **Power and torque** or **Engine speed**; a picture of the HUD with them. The HUD overlay's state, where the gear comes from and whether the turn signals are subscribed are in the log |
-| **Log** | the app's log, and the saved logs: **Save logs**, the archives, and the address and QR code a phone on the car's hotspot opens them with |
+| **Log** | the app's log, and the saved logs: **Save logs**, the archives, and the address and QR code a phone opens them with, on the car's hotspot or on the phone's hotspot the car joined |
 | **Settings** | the kit's settings sheet: **Displays on HUD** (off: nothing of this app on the HUD, which goes back to BMW's own layout), **Real speed on HUD** (for a car with a mileage blocker, which stops BMW's own speed: the car's own speed left of it), **Power unit**, **Torque unit** and **Boost unit** (Auto: M Vitals', Dyno's or Live Data's where one is installed and its settings can be read, else kW, Nm, bar), the colour theme, the screen layout, demo data |
 
 Every word is in the HMI's display language, read at the start and on each change, English where a language has
@@ -111,8 +111,8 @@ place of the page until the BC button dismisses it; a new one shows again.
 The info bar stays where it is. **Hide logo on the cluster** covers the car's badge (top middle) with a black box
 there too; the map round it is made black (a soft-edged patch, `drawLogoCover`) so the box shows as part of the map's
 top edge. A layer is drawn again only when what
-it shows changed: the speed at most 8 times a second, the page's values twice, the timeline once a second (a layer of
-its own). A page's data is read only while it shows (the BC button only with two pages or more). With the fullscreen
+it shows changed: the speed at most 8 times a second, the page's values twice, the song's time once a second and its bar
+every 2 seconds (layers of their own). A page's data is read only while it shows (the BC button only with two pages or more). With the fullscreen
 map off, none of these show.
 
 ## Started with the car

@@ -1,0 +1,28 @@
+name: Problem
+description: Something doesn't work or looks wrong in the car
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Attach the car's log file**, saved right after the problem: Cluster functions > Log > **Save logs**, scan
+        the QR code with a phone on the car's hotspot (or on the phone's hotspot the car uses), download the newest
+        `woc-logs-….tar.gz` and drag it into the box below.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, what you expected, and when (date and time). A photo of the cluster or HUD helps.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log file
+      description: Drag the woc-logs-….tar.gz file here.
+    validations:
+      required: true
+  - type: input
+    id: car
+    attributes:
+      label: Car
+      description: Model and year, iDrive 7 or 8, and the Cluster functions version (shown on its Log page).

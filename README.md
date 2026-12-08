@@ -22,6 +22,11 @@ instrument cluster and the head-up display, and live values beside it, installed
 - **Dimmer at night**: the HUD's parts at 40 % after dark (the car's light sensor).
 - **Redline's HUD in Sport**: with [Redline](https://github.com/TheoneLT83/idrive7-apps), Cluster functions has the
   HUD in Comfort, Eco Pro and the hybrid modes, and gives it to Redline's rev tach in Sport.
+- **Fullscreen map** (Display > Cluster): the map over the whole middle of the cluster in its Map view, between BMW's
+  own dials, with the real speed on the left and, in the rev dial, a page the steering wheel's BC button changes:
+  **Now playing** (album art, song, time), **Tyre pressure** (with each tyre's temperature), **Trip and powertrain** or
+  **Power and torque**.
+- **Turn View** (by IterioDev): the front camera in the cluster's map area with navigation arrows on the road.
 - **Own settings for each driver**, and a Log page that saves the logs for a report.
 
 | Display > HUD | Display > Cluster |
@@ -70,6 +75,16 @@ Store removes them again: the app, then the tool, then the renderer.
 | [`native/mgu-inputgate`](native/mgu-inputgate) | the controller gate, the same as mgu-store's, so the apps here have the iDrive controller |
 | [`kit`](kit) | the idrive7-apps app kit (MIT) the app is built with |
 | [`release`](release) | builds and publishes the Store catalog |
+
+## Reporting a problem
+
+Open an [issue](https://github.com/TheoneLT83/Cluster-apps/issues/new/choose) and attach the car's log file. Without
+it the problem usually can't be found.
+
+1. Right after the problem shows, open **Cluster functions** > **Log** and press **Save logs**.
+2. Scan the QR code with a phone on the car's hotspot, or on the phone's own hotspot the car uses for internet, and
+   download the newest `woc-logs-….tar.gz`.
+3. Drag that file into the issue, with what happened, when, and a photo of the cluster or the HUD if it shows there.
 
 ## Build
 
