@@ -87,7 +87,7 @@ bool video_yield_wanted()
  * This version does not read it. */
 const char kUnreadLocalConf[] = "/var/opt/waze-on-cluster/waze-on-cluster.local.conf";
 
-std::string status_line(const FeedStatus &s, const char *turn_card)
+std::string status_line(const FeedStatus &s, const char *turn_card, bool card_hosted)
 {
     return "{\"ev\":\"status\",\"state\":" + json_escape(s.state) + ",\"target\":" + json_escape(s.target) +
            ",\"page\":" + json_escape(s.page) + ",\"reason\":" + json_escape(s.reason) +
@@ -101,7 +101,7 @@ std::string status_line(const FeedStatus &s, const char *turn_card)
            ",\"hud_brightness_pct\":" + std::to_string(s.hud_brightness_pct) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
-           ",\"turn_card\":" + json_escape(turn_card) +
+           ",\"turn_card\":" + json_escape(turn_card) + ",\"turn_card_hosted\":" + (card_hosted ? "1" : "0") +
            /* only while hosted: otherwise the line is as it always was */
            (s.hosted ? ",\"hosted\":1" : "") + "}";
 }
@@ -130,6 +130,9 @@ public:
             /* the turn card over the map off, or where it goes (turn_card_setting.h) */
             log_info("turn card: %s", card_->name());
             feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top);
+        } else if (cmd == "turn_card_hosted" && on != msg.end() && (on->second == "0" || on->second == "1")) {
+            /* the turn card also over Cluster functions' fullscreen map */
+            feeds_->set_turn_card_hosted(on->second == "1");
         } else if (cmd == "maneuver" && msg.count("kind")) {
             /* a manoeuvre for the turn card, the app's example: shown over
              * the navigation's until kind none comes, or for
@@ -536,7 +539,7 @@ int serve(Config cfg)
             const FeedStatus fs = feed.status(producer.decode_status(), producer.stream_reason());
             active = live || control.owner_fd() >= 0 || fs.state != "idle" ||
                      (fs.hud_state != "off" && fs.hud_state != "idle");
-            status = status_line(fs, card.name());
+            status = status_line(fs, card.name(), feed.turn_card_hosted());
             /* The frame rate changes the status every second; the log keeps
              * to its state, reason and target, so the app's last lines are not
              * all status. */

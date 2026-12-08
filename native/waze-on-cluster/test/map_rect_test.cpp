@@ -63,6 +63,21 @@ int main()
                !host_crop(MapRect{}, 1088, 480, slot, at, &c, &p),
            "host: missing the map");
 
+    /* hosted_at: the turn card on a hosted map (Cluster functions' fullscreen
+     * map: the frame's 1088x360 from y 60 over 1548x512 at 189,104) */
+    {
+        const MapRect crop{0, 60, 1088, 360}, place{189, 104, 1548, 512};
+        int x = 0, y = 0;
+        expect(hosted_at(crop, place, 364, 16, 360, 56, 24, &x, &y) && x == 189 + 774 - 180 && y == 104 + 24,
+               "hosted card: the map's middle, at the top inside the margin");
+        expect(hosted_at(crop, place, 364, 418, 360, 34, 24, &x, &y) && y == 104 + 512 - 24 - 34,
+               "hosted compact card: at the bottom inside the margin");
+        expect(hosted_at(crop, place, 364, 200, 360, 34, 24, &x, &y) && y == 104 + (int)std::lround(140 * 512 / 360.0),
+               "hosted card: inside, where the map shows its place");
+        expect(hosted_at(crop, place, -300, 16, 360, 56, 24, &x, &y) && x == 189 + 24, "hosted card: held inside at the side");
+        expect(!hosted_at(crop, MapRect{0, 0, 300, 100}, 364, 16, 360, 56, 24, &x, &y), "hosted card: a host too small");
+    }
+
     if (failures)
         return 1;
     printf("map_rect_test: ok\n");

@@ -84,6 +84,25 @@ inline bool host_crop(const MapRect &q, uint32_t fw, uint32_t fh, const MapRect 
     return true;
 }
 
+/* Where a w x h image placed at (cx, cy) in a hosted frame's pixels goes in
+ * the host's target, drawn 1:1 (not scaled with the map): its middle where
+ * the map's part crop (host_crop) shows that point in place, held at least
+ * margin px inside place. False when it does not fit there. */
+inline bool hosted_at(const MapRect &crop, const MapRect &place, int cx, int cy, uint32_t w, uint32_t h,
+                      uint32_t margin, int *x, int *y)
+{
+    if (!crop.w || !crop.h || place.w < w + 2 * margin || place.h < h + 2 * margin)
+        return false;
+    const double mx = place.x + (cx + w / 2.0 - crop.x) * place.w / crop.w;
+    const double ty = place.y + ((double)cy - crop.y) * place.h / crop.h;
+    const double x0 = place.x + margin, x1 = (double)place.x + place.w - margin - w;
+    const double y0 = place.y + margin, y1 = (double)place.y + place.h - margin - h;
+    const double vx = mx - w / 2.0;
+    *x = (int)std::lround(vx < x0 ? x0 : vx > x1 ? x1 : vx);
+    *y = (int)std::lround(ty < y0 ? y0 : ty > y1 ? y1 : ty);
+    return true;
+}
+
 /* hosted_vpp_scale: the part of a decoded frame that the decoder's VPP makes
  * instead of the whole frame, at dw x dh: a host's part of the map
  * (host_crop), at the size MapFeed would scale it to on the CPU. Unset (dw

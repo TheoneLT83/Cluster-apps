@@ -71,7 +71,7 @@ const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPane
 /* The icon in front of each switch (icons.js), by its setting. */
 const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
-    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullNone: 'map', fullCorner: 'temp', fullSpeed: 'speed', fullEdge: 'layers', fullSigns: 'speed' };
+    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullNone: 'map', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed', fullTurnCard: 'turn' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
 const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
     ['power', 'fullPower', 'Power and torque'], ['none', 'fullNone', 'No widget']];
@@ -133,9 +133,6 @@ const PANEL_MAX = 4, VEHICLE_MS = 2000;
 /* The fullscreen map's speed on the left (setting fullSpeed), and its words. */
 const SPEED_CHOICES = ['off', 'kmh', 'mph'];
 const SPEED_WORDS = { off: 'Off', kmh: 'Km/h', mph: 'Mph' };
-/* The fullscreen map's edge (setting fullEdge, full_map.js mapGeom): near the dials' numbers, or the narrower one. */
-const EDGE_CHOICES = ['near', 'before'];
-const EDGE_WORDS = { near: 'Wide', before: 'Narrow' };
 /* Auto's readings among the ones chosen by hand: those chosen stay in their places, the last of them giving theirs up to
  * Auto's that are missing, up to max. */
 function withAuto(auto, chosen, max) {
@@ -725,7 +722,7 @@ async function background(bg) {
             hideLogo: ctl.hideGuidance() === true, checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), // the developer grid (Settings, Developer options)
-            grid: settings.get('fullGrid') === true, edge: settings.get('fullEdge'), signs: settings.get('fullSigns') });
+            grid: settings.get('fullGrid') === true, signs: settings.get('fullSigns') });
         return true;
     }
     const toPanel = () => {
@@ -845,7 +842,10 @@ async function background(bg) {
         (settings.get('clusterPanel') !== false && panelKinds().indexOf('gearbox') >= 0) || (!!full.map && full.page === 'trip'));
     gearWanted();
     settings.onChange(gearWanted);
-    ctl.on('change', () => { toHud(); toPanel(); changed(); });
+    // the turn card over the fullscreen map (setting fullTurnCard, off by default)
+    const hostCard = () => ctl.hostCard(settings.get('clusterFull') === true && settings.get('fullTurnCard') === true);
+    ctl.on('change', () => { hostCard(); toHud(); toPanel(); changed(); });
+    settings.onChange(hostCard);
     // Turn View (IterioDev's, native/turn-view): its tool's switch and calibration, the front camera asked of the camera
     // unit (BMW's SDK on the car; none in a preview), the Waze map out of the cluster while it is on
     // BMW's SDK as the deploy tool makes it for this package: require('oap-sdk')'s someipBuilders (no inner paths)
@@ -1097,7 +1097,6 @@ mgu.run({
             });
         };
         const fullSpeedNow = () => (SPEED_CHOICES.indexOf(settings.get('fullSpeed')) >= 0 ? settings.get('fullSpeed') : 'kmh');
-        const fullEdgeNow = () => (settings.get('fullEdge') === 'before' ? 'before' : 'near');
         /* A switch's row, w wide from x, h high from y: its icon, its words (a smaller second line under them: note
          * { text, color }), the switch on the right and a thin line under the row. */
         const switchRow = (cv, th, x, y, w, h, icon, text, on, run, key, off, note) => {
@@ -1420,8 +1419,8 @@ mgu.run({
                 .concat([['fullCorner', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), false],
                     // the speed: the row goes Off, Km/h, Mph in turn
                     ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
-                    // the map's edge: the row goes Wide, Narrow in turn
-                    ['fullEdge', t('Map edge'), fullEdgeNow(), () => settings.set('fullEdge', fullEdgeNow() === 'near' ? 'before' : 'near'), false],
+                    ['fullTurnCard', t('Turn card'), settings.get('fullTurnCard') === true, flip('fullTurnCard'), !ctl.canHostCard(),
+                        ctl.renderStatus && !ctl.canHostCard() ? t('Update Waze on cluster') : null],
                     ['fullSigns', t('Speed limit cut-out'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : []) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
@@ -1429,7 +1428,6 @@ mgu.run({
                 // the green light alert's camera codes: a tap on the row's note side picks the car's other set
                 dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
                     key === 'fullSpeed' ? (rx, cy) => choices(cv, th, rx - 150, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), fullSpeedNow())
-                        : key === 'fullEdge' ? (rx, cy) => choices(cv, th, rx - 150, cy, EDGE_CHOICES.map((c) => [c, t(EDGE_WORDS[c])]), fullEdgeNow())
                         : (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off, true), clip(i));
             }));
 

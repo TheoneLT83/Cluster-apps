@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.16.2
+
+- Turn card over Cluster functions' fullscreen map, when its **Turn card** switch asks for it
+  (`{"cmd":"turn_card_hosted","on":"1"}`; off at each start): at its own size, where the map shows its place (the top
+  of the map, or the bottom for the compact card), at least 24 px inside the map's rect. The status says
+  `turn_card_hosted`.
+
 ## 0.16.1
 
 - Logs: the QR code works again with Wi-Fi CarPlay connected: the page is on wlan0's address only while the car

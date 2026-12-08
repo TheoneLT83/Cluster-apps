@@ -44,6 +44,7 @@ void MapFeeds::follow()
             cluster_.reset(new MapFeed(base_));
             cluster_->set_yield_video(cluster_yield_);
             cluster_->set_stream(live_, frozen_, picture_);
+            cluster_->set_card_hosted(card_hosted_);
             send_card();
             if (hud_ && hud_->latest(&copy_))
                 cluster_->hold(&copy_, id_);
@@ -130,6 +131,13 @@ void MapFeeds::set_cluster_yield(bool yield)
     cluster_yield_ = yield;
     if (cluster_)
         cluster_->set_yield_video(yield);
+}
+
+void MapFeeds::set_turn_card_hosted(bool on)
+{
+    card_hosted_ = on;
+    if (cluster_)
+        cluster_->set_card_hosted(on);
 }
 
 void MapFeeds::set_turn_card(bool on, bool top)

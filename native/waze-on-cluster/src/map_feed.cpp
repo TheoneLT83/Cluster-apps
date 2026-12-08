@@ -23,6 +23,8 @@ namespace {
  * narrow band, so the road ahead stays in full above the readings under the map. */
 const float kHudFeatherPx = 56.0f;
 const float kHudFeatherBottomPx = 16.0f;
+/* the turn card on a hosted map: at least this far inside the host's rect, clear of its faded edge */
+const unsigned kHostedCardMargin = 24;
 
 /* The size of a target in the renderer's hello ("map:1088x480,panel:..."). */
 bool target_size(const std::string &targets, const std::string &name, uint32_t *w, uint32_t *h)
@@ -181,6 +183,8 @@ void MapFeed::make_layer()
             return;
         }
         q = crk::QuadRect{place.x, place.y, place.w, place.h};
+        hosted_crop_ = crop;
+        hosted_place_ = place;
         vo.w = dw;
         vo.h = dh;
         scaling_ = true;
@@ -312,15 +316,31 @@ void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h,
     sync_card();
 }
 
+void MapFeed::set_card_hosted(bool on)
+{
+    if (on == card_hosted_)
+        return;
+    card_hosted_ = on;
+    log_info("render: turn card over a hosted map %s", on ? "on" : "off");
+    sync_card();
+}
+
 void MapFeed::sync_card()
 {
     /* only over a map shown at its picture's size on a cluster target of
-     * the feed's own (the card's place is in the picture's pixels), and
-     * only while that map is shown and its video live: not before its
-     * first frame, stalled or refused. Otherwise no layer at all. */
+     * the feed's own (the card's place is in the picture's pixels), or over
+     * the map a host shows (Cluster functions' fullscreen map): there at
+     * its own size where the host shows its place, held kHostedCardMargin
+     * px inside the host's rect (hosted_at), while the app's switch has it
+     * (set_card_hosted); and only while that map is
+     * shown and its video live: not before its first frame, stalled or
+     * refused. Otherwise no layer at all. */
     const bool live = lo_.visible && layer_state_ != "stalled" && layer_state_ != "error" && layer_state_ != "hidden";
-    const bool want = !card_px_.empty() && !card_refused_ && layer_ && live && !hosted() && !scaling_ &&
-                      cfg_.target != "hud" && lo_.w == cfg_.video.w && lo_.h == cfg_.video.h;
+    int hx = 0, hy = 0;
+    const bool placed = hosted() ? card_hosted_ && hosted_at(hosted_crop_, hosted_place_, card_x_, card_y_, card_w_, card_h_,
+                                             kHostedCardMargin, &hx, &hy)
+                                 : !scaling_ && lo_.w == cfg_.video.w && lo_.h == cfg_.video.h;
+    const bool want = !card_px_.empty() && !card_refused_ && layer_ && live && cfg_.target != "hud" && placed;
     if (!want || (card_layer_ && card_lo_.target != lo_.target)) {
         if (card_layer_)
             client_.drop(card_layer_);
@@ -339,8 +359,11 @@ void MapFeed::sync_card()
     lo.contend = false;
     lo.guide_hold = true;
     lo.yield = true;
-    lo.x = lo_.x + card_x_;
-    lo.y = lo_.y + card_y_;
+    /* hosted: drawn with the hosted map, over it (cluster-render PROTOCOL.md
+     * "Stacking"), under the host's own layers */
+    lo.hosted = lo_.hosted;
+    lo.x = hosted() ? hx : lo_.x + card_x_;
+    lo.y = hosted() ? hy : lo_.y + card_y_;
     lo.w = card_w_;
     lo.h = card_h_;
     if (!card_layer_) {

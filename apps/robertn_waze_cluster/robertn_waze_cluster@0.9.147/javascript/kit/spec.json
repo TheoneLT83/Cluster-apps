@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.9.146",
+ "version": "0.9.147",
  "screens": [
   {
    "name": "MAIN",
@@ -340,20 +340,10 @@
    "hidden": true
   },
   {
-   "key": "fullEdge",
-   "label": "Map edge",
-   "type": "choice",
-   "default": "near",
-   "options": [
-    [
-     "near",
-     "Wide"
-    ],
-    [
-     "before",
-     "Narrow"
-    ]
-   ],
+   "key": "fullTurnCard",
+   "label": "Turn card",
+   "type": "bool",
+   "default": false,
    "hidden": true
   },
   {

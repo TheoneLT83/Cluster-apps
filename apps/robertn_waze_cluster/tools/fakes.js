@@ -138,6 +138,7 @@ class FakeRender extends LineServer {
         /* the HUD map kept shown over BMW's pop-ups (null: a tool without the field) */
         this.hudKeep = 0;
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
+        this.cardHosted = 0;     /* the card over a host's map; null: a tool without it */
         this._showTimer = null;
     }
 
@@ -167,6 +168,7 @@ class FakeRender extends LineServer {
         }
         /* turnCard null: a tool without the turn card */
         if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
+        if (this.cardHosted !== null && this.cardHosted !== undefined) s.turn_card_hosted = this.cardHosted;
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
             s.guide_disabled = this.guideDisabled;
@@ -205,6 +207,10 @@ class FakeRender extends LineServer {
         }
         if (msg.cmd === 'turn_card' && ['off', 'bottom', 'top'].indexOf(msg.mode) >= 0 && this.turnCard) {
             this.turnCard = msg.mode;
+            this._broadcast(this._status());
+        }
+        if (msg.cmd === 'turn_card_hosted' && (msg.on === '0' || msg.on === '1') && this.cardHosted !== null) {
+            this.cardHosted = Number(msg.on);
             this._broadcast(this._status());
         }
         if (msg.cmd === 'maneuver') {

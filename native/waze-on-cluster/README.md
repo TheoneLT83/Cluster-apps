@@ -148,7 +148,10 @@ the arrival time and the time left as an image layer over the cluster map
 (`src/turn_card.h`): at the top of the map, on two lines (the default);
 below the phone's position arrow and the street name it writes there,
 compact (all on one line); or none. It shows and hides with the map, on
-the map slot only (not while hosted, not on the HUD). The app's **Turn
+the map slot, and over Cluster functions' fullscreen map (a host's) while its
+switch asks for it (`{"cmd":"turn_card_hosted","on":"1"}`; off at each start):
+there at its own size where the map shows its place, at least 24 px inside
+the host's rect; never on the HUD. The app's **Turn
 card** sets where, kept in `turn_card_state_file`. Where the carplay
 build allows it, CarPlay's patch asks the phone for the map alone, so the phone draws no turn card or arrival
 time of its own there, and centres its car arrow in a narrow safe area

@@ -94,8 +94,8 @@ clock and bottom strip, with ours where BMW's own sit in that view (`app/full_ma
 [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0); the cluster hides its own right-side widget while
 an app draws there.
 
-- the map's edge (**Map edge**): **Wide**, near the dials' numbers, or **Narrow**, further in; **Speed limit
-  cut-out** off has the map over BMW's speed limit signs, bottom left;
+- **Speed limit cut-out** off has the map over BMW's speed limit signs, bottom left; **Turn card** (off by default)
+  shows waze-on-cluster's turn card over the map (waze-on-cluster 0.16.2);
 - on the left, over the map, the car's real speed (`Vehicle2` `statusCarSpeed2`, the info bar's KM/H) on a dark tile
   in place of BMW's number;
 - next to BMW's D, the gear engaged; bottom left, the engine oil and coolant temperatures (switch **Oil and coolant**);

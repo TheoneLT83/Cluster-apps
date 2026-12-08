@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.147
+
+- Fullscreen map: the map's edge is that of 0.9.145 again; **Map edge** is gone.
+- Fullscreen map: **Turn card** (off by default) shows waze-on-cluster's turn card over the map; needs
+  waze-on-cluster 0.16.2.
+
 ## 0.9.146
 
 - Fullscreen map: **Map edge** **Wide** (the default) has the map nearer the dials' numbers, on the owner's line by

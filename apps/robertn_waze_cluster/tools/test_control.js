@@ -473,6 +473,29 @@ test('the HUD map size as a slider: 5 % steps from 30 to 85 %, Standard at the s
     assert.deepStrictEqual([c.hudSizeText(), c.hudSizeStep()], ['Size: —', null], 'nothing known while closed');
 });
 
+test('the turn card over the fullscreen map: asked while the render says otherwise, once; greyed for a render without it',
+    async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('render status', () => c.renderStatus && c.canHostCard());
+    c.hostCard(false);
+    assert.strictEqual(render.count('turn_card_hosted'), 0, 'off as the render has it: nothing sent');
+    c.hostCard(true);
+    c.hostCard(true);
+    await until('on', () => c.renderStatus.turn_card_hosted === 1);
+    assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'turn_card_hosted'), [{ cmd: 'turn_card_hosted', on: '1' }], 'asked once');
+    c.hostCard(true);
+    c.hostCard(false);
+    await until('off', () => c.renderStatus.turn_card_hosted === 0);
+    assert.strictEqual(render.count('turn_card_hosted'), 2, 'on, then off');
+    render.cardHosted = null;
+    render.announce(render.state, render.reason);
+    await until('a render without it', () => !c.canHostCard());
+    c.hostCard(true);
+    assert.strictEqual(render.count('turn_card_hosted'), 2, 'nothing sent to a render without it');
+    c.close();
+});
+
 test('the HUD map over BMW\'s pop-ups: gives way by default; a flip goes to the render and patchd, the render\'s status shows it; ' +
     'greyed while the HUD is off and for a render without it', async (render, patch) => {
     const c = control();

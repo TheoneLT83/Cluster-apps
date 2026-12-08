@@ -842,6 +842,20 @@ class WazeClusterControl extends EventEmitter {
     canKeepHud() {
         return this.canChangeHudSize() && this.hudKeepShown() !== null;
     }
+    /* Whether the render draws the turn card over the fullscreen map on request (its status has turn_card_hosted:
+     * waze-on-cluster 0.16.2). */
+    canHostCard() {
+        return !!this.renderStatus && this.renderStatus.turn_card_hosted !== undefined;
+    }
+    /* The turn card over the fullscreen map on or off: asked while the render's status says otherwise (off at each of
+     * its starts), at most once in 2 s. */
+    hostCard(on) {
+        if (!this.canHostCard() || !!this.renderStatus.turn_card_hosted === !!on) return;
+        if (this._askedCard === !!on && Date.now() - (this._askedCardAt || 0) < 2000) return;
+        this._askedCard = !!on;
+        this._askedCardAt = Date.now();
+        this.render.send({ cmd: 'turn_card_hosted', on: on ? '1' : '0' });
+    }
     /* waze-on-cluster's opt-in settings (its features.conf: hosted_vpp_scale, always_packed), each 0 or 1: patchd adds
      * those the owner has no line for, read at the render's next start; asked again on each connection to patchd. */
     mapFeatures(set) {
