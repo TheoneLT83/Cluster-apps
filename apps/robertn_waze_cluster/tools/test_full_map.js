@@ -192,7 +192,7 @@ async function main() {
         ok(await until(() => placed && placed.into === 'panel', 2000), 'Waze hosted on the panel between the dials');
         eq([placed.x, placed.y, placed.w, placed.h], [F.MAP_HOST.x, F.MAP_HOST.y, F.MAP_HOST.w, F.MAP_HOST.h], 'at MAP_HOST');
         const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        ok(F.MAP_HOST.y <= 104 &&F.MAP_HOST.x + F.MAP_HOST.w <= F.W - 160, 'from under the dials\' top numbers (the owner\'s line: top y 104), dial to dial');
+        ok(F.MAP_HOST.y <= 104 && F.MAP_HOST.x + F.MAP_HOST.w <= F.W - 160, 'from under the dials\' top numbers (the owner\'s line: top y 104), dial to dial');
         ok(!overlap(F.MAP_HOST, F.CORNER_RECT) && !overlap(F.MAP_HOST, F.SOC_RECT) && F.MAP_HOST.y + F.MAP_HOST.h <= 640, 'clear of the corners, down to BMW\'s bottom strip');
         ok([F.MAP_HOST.w, F.MAP_HOST.h, F.MAP_SRC.src_w, F.MAP_SRC.src_h].every((v) => v % 4 === 0), 'sizes a multiple of 4: it can go packed');
         ok(Math.abs(F.MAP_HOST.w / F.MAP_HOST.h - F.MAP_SRC.src_w / F.MAP_SRC.src_h) < 0.05, 'Waze not stretched');
@@ -297,6 +297,17 @@ async function main() {
     eq(F.mapFade(1840, 300), 0, 'the rev dial (right of the map): none');
     eq(F.mapFade(1700, 316), 0, 'in the eDRIVE bite: none');
     eq(F.mapFade(300, 150), 0, 'the speedometer\'s top corner: none');
+    {
+        // the edge's settings: Wide (near the dials, the default), Narrow (the earlier edge), the speed limit cut-out off
+        const near = F.mapGeom(), before = F.mapGeom('before'), open = F.mapGeom('near', false);
+        eq([near.host, before.host], [F.MAP_HOST, F.MAP_HOST_BEFORE], 'Wide by default, Narrow the earlier edge');
+        ok(F.mapFade(185, 360, near) > 0.3 && F.mapFade(185, 360, before) === 0, 'Wide: nearer the speedometer\'s 40');
+        ok(F.mapFade(300, 200, near) > F.mapFade(300, 200, before) + 0.3, 'Wide: more map under the speedometer\'s 60 and 80');
+        ok([[243, 206], [1695, 221], [140, 328]].every(([x, y]) => F.mapFade(x, y, near) === 0), 'Wide: clear of the dials\' 60, 3 and 40');
+        ok(F.MAP_HOST.w % 4 === 0 && F.MAP_HOST_BEFORE.w % 4 === 0, 'both a multiple of 4 wide');
+        eq([F.mapFade(560, 570, near), F.mapFade(560, 570, open)], [0, 1], 'the cut-out off: the map over BMW\'s speed limit signs');
+        eq(F.mapFade(1700, 316, open), 0, 'the cut-out off: eDRIVE\'s bite stays');
+    }
     {
         const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
         const R = F.WIDGET_SHADE_RECT, cv = new Canvas(R.w, R.h), g = { gw: Math.ceil(R.w / 8), gh: Math.ceil(R.h / 8) };

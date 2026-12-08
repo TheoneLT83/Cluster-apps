@@ -71,7 +71,7 @@ const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPane
 /* The icon in front of each switch (icons.js), by its setting. */
 const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
-    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullNone: 'map', fullCorner: 'temp', fullSpeed: 'speed' };
+    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullNone: 'map', fullCorner: 'temp', fullSpeed: 'speed', fullEdge: 'layers', fullSigns: 'speed' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
 const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
     ['power', 'fullPower', 'Power and torque'], ['none', 'fullNone', 'No widget']];
@@ -133,6 +133,9 @@ const PANEL_MAX = 4, VEHICLE_MS = 2000;
 /* The fullscreen map's speed on the left (setting fullSpeed), and its words. */
 const SPEED_CHOICES = ['off', 'kmh', 'mph'];
 const SPEED_WORDS = { off: 'Off', kmh: 'Km/h', mph: 'Mph' };
+/* The fullscreen map's edge (setting fullEdge, full_map.js mapGeom): near the dials' numbers, or the narrower one. */
+const EDGE_CHOICES = ['near', 'before'];
+const EDGE_WORDS = { near: 'Wide', before: 'Narrow' };
 /* Auto's readings among the ones chosen by hand: those chosen stay in their places, the last of them giving theirs up to
  * Auto's that are missing, up to max. */
 function withAuto(auto, chosen, max) {
@@ -722,7 +725,7 @@ async function background(bg) {
             hideLogo: ctl.hideGuidance() === true, checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), // the developer grid (Settings, Developer options)
-            grid: settings.get('fullGrid') === true });
+            grid: settings.get('fullGrid') === true, edge: settings.get('fullEdge'), signs: settings.get('fullSigns') });
         return true;
     }
     const toPanel = () => {
@@ -1094,6 +1097,7 @@ mgu.run({
             });
         };
         const fullSpeedNow = () => (SPEED_CHOICES.indexOf(settings.get('fullSpeed')) >= 0 ? settings.get('fullSpeed') : 'kmh');
+        const fullEdgeNow = () => (settings.get('fullEdge') === 'before' ? 'before' : 'near');
         /* A switch's row, w wide from x, h high from y: its icon, its words (a smaller second line under them: note
          * { text, color }), the switch on the right and a thin line under the row. */
         const switchRow = (cv, th, x, y, w, h, icon, text, on, run, key, off, note) => {
@@ -1301,7 +1305,7 @@ mgu.run({
             hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
             clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
             fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullNone: 'The map alone; the BC button shows the next', fullCorner: 'Bottom left corner',
-            fullSpeed: 'In place of BMW\'s, left' };
+            fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map over BMW\'s speed limit signs' };
         const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',
             rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer' };
         // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
@@ -1415,13 +1419,17 @@ mgu.run({
             ].concat(settings.get('clusterFull') === true ? FULL_ITEMS.map(([, key, text]) => [key, t(text), fullItemOn(settings, key), flip(key), false])
                 .concat([['fullCorner', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), false],
                     // the speed: the row goes Off, Km/h, Mph in turn
-                    ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false]]) : []) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
+                    ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
+                    // the map's edge: the row goes Wide, Narrow in turn
+                    ['fullEdge', t('Map edge'), fullEdgeNow(), () => settings.set('fullEdge', fullEdgeNow() === 'near' ? 'before' : 'near'), false],
+                    ['fullSigns', t('Speed limit cut-out'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : []) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');
                 // the green light alert's camera codes: a tap on the row's note side picks the car's other set
                 dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
                     key === 'fullSpeed' ? (rx, cy) => choices(cv, th, rx - 150, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), fullSpeedNow())
+                        : key === 'fullEdge' ? (rx, cy) => choices(cv, th, rx - 150, cy, EDGE_CHOICES.map((c) => [c, t(EDGE_WORDS[c])]), fullEdgeNow())
                         : (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off, true), clip(i));
             }));
 

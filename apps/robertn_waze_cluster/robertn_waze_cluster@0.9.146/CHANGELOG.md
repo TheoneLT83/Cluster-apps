@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.146
+
+- Fullscreen map: **Map edge** **Wide** (the default) has the map nearer the dials' numbers, on the owner's line by
+  the speedometer's 40, 60 and 80 and up to under the top numbers; **Narrow** keeps the edge of 0.9.145.
+- Fullscreen map: **Speed limit cut-out** off has the map over BMW's speed limit signs, bottom left.
+
 ## 0.9.145
 
 - HUD: the real speed from 100 km/h is squeezed a tenth narrower still, further from the speed-limit sign; up to

@@ -46,7 +46,8 @@ const ENGLISH_ONLY = ['BATTERY', 'CPU report', 'Developer options', 'Grid layer'
     // the fullscreen map's switches
     'Fullscreen map', 'Now playing', 'Tyre pressure and alerts', 'Trip and powertrain', 'Power and torque',
     'BMW\'s own dials around the map: Map view in the car', 'Album art with CarPlay; the BC button shows the next',
-    'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure', 'Bottom left corner'];
+    'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure', 'Bottom left corner',
+    'Map edge', 'Wide', 'Narrow', 'Speed limit cut-out', 'Off: the map over BMW\'s speed limit signs'];
 
 /* ---- the words the app shows ---- */
 const used = new Set();
@@ -56,7 +57,7 @@ const DYNAMIC = {
     'waze_cluster_control.js': ['t(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
-    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(text)',
+    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(EDGE_WORDS[c])', 't(text)',
         "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(p)']
 };
 const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js'];

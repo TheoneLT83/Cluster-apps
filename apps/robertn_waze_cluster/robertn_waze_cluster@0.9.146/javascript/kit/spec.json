@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.9.145",
+ "version": "0.9.146",
  "screens": [
   {
    "name": "MAIN",
@@ -335,6 +335,30 @@
   {
    "key": "fullCorner",
    "label": "Oil and coolant",
+   "type": "bool",
+   "default": true,
+   "hidden": true
+  },
+  {
+   "key": "fullEdge",
+   "label": "Map edge",
+   "type": "choice",
+   "default": "near",
+   "options": [
+    [
+     "near",
+     "Wide"
+    ],
+    [
+     "before",
+     "Narrow"
+    ]
+   ],
+   "hidden": true
+  },
+  {
+   "key": "fullSigns",
+   "label": "Speed limit cut-out",
    "type": "bool",
    "default": true,
    "hidden": true

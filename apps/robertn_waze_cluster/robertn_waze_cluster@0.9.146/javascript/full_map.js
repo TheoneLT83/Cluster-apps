@@ -170,7 +170,11 @@ const TIME_BAR = { x: TIMELINE.x, y: TIMELINE.y + 28, w: TIMELINE.w, h: TIMELINE
 // middle rows cropped to the host's shape
 // (the owner's line, 2026-12-04 18:05: the map's edge on it at the sides, so the dials' numbers stay clear; top y 104,
 // bottom y 616; 1548 wide, not 1549, a multiple of 4 so it can go packed)
-const MAP_HOST = { x: 189, y: 104, w: 1548, h: 512 }, MAP_SRC = { src_x: 0, src_y: 60, src_w: 1088, src_h: 360 };
+// MAP_HOST: the map's edge nearer the dials' numbers (the owner's line, photo 2026-12-08): from x 168 (clear of the
+// left dial's 40) to 1748 (by the rev dial's 2), from y 92 (under the dials' top numbers) down to the info bar; 1580 wide,
+// a multiple of 4. MAP_HOST_BEFORE: the edge of 2026-12-04, the setting fullEdge 'before'.
+const MAP_HOST = { x: 168, y: 92, w: 1580, h: 524 }, MAP_SRC = { src_x: 0, src_y: 60, src_w: 1088, src_h: 360 };
+const MAP_HOST_BEFORE = { x: 189, y: 104, w: 1548, h: 512 };
 /* Turn View's or Side view's camera (main.js, want.cam): in the map's place, its shape and size (Side view's copy is
  * the hosted video; Turn View draws into the host's rect, its slot file 'turnview'), the speed kept, the page gone
  * meanwhile; back as before when the camera goes. CAM_SRC: Side view's picture (1088x372 of it seen) cropped to the
@@ -191,7 +195,7 @@ const BITE_FEATHER = 24;
 // The map's edge on the owner's line (grid photos, 2026-12-04 18:05 and 18:15), faded inward, clear of the dials'
 // numbers. The top left corner is a wide ellipse, close to the owner's straight line past the speedometer's 100 and 140
 // (from x 233, y 268 to x 423, y 135; within about 14 px).
-const MAP_SHAPE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_y: 256, radius_bottom: 230, radius_bottom_y: 256,
+const MAP_SHAPE_BEFORE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_y: 256, radius_bottom: 230, radius_bottom_y: 256,
     bite_feather: BITE_FEATHER, bite_radius: 10,
     // stepped round BMW's speed limit signs: the edge at y 528 over x 495-589, at y 554 to x 671
     bite_x: 495, bite_y: 528, bite_w: 94, bite_h: 220,
@@ -200,6 +204,18 @@ const MAP_SHAPE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_
     bite3_x: 150, bite3_y: 572, bite3_w: 345, bite3_h: 100,
     // the dent round the rev dial's eDRIVE and its 0
     bite4_x: 1660, bite4_y: 298, bite4_w: 200, bite4_h: 38, bite4_radius: 14 };
+// the nearer edge's corners on the owner's line (photo, 2026-12-08): the top left clear of the speedometer's 60
+// (x 220-266, y 190-222) and 80, the top right of the rev dial's 3 (x 1680-1710, y 205-237); the same bites
+const MAP_SHAPE = Object.assign({}, MAP_SHAPE_BEFORE, { radius: 500, radius_y: 262, radius_right: 500, radius_right_y: 262, radius_bottom_y: 262 });
+/* The map's place and shape for the settings: edge 'near' (MAP_HOST, MAP_SHAPE) or 'before'; signs false: no bites
+ * round BMW's speed limit signs (bites 1 and 2), the map over them down to the info bar. */
+function mapGeom(edge, signs) {
+    const before = edge === 'before', shape = Object.assign({}, before ? MAP_SHAPE_BEFORE : MAP_SHAPE);
+    if (signs === false) ['bite_', 'bite2_'].forEach((p) => ['x', 'y', 'w', 'h'].forEach((k) => delete shape[p + k]));
+    return { key: (before ? 'before' : 'near') + (signs === false ? '-nosigns' : ''), host: before ? MAP_HOST_BEFORE : MAP_HOST, shape };
+}
+// the geometry mapFade and the grid follow: FullMap's, set when its settings change
+let geom = mapGeom('near', true);
 /* How much of the map shows at panel pixel (x, y), 0 to 1: cluster-render's shape_fade (kit/yuv_atlas.cpp) for
  * MAP_HOST and MAP_SHAPE, so a shade over the map stops where the map does and leaves BMW's dials clear. */
 const smooth = (e, v) => { const t = clamp(v / e, 0, 1); return t * t * (3 - 2 * t); };
@@ -209,10 +225,12 @@ function roundBox(px, py, cx, cy, hx, hy, rx, ry) {
     if (qx > 0 && qy > 0) { const kx = qx / rx, ky = qy / ry, l = Math.hypot(kx, ky); return (l - 1) * l / Math.hypot(kx / rx, ky / ry); }
     return Math.max(qx - rx, qy - ry);
 }
-const MAP_BITES = [1, 2, 3, 4, 5, 6].map((n) => (n === 1 ? 'bite_' : 'bite' + n + '_')).filter((p) => MAP_SHAPE[p + 'w'] && MAP_SHAPE[p + 'h'])
-    .map((p) => ({ x: MAP_SHAPE[p + 'x'], y: MAP_SHAPE[p + 'y'], w: MAP_SHAPE[p + 'w'], h: MAP_SHAPE[p + 'h'], r: MAP_SHAPE[p + 'radius'] || MAP_SHAPE.bite_radius }));
-function mapFade(px, py) {
-    const S = MAP_SHAPE, R = MAP_HOST, hx = R.w / 2, hy = R.h / 2, cx = R.x + hx, cy = R.y + hy;
+const bitesOf = (S) => [1, 2, 3, 4, 5, 6].map((n) => (n === 1 ? 'bite_' : 'bite' + n + '_')).filter((p) => S[p + 'w'] && S[p + 'h'])
+    .map((p) => ({ x: S[p + 'x'], y: S[p + 'y'], w: S[p + 'w'], h: S[p + 'h'], r: S[p + 'radius'] || S.bite_radius }));
+/* g: mapGeom()'s; the current one when left out */
+function mapFade(px, py, g) {
+    g = g || geom;
+    const S = g.shape, R = g.host, MAP_BITES = g.bites || (g.bites = bitesOf(S)), hx = R.w / 2, hy = R.h / 2, cx = R.x + hx, cy = R.y + hy;
     let rx = S.radius, ry = S.radius_y || S.radius;
     if (S.radius_bottom && py > cy) { rx = S.radius_bottom; ry = S.radius_bottom_y || S.radius_bottom; }
     else if (S.radius_right && px > cx) { rx = S.radius_right; ry = S.radius_right_y || S.radius_right; }
@@ -228,7 +246,7 @@ function mapFade(px, py) {
 /* mapFade over a layer's rect, worked out once (0 to 255 a pixel; a shade drawn again reads it) */
 const FADE_MASKS = new Map();
 function fadeMask(R) {
-    const k = R.x + ',' + R.y + ',' + R.w + ',' + R.h;
+    const k = geom.key + ':' + R.x + ',' + R.y + ',' + R.w + ',' + R.h;
     let m = FADE_MASKS.get(k);
     if (!m) {
         m = new Uint8Array(R.w * R.h);
@@ -531,11 +549,11 @@ function drawGrid(cv) {
     for (let x = 120; x < 1920; x += 120) for (let y = 120; y < 720; y += 240) outlined(cv, String(x), (x + 4) * H, (y + 26) * H, 11, '#ffff60', { font: 'bold' });
     for (let y = 120; y < 720; y += 120) for (let x = 0; x < 1920; x += 480) outlined(cv, 'y' + y, (x + 4) * H, (y - 6) * H, 11, '#60ffff', { font: 'bold' });
     const box = (r, c) => { rect(r.x, r.y, r.w, 4, c); rect(r.x, r.y + r.h - 4, r.w, 4, c); rect(r.x, r.y, 4, r.h, c); rect(r.x + r.w - 4, r.y, 4, r.h, c); };
-    box(MAP_HOST, [0, 230, 255, 230]);
+    box(geom.host, [0, 230, 255, 230]);
     for (let n = 1; n <= 6; n++) {
-        const p = n === 1 ? 'bite_' : 'bite' + n + '_';
-        if (!MAP_SHAPE[p + 'w']) continue;
-        const r = { x: MAP_SHAPE[p + 'x'], y: MAP_SHAPE[p + 'y'], w: MAP_SHAPE[p + 'w'], h: MAP_SHAPE[p + 'h'] };
+        const p = n === 1 ? 'bite_' : 'bite' + n + '_', S = geom.shape;
+        if (!S[p + 'w']) continue;
+        const r = { x: S[p + 'x'], y: S[p + 'y'], w: S[p + 'w'], h: S[p + 'h'] };
         box(r, [255, 120, 0, 240]);
         outlined(cv, String(n), (r.x + 8) * H, (r.y + 30) * H, 13, '#ff8a00', { font: 'bold' });
     }
@@ -765,6 +783,18 @@ class FullMap {
 
     update(w) {
         this.want = w;
+        // the map's edge and its bites (settings fullEdge, fullSigns): hosted again, every layer drawn again (their shades
+        // follow the map's shape)
+        const g = mapGeom(w.edge, w.signs);
+        if (!this.geom || this.geom.key !== g.key) {
+            if (this.geom) {
+                Object.keys(this.layers).forEach((n) => { this.layers[n].key = null; });
+                this.hosted = null;
+                if (this.log) this.log.info('fullscreen map: edge ' + g.key);
+            }
+            this.geom = geom = g;
+            FADE_MASKS.clear();
+        }
         if (!this.connected) { this.connected = true; this.cr.connect(); }
         if (!!w.checkControl !== !!this.cc) {
             this.cc = !!w.checkControl;
@@ -870,7 +900,7 @@ class FullMap {
         const cam = !!w.cam;
         if (this.hosted !== (cam ? 'cam' : 'map')) {
             this.hosted = cam ? 'cam' : 'map';
-            this.cr.host('panel', Object.assign({ target: 'map', feather: MAP_FEATHER }, MAP_HOST, cam ? CAM_SRC : MAP_SRC, MAP_SHAPE));
+            this.cr.host('panel', Object.assign({ target: 'map', feather: MAP_FEATHER }, this.geom.host, cam ? CAM_SRC : MAP_SRC, this.geom.shape));
         }
         if (!this.layers.cover) {
             const ref = this.cr.effect(Object.assign({ target: 'map', klass: 'ambient', z: -1000, contend: 1, fs: COVER_FS }, COVER));
@@ -949,5 +979,5 @@ class FullMap {
     }
 }
 
-module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_HOST_BEFORE, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_SHAPE_BEFORE, mapGeom, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
