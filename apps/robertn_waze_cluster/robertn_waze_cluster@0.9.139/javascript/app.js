@@ -51,6 +51,7 @@ const { TurnSignals } = require('./turn_signals.js');
 const { AssistState } = require('./assist_state.js');
 const { VehicleKind, fits } = require('./vehicle_kind.js');
 const { NowPlaying } = require('./now_playing.js');
+const { Parts } = require('./parts.js');
 const { RoadPage } = require('./road_page.js');
 const { FullMap, WIDGETS, MAP_FEATURES } = require('./full_map.js');
 const { CoverArt } = require('./cover_art.js');
@@ -229,6 +230,9 @@ async function background(bg) {
     let readProfile = null;
     try { readProfile = sessionReader(require('oap-sdk').someipBuilders, log); } catch (e) { log.warn('driver profiles unavailable: ' + e.message); }
     const profiles = new ProfileSync({ control: ctl, log, readProfile });
+    // the tools it needs: one missing or too old named in the log and on the Maps page
+    const parts = new Parts();
+    parts.check().forEach((b) => log.warn('parts: ' + b.id + ' ' + (b.have || 'not installed') + ', needs ' + b.need));
     const hud = new HudOverlay({ log });
     // a car without a head-up display (setting hudInstalled No): nothing of ours on it, and none of its settings or pages
     const hudOk = () => settings.get('hudInstalled') !== 'no';
@@ -1017,7 +1021,7 @@ async function background(bg) {
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
     const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps(),
         busy: () => !!full.map });
-    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn), onSample: (fn) => sampleListeners.push(fn),
+    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn), onSample: (fn) => sampleListeners.push(fn),
         screen: (on) => { if (screenShown !== on) { screenShown = on; carWanted(); } } };
 }
 
@@ -1027,7 +1031,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings } = ctx;
         const b = ctx.background || await background(ctx);
-        const { cpu, tv, ctl, logs, turns, hud, hv, profiles, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
+        const { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
         let page = 0, version = 0, drawn = -1, blink = true, phone = 'carplay';
         // the kit's header and Settings tab in the display language too
         const changed = () => {
@@ -1181,12 +1185,24 @@ mgu.run({
                 return x + w + 10;
             };
             const shows = (st) => st !== t('Off') && st !== t('Unavailable');
-            const px2 = statusPill(ctl.mapText(), 48, shows(ctl._mapState()) ? '#25e05a' : th.dim);
-            if (hudOk()) statusPill(ctl.hudText(), px2, ctl.hudDisabled() ? th.warn : shows(ctl._hudState()) ? '#25e05a' : th.dim);
-            // the map settings of this driver profile, its own or the shared ones (greyed while no profile is known)
-            // (BMW's logo on the cluster: the Display page, Cluster)
-            const po = profiles.canChooseOwn();
-            switchRow(cv, th, 48, 224, 712, 46, ICON.own, t('Own settings for this driver'), profiles.ownShown(), () => profiles.setOwn(!profiles.ownShown()), 'profile-own', !po);
+            // a tool it needs missing or too old (parts.js): said in place of the states and the driver switch, in English,
+            // with what to do in the Store; nothing while all is well
+            const bad = parts.check();
+            if (bad.length) {
+                // a line each, at most two; under them what to do
+                const lines2 = bad.map((b) => (b.have ? b.title + ' ' + b.have + ' is too old (needs ' + b.need + ')' : b.title + ' is not installed'));
+                if (lines2.length > 2) lines2.splice(1, lines2.length - 1, 'and ' + (bad.length - 1) + ' more tools are missing or too old');
+                lines2.forEach((l, i) => small(cv, th, l, 48, 206 + i * 28, 712, th.warn));
+                small(cv, th, bad.some((b) => b.have) ? 'In the Store: update it, or remove the other source\'s and install Cluster functions again'
+                    : 'In the Store: install Cluster functions again, which installs it', 48, 206 + lines2.length * 28 + 4, 712, th.dim);
+            } else {
+                const px2 = statusPill(ctl.mapText(), 48, shows(ctl._mapState()) ? '#25e05a' : th.dim);
+                if (hudOk()) statusPill(ctl.hudText(), px2, ctl.hudDisabled() ? th.warn : shows(ctl._hudState()) ? '#25e05a' : th.dim);
+                // the map settings of this driver profile, its own or the shared ones (greyed while no profile is known)
+                // (BMW's logo on the cluster: the Display page, Cluster)
+                const po = profiles.canChooseOwn();
+                switchRow(cv, th, 48, 224, 712, 46, ICON.own, t('Own settings for this driver'), profiles.ownShown(), () => profiles.setOwn(!profiles.ownShown()), 'profile-own', !po);
+            }
 
             // the phones: a row each with its patch's state (a tap picks it), under them the picked one's details and buttons
             const py = 300 + ex / 4;

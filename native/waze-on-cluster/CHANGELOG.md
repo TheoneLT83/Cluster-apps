@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.16.0
+
+- Numbered past robertnisipeanu/idrive-apps' 0.15.2, whose changes 0.14.36 and 0.14.37 already have, so the Store and
+  Cluster functions take this one as the newer. No other change.
+
 ## 0.14.39
 
 - Logs: the QR code opens the page also when the car takes its internet from the phone's hotspot: the page is on

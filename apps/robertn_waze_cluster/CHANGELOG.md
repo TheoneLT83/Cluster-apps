@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.139
+
+- Maps page: when a tool Cluster functions needs is missing or too old (Cluster renderer, Waze on cluster, Controller
+  gate, Turn View), it says which, with its version, and what to do in the Store, in place of the map's state; the
+  log names it too. Nothing shows while all is well.
+- Requires Waze on cluster 0.16.0, numbered past robertnisipeanu's 0.15.2, so a car with that one gets this
+  repository's.
+
 ## 0.9.138
 
 - Fullscreen map: the shades under the page and the speed stop where the map does, with the map's own soft edge, so
