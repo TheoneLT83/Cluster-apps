@@ -29,6 +29,7 @@ const Engine = require('./kit/engine');
 const revs = require('./revs.js');
 const { withAlpha } = require('./kit/canvas');
 const fonts = require('./kit/fonts');
+const carFont = require('./car_font.js');
 const i18n = require('./i18n.js');
 const { WazeClusterControl, HUD_SIZE_STEPS, ZOOM_STEP } = require('./waze_cluster_control.js');
 const { LogsControl } = require('./logs_control.js');
@@ -219,6 +220,8 @@ async function background(bg) {
     const log = { info: keep('info'), warn: keep('warn'), error: keep('error') };
     const listeners = [];
     const changed = () => listeners.forEach((fn) => fn());
+    // the car's own BMW font where the Cluster renderer tool has copied it, else the kit's (car_font.js)
+    carFont.install(fonts, { dataDir: bg.dataDir, log });
 
     // the HUD map's brightness as chosen, kept here: at night the render shows it darker (hudNight)
     const ctl = new WazeClusterControl({ log, dayBright: { get: () => settings.get('hudDayBright'), set: (v) => settings.set('hudDayBright', v) } });

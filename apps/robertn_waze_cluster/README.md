@@ -36,6 +36,11 @@ Latin, Vietnamese, Greek, Cyrillic, Chinese, Japanese, Korean). Arabic, Hebrew a
 draws no shaping or right-to-left), as the Store's drawn screens are; their words show on the tile and the HMI's own
 screens.
 
+Where the Cluster renderer (0.9.12 and later) has copied the car's own BMW font, the app draws its text in it, on the
+cluster, the HUD and its screen (`app/car_font.js`): each size is made from the font the first time it is drawn and
+kept in the app's data folder; Lithuanian's and the other Latin letters included; a character the font lacks, or a
+car without the font, keeps the app's own fonts.
+
 ## The HUD overlay
 
 `app/hud_overlay.js` draws on the HUD through the cluster renderer (target `hud`, 800 x 480, class `overlay`, over
@@ -193,6 +198,7 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | `src/i18n.js`, `src/locales.js`, `locales/<code>.json` | the clients' words; the languages, written by `tools/gen_locales.js` |
 | `src/qrcodegen.js` | Project Nayuki's QR code generator (MIT, `LICENSE-qrcodegen.txt`) |
 | `app/road_*.js` (but `road_page.js`) | Raslin777's Road Sight 0.9.8 (MIT, `LICENSE-road-sight.txt`): the Road page's scene, the car's own position and the downloaded map (OpenStreetMap squares fetched while the page is open, setting **Allow map downloads for Road page**; the app's only use of the internet) |
+| `app/car_font.js` | the car's own BMW font for the app's text; its TrueType reading and rasterizer follow skillZeeZ's [livecockpit](https://github.com/skillZeeZ/livecockpit) `bmw_font.js` (GPL-3.0, as this app) |
 | `app/full_map.js` | the fullscreen map's pages and corner readings, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0, as this app) |
 | `app/vehicle_kind.js`, the gear window in `app/full_map.js` (`KEEP_OUT`) | ideas from Hyperionism's [idrive7-cockpit-plus](https://github.com/Hyperionism/idrive7-cockpit-plus) (GPL-3.0, as this app): telling petrol/diesel, plug-in hybrid and electric cars apart, and keeping every layer off BMW's gear window (x 1380-1460, y 656-720) |
 | `tools/` | stage, build, fakes, tests, icon |

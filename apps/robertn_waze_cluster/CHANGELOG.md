@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.142
+
+- The car's own BMW font for the app's text (the cluster, the HUD and its screen) where the Cluster renderer 0.9.12
+  has copied it from the head unit; Lithuanian's letters included. Each size is made the first time it is drawn and
+  kept, so only that first draw costs time. Without the font the app's own fonts stay.
+
 ## 0.9.141
 
 - Fullscreen map: while the cluster lists a Check Control message, its pop-up shows through the map at the bottom

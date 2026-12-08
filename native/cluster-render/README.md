@@ -512,6 +512,16 @@ node release/tool_artifact.js native/cluster-render --out /tmp/kit   # runs make
 <mgu-store>/deploy/hu install --artifact /tmp/kit/cluster-render@<version>.tgz
 ```
 
+### The car's font
+
+As it starts, the service copies the head unit's own BMW font
+(`BMWTARG.ttf`, regular, and `BMWTALG.ttf`, light, from
+`/mnt/dataro/dataro2/hmi/common/font/`, which apps can't read) to
+`/var/opt/cluster-render/fonts/` (0755, the files 0644), once, so apps can
+draw in it. Nothing of the font is in this repository or leaves the car;
+removing the tool removes the copy. A unit without the files gets no
+folder, and apps keep their own fonts.
+
 ### Configure
 
 [`cluster-render.conf`](cluster-render.conf) lists every setting with its

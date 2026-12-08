@@ -24,6 +24,12 @@ RuntimeDirectoryMode=0755
 # (README.md "Upload budget"), on /var/opt so they outlive reboots, made as root
 # ("+"); a failure ("-") only leaves the service without them.
 ExecStartPre=-+/bin/sh -c 'mkdir -p /var/opt/cluster-render/log /var/opt/cluster-render/state && chown hmi_5000:hmi_5000 /var/opt/cluster-render/log /var/opt/cluster-render/state'
+# The car's own BMW font for apps (README.md "The car's font"): the head unit's
+# BMWTARG.ttf and BMWTALG.ttf, which apps can't read where they are, copied
+# once into fonts/ (0755, the files 0644); nothing leaves the car. A unit
+# without them gets no folder, and apps keep their own fonts ($$ is systemd's
+# escape for the shell's $).
+ExecStartPre=-+/bin/sh -c 'd=/var/opt/cluster-render/fonts; s=/mnt/dataro/dataro2/hmi/common/font; for f in BMWTARG.ttf BMWTALG.ttf; do if [ -s "$$s/$$f" ] && [ ! -s "$$d/$$f" ]; then mkdir -p "$$d" && chmod 0755 "$$d" && cp "$$s/$$f" "$$d/$$f.tmp" && chmod 0644 "$$d/$$f.tmp" && mv "$$d/$$f.tmp" "$$d/$$f"; fi; done'
 ExecStart=/var/opt/cluster-render/current/cluster-render -c /var/opt/cluster-render/current/cluster-render.conf
 # The head unit's slice for its standard services, where carplay and the
 # AVB stream handler run: level with the HMI, not ahead of it.

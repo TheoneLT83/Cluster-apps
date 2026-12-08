@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.12
+
+- As it starts, the service copies the head unit's own BMW font to `/var/opt/cluster-render/fonts/` for apps to draw in (README.md "The car's font"); it stays on the car.
+
 ## 0.9.11
 
 robertnisipeanu/idrive-apps' 0.9.4 (their numbering):
