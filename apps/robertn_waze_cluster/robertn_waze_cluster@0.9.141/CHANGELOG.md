@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.141
+
+- Fullscreen map: while the cluster lists a Check Control message, its pop-up shows through the map at the bottom
+  middle (where BMW draws it, from vucko-adv/apps' Zeiger), and the map comes back whole when the message goes.
+- Maps page: when the cluster renderer keeps Cluster functions off the display until the next ignition cycle (its
+  layers kept restarting the cluster), it says so in place of the map's state; the log says why.
+
 ## 0.9.140
 
 - Fullscreen map, media widget: at a song change the last album art stays until the new one is ready, so the

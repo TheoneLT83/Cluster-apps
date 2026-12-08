@@ -56,6 +56,7 @@ function offline() {
     // the layout: the speed where BMW's sits, left of the middle; the page in the engine speed's dial on the right;
     // below BMW's turn signals (the top 80); the corners in theirs; all on the panel
     const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+    const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     const rects = [F.SPEED_RECT, F.WIDGET_RECT, F.TIMELINE, F.CORNER_RECT, F.SOC_RECT];
     ok(F.SPEED_RECT.x + F.SPEED_RECT.w < F.W / 2 && F.WIDGET_RECT.x > F.W / 2, 'the speed on the left, the page on the right');
     ok([F.SPEED_RECT, F.WIDGET_RECT].every((r) => r.y >= 80), 'clear of the turn signals');
@@ -63,6 +64,14 @@ function offline() {
     ok(F.CORNER_RECT.x < 200 && F.SOC_RECT.x > F.W - 200 && F.SOC_RECT.y > 600, 'oil bottom left, the charge bottom right');
     ok(F.drawGear === undefined && F.GEAR_RECT === undefined, 'no gear layer: one by BMW\'s D leaves a black box in D');
     ok(inside(F.TIMELINE, F.WIDGET_RECT), 'the timeline on the page');
+    {
+        // the Check Control window: a cut-out over BMW's pop-up while the cluster lists a message, gone after
+        const cuts = [], cr = { on() {}, connect() {}, cutout: (t, r) => cuts.push([t, r]) };
+        const m = new F.FullMap({ cr }); m._draw = () => {};
+        m.update({}); m.update({ checkControl: true }); m.update({ checkControl: true }); m.update({ checkControl: false });
+        eq(cuts, [['panel', F.CCM_WINDOW], ['panel', null]], 'check control: opened once, closed once');
+        ok(inside(F.CCM_WINDOW, { x: 0, y: 0, w: F.W, h: F.H }) && !overlap(F.CCM_WINDOW, F.SPEED_RECT) && !overlap(F.CCM_WINDOW, F.WIDGET_RECT), 'check control: bottom middle, clear of the speed and the page');
+    }
     eq(F.WIDGETS, ['media', 'tyres', 'trip', 'power'], 'the BC button\'s order');
 
     // the fuel used now: counts a second times Live Data's litres a count; the 16-bit counter wraps

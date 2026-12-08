@@ -15,6 +15,8 @@
  *              car can sleep). Its answer wins for EGS_FRESH_MS; after EGS_TRIES rounds without one, the broadcast's
  *              value stays and the unit is not asked again.
  *   range()    km left in the tank, or null           KombiIF.statusRangeTankStatus range
+ *   checkControl() true while the cluster lists a Check Control message (KombiIF.statusMenuCCMessage
+ *              numberCheckControlMessage1-3: 1-65533), so its pop-up may show
  *   clock()    'H:MM' as the car's clock shows it: UTC and the time zone set in BMW's menu, from the cluster
  *              (KombiIF.timeDateUTC: statusTimeZonesId, a CommonTypes.TimeZone, and summer time when
  *              offsetWintertimeSummertimeUTC is 1); without it the head unit's own clock
@@ -64,7 +66,7 @@ class MoreData extends EventEmitter {
         this.signals = o.signals; this.log = o.log || { info() {}, warn() {} };
         this.now = o.now || (() => new Date());
         this.started = this.now().getTime();
-        this._p = null; this._t = null; this._temps = null; this._psi = false; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null;
+        this._p = null; this._t = null; this._temps = null; this._psi = false; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null; this._cc = false;
         this.diag = o.diag || null; this._egs = null; this._wantGear = false; this._basicT = 0; this._left = false; this._offset = null; this._zoneLogged = false;
     }
 
@@ -125,6 +127,13 @@ class MoreData extends EventEmitter {
                 this._offset = isNum(base) ? base + (summer === 1 ? 60 : 0) : null;
                 this.emit('change');
             },
+            statusMenuCCMessage: (v) => {
+                const ids = [1, 2, 3].map((i) => v && v['numberCheckControlMessage' + i]).filter((n) => isNum(n) && n > 0 && n < 65534);
+                if ((ids.length > 0) === this._cc) return;
+                this._cc = ids.length > 0;
+                this.log.info('check control: ' + (this._cc ? 'message ' + ids.join(', ') : 'none'));
+                this.emit('change');
+            },
             statusRangeTankStatus: (v) => {
                 const r = v && v.range;
                 this._range = isNum(r) && r < 4095 ? r : null;
@@ -171,6 +180,7 @@ class MoreData extends EventEmitter {
         return isNum(this._basic) ? this._basic : isNum(this._egsC) ? this._egsC : null;
     }
     range() { return this._range; }
+    checkControl() { return this._cc; }
     clock() {
         const d = this.now();
         if (this._offset === null) return d.getHours() + ':' + two(d.getMinutes());

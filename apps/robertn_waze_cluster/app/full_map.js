@@ -99,6 +99,9 @@ function keepOutOf(r) {
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
+/* Where the cluster draws its Check Control pop-ups on the panel (vucko-adv/apps' Zeiger, CCM_WINDOW): while it lists a
+ * message (update's checkControl), a cut-out there lets the pop-up show through every layer, the map's bottom edge too. */
+const CCM_WINDOW = { x: 697, y: 595, w: 525, h: 125 };
 /* Power & torque, as BMW's sport display has them: two crescents curved like ")", filling from the bottom up. Their
  * middle (mx), top and bottom in the page; each band's box (ARC, in the page at its x) and its shape (arcAt): a circle's
  * arc of radius R through the box's right side at its middle, half as thick as HALF at the bottom and the top. The
@@ -763,6 +766,11 @@ class FullMap {
     update(w) {
         this.want = w;
         if (!this.connected) { this.connected = true; this.cr.connect(); }
+        if (!!w.checkControl !== !!this.cc) {
+            this.cc = !!w.checkControl;
+            this.cr.cutout('panel', this.cc ? CCM_WINDOW : null);
+            if (this.log) this.log.info('fullscreen map: check control window ' + (this.cc ? 'open' : 'closed'));
+        }
         this._draw();
     }
 
@@ -941,5 +949,5 @@ class FullMap {
     }
 }
 
-module.exports = { speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

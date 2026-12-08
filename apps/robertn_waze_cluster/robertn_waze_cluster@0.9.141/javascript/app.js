@@ -234,6 +234,11 @@ async function background(bg) {
     const parts = new Parts();
     parts.check().forEach((b) => log.warn('parts: ' + b.id + ' ' + (b.have || 'not installed') + ', needs ' + b.need));
     const hud = new HudOverlay({ log });
+    // cluster-render keeping this app's layers off the display until the next ignition cycle (its loss guard: they kept
+    // restarting the cluster or the HUD); said on the Maps page
+    const blocked = () => (hud.cr && hud.cr.quarantine) || (full && full.map && full.map.cr.quarantine) || '';
+    const onQuarantine = (who) => (why) => log.warn('cluster renderer: ' + who + (why ? ' kept off the display until the next ignition cycle (' + why + ')' : ' back'));
+    if (hud.cr) hud.cr.on('quarantine', onQuarantine('the HUD overlay and info bar'));
     // a car without a head-up display (setting hudInstalled No): nothing of ours on it, and none of its settings or pages
     const hudOk = () => settings.get('hudInstalled') !== 'no';
     // the app's own screen shown: every signal read (carWanted), the Display page's previews and its "Not sent by this car"
@@ -690,7 +695,7 @@ async function background(bg) {
             if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off (' + fullWhy() + ')'); }
             return false;
         }
-        if (!full.map) { full.map = new FullMap({ log }); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
+        if (!full.map) { full.map = new FullMap({ log }); full.map.cr.on('quarantine', onQuarantine('the fullscreen map')); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
         tvSlot(true);
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
         fuelWatch(full.page === 'trip');
@@ -711,7 +716,7 @@ async function background(bg) {
         // the speed on the left (setting fullSpeed): km/h, mph, or none
         const sp = settings.get('fullSpeed'), mph = sp === 'mph', speedOn = sp !== 'off';
         full.map.update({ speed: speedOn && G.isNum(real.speed) ? (mph ? real.speed / 1.609344 : real.speed) : null, unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
-            hideLogo: ctl.hideGuidance() === true,
+            hideLogo: ctl.hideGuidance() === true, checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), // the developer grid (Settings, Developer options)
             grid: settings.get('fullGrid') === true });
@@ -1023,7 +1028,7 @@ async function background(bg) {
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
     const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps(),
         busy: () => !!full.map });
-    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn), onSample: (fn) => sampleListeners.push(fn),
+    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, blocked, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn), onSample: (fn) => sampleListeners.push(fn),
         screen: (on) => { if (screenShown !== on) { screenShown = on; carWanted(); } } };
 }
 
@@ -1033,7 +1038,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings } = ctx;
         const b = ctx.background || await background(ctx);
-        const { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
+        const { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, blocked, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
         let page = 0, version = 0, drawn = -1, blink = true, phone = 'carplay';
         // the kit's header and Settings tab in the display language too
         const changed = () => {
@@ -1189,8 +1194,12 @@ mgu.run({
             const shows = (st) => st !== t('Off') && st !== t('Unavailable');
             // a tool it needs missing or too old (parts.js): said in place of the states and the driver switch, in English,
             // with what to do in the Store; nothing while all is well
-            const bad = parts.check();
-            if (bad.length) {
+            const bad = parts.check(), held = blocked();
+            if (held) {
+                // cluster-render keeps it off the display: said in place of the states, until the next ignition cycle
+                small(cv, th, 'The cluster renderer stopped Cluster functions until the car is switched off and on', 48, 206, 712, th.warn);
+                small(cv, th, 'Its layers kept restarting the cluster. Save logs on the Log page and report it', 48, 234, 712, th.dim);
+            } else if (bad.length) {
                 // a line each, at most two; under them what to do
                 const lines2 = bad.map((b) => (b.have ? b.title + ' ' + b.have + ' is too old (needs ' + b.need + ')' : b.title + ' is not installed'));
                 if (lines2.length > 2) lines2.splice(1, lines2.length - 1, 'and ' + (bad.length - 1) + ' more tools are missing or too old');
