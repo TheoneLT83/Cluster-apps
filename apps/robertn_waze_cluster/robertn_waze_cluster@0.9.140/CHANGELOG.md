@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.140
+
+- Fullscreen map, media widget: at a song change the last album art stays until the new one is ready, so the
+  square no longer goes blank in between; a song without art clears it.
+
 ## 0.9.139
 
 - Maps page: when a tool Cluster functions needs is missing or too old (Cluster renderer, Waze on cluster, Controller

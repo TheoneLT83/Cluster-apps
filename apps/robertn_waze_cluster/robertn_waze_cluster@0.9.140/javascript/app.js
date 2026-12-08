@@ -604,9 +604,11 @@ async function background(bg) {
             const s = nowPlaying.current(), song = s && (s.title || s.artist) ? s : null;
             const hmi = song ? nowPlaying.picture() : null, cover = song && !hmi ? nowPlaying.cover() : '';
             const key = song ? [hmi ? hmi.key : cover, song.title, song.artist].join('|') : '';
+            // the last picture stays until the new one is decoded (no blank square at a song change); none to load: none
             if (key !== full.artKey) {
-                full.artKey = key; full.pic = null; full.picN++;
-                const got = (pic) => { if (full.artKey === key && pic) { full.pic = pic; full.picN++; toFull(); } };
+                full.artKey = key; full.picN++;
+                if (!hmi && !cover) full.pic = null;
+                const got = (pic) => { if (full.artKey === key && pic !== full.pic) { full.pic = pic; full.picN++; toFull(); } };
                 if (hmi) full.art.loadBytes(hmi.bytes, got, key);
                 else if (cover) full.art.load(cover, got, key);
             }
