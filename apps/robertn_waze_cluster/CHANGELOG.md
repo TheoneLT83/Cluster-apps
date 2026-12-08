@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.145
+
+- HUD: the real speed from 100 km/h is squeezed a tenth narrower still, further from the speed-limit sign; up to
+  99 km/h it is drawn as before.
+- Log page: needs waze-on-cluster 0.16.1, whose QR code works again with Wi-Fi CarPlay connected.
+
 ## 0.9.144
 
 - HUD: the real speed keeps its height when its digits are wider than its place (the car's BMW font, from 100 km/h):

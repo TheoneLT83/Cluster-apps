@@ -30,7 +30,7 @@ put('waze-on-cluster', '0.15.2');
 fs.rmSync(path.join(root, 'turn-view'), { recursive: true });
 eq(p.check(), [], 'read again only after a minute');
 t += 60000;
-eq(p.check().map((b) => [b.id, b.have, b.need]), [['waze-on-cluster', '0.15.2', '0.16.0'], ['turn-view', null, NEEDS['turn-view']]], 'too old and missing: named');
+eq(p.check().map((b) => [b.id, b.have, b.need]), [['waze-on-cluster', '0.15.2', NEEDS['waze-on-cluster']], ['turn-view', null, NEEDS['turn-view']]], 'too old and missing: named');
 fs.writeFileSync(path.join(root, 'waze-on-cluster', 'current', 'component.json'), '{broken');
 put('turn-view', NEEDS['turn-view']);
 t += 60000;

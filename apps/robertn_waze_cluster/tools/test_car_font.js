@@ -62,13 +62,21 @@ ok(lines.filter((l) => / made in /.test(l)).length === made, 'from the cache the
     const pf = require(path.join(js, 'kit', 'fonts.js')), { Canvas } = require(path.join(js, 'kit', 'canvas.js'));
     require(path.join(js, 'car_font.js')).install(pf, { fontDir: dir, dataDir: tmp, log });
     const H = require(path.join(js, 'hud_overlay.js')), R = H.SPEED_RECT;
+    const lefts = {};
     ['88', '106', '188', '250'].forEach((n) => {
         const cv = new Canvas(R.w, R.h).clear([0, 0, 0, 0]);
         H.drawSpeed(cv, n);
         let left = R.w;
         for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) if (cv.d[(y * R.w + x) * 4 + 3] > 0) left = Math.min(left, x);
         ok(left >= 1 && left < R.w, 'HUD real speed ' + n + ': inside its rect (left edge ' + left + ')');
+        lefts[n] = left;
     });
+    const room = R.w - 4, x = R.w - 2;
+    ok(lefts['106'] >= x - Math.round(room * H.WIDE_SQUEEZE) - 1, 'HUD real speed 106: narrower than the rect\'s room (left edge ' + lefts['106'] + ')');
+    const plain = new Canvas(R.w, R.h).clear([0, 0, 0, 0]), drawn = new Canvas(R.w, R.h).clear([0, 0, 0, 0]);
+    plain.text('88', x, R.h - 8, H.SPEED_SIZE, '#f2f5f8', { font: 'bold', align: 'right' });
+    H.drawSpeed(drawn, '88');
+    ok(Buffer.compare(Buffer.from(plain.d), Buffer.from(drawn.d)) === 0, 'HUD real speed 88: drawn as it is, not squeezed');
     ok(new Canvas(1, 1).textWidth('188', H.SPEED_SIZE, { font: 'bold' }) > R.w, 'the wide font\'s 188 at full size would not fit');
 }
 

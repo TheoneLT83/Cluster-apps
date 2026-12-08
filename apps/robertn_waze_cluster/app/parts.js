@@ -11,7 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const NEEDS = { 'cluster-render': '0.9.5', 'waze-on-cluster': '0.16.0', 'mgu-inputgate': '1.0.0', 'turn-view': '0.8.6' };
+const NEEDS = { 'cluster-render': '0.9.5', 'waze-on-cluster': '0.16.1', 'mgu-inputgate': '1.0.0', 'turn-view': '0.8.6' };
 const TITLES = { 'cluster-render': 'Cluster renderer', 'waze-on-cluster': 'Waze on cluster', 'mgu-inputgate': 'Controller gate', 'turn-view': 'Turn View' };
 const CHECK_MS = 60000;
 

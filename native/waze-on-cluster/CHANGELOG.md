@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.16.1
+
+- Logs: the QR code works again with Wi-Fi CarPlay connected: the page is on wlan0's address only while the car
+  takes its internet through wlan0 (the phone's hotspot it joined), else on the car's own hotspot.
+
 ## 0.16.0
 
 - Numbered past robertnisipeanu/idrive-apps' 0.15.2, whose changes 0.14.36 and 0.14.37 already have, so the Store and

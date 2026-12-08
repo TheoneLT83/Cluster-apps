@@ -22,10 +22,11 @@
  * the oldest go until at most ARCHIVES are left, together at most TOTAL_MAX
  * bytes. One save at a time, at most one every SAVE_GAP_MS.
  *
- * Page: http at PORT on the IPv4 address of JOINED (wlan0: the car joined a
- * Wi-Fi, the phone's hotspot, so the phone reaches it there; a phone on the
- * car's hotspot reaches it too) or else of IFACE (wlan_bridge, the car's
- * hotspot), looked up every POLL_MS. WOC_LOGS_IFACE names one interface instead.
+ * Page: http at PORT on the IPv4 address of JOINED (wlan0) while the car's
+ * default route goes out of it (the car takes its internet from a Wi-Fi it
+ * joined, the phone's hotspot), else of IFACE (wlan_bridge, the car's hotspot,
+ * where Wi-Fi CarPlay's phone is too), else of JOINED; looked up every
+ * POLL_MS. WOC_LOGS_IFACE names one interface instead.
  * GET or HEAD /<token>/ lists the archives and /<token>/<name> sends one;
  * anything else is 404. The token is 128 random bits, new at each start, in
  * the url only. A request naming another Host than the address gets 421.
@@ -56,6 +57,7 @@ var IFACES = env.WOC_LOGS_IFACE ? [env.WOC_LOGS_IFACE] : [require('./logs_fw.js'
 var PORT = env.WOC_LOGS_PORT !== undefined ? Number(env.WOC_LOGS_PORT) : require('./logs_fw.js').PORT;
 var AFTER_SAVE_MS = Number(env.WOC_LOGS_AFTER_SAVE_MS) || 15 * 60000;
 var IDLE_MS = Number(env.WOC_LOGS_IDLE_MS) || 10000;
+var ROUTES = env.WOC_LOGS_ROUTES || '/proc/net/route';
 var POLL_MS = Number(env.WOC_LOGS_POLL_MS) || 5000;
 var SAVE_GAP_MS = Number(env.WOC_LOGS_SAVE_GAP_MS) || 10000;
 var SAVE_TIMEOUT_MS = Number(env.WOC_LOGS_SAVE_TIMEOUT_MS) || 120000;
@@ -140,6 +142,21 @@ function ifaceAddr(name) {
     var list = os.networkInterfaces()[name] || [];
     var a = list.filter(function (x) { return x.family === 'IPv4' || x.family === 4; })[0];
     return a ? a.address : null;
+}
+
+/* The interface of the IPv4 default route in /proc/net/route's text, or null. */
+function defaultIface(text) {
+    var rows = String(text || '').split('\n').slice(1).map(function (l) { return l.trim().split(/\s+/); });
+    var r = rows.filter(function (c) { return c.length > 3 && c[1] === '00000000' && c[7] === '00000000' && (parseInt(c[3], 16) & 1); })[0];
+    return r ? r[0] : null;
+}
+
+/* The address to serve on: addrOf(name) gives an interface's IPv4 address or null. */
+function pickAddr(ifaces, addrOf, viaIface) {
+    if (ifaces.length === 1) return addrOf(ifaces[0]);
+    var joined = ifaces[0], own = ifaces[1];
+    if (viaIface === joined && addrOf(joined)) return addrOf(joined);
+    return addrOf(own) || addrOf(joined);
 }
 
 function esc(s) {
@@ -398,7 +415,11 @@ function main() {
         if (idleSince === null) idleSince = now;
         if (now - idleSince >= IDLE_MS) quit();
     }
-    var where = function () { return IFACES.map(ifaceAddr).filter(Boolean)[0] || null; };
+    var where = function () {
+        var routes = '';
+        try { routes = fs.readFileSync(ROUTES, 'utf8'); } catch (e) { /* no table: the car's hotspot first */ }
+        return pickAddr(IFACES, ifaceAddr, defaultIface(routes));
+    };
     web.at(where());
     setInterval(function () { web.at(where()); }, POLL_MS);
     setInterval(tick, Math.min(1000, IDLE_MS));
@@ -409,4 +430,5 @@ function main() {
 if (require.main === module) main();
 
 module.exports = { archives: archives, prune: prune, ARCHIVES: ARCHIVES, TOTAL_MAX: TOTAL_MAX,
-    ARCHIVE_MAX: ARCHIVE_MAX, MIN_FREE: MIN_FREE };
+    ARCHIVE_MAX: ARCHIVE_MAX, MIN_FREE: MIN_FREE,
+    defaultIface: defaultIface, pickAddr: pickAddr };

@@ -100,6 +100,27 @@ function get(url, opts) {
     });
 }
 
+/* where the page goes: wlan0 only while the default route goes out of it */
+var ROUTE_HEAD = 'Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n';
+function routes(iface) {
+    return ROUTE_HEAD + 'wlan_bridge\t0028A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n' +
+        (iface ? iface + '\t00000000\t012BA8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n' : '');
+}
+assert.strictEqual(logs.defaultIface(routes('wlan0')), 'wlan0');
+assert.strictEqual(logs.defaultIface(routes('eth0')), 'eth0');
+assert.strictEqual(logs.defaultIface(routes(null)), null);
+assert.strictEqual(logs.defaultIface(''), null);
+var both = { wlan0: '192.168.43.20', wlan_bridge: '192.168.40.1' };
+var of = function (m) { return function (n) { return m[n] || null; }; };
+var IF = ['wlan0', 'wlan_bridge'];
+assert.strictEqual(logs.pickAddr(IF, of(both), 'wlan0'), '192.168.43.20', 'the phone\'s hotspot the car takes its internet from');
+assert.strictEqual(logs.pickAddr(IF, of(both), 'eth0'), '192.168.40.1', 'wlan0 with an address but no internet through it (Wi-Fi CarPlay)');
+assert.strictEqual(logs.pickAddr(IF, of(both), null), '192.168.40.1');
+assert.strictEqual(logs.pickAddr(IF, of({ wlan0: '192.168.43.20' }), null), '192.168.43.20', 'no hotspot of the car\'s own');
+assert.strictEqual(logs.pickAddr(IF, of({}), 'wlan0'), null);
+assert.strictEqual(logs.pickAddr(['lo'], of({ lo: '127.0.0.1' }), null), '127.0.0.1');
+console.log('ok   the page on wlan0 only while the car\'s default route goes out of it, else on the car\'s hotspot');
+
 (async function () {
     fs.writeFileSync(sizeFile, '2048');
     fs.writeFileSync(freeFile, String(logs.MIN_FREE / 1024 + 1));
