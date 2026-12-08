@@ -565,8 +565,8 @@ const GRID_RECT = { x: 0, y: 0, w: 1920, h: 648, iw: 960, ih: 324 };
 function drawGrid(cv) {
     // in panel pixels, drawn at half size
     const H = 0.5, rect = (x, y, w, h, c) => cv.fillRect(Math.round(x * H), Math.round(y * H), Math.max(1, Math.round(w * H)), Math.max(1, Math.round(h * H)), c);
-    for (let x = 0; x < 1920; x += 40) rect(x, 0, x % 120 ? 2 : 4, 720, x % 120 ? [255, 255, 255, 80] : [255, 255, 0, 190]);
-    for (let y = 0; y < 720; y += 40) rect(0, y, 1920, y % 120 ? 2 : 4, y % 120 ? [255, 255, 255, 80] : [255, 255, 0, 190]);
+    for (let x = 0; x < 1920; x += 40) rect(x, 0, x % 120 ? 2 : 4, 720, x % 120 ? [255, 255, 255, 50] : [255, 255, 0, 90]);
+    for (let y = 0; y < 720; y += 40) rect(0, y, 1920, y % 120 ? 2 : 4, y % 120 ? [255, 255, 255, 50] : [255, 255, 0, 90]);
     for (let x = 120; x < 1920; x += 120) for (let y = 120; y < 720; y += 240) outlined(cv, String(x), (x + 4) * H, (y + 26) * H, 11, '#ffff60', { font: 'bold' });
     for (let y = 120; y < 720; y += 120) for (let x = 0; x < 1920; x += 480) outlined(cv, 'y' + y, (x + 4) * H, (y - 6) * H, 11, '#60ffff', { font: 'bold' });
     const box = (r, c) => { rect(r.x, r.y, r.w, 4, c); rect(r.x, r.y + r.h - 4, r.w, 4, c); rect(r.x, r.y, 4, r.h, c); rect(r.x + r.w - 4, r.y, 4, r.h, c); };
