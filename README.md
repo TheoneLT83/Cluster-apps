@@ -5,6 +5,10 @@ instrument cluster and the head-up display, and live values beside it, installed
 [TheoneLT83's MGU Store](https://github.com/TheoneLT83/mgu-store), in the look of the
 [idrive7-apps](https://github.com/TheoneLT83/idrive7-apps).
 
+![The fullscreen map on the cluster](docs/cluster-fullscreen-map.jpg)
+
+*The fullscreen map: the real speed on the left, the info bar under the map.*
+
 ## What it does
 
 - **The map on the cluster, the HUD, or both** (Maps page): its size, place and brightness on the HUD, the map alone
@@ -40,22 +44,14 @@ instrument cluster and the head-up display, and live values beside it, installed
 
 ## The map on the HUD
 
-Photos from a 2021 X5 xDrive45e (G05), street names blurred. HUD support was contributed by
-[eroobeeroo](https://github.com/eroobeeroo) and [wesleyredhat](https://github.com/wesleyredhat).
-
-![The HUD map while driving](docs/hud/hud-on-the-road.jpg)
-
-| Waze's grey-blue night field | Made black, which a HUD shows as nothing |
-|---|---|
-| ![Before](docs/hud/hud-before-black-background.jpg) | ![After](docs/hud/hud-night.jpg) |
+HUD support was contributed by [eroobeeroo](https://github.com/eroobeeroo) and
+[wesleyredhat](https://github.com/wesleyredhat).
 
 - The map is scaled on the head unit to the size shown, at most 10 frames a second, with rounded corners; a night
   map's background is made black, so only the roads, the route and the labels float in view.
 - It steps aside while the HUD's own media and list pop-ups show, and never replaces BMW's own HUD content.
 - If the cluster restarts right after the HUD map shows, twice, the HUD map stays off until the next cluster-render
   version; the cluster's map keeps working.
-
-![The map on the cluster](docs/hud/cluster-map.jpg)
 
 ## Install
 
