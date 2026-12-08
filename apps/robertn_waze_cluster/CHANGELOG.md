@@ -1,11 +1,21 @@
 # Changelog
 
+## 0.9.149
+
+- Developer options: **Map editor page** adds a Map editor page: the cluster drawn small with the map and its cut-outs;
+  the edge stepped by touch or the controller; cut-outs 1 to 6 chosen by number or a tap, moved by a tap where they
+  should go, nudged and sized 2, 10 or 40 px at a time, removed and added; **Reset all** back to the defaults. The
+  cut-outs' code (`CUT 1:x,y,w,h,r …`) is shown there, with **Grid layer** and in the log, beside the edge's.
+- Map editor: **Draw** has a finger draw lines on the cluster (smoothed round), **Show on cluster** shows them over
+  the fullscreen map; each line is written to the log, to send in.
+
 ## 0.9.148
 
 - Developer options: **Map edge** (all, left, right, top, bottom) moves the fullscreen map's edge out or in, and
   **Map corner** (left, right) makes its top corners rounder or flatter, live on the cluster. With **Grid layer** on,
   the edge's code (`EDGE x… y… w… h… r… rr…`) is shown over the map and written to the log, to send in for a new
   default.
+- Grid layer: its lines are fainter.
 
 ## 0.9.147
 

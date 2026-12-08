@@ -323,6 +323,21 @@ async function main() {
         eq(m.key !== d.key, true, 'a moved edge: hosted again');
     }
     {
+        // the cut-outs (the Map editor page, setting fullBites): the defaults as saved, one moved, one removed
+        const d = F.mapGeom(true, null), same = F.mapGeom(true, null, F.DEFAULT_BITES.map((b) => b && Object.assign({}, b)));
+        eq([same.key, same.shape], [d.key, F.MAP_SHAPE], 'the default cut-outs saved: the same shape');
+        eq(d.cuts, 'CUT 1:495,528,94,220,10 2:495,554,176,200,10 3:150,572,345,100,10 4:1660,298,200,38,14', 'the default cut-outs\' code');
+        const list = F.cleanBites(F.DEFAULT_BITES);
+        list[3] = null;
+        list[4] = { x: 900, y: 300, w: 100, h: 60, r: 0 };
+        const g = F.mapGeom(true, null, list);
+        eq([F.mapFade(1700, 316, g) > 0, F.mapFade(950, 330, g)], [true, 0], 'cut-out 4 removed: the map there; cut-out 5: none');
+        eq([g.shape.bite4_w, g.shape.bite5_x, g.shape.bite5_radius], [undefined, 900, 1], 'the renderer\'s keys');
+        eq(F.mapGeom(false, null, list).shape.bite_w, undefined, 'the speed limit cut-out off: no cut-out 1 still');
+        eq(F.cleanBites([{ x: -5, y: 9000, w: 'a', h: 3 }, 7]), [{ x: 0, y: 712, w: 8, h: 8, r: 0 }, null, null, null, null, null], 'a bad saved list made safe');
+        eq(F.cleanBites('x'), null, 'not a list: the defaults');
+    }
+    {
         const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
         const R = F.WIDGET_SHADE_RECT, cv = new Canvas(R.w, R.h), g = { gw: Math.ceil(R.w / 8), gh: Math.ceil(R.h / 8) };
         g.cells = new Uint8Array(g.gw * g.gh).fill(1);

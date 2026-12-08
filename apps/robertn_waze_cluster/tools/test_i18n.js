@@ -47,7 +47,7 @@ const ENGLISH_ONLY = ['BATTERY', 'CPU report', 'Developer options', 'Grid layer'
     'Fullscreen map', 'Now playing', 'Tyre pressure and alerts', 'Trip and powertrain', 'Power and torque',
     'BMW\'s own dials around the map: Map view in the car', 'Album art with CarPlay; the BC button shows the next',
     'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure', 'Bottom left corner',
-    'Turn card', 'Speed limit cut-out', 'Map edge: all', 'Map edge: left', 'Map edge: right', 'Map edge: top', 'Map edge: bottom', 'Map corner: left', 'Map corner: right', 'Off: the map over BMW\'s speed limit signs'];
+    'Turn card', 'Speed limit cut-out', 'Map editor page', 'Map editor', 'Cut-out', 'Map edge', 'Edge', 'Reset all', 'All', 'Left', 'Right', 'Top', 'Bottom', 'Corner left', 'Corner right', 'Not used', 'Add', 'Width', 'Height', 'Corner', 'Remove', 'Draw', 'Draw on the cluster with a finger', 'Lines', 'Show on cluster', 'Shown on cluster', 'Undo', 'Clear', 'Map edge: all', 'Map edge: left', 'Map edge: right', 'Map edge: top', 'Map edge: bottom', 'Map corner: left', 'Map corner: right', 'Off: the map over BMW\'s speed limit signs'];
 
 /* ---- the words the app shows ---- */
 const used = new Set();
@@ -56,11 +56,12 @@ const literal = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*[,)]/g;
 const DYNAMIC = {
     'waze_cluster_control.js': ['t(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
+    'map_editor.js': ['t(label)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
     'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(text)',
         "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(p)']
 };
-const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js'];
+const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js', 'app/map_editor.js'];
 MODULES.forEach((m) => {
     const name = path.basename(m);
     const s = fs.readFileSync(path.join(HERE, m), 'utf8');

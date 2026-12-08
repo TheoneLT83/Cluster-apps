@@ -204,16 +204,45 @@ const MAP_SHAPE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_
  * (l, r, t, b, all of them by all), the top left and right corners' radius px larger (cl, cr); all 0, MAP_HOST and
  * MAP_SHAPE as they are. */
 const EDGE_KEYS = ['l', 'r', 't', 'b', 'all', 'cl', 'cr'];
+/* The cut-outs (bites) by number, 1 to BITES (cluster-render's six): { x, y, w, h, r } in panel px, r its corners'
+ * radius; null, none. BITE_KEY: the shape's keys of cut-out n. */
+const BITES = 6, BITE_KEY = (n) => (n === 1 ? 'bite_' : 'bite' + n + '_');
+const DEFAULT_BITES = Array.from({ length: BITES }, (_, i) => {
+    const p = BITE_KEY(i + 1), S = MAP_SHAPE;
+    return S[p + 'w'] && S[p + 'h'] ? { x: S[p + 'x'], y: S[p + 'y'], w: S[p + 'w'], h: S[p + 'h'], r: S[p + 'radius'] || S.bite_radius } : null;
+});
+/* A saved list of cut-outs made safe: BITES entries, each null or whole numbers, its corner on the panel (w, h 8 to the
+ * panel's size: one may reach past its edge, as cut-out 1 does). */
+function cleanBites(list) {
+    if (!Array.isArray(list)) return null;
+    const n = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(typeof v === 'number' && isFinite(v) ? v : lo)));
+    return Array.from({ length: BITES }, (_, i) => {
+        const b = list[i];
+        if (!b || typeof b !== 'object') return null;
+        const x = n(b.x, 0, W - 8), y = n(b.y, 0, H - 8);
+        return { x, y, w: n(b.w, 8, W), h: n(b.h, 8, H), r: n(b.r, 0, 200) };
+    });
+}
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
 /* The map's place, source and shape: signs false, no bites round BMW's speed limit signs (bites 1 and 2), the map over
  * them down to the info bar; adj, the edge moved (EDGE_KEYS). The source keeps the map's scale where Waze's picture
  * holds it, so the streets stay where they were; past the picture (the default already shows its whole width), the
- * picture fitted, its shape kept. code: the edge in a line to send (edgeCode). */
-function mapGeom(signs, adj) {
+ * picture fitted, its shape kept; bites, the cut-outs (cleanBites; left out, DEFAULT_BITES). code and cuts: the edge and the
+ * cut-outs in lines to send (edgeCode, bitesCode). */
+function mapGeom(signs, adj, bites) {
     const a = {};
     EDGE_KEYS.forEach((k) => { a[k] = Math.round(num(adj && adj[k]) / 2) * 2; });
-    const shape = Object.assign({}, MAP_SHAPE);
-    if (signs === false) ['bite_', 'bite2_'].forEach((p) => ['x', 'y', 'w', 'h'].forEach((k) => delete shape[p + k]));
+    const shape = Object.assign({}, MAP_SHAPE), list = cleanBites(bites) || DEFAULT_BITES;
+    for (let n = 1; n <= BITES; n++) ['x', 'y', 'w', 'h', 'radius'].forEach((k) => delete shape[BITE_KEY(n) + k]);
+    list.forEach((b, i) => {
+        // the speed limit cut-out off (setting fullSigns): no cut-outs 1 and 2
+        if (!b || (signs === false && i < 2)) return;
+        const p = BITE_KEY(i + 1);
+        Object.assign(shape, { [p + 'x']: b.x, [p + 'y']: b.y, [p + 'w']: b.w, [p + 'h']: b.h });
+        // cut-out 1's corners: bite_radius, the others' default; the others their own where it differs
+        if (!i) shape.bite_radius = Math.max(1, b.r);
+        else if (Math.max(1, b.r) !== shape.bite_radius) shape[p + 'radius'] = Math.max(1, b.r);
+    });
     const R = MAP_HOST, S = MAP_SRC, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     let x0 = clamp(R.x - a.l - a.all, 0, W - 64), x1 = clamp(R.x + R.w + a.r + a.all, x0 + 64, W);
     let y0 = clamp(R.y - a.t - a.all, 0, H - 64), y1 = clamp(R.y + R.h + a.b + a.all, y0 + 64, H);
@@ -228,8 +257,12 @@ function mapGeom(signs, adj) {
     }
     shape.radius = Math.max(20, shape.radius + a.cl);
     shape.radius_right = Math.max(20, shape.radius_right + a.cr);
-    const code = edgeCode(host, shape);
-    return { key: (signs === false ? 'nosigns ' : 'signs ') + code, host, src, shape, code };
+    const code = edgeCode(host, shape), cuts = bitesCode(list);
+    return { key: (signs === false ? 'nosigns ' : 'signs ') + code + ' ' + cuts, host, src, shape, code, cuts, cutouts: list };
+}
+/* The cut-outs as one line: each number with x,y,w,h,r; a removed one left out. */
+function bitesCode(list) {
+    return 'CUT ' + list.map((b, i) => (b ? `${i + 1}:${b.x},${b.y},${b.w},${b.h},${b.r}` : null)).filter(Boolean).join(' ');
 }
 /* The edge as one line: the host's rect and the top corners' radii. */
 function edgeCode(host, shape) {
@@ -578,8 +611,35 @@ function drawGrid(cv) {
         box(r, [255, 120, 0, 240]);
         outlined(cv, String(n), (r.x + 8) * H, (r.y + 30) * H, 13, '#ff8a00', { font: 'bold' });
     }
-    // the edge's code (Developer options' Map edge), to send
-    outlined(cv, geom.code, 960 * H, 300 * H, 15, '#60ffff', { font: 'bold', align: 'center' });
+    // the edge's and the cut-outs' codes (Developer options' Map edge, the Map editor page), to send
+    outlined(cv, geom.code, 960 * H, 290 * H, 15, '#60ffff', { font: 'bold', align: 'center' });
+    outlined(cv, geom.cuts, 960 * H, 330 * H, 13, '#ff8a00', { font: 'bold', align: 'center' });
+}
+/* A line drawn on the Map editor page made round: corner cutting (Chaikin's) twice; flat [x0, y0, x1, y1, ...] in panel
+ * px in, [[x, y], ...] out, its ends kept. */
+function roundLine(flat) {
+    let p = [];
+    for (let i = 0; i + 1 < flat.length; i += 2) p.push([flat[i], flat[i + 1]]);
+    for (let n = 0; n < 2 && p.length > 2; n++) {
+        const q = [p[0]];
+        for (let i = 0; i + 1 < p.length; i++) {
+            const a = p[i], b = p[i + 1];
+            q.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
+        }
+        q.push(p[p.length - 1]);
+        p = q;
+    }
+    return p;
+}
+/* The lines drawn on the Map editor page (setting fullSketch) over the cluster, as the grid: in panel pixels, drawn at
+ * half size, yellow edged in black. */
+function drawSketch(cv, lines) {
+    const H = 0.5;
+    (lines || []).forEach((l) => {
+        const p = roundLine(l).map(([x, y]) => [x * H, y * H]);
+        cv.polyline(p, 5, [0, 0, 0, 200]);
+        cv.polyline(p, 3, [255, 230, 0, 255]);
+    });
 }
 /* Black inside LOGO_CORE, fading out round it over LOGO_FADE px. */
 function drawLogoCover(cv) {
@@ -808,12 +868,12 @@ class FullMap {
         this.want = w;
         // the map's bites (setting fullSigns) and its edge (Developer options): hosted again, every layer drawn again
         // (their shades follow the map's shape)
-        const g = mapGeom(w.signs, w.edge);
+        const g = mapGeom(w.signs, w.edge, w.bites);
         if (!this.geom || this.geom.key !== g.key) {
             if (this.geom) {
                 Object.keys(this.layers).forEach((n) => { this.layers[n].key = null; });
                 this.hosted = null;
-                if (this.log) this.log.info('fullscreen map: speed limit cut-out ' + (w.signs === false ? 'off' : 'on') + ', ' + g.code);
+                if (this.log) this.log.info('fullscreen map: speed limit cut-out ' + (w.signs === false ? 'off' : 'on') + ', ' + g.code + ', ' + g.cuts);
             }
             this.geom = geom = g;
             FADE_MASKS.clear();
@@ -941,6 +1001,9 @@ class FullMap {
         }
         if (w.grid) this._layer('grid', GRID_RECT, 'grid', drawGrid, 60);
         else this._drop('grid');
+        // the lines drawn on the Map editor page, shown (its Show on cluster)
+        if (w.sketch && w.sketch.length) this._layer('sketch', GRID_RECT, w.sketchKey, (cv) => drawSketch(cv, w.sketch), 61);
+        else this._drop('sketch');
         const a = w.assist;
         if (a && (a.cruise || a.limiter || a.wheel)) this._layer('assist', ASSIST_RECT, JSON.stringify(a), (cv) => drawAssist(cv, a), 11);
         else this._drop('assist');
@@ -1002,5 +1065,5 @@ class FullMap {
     }
 }
 
-module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

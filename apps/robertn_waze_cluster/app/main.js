@@ -55,6 +55,7 @@ const { NowPlaying } = require('./now_playing.js');
 const { Parts } = require('./parts.js');
 const { RoadPage } = require('./road_page.js');
 const { FullMap, WIDGETS, MAP_FEATURES } = require('./full_map.js');
+const { MapEditor, edgeOf, sketchShown } = require('./map_editor.js');
 const { CoverArt } = require('./cover_art.js');
 const { FuelUse } = require('./fuel_use.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
@@ -718,14 +719,13 @@ async function background(bg) {
         const corner = settings.get('fullCorner') !== false && kind() !== 'bev';
         // the speed on the left (setting fullSpeed): km/h, mph, or none
         const sp = settings.get('fullSpeed'), mph = sp === 'mph', speedOn = sp !== 'off';
-        full.map.update({ speed: speedOn && G.isNum(real.speed) ? (mph ? real.speed / 1.609344 : real.speed) : null, unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
+        full.map.update(Object.assign({ speed: speedOn && G.isNum(real.speed) ? (mph ? real.speed / 1.609344 : real.speed) : null, unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
             hideLogo: ctl.hideGuidance() === true, checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), // the developer grid (Settings, Developer options)
             grid: settings.get('fullGrid') === true, signs: settings.get('fullSigns'),
             // the map's edge moved (Developer options, Map edge)
-            edge: { all: settings.get('fullEdgeAll'), l: settings.get('fullEdgeLeft'), r: settings.get('fullEdgeRight'), t: settings.get('fullEdgeTop'),
-                b: settings.get('fullEdgeBottom'), cl: settings.get('fullEdgeCornerLeft'), cr: settings.get('fullEdgeCornerRight') } });
+            edge: edgeOf(settings), bites: settings.get('fullBites') }, sketchShown(settings)));
         return true;
     }
     const toPanel = () => {
@@ -1177,7 +1177,8 @@ mgu.run({
         };
 
         /* ---- the pages ---- */
-        const pagesNow = () => PAGES;
+        const pagesNow = () => (settings.get('fullEditor') === true ? PAGES.slice(0, -1).concat('Map editor', PAGES[PAGES.length - 1]) : PAGES);
+        const editor = new MapEditor({ settings, changed, small, log: ctx.log });
         let dispTab = 'cluster';       // the Display page's tab: 'hud' or 'cluster' (the HUD's only with one)
         function drawMaps(cv, th) {
             const ex = G.pageBottom(cv) - G.BOTTOM, S = th.sel || th.accent;
@@ -1589,7 +1590,7 @@ mgu.run({
             if (want !== logsOpen) { logsOpen = want; if (want) logs.open(); else logs.close(); }
             const th = ctx.theme();
             const cv = ctx.canvas(W, H).clear(th.bg);
-            ({ Maps: drawMaps, Display: drawDisplay, 'Turn View': drawTurnView, Road: (c) => road.draw(c, Date.now()), Log: drawLog })[pages[page]](cv, th);
+            ({ Maps: drawMaps, Display: drawDisplay, 'Turn View': drawTurnView, Road: (c) => road.draw(c, Date.now()), 'Map editor': (c, th) => editor.draw(c, th), Log: drawLog })[pages[page]](cv, th);
             G.frame(cv, th, pages.map((p) => t(p)), page, []);
             await ui.image('MAIN_GFX', cv);
         }
@@ -1598,6 +1599,19 @@ mgu.run({
         ctx.hideButton('BTN_PAGE');
         ctx.onTab((i) => { if (i !== page && i < pagesNow().length) { page = i; changed(); } });
         ctx.onLayout(changed);
+        ctx.onTap((x, y) => { if (pagesNow()[page] === 'Map editor') editor.tap(x, y); });
+        // a finger drawing on the Map editor page: its moves go to the editor before the kit's touch handling (this
+        // package's own copy of kit/display.js, which passes a page only taps and up-and-down scrolls)
+        const disp = ctx.display;
+        if (disp && typeof disp._touch === 'function') {
+            const touch = disp._touch.bind(disp);
+            let drawing = false;
+            disp._touch = (phase, x, y) => {
+                if (phase === 1) drawing = !disp.sheet && pagesNow()[page] === 'Map editor' && editor.drag(1, x, y) === true;
+                else if (drawing) { editor.drag(phase, x, y); if (phase === 3) drawing = false; return; }
+                if (!drawing) touch(phase, x, y);
+            };
+        }
         G.onConfirm(changed);
         // the Road page's scene moves: drawn again ROAD_MIN_FPS to ROAD_FPS times a second while it is open, by how long
         // a frame takes (the renderer would take a frame each refresh: about half a core for the scene)
