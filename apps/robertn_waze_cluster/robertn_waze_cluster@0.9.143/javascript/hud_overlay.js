@@ -51,8 +51,15 @@ const DATA_X = 358;
 const GEAR_RECT = { x: 304, y: 352, w: 56, h: 26 };
 const GEAR_W = GEAR_RECT.w, GEAR_H = GEAR_RECT.h;
 /* The real speed, left of BMW's own speed and right of its speed-limit sign (the same photo), right-aligned. */
-const SPEED_RECT = { x: 200, y: 328, w: 70, h: 52 };
+const SPEED_RECT = { x: 200, y: 328, w: 70, h: 52 }, SPEED_SIZE = 40;
 const MAX_KW = 60;
+/* The real speed in a SPEED_RECT canvas, right-aligned: at most SPEED_SIZE, smaller where the font's digits would run
+ * past the rect's left edge into the speed-limit sign (the car's own font's are wider than the kit's). */
+function drawSpeed(cv, speed) {
+    const txt = String(speed), opt = { font: 'bold', align: 'right' }, room = SPEED_RECT.w - 4;
+    const size = Math.min(SPEED_SIZE, Math.floor(SPEED_SIZE * room / Math.max(1, cv.textWidth(txt, SPEED_SIZE, opt))));
+    cv.text(txt, SPEED_RECT.w - 2, SPEED_RECT.h - 8, size, WHITE, opt);
+}
 /* The info bar with the fullscreen map: on the panel target (1920 x 720), its middle and its bottom where it sits on the
  * map target in the Map view (from photos of the car's cluster, 2026-12-01). */
 // at the fullscreen map's bottom, clear above BMW's bottom strip and its notices (the owner's photo, 2026-12-04)
@@ -434,8 +441,7 @@ class HudOverlay {
             this._drop('gear');
         }
         if (typeof w.speed === 'number') {
-            this._layer('speed', SPEED_RECT, (cv) => cv.text(String(w.speed), SPEED_RECT.w - 2, SPEED_RECT.h - 8, 40, WHITE,
-                { font: 'bold', align: 'right' }), 's' + w.speed);
+            this._layer('speed', SPEED_RECT, (cv) => drawSpeed(cv, w.speed), 's' + w.speed);
         } else {
             this._drop('speed');
         }
@@ -456,4 +462,4 @@ class HudOverlay {
 }
 
 module.exports = { HudOverlay, drawLight, lightRect, GO_H, LIGHT_HUD, LIGHT_CLUSTER, mapRect, anchorRect, rowRect, gearRect, arrowRect, dataRect, drawArrow, drawGear, drawData, HUD_W, HUD_H, ARROW, GEAR_W, GEAR_H,
-    GEAR_RECT, LEFT_ARROW_X, RIGHT_END, DATA_X, ROW_H, SPEED_RECT, MAX_KW, GREEN, WHITE, AMBER, DIM };
+    GEAR_RECT, LEFT_ARROW_X, RIGHT_END, DATA_X, ROW_H, SPEED_RECT, SPEED_SIZE, drawSpeed, MAX_KW, GREEN, WHITE, AMBER, DIM };

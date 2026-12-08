@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.143
+
+- HUD: the real speed shrinks to fit its place when its digits are wider (the car's BMW font: from 100 km/h), so it
+  no longer runs under the speed-limit sign.
+
 ## 0.9.142
 
 - The car's own BMW font for the app's text (the cluster, the HUD and its screen) where the Cluster renderer 0.9.12

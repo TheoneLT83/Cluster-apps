@@ -55,6 +55,23 @@ carFont.install(fonts, { fontDir: dir, dataDir: tmp, log });
 FAMILIES.forEach((f) => fonts.get(f, 24, 'x').glyphs);
 ok(lines.filter((l) => / made in /.test(l)).length === made, 'from the cache the second time');
 
+// the HUD's real speed with the wider font: a three-digit speed stays in its rect, clear of the speed-limit sign
+{
+    const pkg = fs.readdirSync(path.join(__dirname, '..')).find((d) => d.startsWith('robertn_waze_cluster@'));
+    const js = path.join(__dirname, '..', pkg, 'javascript');
+    const pf = require(path.join(js, 'kit', 'fonts.js')), { Canvas } = require(path.join(js, 'kit', 'canvas.js'));
+    require(path.join(js, 'car_font.js')).install(pf, { fontDir: dir, dataDir: tmp, log });
+    const H = require(path.join(js, 'hud_overlay.js')), R = H.SPEED_RECT;
+    ['88', '106', '188', '250'].forEach((n) => {
+        const cv = new Canvas(R.w, R.h).clear([0, 0, 0, 0]);
+        H.drawSpeed(cv, n);
+        let left = R.w;
+        for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) if (cv.d[(y * R.w + x) * 4 + 3] > 0) left = Math.min(left, x);
+        ok(left >= 1 && left < R.w, 'HUD real speed ' + n + ': inside its rect (left edge ' + left + ')');
+    });
+    ok(new Canvas(1, 1).textWidth('188', H.SPEED_SIZE, { font: 'bold' }) > R.w, 'the wide font\'s 188 at full size would not fit');
+}
+
 carFont.hook(fonts, {});
 ok(fonts.get('label', 24, 'abc').family === 'label', 'no families: the kit\'s again');
 console.log('car font: ' + checks + ' checks pass');
