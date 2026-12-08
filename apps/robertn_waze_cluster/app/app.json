@@ -2,7 +2,7 @@
   "id": "robertn_waze_cluster",
   "title": "Cluster functions",
   "description": "The phone's map on the instrument cluster and the HUD (CarPlay and Android Auto), with the HUD map's size, place and brightness; turn signals, the gear, the real speed and readings on the HUD and the cluster: electric range, oil and coolant, boost, power and torque, engine speed, tyre pressures, gearbox oil, fuel range, the clock and the drive time",
-  "version": "0.9.147",
+  "version": "0.9.148",
   "vendor": "Robert Nisipeanu",
   "loggingId": "WOCA",
   "memoryKB": 196608,
@@ -945,6 +945,76 @@
       "label": "Grid layer",
       "type": "bool",
       "default": false,
+      "group": "Developer options"
+    },
+    {
+      "key": "fullEdgeAll",
+      "label": "Map edge: all",
+      "type": "number",
+      "default": 0,
+      "steps": [-40, -36, -32, -28, -24, -20, -16, -12, -8, -4, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40],
+      "unit": "px",
+      "markDefault": true,
+      "group": "Developer options"
+    },
+    {
+      "key": "fullEdgeLeft",
+      "label": "Map edge: left",
+      "type": "number",
+      "default": 0,
+      "steps": [-40, -36, -32, -28, -24, -20, -16, -12, -8, -4, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40],
+      "unit": "px",
+      "markDefault": true,
+      "group": "Developer options"
+    },
+    {
+      "key": "fullEdgeRight",
+      "label": "Map edge: right",
+      "type": "number",
+      "default": 0,
+      "steps": [-40, -36, -32, -28, -24, -20, -16, -12, -8, -4, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40],
+      "unit": "px",
+      "markDefault": true,
+      "group": "Developer options"
+    },
+    {
+      "key": "fullEdgeTop",
+      "label": "Map edge: top",
+      "type": "number",
+      "default": 0,
+      "steps": [-40, -36, -32, -28, -24, -20, -16, -12, -8, -4, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40],
+      "unit": "px",
+      "markDefault": true,
+      "group": "Developer options"
+    },
+    {
+      "key": "fullEdgeBottom",
+      "label": "Map edge: bottom",
+      "type": "number",
+      "default": 0,
+      "steps": [-40, -36, -32, -28, -24, -20, -16, -12, -8, -4, 0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40],
+      "unit": "px",
+      "markDefault": true,
+      "group": "Developer options"
+    },
+    {
+      "key": "fullEdgeCornerLeft",
+      "label": "Map corner: left",
+      "type": "number",
+      "default": 0,
+      "steps": [-200, -180, -160, -140, -120, -100, -80, -60, -40, -20, 0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200],
+      "unit": "px",
+      "markDefault": true,
+      "group": "Developer options"
+    },
+    {
+      "key": "fullEdgeCornerRight",
+      "label": "Map corner: right",
+      "type": "number",
+      "default": 0,
+      "steps": [-200, -180, -160, -140, -120, -100, -80, -60, -40, -20, 0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200],
+      "unit": "px",
+      "markDefault": true,
       "group": "Developer options"
     }
   ]

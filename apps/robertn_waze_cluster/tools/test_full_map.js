@@ -305,6 +305,24 @@ async function main() {
         eq(F.mapFade(1700, 316, open), 0, 'the cut-out off: eDRIVE\'s bite stays');
     }
     {
+        // the map's edge moved (Developer options, Map edge): the default with nothing moved, and its code
+        const d = F.mapGeom(true, {});
+        eq([d.host, d.src], [F.MAP_HOST, F.MAP_SRC], 'nothing moved: the default place and source');
+        eq(d.code, 'EDGE x189 y104 w1548 h512 r548 rr420', 'the default edge\'s code');
+        // the left edge 20 px out, the top 8 in: Waze's picture's whole width already shown, so fitted, its shape kept
+        const m = F.mapGeom(true, { l: 20, t: -8 }), k = m.host.w / m.src.src_w;
+        eq([m.host.x, m.host.y, m.host.w % 4, m.host.h % 4], [169, 112, 0, 0], 'the left edge out, the top in; packed sizes');
+        eq(Math.abs(m.src.src_w * k - m.host.w) <= 4 && Math.abs(m.src.src_h * k - m.host.h) <= 4, true, 'the map\'s shape kept');
+        eq(m.src.src_x >= 0 && m.src.src_x + m.src.src_w <= 1088 && m.src.src_y >= 0 && m.src.src_y + m.src.src_h <= 480, true, 'inside Waze\'s picture');
+        eq([F.mapFade(180, 360, d), F.mapFade(180, 360, m) > 0], [0, true], 'the map where the left edge moved out');
+        // all 40 out: past Waze's picture, the picture fitted
+        const big = F.mapGeom(true, { all: 40, cl: -100, cr: 60 });
+        eq(big.src.src_x >= 0 && big.src.src_x + big.src.src_w <= 1088 && big.src.src_y >= 0 && big.src.src_y + big.src.src_h <= 480, true, 'all out: inside Waze\'s picture');
+        eq([big.shape.radius, big.shape.radius_right], [448, 480], 'the corners\' radii');
+        eq(big.code, `EDGE x149 y64 w1628 h592 r448 rr480`, 'the moved edge\'s code');
+        eq(m.key !== d.key, true, 'a moved edge: hosted again');
+    }
+    {
         const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
         const R = F.WIDGET_SHADE_RECT, cv = new Canvas(R.w, R.h), g = { gw: Math.ceil(R.w / 8), gh: Math.ceil(R.h / 8) };
         g.cells = new Uint8Array(g.gw * g.gh).fill(1);

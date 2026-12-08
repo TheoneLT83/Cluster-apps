@@ -722,7 +722,10 @@ async function background(bg) {
             hideLogo: ctl.hideGuidance() === true, checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), // the developer grid (Settings, Developer options)
-            grid: settings.get('fullGrid') === true, signs: settings.get('fullSigns') });
+            grid: settings.get('fullGrid') === true, signs: settings.get('fullSigns'),
+            // the map's edge moved (Developer options, Map edge)
+            edge: { all: settings.get('fullEdgeAll'), l: settings.get('fullEdgeLeft'), r: settings.get('fullEdgeRight'), t: settings.get('fullEdgeTop'),
+                b: settings.get('fullEdgeBottom'), cl: settings.get('fullEdgeCornerLeft'), cr: settings.get('fullEdgeCornerRight') } });
         return true;
     }
     const toPanel = () => {

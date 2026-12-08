@@ -200,15 +200,43 @@ const MAP_SHAPE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_
     bite3_x: 150, bite3_y: 572, bite3_w: 345, bite3_h: 100,
     // the dent round the rev dial's eDRIVE and its 0
     bite4_x: 1660, bite4_y: 298, bite4_w: 200, bite4_h: 38, bite4_radius: 14 };
-/* The map's place and shape for the setting fullSigns: false, no bites round BMW's speed limit signs (bites 1 and 2),
- * the map over them down to the info bar. */
-function mapGeom(signs) {
+/* The map's edge moved in Developer options (settings fullEdgeLeft ... fullEdgeCornerRight): each edge px outward
+ * (l, r, t, b, all of them by all), the top left and right corners' radius px larger (cl, cr); all 0, MAP_HOST and
+ * MAP_SHAPE as they are. */
+const EDGE_KEYS = ['l', 'r', 't', 'b', 'all', 'cl', 'cr'];
+const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
+/* The map's place, source and shape: signs false, no bites round BMW's speed limit signs (bites 1 and 2), the map over
+ * them down to the info bar; adj, the edge moved (EDGE_KEYS). The source keeps the map's scale where Waze's picture
+ * holds it, so the streets stay where they were; past the picture (the default already shows its whole width), the
+ * picture fitted, its shape kept. code: the edge in a line to send (edgeCode). */
+function mapGeom(signs, adj) {
+    const a = {};
+    EDGE_KEYS.forEach((k) => { a[k] = Math.round(num(adj && adj[k]) / 2) * 2; });
     const shape = Object.assign({}, MAP_SHAPE);
     if (signs === false) ['bite_', 'bite2_'].forEach((p) => ['x', 'y', 'w', 'h'].forEach((k) => delete shape[p + k]));
-    return { key: signs === false ? 'nosigns' : 'signs', host: MAP_HOST, shape };
+    const R = MAP_HOST, S = MAP_SRC, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let x0 = clamp(R.x - a.l - a.all, 0, W - 64), x1 = clamp(R.x + R.w + a.r + a.all, x0 + 64, W);
+    let y0 = clamp(R.y - a.t - a.all, 0, H - 64), y1 = clamp(R.y + R.h + a.b + a.all, y0 + 64, H);
+    // a multiple of 4 each way (packed), shrunk from the right and the bottom
+    x1 = x0 + ((x1 - x0) & ~3); y1 = y0 + ((y1 - y0) & ~3);
+    const host = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    const k = R.w / S.src_w, even = (v) => Math.round(v / 2) * 2;
+    let src = { src_x: even(S.src_x + (x0 - R.x) / k), src_y: even(S.src_y + (y0 - R.y) / k), src_w: even(host.w / k), src_h: even(host.h / k) };
+    if (src.src_x < 0 || src.src_y < 0 || src.src_x + src.src_w > 1088 || src.src_y + src.src_h > 480) {
+        const f = Math.max(k, host.w / 1088, host.h / 480), sw = Math.min(1088, even(host.w / f)), sh = Math.min(480, even(host.h / f));
+        src = { src_x: even((1088 - sw) / 2), src_y: clamp(even(240 - sh / 2), 0, 480 - sh), src_w: sw, src_h: sh };
+    }
+    shape.radius = Math.max(20, shape.radius + a.cl);
+    shape.radius_right = Math.max(20, shape.radius_right + a.cr);
+    const code = edgeCode(host, shape);
+    return { key: (signs === false ? 'nosigns ' : 'signs ') + code, host, src, shape, code };
+}
+/* The edge as one line: the host's rect and the top corners' radii. */
+function edgeCode(host, shape) {
+    return `EDGE x${host.x} y${host.y} w${host.w} h${host.h} r${shape.radius} rr${shape.radius_right}`;
 }
 // the geometry mapFade and the grid follow: FullMap's, set when its setting changes
-let geom = mapGeom(true);
+let geom = mapGeom(true, null);
 /* How much of the map shows at panel pixel (x, y), 0 to 1: cluster-render's shape_fade (kit/yuv_atlas.cpp) for
  * MAP_HOST and MAP_SHAPE, so a shade over the map stops where the map does and leaves BMW's dials clear. */
 const smooth = (e, v) => { const t = clamp(v / e, 0, 1); return t * t * (3 - 2 * t); };
@@ -550,6 +578,8 @@ function drawGrid(cv) {
         box(r, [255, 120, 0, 240]);
         outlined(cv, String(n), (r.x + 8) * H, (r.y + 30) * H, 13, '#ff8a00', { font: 'bold' });
     }
+    // the edge's code (Developer options' Map edge), to send
+    outlined(cv, geom.code, 960 * H, 300 * H, 15, '#60ffff', { font: 'bold', align: 'center' });
 }
 /* Black inside LOGO_CORE, fading out round it over LOGO_FADE px. */
 function drawLogoCover(cv) {
@@ -776,13 +806,14 @@ class FullMap {
 
     update(w) {
         this.want = w;
-        // the map's bites (setting fullSigns): hosted again, every layer drawn again (their shades follow the map's shape)
-        const g = mapGeom(w.signs);
+        // the map's bites (setting fullSigns) and its edge (Developer options): hosted again, every layer drawn again
+        // (their shades follow the map's shape)
+        const g = mapGeom(w.signs, w.edge);
         if (!this.geom || this.geom.key !== g.key) {
             if (this.geom) {
                 Object.keys(this.layers).forEach((n) => { this.layers[n].key = null; });
                 this.hosted = null;
-                if (this.log) this.log.info('fullscreen map: speed limit cut-out ' + (g.key === 'signs' ? 'on' : 'off'));
+                if (this.log) this.log.info('fullscreen map: speed limit cut-out ' + (w.signs === false ? 'off' : 'on') + ', ' + g.code);
             }
             this.geom = geom = g;
             FADE_MASKS.clear();
@@ -892,7 +923,7 @@ class FullMap {
         const cam = !!w.cam;
         if (this.hosted !== (cam ? 'cam' : 'map')) {
             this.hosted = cam ? 'cam' : 'map';
-            this.cr.host('panel', Object.assign({ target: 'map', feather: MAP_FEATHER }, this.geom.host, cam ? CAM_SRC : MAP_SRC, this.geom.shape));
+            this.cr.host('panel', Object.assign({ target: 'map', feather: MAP_FEATHER }, this.geom.host, cam ? CAM_SRC : this.geom.src, this.geom.shape));
         }
         if (!this.layers.cover) {
             const ref = this.cr.effect(Object.assign({ target: 'map', klass: 'ambient', z: -1000, contend: 1, fs: COVER_FS }, COVER));
@@ -971,5 +1002,5 @@ class FullMap {
     }
 }
 
-module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

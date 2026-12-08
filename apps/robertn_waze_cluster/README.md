@@ -96,6 +96,8 @@ an app draws there.
 
 - **Speed limit cut-out** off has the map over BMW's speed limit signs, bottom left; **Turn card** (off by default)
   shows waze-on-cluster's turn card over the map (waze-on-cluster 0.16.2);
+- Developer options' **Map edge** and **Map corner** move the map's edges and round its top corners; the edge's code
+  (`EDGE x189 y104 w1548 h512 r548 rr420` by default) is shown with **Grid layer** and in the log;
 - on the left, over the map, the car's real speed (`Vehicle2` `statusCarSpeed2`, the info bar's KM/H) on a dark tile
   in place of BMW's number;
 - next to BMW's D, the gear engaged; bottom left, the engine oil and coolant temperatures (switch **Oil and coolant**);

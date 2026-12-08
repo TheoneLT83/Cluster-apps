@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.148
+
+- Developer options: **Map edge** (all, left, right, top, bottom) moves the fullscreen map's edge out or in, and
+  **Map corner** (left, right) makes its top corners rounder or flatter, live on the cluster. With **Grid layer** on,
+  the edge's code (`EDGE x… y… w… h… r… rr…`) is shown over the map and written to the log, to send in for a new
+  default.
+
 ## 0.9.147
 
 - Fullscreen map: the map's edge is that of 0.9.145 again; **Map edge** is gone.
