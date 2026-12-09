@@ -102,54 +102,77 @@ const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
 /* Where the cluster draws its Check Control pop-ups on the panel (vucko-adv/apps' Zeiger, CCM_WINDOW): while it lists a
  * message (update's checkControl), a cut-out there lets the pop-up show through every layer, the map's bottom edge too. */
 const CCM_WINDOW = { x: 697, y: 595, w: 525, h: 125 };
-/* Power & torque, as BMW's sport display has them: two crescents curved like ")", filling from the bottom up. Their
- * middle (mx), top and bottom in the page; each band's box (ARC, in the page at its x) and its shape (arcAt): a circle's
- * arc of radius R through the box's right side at its middle, half as thick as HALF at the bottom and the top. The
- * empty band is drawn with the page; the fill and the drive's most a shader on the renderer (an effect layer, ARC_FS),
- * given only the fraction at every car sample (no pixels sent). The values under them POWER_VALUES (at most POWER_HZ a
- * second). */
-const POWER = { mx: 194, top: 160, bottom: 384 }, POWER_HZ = 10;
-const ARC = { w: 130, h: 224, R: 200, right: 30, end: 6, half: [18, 12] };
-/* Where a point (px in the band's box) is on the band: t along it (0 the bottom, 1 the top), off its middle line (px),
- * the band's half width there, and its length. */
-function arcAt(x, y) {
-    const cx = ARC.w - ARC.right - ARC.R, cy = ARC.h / 2, A = Math.asin((ARC.h / 2 - ARC.end) / ARC.R);
-    const a = Math.atan2(y - cy, x - cx), t = (A - a) / (2 * A);
-    return { t, off: Math.hypot(x - cx, y - cy) - ARC.R, half: ARC.half[0] + (ARC.half[1] - ARC.half[0]) * clamp(t, 0, 1), len: 2 * A * ARC.R };
+/* Power & torque: two bands along the rev dial's inner edge (the ">" of BMW's right dial, as Cluster+ draws its
+ * efficiency meter): RIM, in the page, the corner where its upper edge (slope up) meets its lower one (slope down),
+ * rounded over `round` px. Power on the outside (BANDS[0]), torque inside it, each `inset` px in from the edge and `w`
+ * wide; both from BAND.bottom (0) up to BAND.top (the top of the scale), their ends level. The empty bands are drawn
+ * with the page; their fill and the drive's most a shader on the renderer (an effect layer each, bandFs), given only
+ * the fraction at every car sample (no pixels sent). The values beside them POWER_VALUES (at most POWER_HZ a second). */
+const RIM = { x: 342, y: 220, up: 0.84, down: 0.58, round: 40 };
+const BAND = { top: 112, bottom: 340 }, POWER_HZ = 10;
+const BANDS = [{ inset: 0, w: 30 }, { inset: 40, w: 20 }];
+/* The edge's x at y in the page, and its slope (dx / dy). */
+function rimX(y) {
+    const u = RIM.x + RIM.up * (y - RIM.y), l = RIM.x - RIM.down * (y - RIM.y), d = u - l;
+    return 0.5 * (u + l) - 0.5 * Math.sqrt(d * d + RIM.round * RIM.round);
 }
-/* The fill and the most this drive, on the renderer: u_fill and u_peak (0 to 1, the peak < 0: none); the fill coloured
- * by its place on the scale (revColour), red near the top; the same shape as arcAt, edges smoothed over a pixel. */
-const ARC_FS = `#version 100
-precision mediump float;
-varying vec2 v_uv;
-uniform float u_fill;
-uniform float u_peak;
-/* BMW's rev band: blue, light blue, purple, pink, red at the top of the scale */
-vec3 revColour(float t) {
-    vec3 c = mix(vec3(0.23, 0.42, 0.88), vec3(0.36, 0.63, 1.0), smoothstep(0.0, 0.35, t));
+function rimSlope(y) {
+    const u = RIM.x + RIM.up * (y - RIM.y), l = RIM.x - RIM.down * (y - RIM.y), d = u - l;
+    return 0.5 * (RIM.up - RIM.down) - 0.5 * d * (RIM.up + RIM.down) / Math.sqrt(d * d + RIM.round * RIM.round);
+}
+/* Band i's box in the page: { x, y, w, h }, a few px round it. */
+function bandBox(i) {
+    const b = BANDS[i];
+    let lo = Infinity, hi = -Infinity;
+    for (let y = BAND.top; y <= BAND.bottom; y++) { lo = Math.min(lo, rimX(y) - b.inset - b.w); hi = Math.max(hi, rimX(y) - b.inset); }
+    const x = Math.floor(lo) - 6, y = BAND.top - 4;
+    return { x, y, w: Math.ceil(hi) + 6 - x, h: BAND.bottom + 4 - y };
+}
+/* Where a point (px in the page) is on band i: t up it (0 its bottom, 1 its top), d in from its outer side (px, across
+ * it), its width. */
+function bandAt(i, x, y) {
+    const b = BANDS[i], k = 1 / Math.sqrt(1 + Math.pow(rimSlope(y), 2));
+    return { t: (BAND.bottom - y) / (BAND.bottom - BAND.top), d: (rimX(y) - b.inset - x) * k, w: b.w };
+}
+/* Band i's fill and the most this drive, on the renderer: u_fill and u_peak (0 to 1, the peak < 0: none); the same shape
+ * as bandAt, smoothed over a pixel (high precision where the GPU has it: the page's px go past half-float steps); power in BMW's rev colours (red near the top), torque violet; lighter to the outside,
+ * a bright line on the fill's top. */
+function bandFs(i) {
+    const b = BANDS[i], box = bandBox(i), f = (v) => (Number.isInteger(v) ? v + '.0' : String(v)), H = BAND.bottom - BAND.top;
+    const colour = i === 0 ? `vec3 c = mix(vec3(0.23, 0.42, 0.88), vec3(0.36, 0.63, 1.0), smoothstep(0.0, 0.35, t));
     c = mix(c, vec3(0.55, 0.45, 0.95), smoothstep(0.35, 0.6, t));
     c = mix(c, vec3(0.78, 0.33, 0.8), smoothstep(0.6, 0.8, t));
     c = mix(c, vec3(0.88, 0.27, 0.45), smoothstep(0.8, 0.92, t));
-    return mix(c, vec3(0.94, 0.2, 0.22), smoothstep(0.92, 1.0, t));
-}
+    c = mix(c, vec3(0.94, 0.2, 0.22), smoothstep(0.92, 1.0, t));`
+        : 'vec3 c = mix(vec3(0.42, 0.3, 0.92), vec3(0.8, 0.38, 0.95), smoothstep(0.0, 1.0, t));';
+    return `#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform float u_fill;
+uniform float u_peak;
 void main() {
-    vec2 p = v_uv * vec2(${ARC.w}.0, ${ARC.h}.0);
-    vec2 c = vec2(${ARC.w - ARC.right - ARC.R}.0, ${ARC.h / 2}.0);
-    float A = asin(${(ARC.h / 2 - ARC.end).toFixed(1)} / ${ARC.R}.0);
-    float a = atan(p.y - c.y, p.x - c.x);
-    float t = (A - a) / (2.0 * A);
-    float len = 2.0 * A * ${ARC.R}.0;
-    float hw = mix(${ARC.half[0]}.0, ${ARC.half[1]}.0, clamp(t, 0.0, 1.0)) - 2.0;
-    float off = abs(length(p - c) - ${ARC.R}.0);
-    float band = clamp(hw - off + 0.5, 0.0, 1.0) * clamp(t * len + 0.5, 0.0, 1.0);
-    float fill = band * clamp((u_fill - t) * len + 0.5, 0.0, 1.0);
-    vec3 col = revColour(clamp(t, 0.0, 1.0));
-    float pk = u_peak < 0.0 ? 0.0 : clamp(1.6 - abs(t - u_peak) * len, 0.0, 1.0) * clamp(hw + 4.0 - off + 0.5, 0.0, 1.0);
-    vec4 o = vec4(col, fill);
-    o = mix(o, vec4(0.95, 0.96, 0.98, 1.0), pk);
-    gl_FragColor = o;
+    float x = ${f(box.x)} + v_uv.x * ${f(box.w)}, y = ${f(box.y)} + v_uv.y * ${f(box.h)};
+    float u = ${f(RIM.x)} + ${f(RIM.up)} * (y - ${f(RIM.y)}), l = ${f(RIM.x)} - ${f(RIM.down)} * (y - ${f(RIM.y)}), dd = u - l;
+    float q = sqrt(dd * dd + ${f(RIM.round * RIM.round)});
+    float s = 0.5 * ${f(RIM.up - RIM.down)} - 0.5 * dd * ${f(RIM.up + RIM.down)} / q;
+    float d = (0.5 * (u + l) - 0.5 * q - ${f(b.inset)} - x) / sqrt(1.0 + s * s);
+    float t = (${f(BAND.bottom)} - y) / ${f(H)};
+    float band = clamp(d - 1.5, 0.0, 1.0) * clamp(${f(b.w)} - 1.5 - d, 0.0, 1.0) * clamp(t * ${f(H)} - 0.5, 0.0, 1.0);
+    float fill = band * clamp((u_fill - t) * ${f(H)} + 0.5, 0.0, 1.0);
+    ${colour}
+    c *= mix(1.18, 0.78, clamp(d / ${f(b.w)}, 0.0, 1.0));
+    float cap = u_fill > 0.01 ? band * clamp(1.5 - abs((u_fill - t) * ${f(H)} - 1.0), 0.0, 1.0) : 0.0;
+    c = mix(c, vec3(0.92, 0.96, 1.0), 0.6 * cap);
+    float pk = u_peak < 0.0 ? 0.0 : clamp(1.6 - abs(t - u_peak) * ${f(H)}, 0.0, 1.0) * clamp(d + 4.5, 0.0, 1.0) * clamp(${f(b.w)} + 4.5 - d, 0.0, 1.0);
+    vec4 o = vec4(c, max(fill, cap));
+    gl_FragColor = mix(o, vec4(0.95, 0.96, 0.98, 1.0), pk);
 }`;
-const POWER_VALUES = { x: WIDGET_RECT.x + 40, y: WIDGET_RECT.y + POWER.bottom + 4, w: 312, h: 68 };
+}
+const POWER_VALUES = { x: WIDGET_RECT.x + 16, y: WIDGET_RECT.y + 146, w: 184, h: 196 };
 /* Now Playing's art and the middle of what is under it; the timeline under the artist. */
 const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
 const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360, h: 52 };
@@ -317,8 +340,8 @@ const MAP_FEATURES = { always_packed: 1, hosted_vpp_scale: 1 };
 const SPEED_HZ = 8, WIDGET_HZ = 2;
 const COL = {
     white: '#f2f5fa', cyan: '#38c7ff', icy: '#5bc8ff', soft: '#9ec5eb', tag: '#7fb8f0', grey: '#b4bcc6', amber: '#ffb347',
-    red: '#ef4444', outline: [2, 6, 12, 242], divider: [80, 125, 175, 105], track: [36, 56, 78, 175], tile: [16, 28, 46, 235],
-    rim: [68, 112, 160, 180], purple: '#b35cff',
+    red: '#ef4444', outline: [2, 6, 12, 150], divider: [80, 125, 175, 120], track: [36, 56, 78, 175], tile: [16, 28, 46, 235],
+    rim: [68, 112, 160, 180], purple: '#b35cff', lilac: '#c79bff',
 };
 /* The pages the BC button goes through, in this order (each on with its setting, main.js). */
 const WIDGETS = ['media', 'tyres', 'trip', 'power'];
@@ -329,7 +352,6 @@ const isNum = (v) => typeof v === 'number' && isFinite(v);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const deg = (v) => (isNum(v) ? Math.round(v) + '°C' : '--°C');
 
-/* Text with a thin dark outline, readable over the map and the art. */
 /* The cluster's own lettering, near enough (fonts/woc-bmw*.json: Barlow): Bold for the speed and numbers, SemiBold for
  * titles and units, Medium for other words; a character none of them has (Greek, Cyrillic, CJK) takes the kit's font
  * of its script for the whole line (kit/runtime/fonts.js). */
@@ -338,9 +360,11 @@ function face(s, o) {
     const f = BMW_FONT[(o && o.font) || 'label'];
     return f ? Object.assign({}, o, { font: f }) : o;
 }
+/* Text with a soft dark outline: eight copies round it, a circle's (r px, 1.5 from 26 px up), each partly see-through, so
+ * the outline fades out at its edge. */
 function outlined(cv, s, x, y, size, col, o) {
-    const opt = face(s, Object.assign({ literal: true }, o || {})), r = size >= 26 ? 2 : 1;
-    [[-r, 0], [r, 0], [0, -r], [0, r], [-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([dx, dy]) => cv.text(s, x + dx, y + dy, size, COL.outline, opt));
+    const opt = face(s, Object.assign({ literal: true }, o || {})), r = size >= 26 ? 1.5 : 1, d = r * Math.SQRT1_2;
+    [[-r, 0], [r, 0], [0, -r], [0, r], [-d, -d], [d, -d], [-d, d], [d, d]].forEach(([dx, dy]) => cv.text(s, x + dx, y + dy, size, COL.outline, opt));
     cv.text(s, x, y, size, col, opt);
 }
 /* Text with a soft shadow (over the map). */
@@ -348,6 +372,11 @@ function clean(cv, s, x, y, size, col, o) {
     const opt = face(s, Object.assign({ literal: true }, o || {}));
     cv.text(s, x + 1, y + 2, size, [2, 5, 10, 185], opt);
     cv.text(s, x, y, size, col, opt);
+}
+/* A line under a header, fading out to both ends. */
+function rule(cv, x, y, w) {
+    const c = COL.divider;
+    for (let i = 0; i < w; i++) cv.fillRect(x + i, y, 1, 2, [c[0], c[1], c[2], Math.round(c[3] * Math.min(1, Math.sin(Math.PI * (i + 0.5) / w) * 1.6))]);
 }
 /* The first of sizes the text fits w at, else the smallest cut with '...'. */
 function fitLine(cv, s, w, sizes, font) {
@@ -759,7 +788,7 @@ function drawTyres(cv, t, alert) {
     if (!alert) {
         glowAt(cv, mx, 244, 156, [56, 178, 246], 24);
         outlined(cv, 'TYRE PRESSURE', mx, 114, 18, COL.grey, { font: 'bold', align: 'center' });
-        cv.fillRect(56, 128, 284, 2, COL.divider);
+        rule(cv, 56, 128, 284);
         tyreBlock(cv, t, 166, 168, 276, false);
         if (!Object.keys(t.bar || {}).length) outlined(cv, 'Updates once rolling', mx, 396, 17, COL.grey, { font: 'label', align: 'center' });
         return;
@@ -784,10 +813,16 @@ function drawTyres(cv, t, alert) {
 function drawTrip(cv, p) {
     const mx = 194, lx = 82, rx = 306, f = p.fuel || {};
     outlined(cv, 'TRIP & POWERTRAIN', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
-    cv.fillRect(lx, 134, rx - lx, 2, COL.divider);
-    const cell = (label, text, x, y, align, col) => {
+    rule(cv, lx, 134, rx - lx);
+    const cell = (label, text, x, y, align, col, level) => {
         outlined(cv, label, x, y, 15, COL.tag, { font: 'bold', align });
         outlined(cv, text, x, y + 30, 28, col || COL.white, { font: 'num', align });
+        // a temperature's level: a thin bar under it, from 40 to 130 °C, in its colour
+        if (isNum(level)) {
+            const w = 84, bx = align === 'right' ? x - w : x, f = clamp((level - 40) / 90, 0.04, 1);
+            cv.roundRect(bx, y + 37, w, 4, 2, COL.track);
+            cv.roundRect(align === 'right' ? bx + w - w * f : bx, y + 37, w * f, 4, 2, !col || col === COL.white ? COL.soft : col);
+        }
     };
     // an electric car (vehicle_kind.js): no engine, gearbox oil or fuel; its range and charge
     if (p.kind === 'bev') {
@@ -796,51 +831,53 @@ function drawTrip(cv, p) {
         return;
     }
     // oil and coolant; the gearbox and the average; the range and a hybrid's electric range
-    cell('OIL', deg(p.oil), lx, 164, 'left', !isNum(p.oil) ? COL.white : p.oil < OIL_COLD ? COL.icy : p.oil >= OIL_HOT ? COL.amber : COL.white);
-    cell('COOLANT', deg(p.coolant), rx, 164, 'right', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white);
-    cell('GEARBOX', deg(p.gearbox), lx, 226, 'left', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white);
+    cell('OIL', deg(p.oil), lx, 164, 'left', !isNum(p.oil) ? COL.white : p.oil < OIL_COLD ? COL.icy : p.oil >= OIL_HOT ? COL.amber : COL.white, p.oil);
+    cell('COOLANT', deg(p.coolant), rx, 164, 'right', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white, p.coolant);
+    cell('GEARBOX', deg(p.gearbox), lx, 226, 'left', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white, p.gearbox);
     cell('AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', rx, 226, 'right');
     cell('RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', lx, 288, 'left');
     if (p.hybrid) cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 288, 'right', COL.cyan);
 }
 
-/* Power & torque: the two empty crescents (their fill and the drive's most on the renderer: FullMap._arc), each
- * scale's top over its top end, 0 by its bottom end, its unit under it; the values under them (drawPowerValues). */
+/* Power & torque: the two empty bands (their fill and the drive's most on the renderer: FullMap._band), a light rim
+ * on the outside, dark inside, level ends; ticks at each quarter on the outside; each scale's top over its band's top
+ * end, 0 by the bottom; the values beside them (drawPowerValues). */
 function drawPower(cv, p) {
-    const { mx, top } = POWER;
-    outlined(cv, 'POWER & TORQUE', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
-    cv.fillRect(48, 134, 292, 2, COL.divider);
-    powerBars(p).forEach((b) => {
-        const x0 = b.cx - ARC.w / 2;
-        for (let y = 0; y < ARC.h; y++) {
-            for (let x = 0; x < ARC.w; x++) {
-                const q = arcAt(x + 0.5, y + 0.5), off = Math.abs(q.off), along = q.t * q.len, rest = (1 - q.t) * q.len;
-                const inside = clamp(q.half - off + 0.5, 0, 1) * clamp(along + 0.5, 0, 1) * clamp(rest + 0.5, 0, 1);
+    powerBars(p).forEach((bar, i) => {
+        const box = bandBox(i);
+        for (let y = box.y; y < box.y + box.h; y++) {
+            for (let x = box.x; x < box.x + box.w; x++) {
+                const q = bandAt(i, x + 0.5, y + 0.5), along = q.t * (BAND.bottom - BAND.top), rest = (1 - q.t) * (BAND.bottom - BAND.top);
+                const inside = clamp(q.d + 0.5, 0, 1) * clamp(q.w - q.d + 0.5, 0, 1) * clamp(along + 0.5, 0, 1) * clamp(rest + 0.5, 0, 1);
                 if (inside <= 0) continue;
-                // a light rim round a dark band, as BMW's
-                const rim = clamp(off - (q.half - 2) + 0.5, 0, 1) || clamp(1.5 - along, 0, 1) || clamp(1.5 - rest, 0, 1);
-                const c = rim ? [200, 206, 214, Math.round(235 * inside)] : [26, 30, 38, Math.round(215 * inside)];
-                cv.fillRect(x0 + x, top + y, 1, 1, c);
+                const k = clamp(q.d / q.w, 0, 1);
+                const outer = clamp(2 - q.d, 0, 1), inner = clamp(1 - (q.w - q.d), 0, 1), end = Math.max(clamp(1.5 - along, 0, 1), clamp(1.5 - rest, 0, 1));
+                const tick = q.d < 9 && [0.25, 0.5, 0.75].some((f) => Math.abs(q.t - f) * (BAND.bottom - BAND.top) < 1) ? 1 : 0;
+                const c = outer || end || tick ? [214, 226, 242, Math.round(240 * inside)]
+                    : inner ? [96, 116, 142, Math.round(160 * inside)]
+                        : [Math.round(20 + 14 * (1 - k)), Math.round(28 + 18 * (1 - k)), Math.round(42 + 22 * (1 - k)), Math.round(205 * inside)];
+                cv.fillRect(x, y, 1, 1, c);
             }
         }
-        const topEnd = ARC.w - ARC.right - ARC.R + Math.sqrt(ARC.R * ARC.R - Math.pow(ARC.h / 2 - ARC.end, 2));
-        if (b.max > 0) outlined(cv, String(Math.round(b.max)), x0 + topEnd + 6, top + 4, 15, COL.white, { font: 'bold', align: 'center' });
-        outlined(cv, '0', x0 + topEnd + 30, top + ARC.h - 2, 15, COL.grey, { font: 'bold', align: 'center' });
-        outlined(cv, b.unit, x0 + topEnd - 24, top + ARC.h + 4, 15, COL.grey, { font: 'bold', align: 'right' });
+        const b = BANDS[i], topX = rimX(BAND.top) - b.inset - b.w / 2;
+        if (bar.max > 0) outlined(cv, String(Math.round(bar.max)), topX, BAND.top - 8, 16, i ? COL.lilac : COL.soft, { font: 'bold', align: 'center' });
     });
+    outlined(cv, '0', rimX(BAND.bottom) - BANDS[1].inset - BANDS[1].w - 8, BAND.bottom + 6, 16, COL.grey, { font: 'bold', align: 'right' });
 }
-/* Each crescent of Power & torque: its middle, value, unit, top of its scale, the most this drive. */
+/* Each band of Power & torque: value, unit, top of its scale, the most this drive. */
 function powerBars(p) {
-    return [{ cx: POWER.mx + 80, label: 'POWER', v: p.power, unit: p.powerUnit || 'kW', max: p.powerMax, peak: p.powerPeak },
-        { cx: POWER.mx - 80, label: 'TORQUE', v: p.torque, unit: p.torqueUnit || 'Nm', max: p.torqueMax, peak: p.torquePeak }];
+    return [{ label: 'POWER', v: p.power, unit: p.powerUnit || 'kW', max: p.powerMax, peak: p.powerPeak, col: COL.cyan },
+        { label: 'TORQUE', v: p.torque, unit: p.torqueUnit || 'Nm', max: p.torqueMax, peak: p.torquePeak, col: COL.lilac }];
 }
-/* The value under each bar and its name (a layer of its own, POWER_VALUES, drawn more often than the page). */
+/* The values left of the bands, right-aligned: power large, torque under it (a layer of its own, POWER_VALUES, drawn
+ * more often than the page). */
 function drawPowerValues(cv, p) {
-    const ox = POWER_VALUES.x - WIDGET_RECT.x, oy = POWER_VALUES.y - WIDGET_RECT.y;
-    powerBars(p).forEach((b) => {
-        outlined(cv, isNum(b.v) ? String(Math.round(b.v)) : '--', b.cx - ox, POWER.bottom + 40 - oy, 32, COL.white, { font: 'num', align: 'center' });
-        outlined(cv, b.label + ' ' + b.unit, b.cx - ox, POWER.bottom + 64 - oy, 15, COL.tag, { font: 'bold', align: 'center' });
-    });
+    const [pw, tq] = powerBars(p), x = POWER_VALUES.w - 6, num = (v) => (isNum(v) ? String(Math.round(v)) : '--');
+    outlined(cv, pw.label, x, 16, 16, pw.col, { font: 'bold', align: 'right' });
+    outlined(cv, num(pw.v), x, 76, 62, COL.white, { font: 'num', align: 'right' });
+    outlined(cv, pw.unit, x, 102, 20, COL.soft, { font: 'bold', align: 'right' });
+    outlined(cv, tq.label, x, 138, 16, tq.col, { font: 'bold', align: 'right' });
+    outlined(cv, num(tq.v) + ' ' + tq.unit, x, 178, 34, COL.white, { font: 'num', align: 'right' });
 }
 
 /* The page on the right. */
@@ -939,15 +976,16 @@ class FullMap {
         } else if (!this.wait[name]) this.wait[name] = setTimeout(() => { delete this.wait[name]; this._draw(); }, due);
     }
 
-    /* A crescent's fill and the drive's most: an effect layer over its empty band (ARC_FS), its uniforms sent when they
-     * change (the fill in steps of a pixel along the band). */
-    _arc(name, b) {
-        const len = arcAt(0, 0).len, step = (v) => Math.round(v * len) / len;
+    /* A band's fill and the drive's most: an effect layer over its empty band (bandFs), its uniforms sent when they
+     * change (the fill in steps of a pixel up the band). */
+    _band(name, i, b) {
+        const len = BAND.bottom - BAND.top, step = (v) => Math.round(v * len) / len;
         const f = isNum(b.v) && b.v > 0 && b.max > 0 ? step(clamp(b.v / b.max, 0, 1)) : 0;
         const peak = isNum(b.peak) && b.peak > 0 && b.max > 0 ? step(clamp(b.peak / b.max, 0, 1)) : -1;
         let l = this.layers[name];
         if (!l) {
-            const ref = this.cr.effect({ target: 'panel', klass: 'overlay', z: 11, x: WIDGET_RECT.x + b.cx - ARC.w / 2, y: WIDGET_RECT.y + POWER.top, w: ARC.w, h: ARC.h, fs: ARC_FS });
+            const box = bandBox(i);
+            const ref = this.cr.effect({ target: 'panel', klass: 'overlay', z: 11, x: WIDGET_RECT.x + box.x, y: WIDGET_RECT.y + box.y, w: box.w, h: box.h, fs: bandFs(i) });
             l = this.layers[name] = { ref, key: null, u: {} };
         }
         const u = { u_fill: [f], u_peak: [peak] };
@@ -1040,7 +1078,7 @@ class FullMap {
         if (pw) {
             this._paced('pvals', POWER_HZ, POWER_VALUES, JSON.stringify(powerBars(pw).map((b) => [isNum(b.v) ? Math.round(b.v) : null, b.unit])), '',
                 (cv) => drawPowerValues(cv, pw), 11);
-            powerBars(pw).forEach((b, i) => this._arc('pbar' + i, b));
+            powerBars(pw).forEach((b, i) => this._band('pbar' + i, i, b));
         } else ['pvals', 'pbar0', 'pbar1'].forEach((n) => this._drop(n));
         // the song's timeline under Now Playing: its time drawn again each second it moves, its bar each BAR_S
         const song = page === 'media' && w.song && w.song.total > 0 ? w.song : null;
@@ -1067,5 +1105,5 @@ class FullMap {
     }
 }
 
-module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, ARC, arcAt, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, POWER, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

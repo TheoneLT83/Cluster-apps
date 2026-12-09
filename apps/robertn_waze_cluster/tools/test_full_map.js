@@ -130,7 +130,21 @@ function offline() {
     F.drawWidget(pw, 'power', { power: { power: 100, powerMax: 200, torque: 0, torqueMax: 500 } }, null);
     const at = (x, y) => pw.d[(y * pw.w + x) * 4 + 2];
     // the bars' fill is a layer of its own (FullMap._bar): the page draws only their empty tracks
-    ok(pw.d[(300 * pw.w + 142) * 4 + 3] > 0 && pw.d[(300 * pw.w + 100) * 4 + 3] === 0, 'power: the crescents drawn, curved');
+    const px = (x, y) => pw.d[(y * pw.w + Math.round(x)) * 4 + 3];
+    ok(px(F.rimX(220) - 15, 220) > 0 && px(F.rimX(220) - 50, 220) > 0 && px(F.rimX(220) - 35, 220) === 0 && px(F.rimX(220) + 6, 220) === 0,
+        'power: its two bands along the dial\'s edge, a gap between them');
+    ok(px(F.rimX(220) - 15, 220) > 0 && F.rimX(220) > F.rimX(F.BAND.top) + 40 && F.rimX(220) > F.rimX(F.BAND.bottom) + 30, 'the bands bent round the dial\'s corner');
+    eq(F.BANDS.map((b, i) => Math.round(F.bandAt(i, F.rimX(220) - b.inset - b.w / 2, 220).d)), [15, 10], 'bandAt: across each band');
+    eq([F.bandAt(0, 0, F.BAND.bottom).t, F.bandAt(0, 0, F.BAND.top).t], [0, 1], 'bandAt: up each band');
+    const pv = F.POWER_VALUES, bx = F.WIDGET_RECT.x;
+    F.BANDS.forEach((b, i) => {
+        const box = F.bandBox(i);
+        let clear = true;
+        for (let y = pv.y - F.WIDGET_RECT.y; y < pv.y - F.WIDGET_RECT.y + pv.h; y += 2) if (pv.x + pv.w - bx > F.rimX(y) - b.inset - b.w * 1.3) clear = false;
+        ok(clear, 'the values left of band ' + i);
+        ok(bx + box.x + box.w < 1660, 'band ' + i + ' clear of the dial\'s eDRIVE');
+        ok(/uniform float u_fill;/.test(F.bandFs(i)) && !/NaN|undefined/.test(F.bandFs(i)), 'band ' + i + '\'s shader');
+    });
     [[{ oil: 96, coolant: 90 }, F.CORNER_RECT, F.drawCorner], [64, F.SOC_RECT, F.drawSoc]].forEach(([v, r, fn]) => {
         const cv = new Canvas(r.w, r.h).clear([0, 0, 0, 0]); fn(cv, v); ok(lit(cv) > 40, fn.name + ' drawn');
     });

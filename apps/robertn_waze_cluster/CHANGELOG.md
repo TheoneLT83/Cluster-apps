@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.152
+
+- Fullscreen map, Power and torque: two curved bands along the rev dial's inner edge (as Cluster+'s efficiency meter),
+  power outside in the rev colours, torque inside in violet, lighter to the outside, a bright line on each fill's top
+  and a white mark at the most this drive; power large and torque under it, left of the bands.
+- Fullscreen map pages: softer text outlines, header lines fading out at their ends, and a thin level bar under the
+  oil, coolant and gearbox temperatures on Trip & powertrain.
+
 ## 0.9.151
 
 - No brief black screen after a setting changed on the app's pages: the head unit's settings screen gets the
