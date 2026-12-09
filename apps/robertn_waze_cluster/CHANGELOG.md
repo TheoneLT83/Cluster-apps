@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.151
+
+- No brief black screen after a setting changed on the app's pages: the head unit's settings screen gets the
+  settings only while it is open.
+
 ## 0.9.150
 
 - Fullscreen map: the cut-outs on the owner's photos (2026-12-09): cut-out 1's corners 40 px, cut-out 2's 20 px,

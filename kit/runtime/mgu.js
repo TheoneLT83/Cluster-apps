@@ -477,14 +477,16 @@ function wireSettings(ctx) {
     });
     // Settings: drawn over the page by the renderer (sheet.js) where the kit runs the screen,
     // else the HMI's settings screen. The HMI's screen shows the values chosen in either.
-    settings.onChange(() => { if (!ctx.display.sheet) refresh(); });
+    // only while that screen is open: every row sent to a closed one makes the HMI cover the app's screen a moment
+    // later (a black flash at each setting changed on the app's own pages); it gets them when it opens
+    settings.onChange(() => { if (!ctx.display.sheet && ui.isVisible('SETTINGS')) refresh(); });
+    ui.onVisible((name, v) => { if (name === 'SETTINGS' && v) refresh(); });
     if (ui.comp('BTN_SETTINGS')) {
         ui.onClick('BTN_SETTINGS', () => {
             const d = ctx.display;
             if (d.sheet && d.sheet.settings) { d.closeSheet(); return null; }
             const sh = listSheet(settings, d.settingsLabel || null, { version: SPEC.version });
             sh.settings = true;
-            sh.onClose = () => refresh();
             if (d.openSheet(sh)) return null;
             return refresh().then(() => ui.open('SETTINGS'));
         });

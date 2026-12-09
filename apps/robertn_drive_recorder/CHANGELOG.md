@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.22
+
+- The head unit's settings screen gets the settings only while it is open: no brief black screen after a setting
+  changed.
+
 ## 1.0.21
 
 - The camera request as IterioDev's Drive Recorder 2.5.4: when the head unit's camera service (ICAM2Proxy) gives
