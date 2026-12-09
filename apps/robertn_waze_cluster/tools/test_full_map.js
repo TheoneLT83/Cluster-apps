@@ -131,17 +131,18 @@ function offline() {
     const at = (x, y) => pw.d[(y * pw.w + x) * 4 + 2];
     // the bars' fill is a layer of its own (FullMap._bar): the page draws only their empty tracks
     const px = (x, y) => pw.d[(y * pw.w + Math.round(x)) * 4 + 3];
-    ok(px(F.rimX(220) - 15, 220) > 0 && px(F.rimX(220) - 50, 220) > 0 && px(F.rimX(220) - 35, 220) === 0 && px(F.rimX(220) + 6, 220) === 0,
+    ok(px(F.rimX(220) - 15, 220) > 0 && px(F.rimX(220) - 154, 220) > 0 && px(F.rimX(220) - 80, 220) === 0 && px(F.rimX(220) + 6, 220) === 0,
         'power: its two bands along the dial\'s edge, a gap between them');
     ok(px(F.rimX(220) - 15, 220) > 0 && F.rimX(220) > F.rimX(F.BAND.top) + 40 && F.rimX(220) > F.rimX(F.BAND.bottom) + 30, 'the bands bent round the dial\'s corner');
-    eq(F.BANDS.map((b, i) => Math.round(F.bandAt(i, F.rimX(220) - b.inset - b.w / 2, 220).d)), [15, 10], 'bandAt: across each band');
+    eq(F.BANDS.map((b, i) => Math.round(F.bandAt(i, F.rimX(220) - b.inset - b.w / 2, 220).d)), [14, 14], 'bandAt: across each band');
     eq([F.bandAt(0, 0, F.BAND.bottom).t, F.bandAt(0, 0, F.BAND.top).t], [0, 1], 'bandAt: up each band');
     const pv = F.POWER_VALUES, bx = F.WIDGET_RECT.x;
+    ok(pv.x <= bx + F.rimX(F.BAND.top) - F.BANDS[1].inset + 4 && pv.x + pv.w <= 1920, 'the values\' layer holds both values');
     F.BANDS.forEach((b, i) => {
         const box = F.bandBox(i);
-        let clear = true;
-        for (let y = pv.y - F.WIDGET_RECT.y; y < pv.y - F.WIDGET_RECT.y + pv.h; y += 2) if (pv.x + pv.w - bx > F.rimX(y) - b.inset - b.w * 1.3) clear = false;
-        ok(clear, 'the values left of band ' + i);
+        // a value (up to 4 digits, size 28) right of its band, clear of the band to its right
+        const right = i ? F.rimX(220) - F.BANDS[i - 1].inset - F.BANDS[i - 1].w * 1.3 : Infinity;
+        ok(F.rimX(220) - b.inset + 18 + 4 * 16 < right, 'band ' + i + '\'s value clear of the next band');
         ok(bx + box.x + box.w < 1660, 'band ' + i + ' clear of the dial\'s eDRIVE');
         ok(/uniform float u_fill;/.test(F.bandFs(i)) && !/NaN|undefined/.test(F.bandFs(i)), 'band ' + i + '\'s shader');
     });

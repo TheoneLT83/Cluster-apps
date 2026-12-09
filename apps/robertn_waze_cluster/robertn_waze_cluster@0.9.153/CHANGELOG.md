@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.153
+
+- Fullscreen map, Power and torque: two matching dials in the rev colours with a space between them, each value
+  right of its dial at the fill's top (as Cluster+'s fuel value), and POWER kW and TORQUE Nm under the dials.
+
 ## 0.9.152
 
 - Fullscreen map, Power and torque: two curved bands along the rev dial's inner edge (as Cluster+'s efficiency meter),

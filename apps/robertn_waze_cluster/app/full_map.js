@@ -105,12 +105,13 @@ const CCM_WINDOW = { x: 697, y: 595, w: 525, h: 125 };
 /* Power & torque: two bands along the rev dial's inner edge (the ">" of BMW's right dial, as Cluster+ draws its
  * efficiency meter): RIM, in the page, the corner where its upper edge (slope up) meets its lower one (slope down),
  * rounded over `round` px. Power on the outside (BANDS[0]), torque inside it, each `inset` px in from the edge and `w`
- * wide; both from BAND.bottom (0) up to BAND.top (the top of the scale), their ends level. The empty bands are drawn
+ * wide, a space between them; both from BAND.bottom (0) up to BAND.top (the top of the scale), their ends level. The empty bands are drawn
  * with the page; their fill and the drive's most a shader on the renderer (an effect layer each, bandFs), given only
- * the fraction at every car sample (no pixels sent). The values beside them POWER_VALUES (at most POWER_HZ a second). */
+ * the fraction at every car sample (no pixels sent). Each value right of its band at its fill's top, in POWER_VALUES (at
+ * most POWER_HZ a second); torque's in the space between the bands. */
 const RIM = { x: 342, y: 220, up: 0.84, down: 0.58, round: 40 };
 const BAND = { top: 112, bottom: 340 }, POWER_HZ = 10;
-const BANDS = [{ inset: 0, w: 30 }, { inset: 40, w: 20 }];
+const BANDS = [{ inset: 0, w: 28 }, { inset: 140, w: 28 }];
 /* The edge's x at y in the page, and its slope (dx / dy). */
 function rimX(y) {
     const u = RIM.x + RIM.up * (y - RIM.y), l = RIM.x - RIM.down * (y - RIM.y), d = u - l;
@@ -135,16 +136,15 @@ function bandAt(i, x, y) {
     return { t: (BAND.bottom - y) / (BAND.bottom - BAND.top), d: (rimX(y) - b.inset - x) * k, w: b.w };
 }
 /* Band i's fill and the most this drive, on the renderer: u_fill and u_peak (0 to 1, the peak < 0: none); the same shape
- * as bandAt, smoothed over a pixel (high precision where the GPU has it: the page's px go past half-float steps); power in BMW's rev colours (red near the top), torque violet; lighter to the outside,
+ * as bandAt, smoothed over a pixel (high precision where the GPU has it: the page's px go past half-float steps); both in BMW's rev colours (red near the top), lighter to the outside,
  * a bright line on the fill's top. */
 function bandFs(i) {
     const b = BANDS[i], box = bandBox(i), f = (v) => (Number.isInteger(v) ? v + '.0' : String(v)), H = BAND.bottom - BAND.top;
-    const colour = i === 0 ? `vec3 c = mix(vec3(0.23, 0.42, 0.88), vec3(0.36, 0.63, 1.0), smoothstep(0.0, 0.35, t));
+    const colour = `vec3 c = mix(vec3(0.23, 0.42, 0.88), vec3(0.36, 0.63, 1.0), smoothstep(0.0, 0.35, t));
     c = mix(c, vec3(0.55, 0.45, 0.95), smoothstep(0.35, 0.6, t));
     c = mix(c, vec3(0.78, 0.33, 0.8), smoothstep(0.6, 0.8, t));
     c = mix(c, vec3(0.88, 0.27, 0.45), smoothstep(0.8, 0.92, t));
-    c = mix(c, vec3(0.94, 0.2, 0.22), smoothstep(0.92, 1.0, t));`
-        : 'vec3 c = mix(vec3(0.42, 0.3, 0.92), vec3(0.8, 0.38, 0.95), smoothstep(0.0, 1.0, t));';
+    c = mix(c, vec3(0.94, 0.2, 0.22), smoothstep(0.92, 1.0, t));`;
     return `#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -172,7 +172,12 @@ void main() {
     gl_FragColor = mix(o, vec4(0.95, 0.96, 0.98, 1.0), pk);
 }`;
 }
-const POWER_VALUES = { x: WIDGET_RECT.x + 16, y: WIDGET_RECT.y + 146, w: 184, h: 196 };
+const POWER_VALUES = (() => {
+    let lo = Infinity, hi = -Infinity;
+    for (let y = BAND.top; y <= BAND.bottom; y++) { lo = Math.min(lo, rimX(y) - BANDS[1].inset); hi = Math.max(hi, rimX(y)); }
+    const x = WIDGET_RECT.x + Math.floor(lo) + 2, y = WIDGET_RECT.y + BAND.top - 16;
+    return { x, y, w: WIDGET_RECT.x + Math.ceil(hi) + 84 - x, h: BAND.bottom - BAND.top + 32 };
+})();
 /* Now Playing's art and the middle of what is under it; the timeline under the artist. */
 const ART = { x: 132, y: 98, side: 176 }, MID = ART.x + ART.side / 2;
 const TIMELINE = { x: WIDGET_RECT.x + MID - 180, y: WIDGET_RECT.y + 362, w: 360, h: 52 };
@@ -341,7 +346,7 @@ const SPEED_HZ = 8, WIDGET_HZ = 2;
 const COL = {
     white: '#f2f5fa', cyan: '#38c7ff', icy: '#5bc8ff', soft: '#9ec5eb', tag: '#7fb8f0', grey: '#b4bcc6', amber: '#ffb347',
     red: '#ef4444', outline: [2, 6, 12, 150], divider: [80, 125, 175, 120], track: [36, 56, 78, 175], tile: [16, 28, 46, 235],
-    rim: [68, 112, 160, 180], purple: '#b35cff', lilac: '#c79bff',
+    rim: [68, 112, 160, 180], purple: '#b35cff',
 };
 /* The pages the BC button goes through, in this order (each on with its setting, main.js). */
 const WIDGETS = ['media', 'tyres', 'trip', 'power'];
@@ -841,7 +846,7 @@ function drawTrip(cv, p) {
 
 /* Power & torque: the two empty bands (their fill and the drive's most on the renderer: FullMap._band), a light rim
  * on the outside, dark inside, level ends; ticks at each quarter on the outside; each scale's top over its band's top
- * end, 0 by the bottom; the values beside them (drawPowerValues). */
+ * end, its name and unit under it; the values beside them (drawPowerValues). */
 function drawPower(cv, p) {
     powerBars(p).forEach((bar, i) => {
         const box = bandBox(i);
@@ -859,25 +864,29 @@ function drawPower(cv, p) {
                 cv.fillRect(x, y, 1, 1, c);
             }
         }
-        const b = BANDS[i], topX = rimX(BAND.top) - b.inset - b.w / 2;
-        if (bar.max > 0) outlined(cv, String(Math.round(bar.max)), topX, BAND.top - 8, 16, i ? COL.lilac : COL.soft, { font: 'bold', align: 'center' });
+        // the top of its scale over its top end; its name and unit under its bottom end
+        const b = BANDS[i], topX = rimX(BAND.top) - b.inset - b.w / 2, botX = rimX(BAND.bottom) - b.inset - b.w / 2;
+        if (bar.max > 0) outlined(cv, String(Math.round(bar.max)), topX, BAND.top - 8, 16, COL.soft, { font: 'bold', align: 'center' });
+        outlined(cv, bar.label, botX, BAND.bottom + 24, 16, bar.col, { font: 'bold', align: 'center' });
+        outlined(cv, bar.unit, botX, BAND.bottom + 42, 14, COL.grey, { font: 'bold', align: 'center' });
     });
-    outlined(cv, '0', rimX(BAND.bottom) - BANDS[1].inset - BANDS[1].w - 8, BAND.bottom + 6, 16, COL.grey, { font: 'bold', align: 'right' });
 }
 /* Each band of Power & torque: value, unit, top of its scale, the most this drive. */
 function powerBars(p) {
     return [{ label: 'POWER', v: p.power, unit: p.powerUnit || 'kW', max: p.powerMax, peak: p.powerPeak, col: COL.cyan },
-        { label: 'TORQUE', v: p.torque, unit: p.torqueUnit || 'Nm', max: p.torqueMax, peak: p.torquePeak, col: COL.lilac }];
+        { label: 'TORQUE', v: p.torque, unit: p.torqueUnit || 'Nm', max: p.torqueMax, peak: p.torquePeak, col: COL.cyan }];
 }
-/* The values left of the bands, right-aligned: power large, torque under it (a layer of its own, POWER_VALUES, drawn
- * more often than the page). */
+/* Each value right of its band at its fill's top (as Cluster+'s average beside its meter), a short white bar out of the band at it
+ * (a layer of its own, POWER_VALUES, drawn more often than the page). */
 function drawPowerValues(cv, p) {
-    const [pw, tq] = powerBars(p), x = POWER_VALUES.w - 6, num = (v) => (isNum(v) ? String(Math.round(v)) : '--');
-    outlined(cv, pw.label, x, 16, 16, pw.col, { font: 'bold', align: 'right' });
-    outlined(cv, num(pw.v), x, 76, 62, COL.white, { font: 'num', align: 'right' });
-    outlined(cv, pw.unit, x, 102, 20, COL.soft, { font: 'bold', align: 'right' });
-    outlined(cv, tq.label, x, 138, 16, tq.col, { font: 'bold', align: 'right' });
-    outlined(cv, num(tq.v) + ' ' + tq.unit, x, 178, 34, COL.white, { font: 'num', align: 'right' });
+    const ox = POWER_VALUES.x - WIDGET_RECT.x, oy = POWER_VALUES.y - WIDGET_RECT.y, H = BAND.bottom - BAND.top;
+    powerBars(p).forEach((bar, i) => {
+        const f = isNum(bar.v) && bar.max > 0 ? clamp(bar.v / bar.max, 0, 1) : 0, y = BAND.bottom - f * H;
+        const x = rimX(y) - BANDS[i].inset - ox + 4, ty = clamp(y + 10, BAND.top + 14, BAND.bottom + 6) - oy;
+        cv.fillRect(x - 2, y - oy - 2, 12, 4, COL.outline);
+        cv.fillRect(x - 2, y - oy - 1, 11, 2, COL.white);
+        outlined(cv, isNum(bar.v) ? String(Math.round(bar.v)) : '--', x + 14, ty, 28, COL.white, { font: 'num', align: 'left' });
+    });
 }
 
 /* The page on the right. */

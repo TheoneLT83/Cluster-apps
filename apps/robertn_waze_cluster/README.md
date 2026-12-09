@@ -115,8 +115,9 @@ an app draws there.
   now from the engine's injection counter, `CDS2` `statusInjectionVolume`, times the litres a count Live Data learned,
   its `data/signals.json` `fuelK`; the board computer's average, `KombiIF` `statusBordcomputerAverage`; the fuel
   range, the gearbox oil, the drive time and a hybrid's electric range) and **Power and torque** (two curved bands along
-  the rev dial's inner edge, power outside, torque inside, filling upwards to the most this drive, at least 150 kW
-  and 300 Nm, a white mark at the most so far; the values large beside them).
+  the rev dial's inner edge in its colours, power outside and torque inside with a space between them, filling
+  upwards to the most this drive, at least 150 kW and 300 Nm, a white mark at the most so far; each value right of
+  its band at the fill's top, POWER kW and TORQUE Nm under the bands).
 
 A tyre under its target (red at 0.5 bar under it or under 1.5 bar) or the gearbox oil at 120 °C shows its alert in
 place of the page until the BC button dismisses it; a new one shows again.
