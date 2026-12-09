@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.154
+
+- No black app screen after the speed limit cut-out or the map's edge changed with the fullscreen map on: the map's
+  fade under the shades is worked out on a 4 px grid (exact where the map's edge starts) and kept for a setting turned
+  back, so the app no longer stops for seconds and the head unit no longer hides it.
+
 ## 0.9.153
 
 - Fullscreen map, Power and torque: two matching dials in the rev colours with a space between them, each value

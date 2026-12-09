@@ -327,16 +327,30 @@ function mapFade(px, py, g) {
     }
     return a * smooth(S.bite_feather || MAP_FEATHER, d);
 }
-/* mapFade over a layer's rect, worked out once (0 to 255 a pixel; a shade drawn again reads it) */
-const FADE_MASKS = new Map();
+/* mapFade over a layer's rect, worked out once per shape (0 to 255 a pixel; a shade drawn again reads it): on a grid of
+ * FADE_STEP px, blended between its points (the fade is 24 px wide at least), exact in the cells the map starts in, so a new shape costs the car's CPU a
+ * fraction of a second, not seconds with the app's screen hidden. The last FADE_KEEP masks kept: a setting turned back
+ * finds its masks. */
+const FADE_MASKS = new Map(), FADE_STEP = 4, FADE_KEEP = 12;
 function fadeMask(R) {
     const k = geom.key + ':' + R.x + ',' + R.y + ',' + R.w + ',' + R.h;
     let m = FADE_MASKS.get(k);
-    if (!m) {
-        m = new Uint8Array(R.w * R.h);
-        for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) m[y * R.w + x] = Math.round(255 * mapFade(R.x + x + 0.5, R.y + y + 0.5));
-        FADE_MASKS.set(k, m);
+    if (m) return m;
+    const S = FADE_STEP, gw = Math.ceil(R.w / S) + 1, gh = Math.ceil(R.h / S) + 1, gv = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) gv[j * gw + i] = mapFade(R.x + i * S + 0.5, R.y + j * S + 0.5);
+    m = new Uint8Array(R.w * R.h);
+    for (let y = 0; y < R.h; y++) {
+        const j = Math.floor(y / S), ty = (y - j * S) / S, r0 = j * gw, r1 = r0 + gw;
+        for (let x = 0; x < R.w; x++) {
+            const i = Math.floor(x / S), tx = (x - i * S) / S, a = gv[r0 + i], b = gv[r0 + i + 1], c = gv[r1 + i], d = gv[r1 + i + 1];
+            // a cell the map's edge starts in: worked out exactly, so nothing shows where the map is not
+            const v = !(a && b && c && d) && (a || b || c || d) ? mapFade(R.x + x + 0.5, R.y + y + 0.5)
+                : (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+            m[y * R.w + x] = Math.round(255 * v);
+        }
     }
+    if (FADE_MASKS.size >= FADE_KEEP) FADE_MASKS.delete(FADE_MASKS.keys().next().value);
+    FADE_MASKS.set(k, m);
     return m;
 }
 /* waze-on-cluster's settings that send a hosted map with less upload (its README, "Experimental"): asked of its patchd
@@ -924,7 +938,6 @@ class FullMap {
                 if (this.log) this.log.info('fullscreen map: speed limit cut-out ' + (w.signs === false ? 'off' : 'on') + ', ' + g.code + ', ' + g.cuts);
             }
             this.geom = geom = g;
-            FADE_MASKS.clear();
         }
         if (!this.connected) { this.connected = true; this.cr.connect(); }
         if (!!w.checkControl !== !!this.cc) {
