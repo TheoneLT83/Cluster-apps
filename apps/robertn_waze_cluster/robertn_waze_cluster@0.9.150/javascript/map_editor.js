@@ -45,16 +45,28 @@ function MapEditor(opts) {
         settings.set(key, Math.max(steps[0], Math.min(steps[steps.length - 1], v + d)));
     };
     const biteEdit = (fn) => { const list = bitesNow(), b = list[ed.sel - 1]; if (!b) return; fn(b); setBites(cleanBites(list)); };
+    // the map's cells for a shape, kept until it changes: runs of 16 px cells of one shade, [x, y, w, colour]
+    let cells = { key: null, list: [] };
+    function cellsOf(g) {
+        if (cells.key === g.key) return cells.list;
+        const list = [];
+        for (let py = 0; py < 720; py += 16) for (let px = 0; px < 1920; px += 16) {
+            const a = Math.round(mapFade(px + 8, py + 8, g) * 8) / 8, last = list[list.length - 1];
+            if (!a) continue;
+            const c = G.withAlpha('#2a7dff', 0.15 + 0.55 * a);
+            if (last && last[1] === py && last[0] + last[2] === px && last[3] === c) last[2] += 16;
+            else list.push([px, py, 16, c]);
+        }
+        cells = { key: g.key, list };
+        return list;
+    }
     function draw(cv, th) {
         const S = th.sel || th.accent, g = mapGeom(settings.get('fullSigns'), edgeOf(settings), settings.get('fullBites')), k = EDIT_K;
         G.panel(cv, th, 24, 44, 1000, 468, t('Map editor'));
         // the cluster: the map where it shows (16 px cells), the dials' grid every 120 px, the map's rect, the cut-outs
         const X = (px) => EDIT_X + px * k, Y = (py) => EDIT_Y + py * k;
         cv.fillRect(X(0), Y(0), 1920 * k, 720 * k, '#05080c');
-        for (let py = 0; py < 720; py += 16) for (let px = 0; px < 1920; px += 16) {
-            const a = mapFade(px + 8, py + 8, g);
-            if (a > 0.02) cv.fillRect(X(px), Y(py), 16 * k, 16 * k, G.withAlpha('#2a7dff', 0.15 + 0.55 * a));
-        }
+        cellsOf(g).forEach((c) => cv.fillRect(X(c[0]), Y(c[1]), c[2] * k, 16 * k, c[3]));
         for (let px = 120; px < 1920; px += 120) cv.fillRect(X(px), Y(0), 1, 720 * k, '#ffffff22');
         for (let py = 120; py < 720; py += 120) cv.fillRect(X(0), Y(py), 1920 * k, 1, '#ffffff22');
         cv.strokeRoundRect(X(g.host.x), Y(g.host.y), g.host.w * k, g.host.h * k, 2, ed.sel === 0 ? 3 : 1, ed.sel === 0 ? S : '#60ffff');

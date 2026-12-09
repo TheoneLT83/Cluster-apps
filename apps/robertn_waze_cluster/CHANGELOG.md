@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.150
+
+- Fullscreen map: the cut-outs on the owner's photos (2026-12-09): cut-out 1's corners 40 px, cut-out 2's 20 px,
+  cut-out 3 at y 582, cut-out 4 at y 300 with 34 px corners, and a new cut-out 5 bottom right (x 1411, y 567,
+  160 × 70, 30 px corners).
+- Map editor page: the map drawn again only when its shape changes, less work while the page is open.
+
 ## 0.9.149
 
 - Developer options: **Map editor page** adds a Map editor page: the cluster drawn small with the map and its cut-outs;

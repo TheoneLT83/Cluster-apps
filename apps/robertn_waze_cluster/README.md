@@ -98,7 +98,7 @@ an app draws there.
   shows waze-on-cluster's turn card over the map (waze-on-cluster 0.16.2);
 - Developer options' **Map edge** and **Map corner** move the map's edges and round its top corners, and **Map editor
   page** adds a page to move them and the cut-outs (1 to 6: chosen by number or a tap, moved by a tap, sized, removed,
-  added) by touch or the controller; the codes (`EDGE x189 y104 w1548 h512 r548 rr420` and `CUT 1:495,528,94,220,10 …`
+  added) by touch or the controller; the codes (`EDGE x189 y104 w1548 h512 r548 rr420` and `CUT 1:495,528,94,220,40 …`
   by default) are shown on that page, with **Grid layer** and in the log; its **Draw** has a finger draw lines on the
   cluster (made round), **Show on cluster** shows them over the map, and each line goes to the log;
 - on the left, over the map, the car's real speed (`Vehicle2` `statusCarSpeed2`, the info bar's KM/H) on a dark tile

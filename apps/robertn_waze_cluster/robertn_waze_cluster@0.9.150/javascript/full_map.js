@@ -192,14 +192,16 @@ const BITE_FEATHER = 24;
 // numbers. The top left corner is a wide ellipse, close to the owner's straight line past the speedometer's 100 and 140
 // (from x 233, y 268 to x 423, y 135; within about 14 px).
 const MAP_SHAPE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_y: 256, radius_bottom: 230, radius_bottom_y: 256,
-    bite_feather: BITE_FEATHER, bite_radius: 10,
+    bite_feather: BITE_FEATHER, bite_radius: 40,
     // stepped round BMW's speed limit signs: the edge at y 528 over x 495-589, at y 554 to x 671
     bite_x: 495, bite_y: 528, bite_w: 94, bite_h: 220,
-    bite2_x: 495, bite2_y: 554, bite2_w: 176, bite2_h: 200,
-    // the bottom left at y 572, clear of the speedometer's 20 and 0
-    bite3_x: 150, bite3_y: 572, bite3_w: 345, bite3_h: 100,
+    bite2_x: 495, bite2_y: 554, bite2_w: 176, bite2_h: 200, bite2_radius: 20,
+    // the bottom left at y 582, clear of the speedometer's 20 and 0
+    bite3_x: 150, bite3_y: 582, bite3_w: 345, bite3_h: 100, bite3_radius: 10,
     // the dent round the rev dial's eDRIVE and its 0
-    bite4_x: 1660, bite4_y: 298, bite4_w: 200, bite4_h: 38, bite4_radius: 14 };
+    bite4_x: 1660, bite4_y: 300, bite4_w: 200, bite4_h: 38, bite4_radius: 34,
+    // round the bottom right, left of the rev dial's info (photo, 2026-12-09)
+    bite5_x: 1411, bite5_y: 567, bite5_w: 160, bite5_h: 70, bite5_radius: 30 };
 /* The map's edge moved in Developer options (settings fullEdgeLeft ... fullEdgeCornerRight): each edge px outward
  * (l, r, t, b, all of them by all), the top left and right corners' radius px larger (cl, cr); all 0, MAP_HOST and
  * MAP_SHAPE as they are. */

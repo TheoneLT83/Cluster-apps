@@ -63,7 +63,7 @@ tapAt(1700, 310);
 eq(ed.ed.sel, 4, 'a tap on cut-out 4 chooses it');
 eq(vals.fullBites, undefined, 'choosing saves nothing');
 tapAt(1000, 400);
-eq(vals.fullBites[3], { x: 900, y: 381, w: 200, h: 38, r: 14 }, 'a tap beside it: its middle there');
+eq(vals.fullBites[3], { x: 900, y: 381, w: 200, h: 38, r: 34 }, 'a tap beside it: its middle there');
 eq(vals.fullBites[0], F.DEFAULT_BITES[0], 'the others as they were');
 ed.ed.step = 10;
 press('ed-right');
