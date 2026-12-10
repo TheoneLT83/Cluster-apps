@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.156
+
+- Fullscreen map, Trip & powertrain and Tyre pressure: the shade under the page follows its layout with every value at
+  its widest, so a value that changes redraws only its own digits: about a third of the time and a hundredth of the
+  upload to the cluster renderer for each change (an oil temperature's degree: 14 ms and 723 KB before, 5 ms and 7 KB).
+
 ## 0.9.155
 
 - Less processor time with the app's screen open: the car's fast signals (engine speed, speed, torque, gear) are read

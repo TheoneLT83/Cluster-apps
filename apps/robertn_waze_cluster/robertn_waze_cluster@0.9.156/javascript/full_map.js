@@ -903,6 +903,25 @@ function drawPowerValues(cv, p) {
     });
 }
 
+/* The page's data with every number at its widest (shadeShape): the shade under the page follows its layout, not its
+ * values, so a value that changes redraws only its digits (the layer's changed box) and leaves the shade as it is.
+ * null for a page whose shade follows what it shows (Now Playing, Power & torque, an alert). */
+function shadeShape(page, data, alert) {
+    const d = data || {}, wide = (v, w) => (v === undefined || v === null ? v : w);
+    const each = (o, w) => (o ? Object.keys(o).reduce((m, k) => { m[k] = wide(o[k], w); return m; }, {}) : o);
+    if (alert) return null;
+    if (page === 'trip') {
+        const p = d.trip || {}, f = p.fuel || {};
+        return { trip: { kind: p.kind, hybrid: p.hybrid, oil: 130, coolant: 130, gearbox: 130, range: 8888, evRange: 888, soc: 100,
+            fuel: { average: { value: 88.8, unit: f.average && f.average.unit || 'l/100km' } } } };
+    }
+    if (page === 'tyres') {
+        const t = d.tyres || {};
+        return { tyres: { unit: t.unit, low: t.low, bar: each(t.bar, 88.8), target: each(t.target, 88.8), temp: each(t.temp, 188) } };
+    }
+    return null;
+}
+
 /* The page on the right. */
 function drawWidget(cv, page, data, alert) {
     const d = data || {};
@@ -1088,9 +1107,17 @@ class FullMap {
                 .concat(page === 'media' && w.song && w.song.total > 0 ? [TIMELINE] : []);
             // the page's pixels read again only when it was drawn again or what is counted in changed
             const gk = extra.map((r) => r.x + ',' + r.y).join(';');
-            if (!this.glow || this.glow.cv !== this.drawn || this.glow.gk !== gk) {
-                const g = glowCells(this.drawn, extra);
-                this.glow = { cv: this.drawn, gk, g, key: cellsKey(g) };
+            // the trip and tyre pages: the shade from their layout drawn with the widest values, worked out once a layout
+            const shape = shadeShape(page, w.widget, w.alert), sk = shape && page + JSON.stringify(shape);
+            if (sk ? !this.glow || this.glow.sk !== sk || this.glow.gk !== gk : !this.glow || this.glow.cv !== this.drawn || this.glow.gk !== gk) {
+                let from = this.drawn;
+                if (sk) {
+                    from = this.shapeCv = this.shapeCv && this.shapeCv.w === this.drawn.w && this.shapeCv.h === this.drawn.h ? this.shapeCv : new Canvas(this.drawn.w, this.drawn.h);
+                    from.clear([0, 0, 0, 0]);
+                    drawWidget(from, page, shape, null);
+                }
+                const g = glowCells(from, extra);
+                this.glow = { cv: this.drawn, sk, gk, g, key: cellsKey(g) };
             }
             const g = this.glow.g;
             this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, undefined, WIDGET_SHADE_RECT), 9);
@@ -1127,5 +1154,5 @@ class FullMap {
     }
 }
 
-module.exports = { CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { shadeShape, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
