@@ -408,6 +408,9 @@ async function background(bg) {
         slowHeld[key] = { at: now, v };
         return v;
     };
+    // a range in miles while the fullscreen map's speed is in mph (setting fullSpeed), else in km
+    const miles = () => settings.get('fullSpeed') === 'mph';
+    const range = (km) => (G.isNum(km) && miles() ? km / 1.609344 : km);
     const nowPlaying = new NowPlaying({ signals: bg.signals, log });
     const songNow = () => { const s = nowPlaying.current(); return s && s.shown && Date.now() - s.at < SONG_SHOW_MS ? s : null; };
     const warningNow = () => {
@@ -482,7 +485,7 @@ async function background(bg) {
             if (k === 'speed') return val('KM/H', real.speed, String(Math.round(real.speed)));
             if (k === 'tyres') return { kind: 'tyres', bar: slow('tyres', () => more.tyres()) || {}, low: more.lowTyre() };
             if (k === 'gearbox') return temp('gearbox', t('GEARBOX'), slow('gearbox', () => more.gearbox()));
-            if (k === 'fuel') { const r = slow('fuel', () => more.range()); return val(t('RANGE'), r, String(Math.round(r))); }
+            if (k === 'fuel') { const r = range(slow('fuel', () => more.range())); return val(t('RANGE'), r, String(Math.round(r))); }
             if (k === 'clock') return { kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) };
             if (k === 'drive') return { kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) };
             if (k === 'boost') {
@@ -643,7 +646,7 @@ async function background(bg) {
         if (page === 'trip') {
             const f = full.fuel, now = f && f.now(), average = f && f.average(), r1 = (v) => (G.isNum(v) ? Math.round(v * 10) / 10 : null), r = (v) => (G.isNum(v) ? Math.round(v) : null);
             const trip = { fuel: { now, learned: !!(f && f.k), average }, oil: real.oil, coolant: real.coolant, gearbox: more.gearbox(), range: more.range(),
-                hybrid: hv.installed() && kind() !== 'ice', kind: kind(), evRange: hv.range(), soc: hv.soc(), miles: settings.get('fullSpeed') === 'mph' };
+                hybrid: hv.installed() && kind() !== 'ice', kind: kind(), evRange: hv.range(), soc: hv.soc(), miles: miles() };
             return { data: { trip }, key: [average, r(trip.oil), r(trip.coolant), r(trip.gearbox), r(trip.range), trip.hybrid, r(trip.evRange), trip.kind, r(trip.soc),
                 trip.miles] };
         }
@@ -780,7 +783,7 @@ async function background(bg) {
                 slider(G.isNum(kw) ? (kw >= 0 ? 3 * Math.min(1, kw / out) : -Math.min(1, -kw / inn)) : null, -1, 3, G.isNum(kw) ? Math.round(Math.abs(kw)) : '', G.isNum(kw) && kw < 0,
                     !G.isNum(kw) ? null : kw < 0 ? PANEL.GREEN : kw >= PANEL.AMBER_KW ? PANEL.AMBER : PANEL.BLUE);
             } else if (c === 'ev') {
-                value(t('EV'), slow('ev', () => hv.range()), ' km');
+                value(t('EV'), range(slow('ev', () => hv.range())), miles() ? ' mi' : ' km');
             } else if (c === 'soc') {
                 value('SOC', slow('soc', () => hv.soc()), '%');
             } else if (c === 'boost') {
@@ -807,7 +810,7 @@ async function background(bg) {
             } else if (c === 'gearbox') {
                 value(t('GEARBOX'), slow('gearbox', () => more.gearbox()), '°', true);
             } else if (c === 'fuel') {
-                value(t('RANGE'), slow('fuel', () => more.range()), ' km');
+                value(t('RANGE'), range(slow('fuel', () => more.range())), miles() ? ' mi' : ' km');
             } else if (c === 'clock') {
                 out.push({ kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) });
             } else if (c === 'drive') {

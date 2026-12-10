@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.159
+
+- The range on the HUD and the cluster's info bar, and the HUD's electric range, in miles while the
+  fullscreen map's speed is in mph.
+
 ## 0.9.158
 
 - Fullscreen map, Trip & powertrain: the range and the electric range in miles while the map's speed is in mph.
