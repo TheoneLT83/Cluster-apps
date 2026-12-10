@@ -116,6 +116,7 @@ Layer fields (all optional):
 | `yield` | 1 | on a target with yield slots (`hud`; `map`, iDrive 7): 0 keeps the target shown over the stock HMI's pop-ups, and under its assisted driving view, while this layer wants it (README.md "Arbitration") |
 | `others_fps` | 0 | 15-60: bandwidth for this client ([below](#bandwidth-for-a-layer)); 1-14 count as 15; 0: no request. Send it only to a service whose hello has `others_fps` 1 (an older one ignores it) |
 | `hosted` | empty | a producer's layer placed by a host of its target: that target's name (at most 32 characters), so a host from layers stacks it by its own layers ([below](#hosting-from-layers)); `""` clears it. A service whose hello has no `host_layers` 1 ignores it |
+| `under_host` | 0 | 1: its client's host from layers neither stacks the hosted picture by it nor wins by it, so it stays under the picture where it is lower than the client's other layers over the rect ([below](#hosting-from-layers)). A service whose hello has no `under_host` 1 ignores it |
 | `opacity` | 1 | 0-1, for video and image layers; drawn times the target's fade in and out |
 | `feather` | 0 | video layers: the edges faded out over this many pixels each side (0-256, at most half the rect), as a smooth ramp of their alpha |
 | `feather_bottom` | -1 | video layers: the bottom edge's fade, when not `feather`'s (0-256; -1: as `feather`) |
@@ -1014,7 +1015,10 @@ target's name, so the service knows it.
   (another client's lower layers, a scene file with `layers` 1). Their own
   `class` and `z` do not count while they are hosted. The producer's
   images marked the same way (waze-on-cluster's turn card) go with them,
-  just over its videos. Every other layer,
+  just over its videos. The host's layers with `under_host` count for
+  neither the anchor nor the top, so one lower than its other layers over
+  the rect stays under the picture (a black round a badge the picture's
+  faded edge would show). Every other layer,
   another client's video inside the rect included, keeps its place. A layer
   meant to be seen through the rect is cut out or transparent there. A
   producer that does not mark its layer (a waze-on-cluster that doesn't

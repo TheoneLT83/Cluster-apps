@@ -408,9 +408,9 @@ async function background(bg) {
         slowHeld[key] = { at: now, v };
         return v;
     };
-    // a range in miles while the fullscreen map's speed is in mph (setting fullSpeed), else in km
+    // a range and a speed in miles while the fullscreen map's speed is in mph (setting fullSpeed), else in km
     const miles = () => settings.get('fullSpeed') === 'mph';
-    const range = (km) => (G.isNum(km) && miles() ? km / 1.609344 : km);
+    const inUnit = (km) => (G.isNum(km) && miles() ? km / 1.609344 : km);
     const nowPlaying = new NowPlaying({ signals: bg.signals, log });
     const songNow = () => { const s = nowPlaying.current(); return s && s.shown && Date.now() - s.at < SONG_SHOW_MS ? s : null; };
     const warningNow = () => {
@@ -482,10 +482,10 @@ async function background(bg) {
                 return { kind: 'gauge', unit: 'rpm', text: has ? String(Math.round(real.rpm / 50) * 50) : '--',
                     frac: has ? Math.round(real.rpm / 50) * 50 / top : null, amberFrom: z.yellow / top, redFrom: z.red / top };
             }
-            if (k === 'speed') return val('KM/H', real.speed, String(Math.round(real.speed)));
+            if (k === 'speed') return val(miles() ? 'MPH' : 'KM/H', real.speed, String(Math.round(inUnit(real.speed))));
             if (k === 'tyres') return { kind: 'tyres', bar: slow('tyres', () => more.tyres()) || {}, low: more.lowTyre() };
             if (k === 'gearbox') return temp('gearbox', t('GEARBOX'), slow('gearbox', () => more.gearbox()));
-            if (k === 'fuel') { const r = range(slow('fuel', () => more.range())); return val(t('RANGE'), r, String(Math.round(r))); }
+            if (k === 'fuel') { const r = inUnit(slow('fuel', () => more.range())); return val(t('RANGE'), r, String(Math.round(r))); }
             if (k === 'clock') return { kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) };
             if (k === 'drive') return { kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) };
             if (k === 'boost') {
@@ -783,7 +783,7 @@ async function background(bg) {
                 slider(G.isNum(kw) ? (kw >= 0 ? 3 * Math.min(1, kw / out) : -Math.min(1, -kw / inn)) : null, -1, 3, G.isNum(kw) ? Math.round(Math.abs(kw)) : '', G.isNum(kw) && kw < 0,
                     !G.isNum(kw) ? null : kw < 0 ? PANEL.GREEN : kw >= PANEL.AMBER_KW ? PANEL.AMBER : PANEL.BLUE);
             } else if (c === 'ev') {
-                value(t('EV'), range(slow('ev', () => hv.range())), miles() ? ' mi' : ' km');
+                value(t('EV'), inUnit(slow('ev', () => hv.range())), miles() ? ' mi' : ' km');
             } else if (c === 'soc') {
                 value('SOC', slow('soc', () => hv.soc()), '%');
             } else if (c === 'boost') {
@@ -810,7 +810,7 @@ async function background(bg) {
             } else if (c === 'gearbox') {
                 value(t('GEARBOX'), slow('gearbox', () => more.gearbox()), '°', true);
             } else if (c === 'fuel') {
-                value(t('RANGE'), range(slow('fuel', () => more.range())), miles() ? ' mi' : ' km');
+                value(t('RANGE'), inUnit(slow('fuel', () => more.range())), miles() ? ' mi' : ' km');
             } else if (c === 'clock') {
                 out.push({ kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) });
             } else if (c === 'drive') {
@@ -820,7 +820,7 @@ async function background(bg) {
         return out;
     };
     // the car's own speed (a mileage blocker leaves it alone), with the setting realSpeed
-    const speedNow = () => { const d = car.data(); return settings.get('realSpeed') && d && !d.demo && G.isNum(d.speed) ? Math.round(d.speed) : null; };
+    const speedNow = () => { const d = car.data(); return settings.get('realSpeed') && d && !d.demo && G.isNum(d.speed) ? Math.round(inUnit(d.speed)) : null; };
     // Displays on HUD off: nothing of ours on the HUD, which the renderer then gives back to BMW's own layout
     const toHud = () => (settings.get('hudOn') === false || !hudOk() || given() || more.left() ? hud.update({ turn: {}, gear: null, map: mapNow(), showTurn: false, showGear: false,
         data: [], speed: null }) : hud.update({
@@ -1176,7 +1176,7 @@ mgu.run({
                 drawGear(cv, gearText(car.data()) || 'D', { k, x: x + g.x * k, y: y + g.y * k, alpha: gearNow() ? undefined : 0.35 });
             }
             if (ours && settings.get('realSpeed')) {
-                const sp = car.data() && !car.data().demo && G.isNum(car.data().speed) ? Math.round(car.data().speed) : null;
+                const sp = car.data() && !car.data().demo && G.isNum(car.data().speed) ? Math.round(car.data().speed / (settings.get('fullSpeed') === 'mph' ? 1.609344 : 1)) : null;
                 cv.text(sp === null ? '--' : String(sp), x + (SPEED_RECT.x + SPEED_RECT.w) * k, y + (SPEED_RECT.y + SPEED_RECT.h - 8) * k, 40 * k,
                     sp === null ? withAlpha('#f2f5f8', 0.35) : '#f2f5f8', { font: 'bold', align: 'right' });
             }

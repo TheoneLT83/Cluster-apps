@@ -2938,6 +2938,26 @@ static void hosting_from_layers()
         b.drop(card);
         r.pump(200);
     }
+    /* The theme's black round a badge, marked under_host, under its other
+     * layers over the rect: the map stays over it. */
+    {
+        const Rect R_SHADE{700, 160, 200, 40};
+        cr::LayerOptions sl = lo_at(R_SHADE, "content", -1);
+        sl.under_host = true;
+        const uint32_t shade = a.effect(sl, fx);
+        r.pump(300);
+        std::vector<std::pair<std::string, Rect>> with_shade = names;
+        with_shade.push_back({"shade", R_SHADE});
+        ok("layer hosts: the theme's layer marked under_host: under the map, the map under the theme's others",
+           stack_of(r.gpu.graph("panel"), with_shade) == "low mid shade map bg frame high");
+        sl.under_host = false;
+        a.set(shade, sl);
+        r.pump(300);
+        ok("layer hosts: the same layer unmarked: the map's anchor, the map under it",
+           stack_of(r.gpu.graph("panel"), with_shade) == "low mid map shade bg frame high");
+        a.drop(shade);
+        r.pump(200);
+    }
 
     /* A client drawing over the theme at its rect wins; the map is then
      * drawn over the theme's layers there too, never under them, though its

@@ -1726,8 +1726,9 @@ void Compositor::host_eligibility(LayerHost &lh) const
         return;
     }
     /* The client's layers drawn and seen over the rect, from its topmost
-     * exclusive layer up (nothing of it below that is drawn once it is):
-     * the lowest is the anchor, the topmost decides who wins. */
+     * exclusive layer up (nothing of it below that is drawn once it is),
+     * but those under_host: the lowest is the anchor, the topmost decides
+     * who wins. */
     const Arrangement &a = t.arr;
     size_t from = 0;
     for (size_t p = 0; p < a.order.size(); p++) {
@@ -1738,7 +1739,7 @@ void Compositor::host_eligibility(LayerHost &lh) const
     }
     for (size_t p = from; p < a.order.size(); p++) {
         const Entry &e = layers_.at(a.order[p]);
-        if (e.owner != lh.owner || !seen_over(a, p, lh.host.rect))
+        if (e.owner != lh.owner || e.layer->params.under_host || !seen_over(a, p, lh.host.rect))
             continue;
         if (!lh.eligible) {
             lh.eligible = true;

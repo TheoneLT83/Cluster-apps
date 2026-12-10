@@ -311,7 +311,7 @@ async function main() {
         ok(L.speed && L.speedshade && /mph/.test(L.speed.key), 'mph: the speed again, in mph');
         // Hide logo on the cluster: black round the badge's cover, top middle, clear of the speed, the page and the corners
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, hideLogo: true }));
-        ok(L.logo && made[L.logo.ref].target === 'panel', 'hidden logo: the black round its cover');
+        ok(L.logo && made[L.logo.ref].target === 'panel' && made[L.logo.ref].under_host === true, 'hidden logo: the black round its cover, under the map');
         ok([F.SPEED_RECT, F.WIDGET_RECT, F.CORNER_RECT, F.SOC_RECT].every((r) => !overlap(F.LOGO_RECT, r)) && F.LOGO_RECT.x + F.LOGO_RECT.w / 2 === F.W / 2,
             'the logo\'s black in the top middle, clear of the rest');
         const lc = new (require(path.join(STAGE, 'kit', 'canvas')).Canvas)(F.LOGO_RECT.w, F.LOGO_RECT.h);

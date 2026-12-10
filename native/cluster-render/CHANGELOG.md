@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.14
+
+- A layer field `under_host`: a client's layer it marks stays under the picture it hosts from its layers. Cluster functions' black round BMW's badge goes under the fullscreen map, so it no longer covers the map.
+
 ## 0.9.13
 
 - A producer's images marked `hosted` go with its hosted video, just over it: waze-on-cluster's turn card shows over Cluster functions' fullscreen map instead of under its layers.

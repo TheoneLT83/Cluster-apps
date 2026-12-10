@@ -57,6 +57,8 @@ struct LayerParams {
     bool guide_hold = true;   /* false: no guide hold for its target while it wants it (slots.h) */
     bool hide_badge = false;  /* true: the guide hold also with no turn box, so the car's badge is covered (slots.h) */
     bool yield = true;        /* false: its target gives way to no stock pop-up while it wants it (slots.h) */
+    /* true: its client's host from layers stacks the hosted picture over it, not by it (PROTOCOL.md "Hosting from layers") */
+    bool under_host = false;
     /* While it is shown, every other client's video at most this many
      * updates a second (Compositor::fps_cap); 0: no request. */
     uint32_t others_fps = 0;

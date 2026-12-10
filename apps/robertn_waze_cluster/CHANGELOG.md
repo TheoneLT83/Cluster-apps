@@ -2,10 +2,10 @@
 
 ## 0.9.159
 
-- The range on the HUD and the cluster's info bar, and the HUD's electric range, in miles while the
-  fullscreen map's speed is in mph.
+- While the fullscreen map's speed is in mph: the range on the HUD and the cluster's info bar, and the HUD's electric
+  range, in miles; the real speed on the HUD and on the cluster's info bar (MPH) in mph.
 - Fullscreen map, Hide logo on the cluster: the black round the badge reaches lower and wider, over the eDrive badge
-  under it.
+  under it, and lies under the map (cluster-render 0.9.14), so it shows only where the map's edge fades out.
 
 ## 0.9.158
 

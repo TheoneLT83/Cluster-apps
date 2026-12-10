@@ -12,7 +12,8 @@
  *   corner     the engine oil and coolant temperatures in the bottom left corner
  *   soc        a hybrid's battery charge in the bottom right corner
  *   logo       with Hide logo on the cluster, black round BMW's badge (top middle): the cover cluster-render holds over
- *              the badge is black, and this makes the map round it black too, so the cover shows as part of the edge
+ *              the badge is black, and this is black round it and the eDrive badge under it, under the map, so it shows
+ *              only where the map's edge fades out
  *   widget     in the engine speed's dial on the right, one of the pages chosen (WIDGETS), the BC button going to the
  *              next: Now Playing (the album art, the title, the artist; its timeline a layer of
  *              its own), Tyre pressure & alerts (the four tyres against their targets; while a tyre is low or the
@@ -60,7 +61,7 @@ const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 7, hi: 0.35 });
 const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
 /* The black round the badge's cover: LOGO_RECT, black inside LOGO_CORE (its px) and fading out over LOGO_FADE px
  * (the badge measured from the owner's photo of an M60i, 2026-12-02). */
-// black from the cluster's top (the sensor) down over the eDrive badge under it, a little over the map's top edge
+// black from the cluster's top (the sensor) down over the eDrive badge under it, into the map's faded top edge
 const LOGO_RECT = { x: 700, y: 0, w: 520, h: 136 }, LOGO_CORE = { x: 16, y: 0, w: 488, h: 120, r: 24 }, LOGO_FADE = 16;
 /* The smallest box holding every pixel that differs between RGBA images a and b (w x h), or null: the same. */
 function changedBox(a, b, w, h) {
@@ -1018,14 +1019,16 @@ class FullMap {
         this._draw();
     }
 
-    /* A layer of `name` at rect (z), its pixels from draw(cv) when key changed. */
-    _layer(name, rect, key, draw, z) {
+    /* A layer of `name` at rect (z), its pixels from draw(cv) when key changed; under: under the hosted map
+     * (cluster-render's under_host). */
+    _layer(name, rect, key, draw, z, under) {
         let l = this.layers[name];
         if (l && l.key === key) return l;
         if (!l) {
             if (!this._clearOf(name, rect)) return { key, now: null };
             const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: z === undefined ? 10 : z,
-                x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.iw || rect.w, ih: rect.ih || rect.h, fps: 25, sampling: 'nearest' });
+                x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.iw || rect.w, ih: rect.ih || rect.h, fps: 25, sampling: 'nearest',
+                under_host: !!under });
             l = this.layers[name] = { ref, key: null };
         }
         l.key = key;
@@ -1164,7 +1167,8 @@ class FullMap {
         const a = w.assist;
         if (a && (a.cruise || a.limiter || a.wheel)) this._layer('assist', ASSIST_RECT, JSON.stringify(a), (cv) => drawAssist(cv, a), 11);
         else this._drop('assist');
-        if (w.hideLogo) this._layer('logo', LOGO_RECT, '1', drawLogoCover, 8);
+        // under the map (cluster-render's under_host): black where the map fades out, never over it
+        if (w.hideLogo) this._layer('logo', LOGO_RECT, '1', drawLogoCover, 8, true);
         else this._drop('logo');
         const r = (v) => (isNum(v) ? Math.round(v) : null);
         if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));

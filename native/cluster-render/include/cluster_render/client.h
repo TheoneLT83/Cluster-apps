@@ -56,6 +56,7 @@ struct LayerOptions {
     bool contend = false;            /* retries a slot the stock HMI takes */
     bool guide_hold = true;          /* false: the stock HMI's guidance box shows while this layer wants the map */
     bool hide_badge = false;         /* true: the guide hold also with no guidance box, the car's badge covered */
+    bool under_host = false;         /* true: this client's host from layers draws the hosted picture over it */
     bool yield = true;               /* false: the target stays shown over the stock HMI's pop-ups while this layer wants it */
     /* While this layer is shown, every other client's video at most this
      * many updates a second (15 at least), so this app gets the upload

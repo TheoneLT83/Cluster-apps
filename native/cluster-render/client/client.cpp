@@ -522,6 +522,7 @@ std::vector<std::pair<std::string, std::string>> Client::fields(const char *op, 
         {"yield", flag(lo.yield)},       {"opacity", num(lo.opacity)}};
     if (lo.hide_badge)
         kv.push_back({"hide_badge", "1"});
+    kv.push_back({"under_host", flag(lo.under_host)});
     if (lo.feather > 0)
         kv.push_back({"feather", num(lo.feather)});
     if (lo.feather_bottom >= 0)
