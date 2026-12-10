@@ -4,6 +4,8 @@
 
 - The range on the HUD and the cluster's info bar, and the HUD's electric range, in miles while the
   fullscreen map's speed is in mph.
+- Fullscreen map, Hide logo on the cluster: the black round the badge reaches lower and wider, over the eDrive badge
+  under it.
 
 ## 0.9.158
 

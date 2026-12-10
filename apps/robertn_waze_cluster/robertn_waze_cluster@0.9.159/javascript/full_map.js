@@ -60,8 +60,8 @@ const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 7, hi: 0.35 });
 const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
 /* The black round the badge's cover: LOGO_RECT, black inside LOGO_CORE (its px) and fading out over LOGO_FADE px
  * (the badge measured from the owner's photo of an M60i, 2026-12-02). */
-// black from the cluster's top (the sensor) down to the map's top edge (MAP_HOST), never over the map
-const LOGO_RECT = { x: 740, y: 0, w: 440, h: 112 }, LOGO_CORE = { x: 16, y: 0, w: 408, h: 96, r: 20 }, LOGO_FADE = 16;
+// black from the cluster's top (the sensor) down over the eDrive badge under it, a little over the map's top edge
+const LOGO_RECT = { x: 700, y: 0, w: 520, h: 136 }, LOGO_CORE = { x: 16, y: 0, w: 488, h: 120, r: 24 }, LOGO_FADE = 16;
 /* The smallest box holding every pixel that differs between RGBA images a and b (w x h), or null: the same. */
 function changedBox(a, b, w, h) {
     const A = new Uint32Array(a.buffer, a.byteOffset, w * h), B = new Uint32Array(b.buffer, b.byteOffset, w * h);
