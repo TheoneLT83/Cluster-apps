@@ -271,7 +271,8 @@ function install(fonts, o) {
             if (log) log.info('car font: ' + name + ' ' + size + ' made in ' + (Date.now() - t0) + ' ms');
             if (file) {
                 try {
-                    fs.mkdirSync(cacheDir, { recursive: true });
+                    // the head unit's Node 8 has no recursive mkdir: an existing folder throws
+                    try { fs.mkdirSync(cacheDir); } catch (e) { if (e.code !== 'EEXIST') throw e; }
                     // the older font's sizes go
                     fs.readdirSync(cacheDir).filter((f) => f.startsWith(name + '-' + size + '-') && !f.endsWith(stamp + '.json')).forEach((f) => fs.unlinkSync(path.join(cacheDir, f)));
                     fs.writeFileSync(file, JSON.stringify(Object.assign({}, b, { alpha: zlib.deflateSync(b.alpha).toString('base64') })));

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.158
+
+- The car's BMW font: each size made is kept, so it is made once instead of at every start (the head unit's Node
+  stopped at the cache folder made before, "car font: cache EEXIST").
+
 ## 0.9.157
 
 - Fullscreen map, Trip & powertrain and Tyre pressure: a value that changes draws only its own reading (a tyre, a

@@ -55,6 +55,20 @@ carFont.install(fonts, { fontDir: dir, dataDir: tmp, log });
 FAMILIES.forEach((f) => fonts.get(f, 24, 'x').glyphs);
 ok(lines.filter((l) => / made in /.test(l)).length === made, 'from the cache the second time');
 
+// the head unit's Node 8: mkdirSync takes no recursive and throws EEXIST for a folder there; each size still kept
+{
+    const mk = fs.mkdirSync, tmp8 = fs.mkdtempSync(path.join(os.tmpdir(), 'car-font8-'));
+    fs.mkdirSync = (d) => mk(d);
+    try {
+        const n = lines.length;
+        carFont.install(fonts, { fontDir: dir, dataDir: tmp8, log });
+        ['label', 'bold'].forEach((f) => fonts.get(f, 24, 'x').glyphs);
+        const now = lines.slice(n);
+        ok(!now.some((l) => /^W car font: cache/.test(l)) && fs.readdirSync(path.join(tmp8, 'car-font')).length ===
+            now.filter((l) => / made in /.test(l)).length, 'Node 8: every size made kept in the cache: ' + now.join('; '));
+    } finally { fs.mkdirSync = mk; }
+}
+
 // the HUD's real speed with the wider font: a three-digit speed stays in its rect, clear of the speed-limit sign
 {
     const pkg = fs.readdirSync(path.join(__dirname, '..')).find((d) => d.startsWith('robertn_waze_cluster@'));
