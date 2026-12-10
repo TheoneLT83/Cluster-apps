@@ -73,6 +73,51 @@ function offline() {
         ok(inside(F.CCM_WINDOW, { x: 0, y: 0, w: F.W, h: F.H }) && !overlap(F.CCM_WINDOW, F.SPEED_RECT) && !overlap(F.CCM_WINDOW, F.WIDGET_RECT), 'check control: bottom middle, clear of the speed and the page');
     }
     eq(F.WIDGETS, ['media', 'tyres', 'trip', 'power'], 'the BC button\'s order');
+    {
+        // the trip and tyre pages: a value that changes draws its part again over the base, and the page is as drawn whole
+        const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
+        const m = new F.FullMap({ cr: { on() {} } });
+        const cvs = [new Canvas(F.WIDGET_RECT.w, F.WIDGET_RECT.h), new Canvas(F.WIDGET_RECT.w, F.WIDGET_RECT.h)];
+        let turn = 0, seed = 7;
+        const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+        const pick = (a) => a[Math.floor(rnd() * a.length)];
+        const maybe = (v) => (rnd() < 0.15 ? null : v);
+        const bar = { unit: { fmt: (v) => v.toFixed(1), name: 'bar' } };
+        const pages = [
+            () => ({ page: 'trip', widget: { trip: { kind: pick(['ice', 'phev']), hybrid: rnd() < 0.5, oil: maybe(20 + rnd() * 120), coolant: maybe(20 + rnd() * 110),
+                gearbox: maybe(20 + rnd() * 120), range: maybe(rnd() * 1200), evRange: maybe(rnd() * 90), fuel: { average: { value: rnd() * 30, unit: 'l/100km' } } } } }),
+            () => ({ page: 'trip', widget: { trip: { kind: 'bev', evRange: maybe(rnd() * 600), soc: maybe(rnd() * 100) } } }),
+            () => {
+                const k = ['FL', 'FR', 'RL', 'RR'], v = (lo, hi) => k.reduce((o, c) => { if (rnd() > 0.1) o[c] = lo + rnd() * (hi - lo); return o; }, {});
+                return { page: 'tyres', widget: { tyres: Object.assign({ bar: rnd() < 0.15 ? {} : v(1.6, 3.4), target: v(2.2, 2.9), temp: rnd() < 0.5 ? v(-10, 90) : {},
+                    low: k.filter(() => rnd() < 0.15) }, bar) } };
+            }
+        ];
+        let same = 0, parts = 0, page = pages[0];
+        for (let n = 0; n < 240; n++) {
+            if (n % 40 === 0) page = pages[(n / 40) % pages.length];
+            const w = page();
+            if (rnd() < 0.6 && m.wlast) {
+                // one value changes
+                const t = w.widget.trip || w.widget.tyres;
+                if (t) Object.keys(t).forEach((key) => { if (rnd() < 0.7 && key !== 'unit') delete t[key]; });
+            }
+            const cv = cvs[turn = 1 - turn].clear([0, 0, 0, 0]);
+            const before = m.wlast && m.wlast.key;
+            m._widget(cv, w);
+            if (before && before === m.wlast.key) parts++;
+            const whole = new Canvas(cv.w, cv.h).clear([0, 0, 0, 0]);
+            F.drawWidget(whole, w.page, w.widget, null);
+            if (Buffer.compare(Buffer.from(whole.d), Buffer.from(cv.d)) === 0) same++;
+        }
+        eq(same, 240, 'drawn in parts, every page as drawn whole');
+        ok(parts > 100, `most draws only the parts that changed (${parts})`);
+        [pages[0](), pages[1](), pages[2]()].forEach((w) => {
+            const rs = F.widgetParts(w.page, w.widget).parts.map((q) => q.rect);
+            ok(rs.every((r) => inside(r, { x: 0, y: 0, w: F.WIDGET_RECT.w, h: F.WIDGET_RECT.h })), w.page + ': the parts on the page');
+            ok(rs.every((a, i) => rs.every((b, j) => i === j || !overlap(a, b))), w.page + ': no part over another');
+        });
+    }
 
     // the fuel used now: counts a second times Live Data's litres a count; the 16-bit counter wraps
     const fu = new FuelUse({ signals: null, log: quiet, speed: () => 100 });

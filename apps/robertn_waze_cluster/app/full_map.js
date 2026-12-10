@@ -779,37 +779,49 @@ function drawTimeBar(cv, t, x = 0, y0 = 0) {
 
 /* The four tyres round a car seen from above, each its pressure and its target (or none), its temperature by its
  * corner's name; the alert's tyres amber. */
-function tyreBlock(cv, t, carY, frontY, rearY, hot) {
-    const mx = 198, lx = 42, rx = 354, cw = 58, ch = 148, cx = mx - cw / 2, unit = t.unit || { fmt: (v) => v.toFixed(1), name: 'bar' };
+/* The car under the four tyres (tyreCorner's), drawn once a layout. */
+function tyreCar(cv, carY) {
+    const cx = 198 - 29, cw = 58, ch = 148;
     cv.roundRect(cx, carY, cw, ch, 18, [16, 28, 46, 225]);
     cv.strokeRoundRect(cx, carY, cw, ch, 18, 2, [92, 142, 198, 205]);
     cv.roundRect(cx + 9, carY + 36, cw - 18, 72, 9, [9, 16, 28, 225]);
     cv.strokeRoundRect(cx + 9, carY + 36, cw - 18, 72, 9, 1.5, [76, 122, 174, 160]);
-    [['FL', cx - 13, carY + 14, lx, frontY, 'left'], ['FR', cx + cw + 2, carY + 14, rx, frontY, 'right'],
-        ['RL', cx - 13, carY + 102, lx, rearY, 'left'], ['RR', cx + cw + 2, carY + 102, rx, rearY, 'right']].forEach(([k, wx, wy, tx, ty, align]) => {
-        const p = (t.bar || {})[k], tg = (t.target || {})[k], low = (t.low || []).indexOf(k) >= 0;
-        const sev = low ? (hot ? 'red' : 'amber') : !isNum(p) ? 'none' : 'ok';
-        const wCol = sev === 'red' ? [239, 68, 68, 255] : sev === 'amber' ? [255, 179, 71, 255] : sev === 'ok' ? [56, 199, 255, 240] : [86, 104, 128, 185];
-        if (low) cv.roundRect(wx - 3, wy - 3, 17, 34, 5, sev === 'red' ? [239, 68, 68, 95] : [255, 179, 71, 95]);
-        cv.roundRect(wx, wy, 11, 28, 3, wCol);
-        const pCol = sev === 'red' ? COL.red : sev === 'amber' ? COL.amber : COL.white;
-        // the corner, then the tyre's temperature (when the car sends it)
-        const tc = (t.temp || {})[k], tag = isNum(tc) ? (align === 'left' ? k + '   ' + deg(tc) : deg(tc) + '   ' + k) : k;
-        outlined(cv, tag, tx, ty, 16, low ? pCol : COL.tag, { font: 'bold', align });
-        outlined(cv, isNum(p) ? unit.fmt(p) + ' ' + unit.name : '-- ' + unit.name, tx, ty + 31, 30, pCol, { font: 'num', align });
-        outlined(cv, isNum(tg) ? 'target ' + unit.fmt(tg) : '', tx, ty + 56, 20, COL.soft, { font: 'bold', align });
-    });
+}
+const TYRE_CORNERS = { FL: [-13, 14, 42, 'front', 'left'], FR: [60, 14, 354, 'front', 'right'], RL: [-13, 102, 42, 'rear', 'left'],
+    RR: [60, 102, 354, 'rear', 'right'] };
+/* One tyre: its wheel by the car, its corner and temperature, pressure and target beside it. */
+function tyreCorner(cv, t, k, carY, frontY, rearY, hot) {
+    const [dx, dy, tx, row, align] = TYRE_CORNERS[k], wx = 169 + dx, wy = carY + dy, ty = row === 'front' ? frontY : rearY;
+    const unit = t.unit || { fmt: (v) => v.toFixed(1), name: 'bar' };
+    const p = (t.bar || {})[k], tg = (t.target || {})[k], low = (t.low || []).indexOf(k) >= 0;
+    const sev = low ? (hot ? 'red' : 'amber') : !isNum(p) ? 'none' : 'ok';
+    const wCol = sev === 'red' ? [239, 68, 68, 255] : sev === 'amber' ? [255, 179, 71, 255] : sev === 'ok' ? [56, 199, 255, 240] : [86, 104, 128, 185];
+    if (low) cv.roundRect(wx - 3, wy - 3, 17, 34, 5, sev === 'red' ? [239, 68, 68, 95] : [255, 179, 71, 95]);
+    cv.roundRect(wx, wy, 11, 28, 3, wCol);
+    const pCol = sev === 'red' ? COL.red : sev === 'amber' ? COL.amber : COL.white;
+    // the corner, then the tyre's temperature (when the car sends it)
+    const tc = (t.temp || {})[k], tag = isNum(tc) ? (align === 'left' ? k + '   ' + deg(tc) : deg(tc) + '   ' + k) : k;
+    outlined(cv, tag, tx, ty, 16, low ? pCol : COL.tag, { font: 'bold', align });
+    outlined(cv, isNum(p) ? unit.fmt(p) + ' ' + unit.name : '-- ' + unit.name, tx, ty + 31, 30, pCol, { font: 'num', align });
+    outlined(cv, isNum(tg) ? 'target ' + unit.fmt(tg) : '', tx, ty + 56, 20, COL.soft, { font: 'bold', align });
+}
+/* Where a tyre's part is (its half of the page, its row), for drawing it again on its own (widgetParts). */
+function tyreRect(k, carY, frontY, rearY) {
+    const [, dy, , row, align] = TYRE_CORNERS[k], top = Math.min((row === 'front' ? frontY : rearY) - 20, carY + dy - 4);
+    return { x: align === 'left' ? 0 : 198, y: top, w: 198, h: row === 'front' ? 92 : 100 };
+}
+function tyreBlock(cv, t, carY, frontY, rearY, hot) {
+    tyreCar(cv, carY);
+    Object.keys(TYRE_CORNERS).forEach((k) => tyreCorner(cv, t, k, carY, frontY, rearY, hot));
 }
 /* Tyre pressure & alerts: the four tyres; with an alert (a low tyre, the gearbox hot) its banner, the detail and the
  * BC button to dismiss it. */
 function drawTyres(cv, t, alert) {
     const mx = 198;
     if (!alert) {
-        glowAt(cv, mx, 244, 156, [56, 178, 246], 24);
-        outlined(cv, 'TYRE PRESSURE', mx, 114, 18, COL.grey, { font: 'bold', align: 'center' });
-        rule(cv, 56, 128, 284);
-        tyreBlock(cv, t, 166, 168, 276, false);
-        if (!Object.keys(t.bar || {}).length) outlined(cv, 'Updates once rolling', mx, 396, 17, COL.grey, { font: 'label', align: 'center' });
+        const w = widgetParts('tyres', { tyres: t });
+        w.base(cv);
+        w.parts.forEach((q) => q.draw(cv));
         return;
     }
     const red = alert.severity === 'red', col = red ? COL.red : COL.amber;
@@ -830,32 +842,69 @@ function drawTyres(cv, t, alert) {
 /* Trip & powertrain: two narrow columns of readings, three rows down, under a header (Cluster+'s Trip & Powertrain; three
  * columns ran the average into the range, 2026-12-04). */
 function drawTrip(cv, p) {
-    const mx = 194, lx = 82, rx = 306, f = p.fuel || {};
-    outlined(cv, 'TRIP & POWERTRAIN', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
-    rule(cv, lx, 134, rx - lx);
-    const cell = (label, text, x, y, align, col, level) => {
-        outlined(cv, label, x, y, 15, COL.tag, { font: 'bold', align });
-        outlined(cv, text, x, y + 30, 28, col || COL.white, { font: 'num', align });
-        // a temperature's level: a thin bar under it, from 40 to 130 °C, in its colour
-        if (isNum(level)) {
-            const w = 84, bx = align === 'right' ? x - w : x, f = clamp((level - 40) / 90, 0.04, 1);
-            cv.roundRect(bx, y + 37, w, 4, 2, COL.track);
-            cv.roundRect(align === 'right' ? bx + w - w * f : bx, y + 37, w * f, 4, 2, !col || col === COL.white ? COL.soft : col);
-        }
-    };
-    // an electric car (vehicle_kind.js): no engine, gearbox oil or fuel; its range and charge
-    if (p.kind === 'bev') {
-        cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', lx, 164, 'left', COL.cyan);
-        cell('CHARGE', isNum(p.soc) ? Math.round(p.soc) + '%' : '--%', rx, 164, 'right');
-        return;
+    const w = widgetParts('trip', { trip: p });
+    w.base(cv);
+    w.parts.forEach((q) => q.draw(cv));
+}
+/* A reading of Trip & powertrain: its name, its value, a temperature's level in a thin bar under it (40 to 130 °C, in
+ * its colour). */
+function tripCell(cv, label, text, x, y, align, col, level) {
+    outlined(cv, label, x, y, 15, COL.tag, { font: 'bold', align });
+    outlined(cv, text, x, y + 30, 28, col || COL.white, { font: 'num', align });
+    if (isNum(level)) {
+        const w = 84, bx = align === 'right' ? x - w : x, f = clamp((level - 40) / 90, 0.04, 1);
+        cv.roundRect(bx, y + 37, w, 4, 2, COL.track);
+        cv.roundRect(align === 'right' ? bx + w - w * f : bx, y + 37, w * f, 4, 2, !col || col === COL.white ? COL.soft : col);
     }
-    // oil and coolant; the gearbox and the average; the range and a hybrid's electric range
-    cell('OIL', deg(p.oil), lx, 164, 'left', !isNum(p.oil) ? COL.white : p.oil < OIL_COLD ? COL.icy : p.oil >= OIL_HOT ? COL.amber : COL.white, p.oil);
-    cell('COOLANT', deg(p.coolant), rx, 164, 'right', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white, p.coolant);
-    cell('GEARBOX', deg(p.gearbox), lx, 226, 'left', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white, p.gearbox);
-    cell('AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', rx, 226, 'right');
-    cell('RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', lx, 288, 'left');
-    if (p.hybrid) cell('EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 288, 'right', COL.cyan);
+}
+
+/* The trip and tyre pages as a base drawn once a layout and parts, each with its key and its rect (apart from the
+ * others'), so that a value that changes draws its part again over the base and nothing else (FullMap._widget).
+ * Drawn whole, base then every part, they are the page. null for the other pages and an alert. */
+function widgetParts(page, data) {
+    const d = data || {};
+    if (page === 'trip') {
+        const p = d.trip || {}, f = p.fuel || {}, mx = 194, lx = 82, rx = 306;
+        const cell = (id, label, text, x, y, align, col, level) => ({ id, key: JSON.stringify([label, text, col || null, isNum(level) ? level : null]),
+            rect: { x: align === 'left' ? 0 : mx, y: y - 18, w: align === 'left' ? mx : WIDGET_RECT.w - mx, h: 61 },
+            draw: (cv) => tripCell(cv, label, text, x, y, align, col, level) });
+        const parts = p.kind === 'bev' ? [
+            // an electric car (vehicle_kind.js): no engine, gearbox oil or fuel; its range and charge
+            cell('evRange', 'EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', lx, 164, 'left', COL.cyan),
+            cell('soc', 'CHARGE', isNum(p.soc) ? Math.round(p.soc) + '%' : '--%', rx, 164, 'right')
+        ] : [
+            // oil and coolant; the gearbox and the average; the range and a hybrid's electric range
+            cell('oil', 'OIL', deg(p.oil), lx, 164, 'left', !isNum(p.oil) ? COL.white : p.oil < OIL_COLD ? COL.icy : p.oil >= OIL_HOT ? COL.amber : COL.white, p.oil),
+            cell('coolant', 'COOLANT', deg(p.coolant), rx, 164, 'right', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white, p.coolant),
+            cell('gearbox', 'GEARBOX', deg(p.gearbox), lx, 226, 'left', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white, p.gearbox),
+            cell('average', 'AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', rx, 226, 'right'),
+            cell('range', 'RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', lx, 288, 'left')
+        ].concat(p.hybrid ? [cell('evRange', 'EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 288, 'right', COL.cyan)] : []);
+        return { key: 'trip/' + p.kind + '/' + !!p.hybrid, parts, base: (cv) => {
+            outlined(cv, 'TRIP & POWERTRAIN', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
+            rule(cv, lx, 134, rx - lx);
+        } };
+    }
+    if (page === 'tyres') {
+        const t = d.tyres || {}, mx = 198, carY = 166, frontY = 168, rearY = 276, none = !Object.keys(t.bar || {}).length;
+        const parts = Object.keys(TYRE_CORNERS).map((k) => ({ id: k, rect: tyreRect(k, carY, frontY, rearY),
+            key: JSON.stringify([(t.bar || {})[k], (t.target || {})[k], (t.low || []).indexOf(k) >= 0, (t.temp || {})[k], t.unit ? t.unit.name : null]),
+            draw: (cv) => tyreCorner(cv, t, k, carY, frontY, rearY, false) }));
+        parts.push({ id: 'note', key: String(none), rect: { x: 0, y: 372, w: WIDGET_RECT.w, h: 36 },
+            draw: (cv) => { if (none) outlined(cv, 'Updates once rolling', mx, 396, 17, COL.grey, { font: 'label', align: 'center' }); } });
+        return { key: 'tyres', parts, base: (cv) => {
+            glowAt(cv, mx, 244, 156, [56, 178, 246], 24);
+            outlined(cv, 'TYRE PRESSURE', mx, 114, 18, COL.grey, { font: 'bold', align: 'center' });
+            rule(cv, 56, 128, 284);
+            tyreCar(cv, carY);
+        } };
+    }
+    return null;
+}
+/* Copies rect r of src into dst (the same size). */
+function copyRect(dst, src, r) {
+    const W = src.w, x0 = Math.max(0, r.x), x1 = Math.min(W, r.x + r.w), y0 = Math.max(0, r.y), y1 = Math.min(src.h, r.y + r.h);
+    for (let y = y0; y < y1; y++) dst.d.set(src.d.subarray((y * W + x0) * 4, (y * W + x1) * 4), (y * W + x0) * 4);
 }
 
 /* Power & torque: the two empty bands (their fill and the drive's most on the renderer: FullMap._band), a light rim
@@ -1054,6 +1103,31 @@ class FullMap {
         });
     }
 
+    /* The page into cv. The trip and tyre pages (widgetParts) with the layout of the last draw: that draw's pixels, and
+     * over the base again only the parts whose value changed; else the whole page, and its base kept for next time. */
+    _widget(cv, w) {
+        const wp = !w.alert && widgetParts(w.page, w.widget), last = this.wlast;
+        this.wlast = null;
+        if (!wp) { drawWidget(cv, w.page, w.widget, w.alert); return; }
+        const keys = wp.parts.map((q) => q.id + '=' + q.key);
+        if (last && last.key === wp.key && last.cv !== cv && last.cv.w === cv.w && last.cv.h === cv.h && last.ids === wp.parts.map((q) => q.id).join()) {
+            cv.d.set(last.cv.d);
+            wp.parts.forEach((q, i) => {
+                if (last.keys[i] === keys[i]) return;
+                copyRect(cv, last.base, q.rect);
+                q.draw(cv);
+            });
+            count('full.widgetparts', 1);
+            this.wlast = Object.assign(last, { cv, keys });
+            return;
+        }
+        const base = last && last.key === wp.key && last.base.w === cv.w && last.base.h === cv.h ? last.base : new Canvas(cv.w, cv.h).clear([0, 0, 0, 0]);
+        if (base !== (last && last.base)) wp.base(base);
+        cv.d.set(base.d);
+        wp.parts.forEach((q) => q.draw(cv));
+        this.wlast = { key: wp.key, ids: wp.parts.map((q) => q.id).join(), base, cv, keys };
+    }
+
     _dropSpeedText() { ['speednum', 'speedout', 'speedbase'].forEach((n) => this._drop(n)); }
 
     _drop(name) { if (this.layers[name]) { this.cr.drop(this.layers[name].ref); delete this.layers[name]; } }
@@ -1100,7 +1174,7 @@ class FullMap {
         const page = w.alert ? 'alert' : w.page === 'none' ? null : w.page;
         // the page, then its shade from what it drew (the power values and the song's timeline counted in)
         if (page) this._paced('widget', WIDGET_HZ, WIDGET_RECT, JSON.stringify([page, w.widgetKey, w.alert]), page,
-            (cv) => { drawWidget(cv, w.page, w.widget, w.alert); this.drawn = cv; });
+            (cv) => { this._widget(cv, w); this.drawn = cv; });
         else { this._drop('widget'); this.drawn = null; }
         if (page && this.drawn) {
             const extra = (page === 'power' && w.widget && w.widget.power ? [POWER_VALUES] : [])
@@ -1154,5 +1228,5 @@ class FullMap {
     }
 }
 
-module.exports = { shadeShape, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.157
+
+- Fullscreen map, Trip & powertrain and Tyre pressure: a value that changes draws only its own reading (a tyre, a
+  temperature, the range) again over the page's background, kept from the first draw: about a sixth of the time for
+  each change (an oil temperature's degree 3.8 ms before, 0.6 ms; a tyre's pressure 5.2 ms before, 0.9 ms).
+
 ## 0.9.156
 
 - Fullscreen map, Trip & powertrain and Tyre pressure: the shade under the page follows its layout with every value at
