@@ -499,7 +499,9 @@ var lx = require(path.join(CUR, 'logs_extra.js'));
     srv = serve('hang');
     try { r = run({ WOC_KOMBI_MS: '1000' }); } finally { srv.kill(); }
     assert(/did not answer in 3000 ms/.test(r.files['patchd-logs.json']) && r.ms < 3000 + 1000 + 8000, r.ms + ' ms');
-    assert(/^\(patchd did not answer in 1000 ms\)/.test(r.files['kombi-net.txt']), r.files['kombi-net.txt']);
+    /* as root (as on the car) kombi-net.txt is collected here, patchd not asked */
+    if (process.getuid() === 0) assert(/^-- /.test(r.files['kombi-net.txt']), r.files['kombi-net.txt']);
+    else assert(/^\(patchd did not answer in 1000 ms\)/.test(r.files['kombi-net.txt']), r.files['kombi-net.txt']);
     try { fs.unlinkSync(sock); } catch (e) { /* none */ }
     r = run();
     assert(/"error":"patchd: (ENOENT|ECONNREFUSED)"/.test(r.files['patchd-logs.json']), r.files['patchd-logs.json']);
@@ -602,24 +604,27 @@ var lx = require(path.join(CUR, 'logs_extra.js'));
         path.join(CUR, 'logs_extra.js'), held], { env: Object.assign({}, XENV, NET, { WOC_NETSTAT: held }), encoding: 'utf8', timeout: 10000 });
     assert.strictEqual(ab, 'null gone', 'abort while netstat runs: ' + ab);
     /* Save logs not run by root: patchd's answer into the folder, scrubbed;
-     * no patchd: said so */
-    var fake = path.join(dir, 'fake-patchd.sock'), served = path.join(dir, 'fake-patchd.js');
-    fs.writeFileSync(served, 'var net = require("net"); var s = net.createServer(function (c) { c.on("data", function (d) {' +
-        ' if (JSON.parse(String(d)).cmd === "kombi-net") { c.end(JSON.stringify({ ev: "kombi-net", text: "-- ping\\nVIN WBA5U91060FJ48225 seen\\n" }) + "\\n"); } }); });' +
-        ' s.listen(process.argv[2], function () { process.stdout.write("up\\n"); }); setTimeout(function () { s.close(); }, 20000).unref();');
-    var srv = cp.spawn(process.execPath, [served, fake], { stdio: ['ignore', 'pipe', 'inherit'] });
-    var waited = Date.now();
-    while (!fs.existsSync(fake) && Date.now() - waited < 5000) cp.execFileSync('sleep', ['0.05']);
-    var fd = path.join(dir, 'net-from-patchd');
-    fs.mkdirSync(fd);
-    cp.execFileSync(process.execPath, [path.join(CUR, 'logs_extra.js'), 'kombi-net', fd], { env: Object.assign({}, XENV, { WOC_PATCH_LOGS_SOCK: fake }) });
-    srv.kill();
-    var kf = fs.readFileSync(path.join(fd, 'kombi-net.txt'), 'utf8');
-    assert(/^-- ping\n/.test(kf) && kf.indexOf('WBA5U91060FJ48225') < 0 && /<VIN>/.test(kf), kf);
-    var fd2 = path.join(dir, 'net-no-patchd');
-    fs.mkdirSync(fd2);
-    cp.execFileSync(process.execPath, [path.join(CUR, 'logs_extra.js'), 'kombi-net', fd2], { env: Object.assign({}, XENV, { WOC_PATCH_LOGS_SOCK: path.join(dir, 'none.sock') }) });
-    assert(/^\(patchd: (ENOENT|ECONNREFUSED)\)/.test(fs.readFileSync(path.join(fd2, 'kombi-net.txt'), 'utf8')));
+     * no patchd: said so. Run by root, as on the car, the file is collected
+     * here, patchd not asked. */
+    if (process.getuid() !== 0) {
+        var fake = path.join(dir, 'fake-patchd.sock'), served = path.join(dir, 'fake-patchd.js');
+        fs.writeFileSync(served, 'var net = require("net"); var s = net.createServer(function (c) { c.on("data", function (d) {' +
+            ' if (JSON.parse(String(d)).cmd === "kombi-net") { c.end(JSON.stringify({ ev: "kombi-net", text: "-- ping\\nVIN WBA5U91060FJ48225 seen\\n" }) + "\\n"); } }); });' +
+            ' s.listen(process.argv[2], function () { process.stdout.write("up\\n"); }); setTimeout(function () { s.close(); }, 20000).unref();');
+        var srv = cp.spawn(process.execPath, [served, fake], { stdio: ['ignore', 'pipe', 'inherit'] });
+        var waited = Date.now();
+        while (!fs.existsSync(fake) && Date.now() - waited < 5000) cp.execFileSync('sleep', ['0.05']);
+        var fd = path.join(dir, 'net-from-patchd');
+        fs.mkdirSync(fd);
+        cp.execFileSync(process.execPath, [path.join(CUR, 'logs_extra.js'), 'kombi-net', fd], { env: Object.assign({}, XENV, { WOC_PATCH_LOGS_SOCK: fake }) });
+        srv.kill();
+        var kf = fs.readFileSync(path.join(fd, 'kombi-net.txt'), 'utf8');
+        assert(/^-- ping\n/.test(kf) && kf.indexOf('WBA5U91060FJ48225') < 0 && /<VIN>/.test(kf), kf);
+        var fd2 = path.join(dir, 'net-no-patchd');
+        fs.mkdirSync(fd2);
+        cp.execFileSync(process.execPath, [path.join(CUR, 'logs_extra.js'), 'kombi-net', fd2], { env: Object.assign({}, XENV, { WOC_PATCH_LOGS_SOCK: path.join(dir, 'none.sock') }) });
+        assert(/^\(patchd: (ENOENT|ECONNREFUSED)\)/.test(fs.readFileSync(path.join(fd2, 'kombi-net.txt'), 'utf8')));
+    }
     console.log('ok   kombi-net.txt: ping, IPsec associations and journal, IPsec counters, sockets to the cluster, vsomeipd\'s lines; ' +
         'fixed arguments, SPIs, keys and hex dumps left out, a hanging tool killed, a missing one said, a long journal read; ' +
         'not in the snapshot; from patchd at Save, scrubbed; no patchd said; a stopped collection kills its command');
