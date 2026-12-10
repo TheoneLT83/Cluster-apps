@@ -74,6 +74,13 @@ function offline() {
     }
     eq(F.WIDGETS, ['media', 'tyres', 'trip', 'power'], 'the BC button\'s order');
     {
+        // the ranges in miles with the speed in mph (miles), else in km
+        const key = (trip, id) => JSON.parse(F.widgetParts('trip', { trip }).parts.find((q) => q.id === id).key)[1];
+        eq([key({ range: 160.9344 }, 'range'), key({ range: 160.9344, miles: true }, 'range'), key({ miles: true }, 'range'),
+            key({ hybrid: true, evRange: 48.28, miles: true }, 'evRange'), key({ kind: 'bev', evRange: 48.28, miles: true }, 'evRange')],
+        ['161 km', '100 mi', '-- mi', '30 mi', '30 mi'], 'the trip page\'s ranges: km, or miles with mph');
+    }
+    {
         // the trip and tyre pages: a value that changes draws its part again over the base, and the page is as drawn whole
         const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
         const m = new F.FullMap({ cr: { on() {} } });

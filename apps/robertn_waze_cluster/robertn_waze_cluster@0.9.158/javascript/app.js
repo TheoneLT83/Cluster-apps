@@ -643,8 +643,9 @@ async function background(bg) {
         if (page === 'trip') {
             const f = full.fuel, now = f && f.now(), average = f && f.average(), r1 = (v) => (G.isNum(v) ? Math.round(v * 10) / 10 : null), r = (v) => (G.isNum(v) ? Math.round(v) : null);
             const trip = { fuel: { now, learned: !!(f && f.k), average }, oil: real.oil, coolant: real.coolant, gearbox: more.gearbox(), range: more.range(),
-                hybrid: hv.installed() && kind() !== 'ice', kind: kind(), evRange: hv.range(), soc: hv.soc() };
-            return { data: { trip }, key: [average, r(trip.oil), r(trip.coolant), r(trip.gearbox), r(trip.range), trip.hybrid, r(trip.evRange), trip.kind, r(trip.soc)] };
+                hybrid: hv.installed() && kind() !== 'ice', kind: kind(), evRange: hv.range(), soc: hv.soc(), miles: settings.get('fullSpeed') === 'mph' };
+            return { data: { trip }, key: [average, r(trip.oil), r(trip.coolant), r(trip.gearbox), r(trip.range), trip.hybrid, r(trip.evRange), trip.kind, r(trip.soc),
+                trip.miles] };
         }
         return { data: null, key: null };
     };

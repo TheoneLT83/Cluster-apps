@@ -2,6 +2,7 @@
 
 ## 0.9.158
 
+- Fullscreen map, Trip & powertrain: the range and the electric range in miles while the map's speed is in mph.
 - The car's BMW font: each size made is kept, so it is made once instead of at every start (the head unit's Node
   stopped at the cache folder made before, "car font: cache EEXIST").
 

@@ -865,12 +865,14 @@ function widgetParts(page, data) {
     const d = data || {};
     if (page === 'trip') {
         const p = d.trip || {}, f = p.fuel || {}, mx = 194, lx = 82, rx = 306;
+        // a range in miles with the speed in mph, else in km
+        const dist = (km) => (isNum(km) ? Math.round(p.miles ? km / 1.609344 : km) : '--') + (p.miles ? ' mi' : ' km');
         const cell = (id, label, text, x, y, align, col, level) => ({ id, key: JSON.stringify([label, text, col || null, isNum(level) ? level : null]),
             rect: { x: align === 'left' ? 0 : mx, y: y - 18, w: align === 'left' ? mx : WIDGET_RECT.w - mx, h: 61 },
             draw: (cv) => tripCell(cv, label, text, x, y, align, col, level) });
         const parts = p.kind === 'bev' ? [
             // an electric car (vehicle_kind.js): no engine, gearbox oil or fuel; its range and charge
-            cell('evRange', 'EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', lx, 164, 'left', COL.cyan),
+            cell('evRange', 'EV RANGE', dist(p.evRange), lx, 164, 'left', COL.cyan),
             cell('soc', 'CHARGE', isNum(p.soc) ? Math.round(p.soc) + '%' : '--%', rx, 164, 'right')
         ] : [
             // oil and coolant; the gearbox and the average; the range and a hybrid's electric range
@@ -878,8 +880,8 @@ function widgetParts(page, data) {
             cell('coolant', 'COOLANT', deg(p.coolant), rx, 164, 'right', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white, p.coolant),
             cell('gearbox', 'GEARBOX', deg(p.gearbox), lx, 226, 'left', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white, p.gearbox),
             cell('average', 'AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', rx, 226, 'right'),
-            cell('range', 'RANGE', isNum(p.range) ? Math.round(p.range) + ' km' : '-- km', lx, 288, 'left')
-        ].concat(p.hybrid ? [cell('evRange', 'EV RANGE', isNum(p.evRange) ? Math.round(p.evRange) + ' km' : '-- km', rx, 288, 'right', COL.cyan)] : []);
+            cell('range', 'RANGE', dist(p.range), lx, 288, 'left')
+        ].concat(p.hybrid ? [cell('evRange', 'EV RANGE', dist(p.evRange), rx, 288, 'right', COL.cyan)] : []);
         return { key: 'trip/' + p.kind + '/' + !!p.hybrid, parts, base: (cv) => {
             outlined(cv, 'TRIP & POWERTRAIN', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
             rule(cv, lx, 134, rx - lx);
