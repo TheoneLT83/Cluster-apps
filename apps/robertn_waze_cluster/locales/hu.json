@@ -161,6 +161,7 @@
     "Removed": "Eltávolítva",
     "Failed — press Patch to try again": "Sikertelen — próbálja újra a Javítás alkalmazása gombbal",
     "Allow map downloads for Road page": "Térképletöltés engedélyezése az Út oldalhoz",
-    "Wrong way": "Rossz irány"
+    "Wrong way": "Rossz irány",
+    "Instrument cluster > Central display area: Map view or Route preview": "Műszerfal > Központi kijelzőterület: Térképnézet vagy Útvonal előnézete"
   }
 }

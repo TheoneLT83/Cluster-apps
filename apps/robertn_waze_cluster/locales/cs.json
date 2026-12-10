@@ -161,6 +161,7 @@
     "Removed": "Odebráno",
     "Failed — press Patch to try again": "Selhalo — zkuste znovu „Použít opravu“",
     "Allow map downloads for Road page": "Povolit stahování mapy pro stránku Silnice",
-    "Wrong way": "Jízda v protisměru"
+    "Wrong way": "Jízda v protisměru",
+    "Instrument cluster > Central display area: Map view or Route preview": "Přístrojová deska > Střední část displeje: Režim mapy nebo Prohlídka trasy"
   }
 }

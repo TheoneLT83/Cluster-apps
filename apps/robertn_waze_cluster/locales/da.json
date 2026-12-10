@@ -161,6 +161,7 @@
     "Removed": "Fjernet",
     "Failed — press Patch to try again": "Mislykkedes — tryk på Anvend patch for at prøve igen",
     "Allow map downloads for Road page": "Tillad kortdownload til siden Vej",
-    "Wrong way": "Forkert kørselsretning"
+    "Wrong way": "Forkert kørselsretning",
+    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt visningsområde: Kortvisning eller Rute-preview"
   }
 }

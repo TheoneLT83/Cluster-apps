@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.155
+
+- Less processor time with the app's screen open: the car's fast signals (engine speed, speed, torque, gear) are read
+  for the screen only while its Display page shows, and the turn signals' blink draws the page again only while a
+  signal is on.
+- Maps, Turn card: while the cluster's Central display area setting keeps the card without manoeuvres, the row names
+  the setting to change (Instrument cluster > Central display area: Map view or Route preview), with Waze on cluster
+  0.16.3. From robertnisipeanu/idrive-apps' 0.7.1.
+
 ## 0.9.154
 
 - No black app screen after the speed limit cut-out or the map's edge changed with the fullscreen map on: the map's

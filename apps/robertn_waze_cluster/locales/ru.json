@@ -161,6 +161,7 @@
     "Removed": "Удалён",
     "Failed — press Patch to try again": "Ошибка — нажмите «Применить патч», чтобы повторить",
     "Allow map downloads for Road page": "Разрешить загрузку карт для страницы «Дорога»",
-    "Wrong way": "Встречное направление"
+    "Wrong way": "Встречное направление",
+    "Instrument cluster > Central display area: Map view or Route preview": "Панель приборов > Центр. обл. индикации: Вид карты или Просмотр маршрута"
   }
 }

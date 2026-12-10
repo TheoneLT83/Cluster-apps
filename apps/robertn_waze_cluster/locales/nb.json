@@ -161,6 +161,7 @@
     "Removed": "Fjernet",
     "Failed — press Patch to try again": "Mislyktes — trykk Bruk patch for å prøve igjen",
     "Allow map downloads for Road page": "Tillat kartnedlasting for Vei-siden",
-    "Wrong way": "Feil kjøreretning"
+    "Wrong way": "Feil kjøreretning",
+    "Instrument cluster > Central display area: Map view or Route preview": "Kombiinstrument > Midtre visningsområde: Kartvisning eller Forhåndsvisning av rute"
   }
 }

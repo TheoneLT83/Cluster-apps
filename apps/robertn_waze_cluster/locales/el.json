@@ -161,6 +161,7 @@
     "Removed": "Καταργήθηκε",
     "Failed — press Patch to try again": "Απέτυχε — πατήστε «Εφαρμογή διόρθωσης» για νέα προσπάθεια",
     "Allow map downloads for Road page": "Λήψη χάρτη για τη σελίδα Δρόμος",
-    "Wrong way": "Λάθος κατεύθυνση"
+    "Wrong way": "Λάθος κατεύθυνση",
+    "Instrument cluster > Central display area: Map view or Route preview": "Ταμπλό οργάνων > Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής"
   }
 }

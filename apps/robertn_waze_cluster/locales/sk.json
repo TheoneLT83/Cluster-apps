@@ -161,6 +161,7 @@
     "Removed": "Odstránené",
     "Failed — press Patch to try again": "Zlyhalo — skúste znova „Použiť opravu“",
     "Allow map downloads for Road page": "Povoliť sťahovanie mapy pre stránku Cesta",
-    "Wrong way": "Jazda v protismere"
+    "Wrong way": "Jazda v protismere",
+    "Instrument cluster > Central display area: Map view or Route preview": "Prístrojový panel > Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy"
   }
 }

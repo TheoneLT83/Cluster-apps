@@ -245,7 +245,7 @@ async function background(bg) {
     if (hud.cr) hud.cr.on('quarantine', onQuarantine('the HUD overlay and info bar'));
     // a car without a head-up display (setting hudInstalled No): nothing of ours on it, and none of its settings or pages
     const hudOk = () => settings.get('hudInstalled') !== 'no';
-    // the app's own screen shown: every signal read (carWanted), the Display page's previews and its "Not sent by this car"
+    // the app's Display page shown: every signal read (carWanted), its previews and its "Not sent by this car"
     let screenShown = false;
     // another app holding the HUD (Redline turned on, until the car is switched off; kit/hud_claim.js): ours gives way
     let givenTo = [];
@@ -1065,7 +1065,12 @@ mgu.run({
             changed();
         });
         // the turn signals' blink; the Display page's pictures move with it
-        setInterval(() => { blink = !blink; if (turns.state().test || pagesNow()[page] === 'Display') changed(); }, 400);
+        // (drawn again only while a signal is on: the pictures are steady otherwise)
+        setInterval(() => {
+            blink = !blink;
+            const st = turns.state();
+            if (st.test || ((st.left || st.right) && pagesNow()[page] === 'Display')) changed();
+        }, 400);
         setInterval(changed, 1000);
         changed();
 
@@ -1424,7 +1429,7 @@ mgu.run({
                     // the speed: the row goes Off, Km/h, Mph in turn
                     ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
                     ['fullTurnCard', t('Turn card'), settings.get('fullTurnCard') === true, flip('fullTurnCard'), !ctl.canHostCard(),
-                        ctl.renderStatus && !ctl.canHostCard() ? t('Update Waze on cluster') : null],
+                        ctl.renderStatus && !ctl.canHostCard() ? t('Update Waze on cluster') : ctl.turnCardHint() || null],
                     ['fullSigns', t('Speed limit cut-out'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : []) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
@@ -1575,7 +1580,7 @@ mgu.run({
             line(cv, th, t('Cluster functions') + ' ' + ctx.spec.version, 1068, 416, 300, th.dim);
         }
 
-        let logsOpen = false;
+        let logsOpen = false, shown = false;
         let roadAt = 0, roadMs = 0;   // the last Road frame's start; the time a Road frame takes, averaged
         async function render(force) {
             if (!force && drawn === version) return;
@@ -1583,6 +1588,8 @@ mgu.run({
             rowAt = {};
             const pages = pagesNow();
             if (page >= pages.length) page = 0;
+            // the car's signals read for the screen only while its Display page shows (they come tens of times a second)
+            b.screen(shown && pages[page] === 'Display');
             // the calibration marks only while its page is open; the Road page's services only while it is open
             if (pages[page] !== 'Turn View' && tv.calibrating) tv.calib(false);
             if ((pages[page] === 'Road') !== road.isOpen) { if (road.isOpen) road.close(); else road.open(); }
@@ -1625,7 +1632,7 @@ mgu.run({
         });
         const redraw = () => { changed(); setTimeout(changed, 600); };
         ui.onVisible((name, on) => {
-            if (name === 'MAIN') b.screen(!!on);
+            if (name === 'MAIN') { shown = !!on; b.screen(shown && pagesNow()[page] === 'Display'); }
             if (name === 'MAIN' && on) { profiles.refresh(); redraw(); }
             if (name === 'MAIN' && !on && logsOpen) { logsOpen = false; logs.close(); }
             if (name === 'MAIN' && !on) road.close();

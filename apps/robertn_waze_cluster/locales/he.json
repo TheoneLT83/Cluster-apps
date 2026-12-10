@@ -161,6 +161,7 @@
     "Removed": "הוסר",
     "Failed — press Patch to try again": "נכשל — הקש על החלת תיקון כדי לנסות שוב",
     "Allow map downloads for Road page": "אפשר הורדת מפות לדף הכביש",
-    "Wrong way": "כיוון נסיעה שגוי"
+    "Wrong way": "כיוון נסיעה שגוי",
+    "Instrument cluster > Central display area: Map view or Route preview": "לוח שעונים > אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה"
   }
 }

@@ -165,7 +165,8 @@ module.exports = [
    "Removed": "أُزيل",
    "Failed — press Patch to try again": "فشل — اضغط «تطبيق التصحيح» للمحاولة مجددًا",
    "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق",
-   "Wrong way": "اتجاه خاطئ"
+   "Wrong way": "اتجاه خاطئ",
+   "Instrument cluster > Central display area: Map view or Route preview": "شاشة العدادات والبيانات > مجال البيان المركزي: عرض الخريطة أو عرض مسبق للطريق"
   }
  },
  {
@@ -332,7 +333,8 @@ module.exports = [
    "Removed": "Odebráno",
    "Failed — press Patch to try again": "Selhalo — zkuste znovu „Použít opravu“",
    "Allow map downloads for Road page": "Povolit stahování mapy pro stránku Silnice",
-   "Wrong way": "Jízda v protisměru"
+   "Wrong way": "Jízda v protisměru",
+   "Instrument cluster > Central display area: Map view or Route preview": "Přístrojová deska > Střední část displeje: Režim mapy nebo Prohlídka trasy"
   }
  },
  {
@@ -499,7 +501,8 @@ module.exports = [
    "Removed": "Fjernet",
    "Failed — press Patch to try again": "Mislykkedes — tryk på Anvend patch for at prøve igen",
    "Allow map downloads for Road page": "Tillad kortdownload til siden Vej",
-   "Wrong way": "Forkert kørselsretning"
+   "Wrong way": "Forkert kørselsretning",
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt visningsområde: Kortvisning eller Rute-preview"
   }
  },
  {
@@ -666,7 +669,8 @@ module.exports = [
    "Removed": "Entfernt",
    "Failed — press Patch to try again": "Fehlgeschlagen — zum erneuten Versuch „Patchen“ drücken",
    "Allow map downloads for Road page": "Kartendownload für Straßenseite erlauben",
-   "Wrong way": "Falschfahrer"
+   "Wrong way": "Falschfahrer",
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentenkombination > Zentraler Anzeigebereich: Kartenansicht oder Routenvorschau"
   }
  },
  {
@@ -833,7 +837,8 @@ module.exports = [
    "Removed": "Καταργήθηκε",
    "Failed — press Patch to try again": "Απέτυχε — πατήστε «Εφαρμογή διόρθωσης» για νέα προσπάθεια",
    "Allow map downloads for Road page": "Λήψη χάρτη για τη σελίδα Δρόμος",
-   "Wrong way": "Λάθος κατεύθυνση"
+   "Wrong way": "Λάθος κατεύθυνση",
+   "Instrument cluster > Central display area: Map view or Route preview": "Ταμπλό οργάνων > Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής"
   }
  },
  {
@@ -1000,7 +1005,8 @@ module.exports = [
    "Removed": "Eliminado",
    "Failed — press Patch to try again": "Error — toca Aplicar parche para reintentar",
    "Allow map downloads for Road page": "Permitir descargar mapas para la página Carretera",
-   "Wrong way": "Sentido contrario"
+   "Wrong way": "Sentido contrario",
+   "Instrument cluster > Central display area: Map view or Route preview": "Cuadro de instrumentos > Zona de indicación central: Vista del mapa o Vista previa de ruta"
   }
  },
  {
@@ -1167,7 +1173,8 @@ module.exports = [
    "Removed": "Eliminado",
    "Failed — press Patch to try again": "Error — pulsa Aplicar parche para reintentar",
    "Allow map downloads for Road page": "Permitir descargar mapas para la página Carretera",
-   "Wrong way": "Sentido contrario"
+   "Wrong way": "Sentido contrario",
+   "Instrument cluster > Central display area: Map view or Route preview": "Cuadro de instrumentos > Zona de indicación central: Vista del mapa o Vista previa de ruta"
   }
  },
  {
@@ -1334,7 +1341,8 @@ module.exports = [
    "Removed": "Poistettu",
    "Failed — press Patch to try again": "Epäonnistui — yritä uudelleen valitsemalla Asenna korjaus",
    "Allow map downloads for Road page": "Salli karttojen lataus Tie-sivulle",
-   "Wrong way": "Väärä ajosuunta"
+   "Wrong way": "Väärä ajosuunta",
+   "Instrument cluster > Central display area: Map view or Route preview": "Mittaristo > Näytön keskiosa: Karttanäkymä tai Reitin esikatselu"
   }
  },
  {
@@ -1501,7 +1509,8 @@ module.exports = [
    "Removed": "Retiré",
    "Failed — press Patch to try again": "Échec — touchez Appliquer le correctif pour réessayer",
    "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route",
-   "Wrong way": "Sens interdit"
+   "Wrong way": "Sens interdit",
+   "Instrument cluster > Central display area: Map view or Route preview": "Combiné d'instruments > Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire"
   }
  },
  {
@@ -1668,7 +1677,8 @@ module.exports = [
    "Removed": "Retiré",
    "Failed — press Patch to try again": "Échec — appuyez sur Appliquer le correctif pour réessayer",
    "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route",
-   "Wrong way": "Sens interdit"
+   "Wrong way": "Sens interdit",
+   "Instrument cluster > Central display area: Map view or Route preview": "Combiné d'instruments > Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire"
   }
  },
  {
@@ -1835,7 +1845,8 @@ module.exports = [
    "Removed": "הוסר",
    "Failed — press Patch to try again": "נכשל — הקש על החלת תיקון כדי לנסות שוב",
    "Allow map downloads for Road page": "אפשר הורדת מפות לדף הכביש",
-   "Wrong way": "כיוון נסיעה שגוי"
+   "Wrong way": "כיוון נסיעה שגוי",
+   "Instrument cluster > Central display area: Map view or Route preview": "לוח שעונים > אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה"
   }
  },
  {
@@ -2002,7 +2013,8 @@ module.exports = [
    "Removed": "Eltávolítva",
    "Failed — press Patch to try again": "Sikertelen — próbálja újra a Javítás alkalmazása gombbal",
    "Allow map downloads for Road page": "Térképletöltés engedélyezése az Út oldalhoz",
-   "Wrong way": "Rossz irány"
+   "Wrong way": "Rossz irány",
+   "Instrument cluster > Central display area: Map view or Route preview": "Műszerfal > Központi kijelzőterület: Térképnézet vagy Útvonal előnézete"
   }
  },
  {
@@ -2169,7 +2181,8 @@ module.exports = [
    "Removed": "Dihapus",
    "Failed — press Patch to try again": "Gagal — tekan Terapkan patch untuk mencoba lagi",
    "Allow map downloads for Road page": "Izinkan unduhan peta untuk halaman Jalan",
-   "Wrong way": "Arah salah"
+   "Wrong way": "Arah salah",
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrument cluster > Area tampilan sentral: Tampilan peta atau Prediksi rute"
   }
  },
  {
@@ -2336,7 +2349,8 @@ module.exports = [
    "Removed": "Rimossa",
    "Failed — press Patch to try again": "Non riuscito — premi Applica patch per riprovare",
    "Allow map downloads for Road page": "Consenti download mappe per la pagina Strada",
-   "Wrong way": "Contromano"
+   "Wrong way": "Contromano",
+   "Instrument cluster > Central display area: Map view or Route preview": "Quadro strumenti > Area di visualizzazione centrale: Visualizzazione mappa o Anteprima percorso"
   }
  },
  {
@@ -2503,7 +2517,8 @@ module.exports = [
    "Removed": "解除",
    "Failed — press Patch to try again": "失敗 — 「パッチを適用」で再試行",
    "Allow map downloads for Road page": "道路ページの地図ダウンロードを許可",
-   "Wrong way": "逆走"
+   "Wrong way": "逆走",
+   "Instrument cluster > Central display area: Map view or Route preview": "メーターパネル > 中央表示領域：地図表示 または ルート情報"
   }
  },
  {
@@ -2670,7 +2685,8 @@ module.exports = [
    "Removed": "제거됨",
    "Failed — press Patch to try again": "실패 — 다시 하려면 패치 적용을 누르세요",
    "Allow map downloads for Road page": "도로 페이지 지도 다운로드 사용",
-   "Wrong way": "역주행"
+   "Wrong way": "역주행",
+   "Instrument cluster > Central display area: Map view or Route preview": "계기판 > 중심 표시 영역: 지도 모드 또는 경로 미리보기"
   }
  },
  {
@@ -2837,7 +2853,8 @@ module.exports = [
    "Removed": "Fjernet",
    "Failed — press Patch to try again": "Mislyktes — trykk Bruk patch for å prøve igjen",
    "Allow map downloads for Road page": "Tillat kartnedlasting for Vei-siden",
-   "Wrong way": "Feil kjøreretning"
+   "Wrong way": "Feil kjøreretning",
+   "Instrument cluster > Central display area: Map view or Route preview": "Kombiinstrument > Midtre visningsområde: Kartvisning eller Forhåndsvisning av rute"
   }
  },
  {
@@ -3006,7 +3023,8 @@ module.exports = [
    "Removed": "Verwijderd",
    "Failed — press Patch to try again": "Mislukt — druk op Patchen om het opnieuw te proberen",
    "Allow map downloads for Road page": "Kaartdownloads voor de pagina Weg toestaan",
-   "Wrong way": "Spookrijder"
+   "Wrong way": "Spookrijder",
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentencombinatie > Centraal weergavegedeelte: Kaartaanzicht of Routevoorbeeld"
   }
  },
  {
@@ -3173,7 +3191,8 @@ module.exports = [
    "Removed": "Usunięta",
    "Failed — press Patch to try again": "Niepowodzenie — naciśnij Zastosuj poprawkę, aby ponowić",
    "Allow map downloads for Road page": "Zezwól na pobieranie mapy dla strony Droga",
-   "Wrong way": "Jazda pod prąd"
+   "Wrong way": "Jazda pod prąd",
+   "Instrument cluster > Central display area: Map view or Route preview": "Zestaw wskaźników > Centralny obszar wyświetlania: Widok mapy lub Przegląd trasy"
   }
  },
  {
@@ -3340,7 +3359,8 @@ module.exports = [
    "Removed": "Removido",
    "Failed — press Patch to try again": "Falhou — toque em Aplicar patch para tentar de novo",
    "Allow map downloads for Road page": "Permitir download de mapas para a página Estrada",
-   "Wrong way": "Contramão"
+   "Wrong way": "Contramão",
+   "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de exibição central: Visão do mapa ou Pré-visual. rota"
   }
  },
  {
@@ -3507,7 +3527,8 @@ module.exports = [
    "Removed": "Removida",
    "Failed — press Patch to try again": "Falhou — prima Aplicar correção para tentar novamente",
    "Allow map downloads for Road page": "Permitir transferir mapas para a página Estrada",
-   "Wrong way": "Contramão"
+   "Wrong way": "Contramão",
+   "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de visualização central: Visualização do mapa ou Perfil da rota"
   }
  },
  {
@@ -3674,7 +3695,8 @@ module.exports = [
    "Removed": "Eliminat",
    "Failed — press Patch to try again": "Eșuat — apăsați Aplicare patch pentru a reîncerca",
    "Allow map downloads for Road page": "Permite descărcarea hărților pentru pagina Drum",
-   "Wrong way": "Sens greșit"
+   "Wrong way": "Sens greșit",
+   "Instrument cluster > Central display area: Map view or Route preview": "Panou de bord > Zonă de afișare centrală: Orientare hartă sau Previzualizare rută"
   }
  },
  {
@@ -3841,7 +3863,8 @@ module.exports = [
    "Removed": "Удалён",
    "Failed — press Patch to try again": "Ошибка — нажмите «Применить патч», чтобы повторить",
    "Allow map downloads for Road page": "Разрешить загрузку карт для страницы «Дорога»",
-   "Wrong way": "Встречное направление"
+   "Wrong way": "Встречное направление",
+   "Instrument cluster > Central display area: Map view or Route preview": "Панель приборов > Центр. обл. индикации: Вид карты или Просмотр маршрута"
   }
  },
  {
@@ -4008,7 +4031,8 @@ module.exports = [
    "Removed": "Odstránené",
    "Failed — press Patch to try again": "Zlyhalo — skúste znova „Použiť opravu“",
    "Allow map downloads for Road page": "Povoliť sťahovanie mapy pre stránku Cesta",
-   "Wrong way": "Jazda v protismere"
+   "Wrong way": "Jazda v protismere",
+   "Instrument cluster > Central display area: Map view or Route preview": "Prístrojový panel > Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy"
   }
  },
  {
@@ -4175,7 +4199,8 @@ module.exports = [
    "Removed": "Odstranjen",
    "Failed — press Patch to try again": "Ni uspelo — za ponovni poskus pritisnite Uveljavi popravek",
    "Allow map downloads for Road page": "Dovoli prenos zemljevidov za stran Cesta",
-   "Wrong way": "Napačna smer"
+   "Wrong way": "Napačna smer",
+   "Instrument cluster > Central display area: Map view or Route preview": "Kombinirani zaslon > Osrednje prikazno območje: Pogled zemljevida ali Predogled poti"
   }
  },
  {
@@ -4342,7 +4367,8 @@ module.exports = [
    "Removed": "Borttagen",
    "Failed — press Patch to try again": "Misslyckades — tryck på Patcha för att försöka igen",
    "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg",
-   "Wrong way": "Fel körriktning"
+   "Wrong way": "Fel körriktning",
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv."
   }
  },
  {
@@ -4509,7 +4535,8 @@ module.exports = [
    "Removed": "ลบแล้ว",
    "Failed — press Patch to try again": "ไม่สำเร็จ — กด ใช้แพตช์ เพื่อลองอีกครั้ง",
    "Allow map downloads for Road page": "อนุญาตให้ดาวน์โหลดแผนที่สำหรับหน้าถนน",
-   "Wrong way": "ขับย้อนศร"
+   "Wrong way": "ขับย้อนศร",
+   "Instrument cluster > Central display area: Map view or Route preview": "แผงหน้าปัด > ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง"
   }
  },
  {
@@ -4676,7 +4703,8 @@ module.exports = [
    "Removed": "Kaldırıldı",
    "Failed — press Patch to try again": "Başarısız — yeniden denemek için Yamala’ya basın",
    "Allow map downloads for Road page": "Yol sayfası için harita indirmeye izin ver",
-   "Wrong way": "Ters yön"
+   "Wrong way": "Ters yön",
+   "Instrument cluster > Central display area: Map view or Route preview": "Gösterge paneli > Merkezi gösterge alanı: Harita görünümü veya Rota önizleme"
   }
  },
  {
@@ -4843,7 +4871,8 @@ module.exports = [
    "Removed": "Видалено",
    "Failed — press Patch to try again": "Помилка — натисніть «Застосувати патч», щоб повторити",
    "Allow map downloads for Road page": "Дозволити завантаження мап для сторінки «Дорога»",
-   "Wrong way": "Зустрічний напрямок"
+   "Wrong way": "Зустрічний напрямок",
+   "Instrument cluster > Central display area: Map view or Route preview": "Панель приладів > Центральна зона індикації: Вигляд мапи або Передпоказ маршр."
   }
  },
  {
@@ -5010,7 +5039,8 @@ module.exports = [
    "Removed": "Đã gỡ",
    "Failed — press Patch to try again": "Thất bại — nhấn Áp dụng bản vá để thử lại",
    "Allow map downloads for Road page": "Cho phép tải bản đồ cho trang Đường",
-   "Wrong way": "Đi ngược chiều"
+   "Wrong way": "Đi ngược chiều",
+   "Instrument cluster > Central display area: Map view or Route preview": "Cụm đồng hồ hiển thị > Miền hiển thị trung tâm: Kiểu bản đồ hoặc Kiểu dẫn đường"
   }
  },
  {
@@ -5179,7 +5209,8 @@ module.exports = [
    "Removed": "已移除",
    "Failed — press Patch to try again": "失败 — 按“应用补丁”重试",
    "Allow map downloads for Road page": "允许为道路页面下载地图",
-   "Wrong way": "逆行"
+   "Wrong way": "逆行",
+   "Instrument cluster > Central display area: Map view or Route preview": "组合仪表 > 中央显示区域：地图模式或路线预览"
   }
  },
  {
@@ -5348,7 +5379,8 @@ module.exports = [
    "Removed": "已移除",
    "Failed — press Patch to try again": "失敗 — 按「套用修補」重試",
    "Allow map downloads for Road page": "允許為道路頁面下載地圖",
-   "Wrong way": "逆向行駛"
+   "Wrong way": "逆向行駛",
+   "Instrument cluster > Central display area: Map view or Route preview": "儀表板 > 中央顯示區域：地圖模式或路徑預覽"
   }
  }
 ];

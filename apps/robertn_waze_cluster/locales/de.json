@@ -161,6 +161,7 @@
     "Removed": "Entfernt",
     "Failed — press Patch to try again": "Fehlgeschlagen — zum erneuten Versuch „Patchen“ drücken",
     "Allow map downloads for Road page": "Kartendownload für Straßenseite erlauben",
-    "Wrong way": "Falschfahrer"
+    "Wrong way": "Falschfahrer",
+    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentenkombination > Zentraler Anzeigebereich: Kartenansicht oder Routenvorschau"
   }
 }

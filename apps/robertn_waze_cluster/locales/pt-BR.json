@@ -161,6 +161,7 @@
     "Removed": "Removido",
     "Failed — press Patch to try again": "Falhou — toque em Aplicar patch para tentar de novo",
     "Allow map downloads for Road page": "Permitir download de mapas para a página Estrada",
-    "Wrong way": "Contramão"
+    "Wrong way": "Contramão",
+    "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de exibição central: Visão do mapa ou Pré-visual. rota"
   }
 }

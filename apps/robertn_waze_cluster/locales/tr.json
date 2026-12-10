@@ -161,6 +161,7 @@
     "Removed": "Kaldırıldı",
     "Failed — press Patch to try again": "Başarısız — yeniden denemek için Yamala’ya basın",
     "Allow map downloads for Road page": "Yol sayfası için harita indirmeye izin ver",
-    "Wrong way": "Ters yön"
+    "Wrong way": "Ters yön",
+    "Instrument cluster > Central display area: Map view or Route preview": "Gösterge paneli > Merkezi gösterge alanı: Harita görünümü veya Rota önizleme"
   }
 }

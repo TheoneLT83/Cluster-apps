@@ -161,6 +161,7 @@
     "Removed": "Retiré",
     "Failed — press Patch to try again": "Échec — touchez Appliquer le correctif pour réessayer",
     "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route",
-    "Wrong way": "Sens interdit"
+    "Wrong way": "Sens interdit",
+    "Instrument cluster > Central display area: Map view or Route preview": "Combiné d'instruments > Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire"
   }
 }

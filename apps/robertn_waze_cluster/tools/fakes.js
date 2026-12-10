@@ -139,6 +139,7 @@ class FakeRender extends LineServer {
         this.hudKeep = 0;
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
         this.cardHosted = 0;     /* the card over a host's map; null: a tool without it */
+        this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
         this._showTimer = null;
     }
 
@@ -169,6 +170,7 @@ class FakeRender extends LineServer {
         /* turnCard null: a tool without the turn card */
         if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
         if (this.cardHosted !== null && this.cardHosted !== undefined) s.turn_card_hosted = this.cardHosted;
+        if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
             s.guide_disabled = this.guideDisabled;

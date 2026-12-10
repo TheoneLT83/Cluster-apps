@@ -161,6 +161,7 @@
     "Removed": "Видалено",
     "Failed — press Patch to try again": "Помилка — натисніть «Застосувати патч», щоб повторити",
     "Allow map downloads for Road page": "Дозволити завантаження мап для сторінки «Дорога»",
-    "Wrong way": "Зустрічний напрямок"
+    "Wrong way": "Зустрічний напрямок",
+    "Instrument cluster > Central display area: Map view or Route preview": "Панель приладів > Центральна зона індикації: Вигляд мапи або Передпоказ маршр."
   }
 }

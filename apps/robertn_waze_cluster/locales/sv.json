@@ -161,6 +161,7 @@
     "Removed": "Borttagen",
     "Failed — press Patch to try again": "Misslyckades — tryck på Patcha för att försöka igen",
     "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg",
-    "Wrong way": "Fel körriktning"
+    "Wrong way": "Fel körriktning",
+    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv."
   }
 }

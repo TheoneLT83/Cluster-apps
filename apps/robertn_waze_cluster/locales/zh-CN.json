@@ -163,6 +163,7 @@
     "Removed": "已移除",
     "Failed — press Patch to try again": "失败 — 按“应用补丁”重试",
     "Allow map downloads for Road page": "允许为道路页面下载地图",
-    "Wrong way": "逆行"
+    "Wrong way": "逆行",
+    "Instrument cluster > Central display area: Map view or Route preview": "组合仪表 > 中央显示区域：地图模式或路线预览"
   }
 }

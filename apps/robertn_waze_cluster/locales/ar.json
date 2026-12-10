@@ -161,6 +161,7 @@
     "Removed": "أُزيل",
     "Failed — press Patch to try again": "فشل — اضغط «تطبيق التصحيح» للمحاولة مجددًا",
     "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق",
-    "Wrong way": "اتجاه خاطئ"
+    "Wrong way": "اتجاه خاطئ",
+    "Instrument cluster > Central display area: Map view or Route preview": "شاشة العدادات والبيانات > مجال البيان المركزي: عرض الخريطة أو عرض مسبق للطريق"
   }
 }

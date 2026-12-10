@@ -161,6 +161,7 @@
     "Removed": "Odstranjen",
     "Failed — press Patch to try again": "Ni uspelo — za ponovni poskus pritisnite Uveljavi popravek",
     "Allow map downloads for Road page": "Dovoli prenos zemljevidov za stran Cesta",
-    "Wrong way": "Napačna smer"
+    "Wrong way": "Napačna smer",
+    "Instrument cluster > Central display area: Map view or Route preview": "Kombinirani zaslon > Osrednje prikazno območje: Pogled zemljevida ali Predogled poti"
   }
 }
