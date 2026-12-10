@@ -1012,7 +1012,9 @@ target's name, so the service knows it.
   it won over draws over both its own rect and this one: under the host's
   frame and readouts, over what is below
   (another client's lower layers, a scene file with `layers` 1). Their own
-  `class` and `z` do not count while they are hosted. Every other layer,
+  `class` and `z` do not count while they are hosted. The producer's
+  images marked the same way (waze-on-cluster's turn card) go with them,
+  just over its videos. Every other layer,
   another client's video inside the rect included, keeps its place. A layer
   meant to be seen through the rect is cut out or transparent there. A
   producer that does not mark its layer (a waze-on-cluster that doesn't

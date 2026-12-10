@@ -37,8 +37,9 @@ struct StackItem {
     Klass klass = Klass::Content;
     int z = 0;
     uint64_t seq = 0;   /* creation order */
-    /* With the klass, z and seq of another layer: 1 drawn just under it,
-     * -1 just over it (a hosted video by its host's anchor: compositor.h) */
+    /* With the klass, z and seq of another layer: > 0 drawn under it, < 0
+     * over it, the larger the lower (a hosted video, 2 or -1, and the images
+     * over it, 1 or -2, by its host's anchor: compositor.h) */
     int under = 0;
     bool visible = true, ready = false, exclusive = false, prewarm = false, contend = false, guide_hold = true, hide_badge = false;
     bool yield = true, preload = false;

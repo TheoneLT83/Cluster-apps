@@ -4,6 +4,8 @@
 
 ## 0.16.4
 
+- Needs cluster-render 0.9.13, which draws the turn card over Cluster functions' fullscreen map, where it was hidden under the map's layers.
+
 From robertnisipeanu/idrive-apps' 0.16.0 and 0.16.1:
 - The turn card shows the phone's own next manoeuvre, from CarPlay's and Android Auto's guidance as carplay and aapd
   receive it, whatever the cluster's central display area is set to (Off and Assisted Driving View included). The

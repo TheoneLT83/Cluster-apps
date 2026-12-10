@@ -2918,6 +2918,26 @@ static void hosting_from_layers()
     b.set(video, hl);
     r.pump(200);
     ok("layer hosts: marked again: under the theme again", stack_of(r.gpu.graph("panel"), names) == "low mid map bg frame high");
+    /* The producer's turn card, an image marked hosted too (content z 1):
+     * with the map, just over it, under the theme's layers. */
+    {
+        const Rect R_CARD{720, 180, 40, 20};
+        cr::LayerOptions cl = lo_at(R_CARD, "content", 1);
+        cl.hosted = "map";
+        cr::ImageOptions cio;
+        cio.w = 40;
+        cio.h = 20;
+        const uint32_t card = b.image(cl, cio);
+        std::vector<uint8_t> cpx(40 * 20 * 4, 255);
+        b.pixels(card, {}, cpx.data(), cpx.size());
+        r.pump(300);
+        std::vector<std::pair<std::string, Rect>> with_card = names;
+        with_card.push_back({"card", R_CARD});
+        ok("layer hosts: the producer's turn card marked hosted: over the map, under the theme's layers",
+           stack_of(r.gpu.graph("panel"), with_card) == "low mid map card bg frame high");
+        b.drop(card);
+        r.pump(200);
+    }
 
     /* A client drawing over the theme at its rect wins; the map is then
      * drawn over the theme's layers there too, never under them, though its

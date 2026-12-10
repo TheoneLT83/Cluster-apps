@@ -1849,13 +1849,17 @@ void Compositor::host_restack(int target, const LayerHost &lh)
     bool moved = false;
     for (StackItem &it : items) {
         const Entry &e = layers_.at(it.id);
-        if (e.owner == lh.owner || e.layer->layer_kind() != LayerKind::Video ||
+        const LayerKind kind = e.layer->layer_kind();
+        if (e.owner == lh.owner || (kind != LayerKind::Video && kind != LayerKind::Image) ||
             e.layer->params.hosted != slots_->targets()[target].name)
             continue;
+        /* the producer's images marked hosted (waze-on-cluster's turn card)
+         * go with its video, just over it */
+        const bool video = kind == LayerKind::Video;
         it.klass = key.klass;
         it.z = key.z;
         it.seq = key.seq;
-        it.under = over ? -1 : 1;
+        it.under = over ? (video ? -1 : -2) : (video ? 2 : 1);
         moved = true;
     }
     if (moved)

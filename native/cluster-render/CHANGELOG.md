@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.13
+
+- A producer's images marked `hosted` go with its hosted video, just over it: waze-on-cluster's turn card shows over Cluster functions' fullscreen map instead of under its layers.
+
 ## 0.9.12
 
 - As it starts, the service copies the head unit's own BMW font to `/var/opt/cluster-render/fonts/` for apps to draw in (README.md "The car's font"); it stays on the car.
