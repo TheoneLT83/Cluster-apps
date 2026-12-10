@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.160
+
+- Fullscreen map: during a phone call the cluster goes back to BMW's own screen with its call card, and the fullscreen
+  map comes back when the call ends.
+- Fullscreen map: every shade (under the page on the right and under the speed) at most 60% black, so the map shows
+  through.
+- Side view on a car whose camera unit gives no side camera (a rear camera alone) turns off at the first refusal, its
+  row saying "No side camera given": each ask brought BMW's camera pop-up over the cluster, our layers gone for a moment.
+
 ## 0.9.159
 
 - While the fullscreen map's speed is in mph: the range on the HUD and the cluster's info bar, and the HUD's electric

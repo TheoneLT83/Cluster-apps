@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.9.159",
+ "version": "0.9.160",
  "screens": [
   {
    "name": "MAIN",
@@ -251,6 +251,13 @@
   {
    "key": "sideView",
    "label": "Side view",
+   "type": "bool",
+   "default": false,
+   "hidden": true
+  },
+  {
+   "key": "sideViewNone",
+   "label": "Side view: no side camera given",
    "type": "bool",
    "default": false,
    "hidden": true

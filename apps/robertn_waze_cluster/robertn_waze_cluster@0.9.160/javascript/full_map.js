@@ -44,7 +44,9 @@ const LINE = { y: 9, h: 5, gap: 236, end: 322 };
  * Worked out on a grid of CELL px from the page's own pixels each time they change. */
 // down to the gear's window (GEAR_WIN), not into it
 const WIDGET_SHADE_RECT = { x: 1064, y: 8, w: 796, h: 648 };
-const WIDGET_GLOW = { cell: 8, grow: 3, radius: 10, lo: 0.015, hi: 0.3, peak: 180, alpha: 40 };
+// every shade at its darkest: 60% black
+const SHADE_PEAK = 153;
+const WIDGET_GLOW = { cell: 8, grow: 3, radius: 10, lo: 0.015, hi: 0.3, peak: SHADE_PEAK, alpha: 40 };
 /* The shade under the speed, the widgets' way (outlineShade): round the number and its unit (SPEED_DARK, the panel's
  * px for three digits, a digit's width each; speedDark() for the number shown), smooth on every side, in a layer of its own drawn once. */
 // the cruise control, the limiter and the steering wheel symbol, above the speed (assist_state.js)
@@ -420,7 +422,7 @@ function glowAt(cv, cx, cy, r, rgb, peak) {
 }
 /* A soft black shade under a page, so it reads over any map: darkest (SHADE.peak) in its middle, fading out from
  * SHADE.soft of the way to its edge, a rounded box (power 4) that ends inside the page's layer and the map. */
-const SHADE = { cx: 198, cy: 268, rx: 196, ry: 236, soft: 0.45, peak: 150 };
+const SHADE = { cx: 198, cy: 268, rx: 196, ry: 236, soft: 0.45, peak: SHADE_PEAK };
 function shade(cv, sh) {
     // clipTop: faded in over 48 px from that row (the map's top), none above it
     // pow: the shape's power, 4 (default) near a rounded box, 2 an ellipse

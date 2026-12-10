@@ -50,6 +50,7 @@ const { Store } = require('./road_mapstore.js');
 const { Units } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
 const { AssistState } = require('./assist_state.js');
+const { CallState } = require('./call_state.js');
 const { VehicleKind, fits } = require('./vehicle_kind.js');
 const { NowPlaying } = require('./now_playing.js');
 const { Parts } = require('./parts.js');
@@ -542,8 +543,11 @@ async function background(bg) {
     const assist = new AssistState({ signals: bg.signals, log });
     assist.onChange(() => { if (full.map) toFull(); });
     assist.start();
+    // a phone call: the fullscreen map gives the cluster back to BMW's own screen, its call card on it, till the call ends (call_state.js)
+    const call = new CallState({ signals: bg.signals, log });
+    call.onChange(() => toFull());
     const fullOn = () => {
-        if (settings.get('clusterFull') !== true || more.left()) return false;
+        if (settings.get('clusterFull') !== true || more.left() || call.busy()) return false;
         if (camShows() && full.map) { full.since = Date.now(); return true; }
         if (ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing') { full.since = Date.now(); return true; }
         return !!full.map && Date.now() - full.since < FULL_HOLD_MS;
@@ -686,7 +690,7 @@ async function background(bg) {
         full.slot = on;
     }
     /* Why the fullscreen map is off, for the log. */
-    const fullWhy = () => (settings.get('clusterFull') !== true ? 'setting off' : more.left() ? 'car left'
+    const fullWhy = () => (settings.get('clusterFull') !== true ? 'setting off' : more.left() ? 'car left' : call.busy() ? 'a phone call'
         : ctl.clusterOn() !== true ? 'Waze on the cluster ' + (ctl.clusterOn() === null ? 'not known' : 'off')
         : 'Waze ' + (ctl.renderStatus ? ctl.renderStatus.state + (ctl.renderStatus.reason ? ': ' + ctl.renderStatus.reason : '') : 'render tool not connected')
             + ' for ' + FULL_HOLD_MS / 1000 + ' s');
@@ -696,6 +700,7 @@ async function background(bg) {
         // watched from the first time the map shows until the setting is off, so no press is missed
         // not while the car is locked and left: nothing of the fullscreen map's subscribed while the car can sleep
         bcWatch(on || (!!full.bc && settings.get('clusterFull') === true && !more.left()));
+        call.watch(settings.get('clusterFull') === true && !more.left());
         if (!on) {
             fuelWatch(false);
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
@@ -885,6 +890,15 @@ async function background(bg) {
     }
     turns.on('change', () => { toHud(); const st = turns.state(); if (typeof tv !== 'undefined' && tv) { tv.signal(!!(st.left || st.right)); sideNow(); } changed(); });
     tv.on('change', sideNow);
+    // Side view where the camera unit gives no side camera (a car with a rear camera alone): each ask brings BMW's
+    // camera pop-up over the cluster, so Side view is turned off at the first refusal, its row saying why
+    tv.on('change', () => {
+        const c = tv.camStatus();
+        if (settings.get('sideView') !== true || c.state !== 'refused' || !/^no (left|right) camera given/.test(c.text || '')) return;
+        log.warn('side view: ' + c.text + ': turned off');
+        settings.set('sideViewNone', true);
+        settings.set('sideView', false);
+    });
     fullCam.tv = tv;
     tv.on('change', () => toFull());
     settings.onChange(() => { hvWanted(); claims(); toHud(); toPanel(); dimNow(); sideNow(); changed(); });
@@ -1420,8 +1434,10 @@ mgu.run({
                 ['guide', t('Hide logo on the cluster'), !!ctl.hideGuidance(), () => ctl.toggleGuidance(),
                     ctl.guidanceUnavailable() || ctl.hideGuidance() === null],
                 ['greenLightCluster', t('Green light alert'), settings.get('greenLightCluster') !== false, flip('greenLightCluster'), false],
-                ['sideView', t('Side view'), settings.get('sideView') === true && !tv.enabled(), flip('sideView'), tv.enabled() || !ctl.sideReady(),
-                    !ctl.sideReady() ? t('Update Waze on cluster') : tv.enabled() ? t('Off while Turn View is on') : null],
+                ['sideView', t('Side view'), settings.get('sideView') === true && !tv.enabled(),
+                    () => { settings.set('sideViewNone', false); flip('sideView')(); }, tv.enabled() || !ctl.sideReady(),
+                    !ctl.sideReady() ? t('Update Waze on cluster') : tv.enabled() ? t('Off while Turn View is on')
+                        : settings.get('sideViewNone') === true ? t('No side camera given') : null],
                 // the fullscreen map's first time on: every page on (once, mark _fullInit)
                 ['clusterFull', t('Fullscreen map'), settings.get('clusterFull') === true, () => {
                     const on = settings.get('clusterFull') !== true;
