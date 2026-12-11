@@ -26,7 +26,7 @@
  *       <- { state: { settings, status } }   (pushed on every change, at most 4 a second)
  *   The app asks the camera ECU for the front view (its CameraProxy / ICAM2Proxy grants); the tool starts it in the
  *   background (`hmictl start robertn_waze_cluster`) when the camera is wanted and the app is not connected.
- * Data: /var/opt/turn-view/settings.json { enabled, cal { h, pitch, fov, yaw, x } }, rear-only (0.2.1: the
+ * Data: /var/opt/turn-view/settings.json { enabled (off unless saved on), cal { h, pitch, fov, yaw, x } }, rear-only (0.2.1: the
  * car has the rear camera alone, the widget says "No front camera" only until the front view works), turnview.log (1 MB, one
  * old file kept). Never stops a system service; the native parts are children, restarted with a growing delay when
  * they die young. Times are monotonic (the MGU sets its clock after boot).
@@ -134,7 +134,8 @@ function sideOpen(side, enabled, mapView) {
 }
 
 function mergeSettings(cur, p) {
-    const out = { enabled: cur && typeof cur.enabled === 'boolean' ? cur.enabled : true, cal: clampCal(cur && cur.cal),
+    // off until switched on in the app (a car with no settings saved yet)
+    const out = { enabled: cur && typeof cur.enabled === 'boolean' ? cur.enabled : false, cal: clampCal(cur && cur.cal),
         show: cur && SHOW.includes(cur.show) ? cur.show : 'near' };
     if (!p || typeof p !== 'object') return out;
     if (typeof p.enabled === 'boolean') out.enabled = p.enabled;

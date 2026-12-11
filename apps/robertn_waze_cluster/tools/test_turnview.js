@@ -151,6 +151,7 @@ const quiet = { info() {}, warn() {} };
     ok([['near', 'near', true], ['near', 'passed', null], ['always', 'none', null]].every((a) => gateOpen(...a)) &&
         ![['near', 'route', true], ['always', 'none', false], ['always', 'off', true]].some((a) => gateOpen(...a)),
         'the tool\'s gate: each choice, never out of Map view or off');
+    ok(mergeSettings(null, null).enabled === false && mergeSettings({ enabled: true }, null).enabled === true, 'Turn View off until switched on');
     ok(mergeSettings(null, null).show === 'near' && mergeSettings({ show: 'signal' }, null).show === 'near' && mergeSettings({ show: 'always' }, { show: 'bad' }).show === 'always',
         'the choice: near a turn by default (an old saved signal choice too), kept, only the two');
     // Side view: the side kept for the camera request; nothing asked of the tool (waze-on-cluster's copy shows it)
