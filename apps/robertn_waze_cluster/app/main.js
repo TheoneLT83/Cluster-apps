@@ -73,11 +73,11 @@ const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPane
 /* The icon in front of each switch (icons.js), by its setting. */
 const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
-    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullNone: 'map', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed', fullTurnCard: 'turn' };
+    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed', fullTurnCard: 'turn' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
 const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
-    ['power', 'fullPower', 'Power and torque'], ['none', 'fullNone', 'No widget']];
-/* A page's switch: each on until switched off, No widget (the map alone) too. */
+    ['power', 'fullPower', 'Power and torque']];
+/* A page's switch: each on until switched off. */
 const fullItemOn = (settings, key) => settings.get(key) !== false;
 /* A tyre this far under its target (bar), or under FULL_RED_BAR, makes the fullscreen map's tyre alert red (else amber). */
 const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
@@ -534,7 +534,10 @@ async function background(bg) {
             }
         }
     };
-    const fullPages = () => FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).map(([p]) => p);
+    // the pages the BC button goes through, the map alone ('none') always last
+    const fullPages = () => FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).map(([p]) => p).concat(['none']);
+    // every page on, once (mark _fullAll), whatever was switched off before
+    if (!settings.get('_fullAll')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullAll', 1); }
     /* Turn View's or Side view's camera: the fullscreen map stays on, the camera in a window in its middle
      * (full_map.js CAM_HOST); the Waze map leaves the cluster meanwhile, so the fullscreen map is held without it. */
     const fullCam = { tv: null };
@@ -1330,7 +1333,7 @@ mgu.run({
             realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
             hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
             clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
-            fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullNone: 'The map alone; the BC button shows the next', fullCorner: 'Bottom left corner',
+            fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullCorner: 'Bottom left corner',
             fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map over BMW\'s speed limit signs' };
         const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',
             rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer' };

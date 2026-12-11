@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.9.160",
+ "version": "0.9.161",
  "screens": [
   {
    "name": "MAIN",
@@ -328,13 +328,6 @@
   {
    "key": "fullPower",
    "label": "Power and torque",
-   "type": "bool",
-   "default": true,
-   "hidden": true
-  },
-  {
-   "key": "fullNone",
-   "label": "No widget",
    "type": "bool",
    "default": true,
    "hidden": true

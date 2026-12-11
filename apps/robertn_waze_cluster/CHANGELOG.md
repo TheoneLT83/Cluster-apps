@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.161
+
+- Fullscreen map: every page switched on again once (Now playing, Tyre pressure and alerts, Trip and powertrain,
+  Power and torque), so the BC button goes through them; the map alone is always the last, with no switch of its own.
+
 ## 0.9.160
 
 - Fullscreen map: during a phone call the cluster goes back to BMW's own screen with its call card, and the fullscreen
