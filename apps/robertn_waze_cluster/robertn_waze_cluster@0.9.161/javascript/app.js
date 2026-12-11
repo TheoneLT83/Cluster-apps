@@ -541,7 +541,8 @@ async function background(bg) {
     /* Turn View's or Side view's camera: the fullscreen map stays on, the camera in a window in its middle
      * (full_map.js CAM_HOST); the Waze map leaves the cluster meanwhile, so the fullscreen map is held without it. */
     const fullCam = { tv: null };
-    const camShows = () => !!(fullCam.tv && (fullCam.tv.shows() || fullCam.tv.sideNow));
+    // Side view counted only while the camera unit shows the side asked for, not from the turn signal on
+    const camShows = () => !!(fullCam.tv && (fullCam.tv.shows() || (fullCam.tv.sideNow && (!fullCam.tv.cam || fullCam.tv.cam.sideOn()))));
     // the cruise control, the speed limiter and the steering wheel symbol as BMW's cluster shows them (assist_state.js)
     const assist = new AssistState({ signals: bg.signals, log });
     assist.onChange(() => { if (full.map) toFull(); });
@@ -889,6 +890,7 @@ async function background(bg) {
         const shown = () => !!tv.sideNow && (!tv.cam || tv.cam.sideOn());
         if (s || !on) { clearTimeout(sideTimer); sideTimer = null; tv.side(s); ctl.showSide(shown()); toFull(); return; }
         ctl.showSide(shown());
+        toFull();
         if (tv.sideNow && !sideTimer) sideTimer = setTimeout(() => { sideTimer = null; tv.side(null); ctl.showSide(false); sideNow(); toFull(); }, SIDE_HOLD_MS);
     }
     turns.on('change', () => { toHud(); const st = turns.state(); if (typeof tv !== 'undefined' && tv) { tv.signal(!!(st.left || st.right)); sideNow(); } changed(); });

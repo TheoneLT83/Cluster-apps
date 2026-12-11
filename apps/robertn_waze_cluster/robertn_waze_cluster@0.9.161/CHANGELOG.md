@@ -4,6 +4,8 @@
 
 - Fullscreen map: every page switched on again once (Now playing, Tyre pressure and alerts, Trip and powertrain,
   Power and torque), so the BC button goes through them; the map alone is always the last, with no switch of its own.
+- Fullscreen map with Side view: the page on the right stays while a turn signal is on, and steps aside only while the
+  side camera shows (on a car without one, the page went at every turn signal).
 
 ## 0.9.160
 
