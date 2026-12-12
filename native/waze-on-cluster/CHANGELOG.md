@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.16.5
+
+robertnisipeanu/idrive-apps's 0.16.2 and 0.16.3 (their numbering):
+- CarPlay and Android Auto ask the phone to send the cluster map at most 30 frames a second, the most the cluster
+  shows, instead of up to 60, to save Wi-Fi the phone's audio goes over. Like any change of the patch, it takes effect
+  when CarPlay or Android Auto next starts. A build where it does not apply gets the rest of the patch without it.
+- The tool keeps the patch state of the CarPlay and Android Auto builds it reads in memory (not on the eMMC): each
+  build's version, a short fingerprint, whether it can be patched, and which edits it takes, with why for each one it
+  does not; for Android Auto also what the patch does to its aapd.conf. (Not sent: mgu-store's `stats_url` is empty.)
+- The shutdown checks for CarPlay and Android Auto run together and wait up to half a second for service status. A
+  slow check leaves the other service's recovery record intact.
+
 ## 0.16.4
 
 - Needs cluster-render 0.9.13, which draws the turn card over Cluster functions' fullscreen map, where it was hidden under the map's layers.
