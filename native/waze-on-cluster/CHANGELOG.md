@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.16.7
+
+- Needs cluster-render 0.9.15.
+- `picture_fps` is 24, as `target_fps`.
+
+robertnisipeanu/idrive-apps' 0.16.4 to 0.16.6 (their numbering):
+- CarPlay and Android Auto maps skip picture conversions the cluster never shows and ask the renderer to reduce map
+  traffic on the cluster link (`map_updates = 1`; 0 uses the ordinary upload path).
+- Save logs shows whether CarPlay's or Android Auto's audio glitches come with the cluster map's stream, the car's
+  Wi-Fi or the head unit's CPU: `samples.log` (once a second, for the last hour or so, kept in RAM only: the cluster
+  stream, the map's pictures and cluster-render's upload, the P2P interfaces' and wlan1's traffic and errors, and the
+  CPU time and run-queue wait of carplay's, aapd's, the AVB stream handler's, the ALSA routing adapter's and the tool's
+  own threads), and `patchd-logs.json` (`audio`): CarPlay's and Android Auto's own lines about audio glitches,
+  underruns, lost and late packets and retransmissions. While a wireless CarPlay or Android Auto session runs, the
+  patch service keeps DLT tracing on and raises only that app's Cinemo log contexts to INFO; both go back 25 s after
+  the session ends.
+- On iDrive 7, Android Auto's connection to the phone lets its receive buffer grow with the traffic, so the main and
+  cluster map video and the audio keep up while the map pans. It takes effect the next time Android Auto starts.
+
 ## 0.16.5
 
 robertnisipeanu/idrive-apps's 0.16.2 and 0.16.3 (their numbering):
