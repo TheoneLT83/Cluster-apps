@@ -318,6 +318,11 @@ async function main() {
         F.drawLogoCover(lc);
         const px = (x, y) => lc.d[(y * lc.w + x) * 4 + 3];
         ok(px(F.LOGO_RECT.w / 2, 10) === 255 && px(0, 10) === 0 && px(F.LOGO_RECT.w / 2, F.LOGO_RECT.h - 1) <= 2, 'black in its core, gone at its edges (the last row at most 2 of 255)');
+        // the dials' 260 and 80 beside its lower corners (rows 50 on, 30 px in), the badge's dots (x 64 to 456, rows to 70)
+        let clear = true, badge = true;
+        for (let y = 50; y < F.LOGO_RECT.h; y++) for (let x = 0; x < 30; x++) clear = clear && px(x, y) === 0 && px(F.LOGO_RECT.w - 1 - x, y) === 0;
+        for (let y = 0; y <= 70; y++) for (let x = 64; x <= 456; x++) badge = badge && px(x, y) === 255;
+        ok(clear && badge, 'black over the badge, its sides in lower down, clear of the dials\' 260 and 80');
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90 }));
         ok(!L.logo, 'the logo shown: its black dropped');
         // an alert: over the page at once, the page back when it is dismissed

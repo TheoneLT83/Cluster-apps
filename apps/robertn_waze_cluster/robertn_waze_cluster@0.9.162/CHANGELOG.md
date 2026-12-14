@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.162
+
+- Hide logo on the cluster: the black over BMW's badge narrows towards its bottom, as the badge does, so it no longer
+  covers the 0 of the dial's 260.
+
 ## 0.9.161
 
 - Fullscreen map: every page switched on again once (Now playing, Tyre pressure and alerts, Trip and powertrain,

@@ -63,8 +63,10 @@ const SPEED_GLOW = Object.assign({}, WIDGET_GLOW, { radius: 7, hi: 0.35 });
 const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
 /* The black round the badge's cover: LOGO_RECT, black inside LOGO_CORE (its px) and fading out over LOGO_FADE px
  * (the badge measured from the owner's photo of an M60i, 2026-12-02). */
-// black from the cluster's top (the sensor) down over the eDrive badge under it, into the map's faded top edge
+// black from the cluster's top (the sensor) down over the eDrive badge under it, into the map's faded top edge;
+// its sides come in LOGO_SLANT px from top to bottom, as the badge's do, clear of the dials' 260 and 80
 const LOGO_RECT = { x: 700, y: 0, w: 520, h: 136 }, LOGO_CORE = { x: 16, y: 0, w: 488, h: 120, r: 24 }, LOGO_FADE = 16;
+const LOGO_SLANT = 72;
 /* The smallest box holding every pixel that differs between RGBA images a and b (w x h), or null: the same. */
 function changedBox(a, b, w, h) {
     const A = new Uint32Array(a.buffer, a.byteOffset, w * h), B = new Uint32Array(b.buffer, b.byteOffset, w * h);
@@ -694,13 +696,14 @@ function drawSketch(cv, lines) {
         cv.polyline(p, 3, [255, 230, 0, 255]);
     });
 }
-/* Black inside LOGO_CORE, fading out round it over LOGO_FADE px. */
+/* Black inside LOGO_CORE, its sides in by LOGO_SLANT px at its bottom, fading out round it over LOGO_FADE px. */
 function drawLogoCover(cv) {
     const c = LOGO_CORE, d = cv.d;
     for (let y = 0; y < cv.h; y++) {
+        const inset = LOGO_SLANT * Math.min(1, Math.max(0, (y + 0.5 - c.y) / c.h));
         for (let x = 0; x < cv.w; x++) {
-            // distance from the core's rounded rect (0 inside)
-            const qx = Math.max(Math.abs(x + 0.5 - (c.x + c.w / 2)) - (c.w / 2 - c.r), 0);
+            // distance from the core's rounded shape (0 inside)
+            const qx = Math.max(Math.abs(x + 0.5 - (c.x + c.w / 2)) - (c.w / 2 - inset - c.r), 0);
             const qy = Math.max(Math.abs(y + 0.5 - (c.y + c.h / 2)) - (c.h / 2 - c.r), 0);
             const dist = Math.max(0, Math.hypot(qx, qy) - c.r), a = Math.max(0, 1 - dist / LOGO_FADE);
             const i = (y * cv.w + x) * 4;
@@ -1236,5 +1239,5 @@ class FullMap {
     }
 }
 
-module.exports = { shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
