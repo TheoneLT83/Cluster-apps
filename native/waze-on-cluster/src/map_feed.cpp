@@ -316,12 +316,14 @@ void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h,
     sync_card();
 }
 
-void MapFeed::set_card_hosted(bool on)
+void MapFeed::set_card_hosted(bool on, int below_y)
 {
-    if (on == card_hosted_)
+    if (on == card_hosted_ && below_y == card_below_y_)
         return;
+    if (on != card_hosted_)
+        log_info("render: turn card over a hosted map %s", on ? "on" : "off");
     card_hosted_ = on;
-    log_info("render: turn card over a hosted map %s", on ? "on" : "off");
+    card_below_y_ = below_y;
     sync_card();
 }
 
@@ -340,6 +342,8 @@ void MapFeed::sync_card()
     const bool placed = hosted() ? card_hosted_ && hosted_at(hosted_crop_, hosted_place_, card_x_, card_y_, card_w_, card_h_,
                                              kHostedCardMargin, &hx, &hy)
                                  : !scaling_ && lo_.w == cfg_.video.w && lo_.h == cfg_.video.h;
+    if (hosted() && card_below_y_)
+        hy = card_below_y_;   /* under the host's map (set_card_hosted) */
     const bool want = !card_px_.empty() && !card_refused_ && layer_ && live && cfg_.target != "hud" && placed;
     if (!want || (card_layer_ && card_lo_.target != lo_.target)) {
         if (card_layer_)

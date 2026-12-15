@@ -540,11 +540,15 @@ test('the turn card over the fullscreen map: asked while the render says otherwi
     c.hostCard(false);
     await until('off', () => c.renderStatus.turn_card_hosted === 0);
     assert.strictEqual(render.count('turn_card_hosted'), 2, 'on, then off');
+    c.hostCard(true, 598);
+    await until('on under the map', () => c.renderStatus.turn_card_hosted === 1);
+    assert.deepStrictEqual(render.received.filter((m) => m.cmd === 'turn_card_hosted').pop(), { cmd: 'turn_card_hosted', on: '1', below_y: '598' },
+        'the Bottom card\'s place asked with it');
     render.cardHosted = null;
     render.announce(render.state, render.reason);
     await until('a render without it', () => !c.canHostCard());
     c.hostCard(true);
-    assert.strictEqual(render.count('turn_card_hosted'), 2, 'nothing sent to a render without it');
+    assert.strictEqual(render.count('turn_card_hosted'), 3, 'nothing sent to a render without it');
     c.close();
 });
 

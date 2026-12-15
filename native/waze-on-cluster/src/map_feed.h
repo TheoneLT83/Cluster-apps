@@ -218,8 +218,9 @@ public:
      * box. Pixels that differ from the last card's go as one rectangle. */
     void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y);
     /* Whether the card shows also while the map is hosted (off: only on the
-     * feed's own target). */
-    void set_card_hosted(bool on);
+     * feed's own target); there its top at below_y in the host's target,
+     * under the host's map (0: inside the map, where the picture has it). */
+    void set_card_hosted(bool on, int below_y = 0);
     /* The card has a layer (for the tests and the status). */
     bool card_drawn() const { return card_layer_ != 0; }
     const std::string &target() const { return cfg_.target; }
@@ -370,6 +371,7 @@ private:
     unsigned card_w_ = 0, card_h_ = 0;
     int card_x_ = 0, card_y_ = 0;
     bool card_hosted_ = false;
+    int card_below_y_ = 0;   /* set_card_hosted */
     MapRect hosted_crop_, hosted_place_;   /* the hosted map's part (host_crop) and its rect */
     bool card_refused_ = false;   /* the renderer refused its layer: none until the card is set again */
     uint32_t card_layer_ = 0;

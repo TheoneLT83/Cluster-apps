@@ -90,13 +90,13 @@ const char kUnreadLocalConf[] = "/var/opt/waze-on-cluster/waze-on-cluster.local.
 
 /* turn_card_blocked: why the turn card gets no manoeuvres
  * (cluster_nav_view.h), "" when nothing keeps them away. */
-std::string status_line(const FeedStatus &s, const char *turn_card, bool card_hosted, const char *turn_card_blocked)
+std::string status_line(const FeedStatus &s, bool hide_logo, const char *turn_card, bool card_hosted, const char *turn_card_blocked)
 {
     return "{\"ev\":\"status\",\"state\":" + json_escape(s.state) + ",\"target\":" + json_escape(s.target) +
            ",\"page\":" + json_escape(s.page) + ",\"reason\":" + json_escape(s.reason) +
            ",\"upload_cap_kb_per_s\":" + std::to_string(s.upload_cap_kb) +
            ",\"upload_reason\":" + json_escape(s.upload_reason) +
-           ",\"hide_bmw_guidance\":" + (s.guide_hold ? "1" : "0") +
+           ",\"hide_bmw_guidance\":" + (hide_logo ? "1" : "0") +
            ",\"guide_disabled\":" + (s.guide_disabled ? "1" : "0") +
            ",\"cluster\":" + (s.cluster ? "1" : "0") +
            ",\"hud\":" + (s.hud ? "1" : "0") + ",\"hud_state\":" + json_escape(s.hud_state) +
@@ -131,15 +131,17 @@ public:
         auto bright = msg.find("hud_brightness_pct");
         auto keep = msg.find("hud_keep_shown");
         if (cmd == "guide" && hide != msg.end() && guide_->set(hide->second)) {
-            log_info("guide: BMW's turn box %s while the map shows", guide_->hide() ? "hidden" : "shown");
-            feeds_->set_guide_hold(guide_->hide());
+            /* the main loop holds it while no route guides (guide_hold_now) */
+            log_info("guide: BMW's logo %s while the map shows", guide_->hide() ? "hidden" : "shown");
         } else if (cmd == "turn_card" && msg.count("mode") && card_->set(msg.at("mode"))) {
             /* the turn card over the map off, or where it goes (turn_card_setting.h) */
             log_info("turn card: %s", card_->name());
-            feeds_->set_turn_card(card_->mode() != TurnCardSetting::Off, card_->mode() == TurnCardSetting::Top);
+            feeds_->set_turn_card(card_->ours(), card_->mode() == TurnCardSetting::Top);
         } else if (cmd == "turn_card_hosted" && on != msg.end() && (on->second == "0" || on->second == "1")) {
             /* the turn card also over Cluster functions' fullscreen map */
-            feeds_->set_turn_card_hosted(on->second == "1");
+            auto below = msg.find("below_y");
+            int y = below != msg.end() ? std::atoi(below->second.c_str()) : 0;
+            feeds_->set_turn_card_hosted(on->second == "1", y > 0 && y <= 2000 ? y : 0);
         } else if (cmd == "maneuver" && msg.count("kind")) {
             /* a manoeuvre for the turn card, the app's example: shown over
              * the navigation's until kind none comes, or for
@@ -394,7 +396,7 @@ int serve(Config cfg)
     VideoProducer producer(vc);
     MapFeeds feed(fc, cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
-    feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+    feed.set_turn_card(card.ours(), card.mode() == TurnCardSetting::Top);
     Server server(&feed, &guide, &producer, &card);
     Control control(&server);
     server.set_control(&control);
@@ -478,6 +480,10 @@ int serve(Config cfg)
         const int64_t now = now_ms();
         server.tick(now);
         feed.set_bmw_route(guided && guidance.bmw_route());
+        /* BMW's turn box during a route as the turn card setting has it,
+         * its logo otherwise as the guide switch has it: one hold of the
+         * same slot (guide_setting.h, turn_card_setting.h) */
+        feed.set_guide_hold(guided && guidance.guiding() == 1 ? card.hides_bmw() : guide.hide());
         uint64_t id = 0;
         bool same = false;
         OutputPart part;
@@ -512,7 +518,7 @@ int serve(Config cfg)
             map_aa = alt_state != AltScreen::Connected && seq_w == 1280 && seq_h == 720;
         if (card.set_android_auto(map_aa)) {
             log_info("turn card: %s, the map %s's and no choice saved", card.name(), map_aa ? "Android Auto" : "CarPlay");
-            feed.set_turn_card(card.mode() != TurnCardSetting::Off, card.mode() == TurnCardSetting::Top);
+            feed.set_turn_card(card.ours(), card.mode() == TurnCardSetting::Top);
         }
         const VideoProducer::StreamState st = producer.update_live(live, now);
         producer.set_pictures(feed.wants_frames());
@@ -551,8 +557,8 @@ int serve(Config cfg)
             const FeedStatus fs = feed.status(producer.decode_status(), producer.stream_reason());
             active = live || control.owner_fd() >= 0 || fs.state != "idle" ||
                      (fs.hud_state != "off" && fs.hud_state != "idle");
-            status = status_line(fs, card.name(), feed.turn_card_hosted(),
-                                 turn_card_blocked(guided && !guidance.on_hook() && card.mode() != TurnCardSetting::Off &&
+            status = status_line(fs, guide.hide(), card.name(), feed.turn_card_hosted(),
+                                 turn_card_blocked(guided && !guidance.on_hook() && card.ours() &&
                                                        feed.card_has_map(),
                                                    guidance.guiding(), guidance.nav_view()));
             /* The frame rate changes the status every second; the log keeps

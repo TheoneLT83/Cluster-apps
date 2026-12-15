@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.16.10
+
+- Turn card: `none` (no card, BMW's turn box hidden) besides `off` (BMW's turn box alone), `top` and `bottom` (ours,
+  BMW's turn box hidden) for a route; without a saved choice, none over Android Auto's map.
+- The guide switch (`hide_bmw_guidance`, Maps on cluster's **Hide logo on the cluster**) hides BMW's logo while no
+  route guides; during a route the turn card setting decides BMW's turn box.
+- Turn card over the fullscreen map: at the bottom, it goes under the map's info bar, where Maps on cluster asks
+  (`turn_card_hosted`'s `below_y`), instead of behind it.
+
 ## 0.16.9
 
 - Turn card: the distance left to the destination after the time left, under the arrival time ("23 min · 12,4 km"),

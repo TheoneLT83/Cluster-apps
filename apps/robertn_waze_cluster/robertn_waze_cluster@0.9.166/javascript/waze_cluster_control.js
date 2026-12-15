@@ -861,15 +861,15 @@ class WazeClusterControl extends EventEmitter {
             ? t('Instrument cluster > Central display area: Map view or Route preview') : '';
     }
 
-    /* Where the turn card shows over the cluster map, as the render last said: 'off', 'bottom' (under the phone's arrow)
-     * or 'top'; null while it has not. */
+    /* The turn cards during a route, as the render last said: 'none' (neither), 'off' (BMW's turn box alone), 'bottom'
+     * (ours under the phone's arrow) or 'top' (ours), BMW's hidden with ours; null while it has not. */
     turnCard() {
         const v = this.renderStatus && this.renderStatus.turn_card;
-        return v === 'off' || v === 'bottom' || v === 'top' ? v : null;
+        return v === 'none' || v === 'off' || v === 'bottom' || v === 'top' ? v : null;
     }
     /* Puts it there: the render at once and saved there; its next status shows it. */
     setTurnCard(mode) {
-        if (this.turnCard() !== null && ['off', 'bottom', 'top'].indexOf(mode) >= 0 && mode !== this.turnCard()) {
+        if (this.turnCard() !== null && ['none', 'off', 'bottom', 'top'].indexOf(mode) >= 0 && mode !== this.turnCard()) {
             this.render.send({ cmd: 'turn_card', mode });
         }
     }
@@ -877,14 +877,14 @@ class WazeClusterControl extends EventEmitter {
     canHostCard() {
         return !!this.renderStatus && this.renderStatus.turn_card_hosted !== undefined;
     }
-    /* The turn card over the fullscreen map on or off: asked while the render's status says otherwise (off at each of
-     * its starts), at most once in 2 s. */
-    hostCard(on) {
+    /* The turn card over the fullscreen map on or off, the Bottom card's top at belowY on the panel (under the map; none:
+     * inside the map): asked while the render's status says otherwise (off at each of its starts), at most once in 2 s. */
+    hostCard(on, belowY) {
         if (!this.canHostCard() || !!this.renderStatus.turn_card_hosted === !!on) return;
         if (this._askedCard === !!on && Date.now() - (this._askedCardAt || 0) < 2000) return;
         this._askedCard = !!on;
         this._askedCardAt = Date.now();
-        this.render.send({ cmd: 'turn_card_hosted', on: on ? '1' : '0' });
+        this.render.send(Object.assign({ cmd: 'turn_card_hosted', on: on ? '1' : '0' }, belowY > 0 ? { below_y: String(belowY) } : {}));
     }
     /* waze-on-cluster's opt-in settings (its features.conf: hosted_vpp_scale, always_packed), each 0 or 1: patchd adds
      * those the owner has no line for, read at the render's next start; asked again on each connection to patchd. */

@@ -259,8 +259,13 @@ line names it:
 `"turn_card_blocked":"off"` or `"assisted_driving_view"`. The view the
 cluster switches to by itself while driver assistance is active is not part
 of that setting, and the status line does not name it.
-Without a saved choice the card is at the top over CarPlay's map and off
-over Android Auto's, which draws a turn card of its own: the map is the
+The setting (`turn_card`, the app's **Turn card**) is `none` (no card,
+BMW's turn box hidden), `off` (BMW's turn box alone), `top` or `bottom`
+(ours, BMW's turn box hidden); the map's guide hold covers BMW's turn box
+during a route as it says, and BMW's logo while no route guides as the
+logo switch (`hide_bmw_guidance`, the app's **Hide logo on the cluster**)
+says. Without a saved choice the card is at the top over CarPlay's map and
+none over Android Auto's, which draws a turn card of its own: the map is the
 phone's whose guidance the navigation shows (guidingProvider), or while
 none does, Android Auto's while its stream is 1280x720 and CarPlay's
 alternate screen is not connected. While the app sends a

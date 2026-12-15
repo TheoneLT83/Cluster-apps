@@ -35,7 +35,7 @@ const { WazeClusterControl, HUD_SIZE_STEPS, ZOOM_STEP } = require('./waze_cluste
 const { LogsControl } = require('./logs_control.js');
 const path = require('path');
 const fs = require('fs');
-const { HudOverlay, mapRect, gearRect, arrowRect, dataRect, drawArrow, drawData, drawGear, HUD_W, HUD_H, ARROW, GREEN, SPEED_RECT, ROW_H: HUD_ROW_H } = require('./hud_overlay.js');
+const { PANEL_BAR, HudOverlay, mapRect, gearRect, arrowRect, dataRect, drawArrow, drawData, drawGear, HUD_W, HUD_H, ARROW, GREEN, SPEED_RECT, ROW_H: HUD_ROW_H } = require('./hud_overlay.js');
 const { HvData } = require('./hv_data.js');
 const { MoreData } = require('./more_data.js');
 const { Diag } = require('./kit/diag');
@@ -136,9 +136,9 @@ const PANEL_MAX = 4, VEHICLE_MS = 2000;
 /* The fullscreen map's speed on the left (setting fullSpeed), and its words. */
 const SPEED_CHOICES = ['off', 'kmh', 'mph'];
 const SPEED_WORDS = { off: 'Off', kmh: 'Km/h', mph: 'Mph' };
-// the turn card over the cluster map: Off, at the top, at the bottom (under the phone's arrow)
-const CARD_CHOICES = ['off', 'top', 'bottom'];
-const CARD_WORDS = { off: 'Off', top: 'Top', bottom: 'Bottom' };
+// the turn cards during a route: Off (none), OEM (BMW's turn box alone), ours at the Top or the Bottom (BMW's hidden)
+const CARD_CHOICES = ['none', 'off', 'top', 'bottom'];
+const CARD_WORDS = { none: 'Off', off: 'OEM', top: 'Top', bottom: 'Bottom' };
 /* Auto's readings among the ones chosen by hand: those chosen stay in their places, the last of them giving theirs up to
  * Auto's that are missing, up to max. */
 function withAuto(auto, chosen, max) {
@@ -866,8 +866,9 @@ async function background(bg) {
         (settings.get('clusterPanel') !== false && panelKinds().indexOf('gearbox') >= 0) || (!!full.map && full.page === 'trip'));
     gearWanted();
     settings.onChange(gearWanted);
-    // the turn card over the fullscreen map too, where the cluster's Turn card row puts it (Off: none)
-    const hostCard = () => ctl.hostCard(settings.get('clusterFull') === true);
+    // the turn card over the fullscreen map too, where the cluster's Turn card row puts it (Off: none); Bottom under the
+    // info bar (waze-on-cluster 0.16.10)
+    const hostCard = () => ctl.hostCard(settings.get('clusterFull') === true, PANEL_BAR.bottom + 8);
     ctl.on('change', () => { hostCard(); toHud(); toPanel(); changed(); });
     settings.onChange(hostCard);
     // Turn View (IterioDev's, native/turn-view): its tool's switch and calibration, the front camera asked of the camera
@@ -1471,7 +1472,7 @@ mgu.run({
                 // the green light alert's camera codes: a tap on the row's note side picks the car's other set
                 dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
                     key === 'fullSpeed' ? (rx, cy) => choices(cv, th, rx - 150, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), fullSpeedNow())
-                        : key === 'turnCard' ? (rx, cy) => choices(cv, th, rx - 190, cy, CARD_CHOICES.map((c) => [c, t(CARD_WORDS[c])]), ctl.turnCard(), 180)
+                        : key === 'turnCard' ? (rx, cy) => choices(cv, th, rx - 250, cy, CARD_CHOICES.map((c) => [c, t(CARD_WORDS[c])]), ctl.turnCard(), 240)
                         : (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off, true), clip(i));
             }));
 

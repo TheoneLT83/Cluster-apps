@@ -564,6 +564,14 @@ static std::vector<uint8_t> crop_of(const std::vector<uint8_t> &f, uint32_t x, u
  * hidden by the host, no layer at all and nothing sent, idle with the
  * reason; shown again, the newest picture's part; the host gone, the map on
  * its own target again. */
+static const crs::Layer *card_layer(Rig *r)
+{
+    for (const crs::Layer *l : r->svc->compositor().layers())
+        if (std::string(l->kind()) == "image")
+            return l;
+    return nullptr;
+}
+
 static void hosting()
 {
     char tmpl[] = "/tmp/woc-hosting-XXXXXX";
@@ -617,6 +625,30 @@ static void hosting()
     ok("shown again by the host: seen", !r.feed->unseen());
     ok("shown again: the newest picture's part first", r.st().state == "showing" &&
                                                          r.drawing("panel", crop_of(f2, 264, 40, 560, 400), &with) && with);
+
+    /* the turn card over the hosted map: inside the host's rect, or with
+     * below_y its top there in the host's target, under the map */
+    {
+        Maneuver m;
+        m.kind = Maneuver::Left;
+        m.distance = "200 m";
+        std::vector<uint8_t> card;
+        render_turn_card(m, &card, true);
+        r.feed->set_card(&card, kTurnCardW, kTurnCardCompactH, kTurnCardX, kTurnCardBottomY);
+        r.feed->set_card_hosted(true);
+        r.pump(500, &f2);
+        const crs::Layer *c = card_layer(&r);
+        ok("hosted turn card: inside the host's rect",
+           c && c->params.rect.y >= 160 && c->params.rect.y + (int)kTurnCardCompactH <= 160 + 400);
+        r.feed->set_card_hosted(true, 590);
+        r.pump(500, &f2);
+        c = card_layer(&r);
+        ok("hosted turn card with below_y: its top there, under the host's map", c && c->params.rect.y == 590);
+        r.feed->set_card_hosted(false);
+        r.pump(500, &f2);
+        ok("hosted turn card off: no card layer", !card_layer(&r));
+        r.feed->set_card(nullptr, 0, 0, 0, 0);
+    }
 
     design.drop(sc);
     r.pump(2000, &f2);
@@ -1705,14 +1737,6 @@ static void unseen_map()
 }
 
 /* The image layer of the turn card, if the renderer has one. */
-static const crs::Layer *card_layer(Rig *r)
-{
-    for (const crs::Layer *l : r->svc->compositor().layers())
-        if (std::string(l->kind()) == "image")
-            return l;
-    return nullptr;
-}
-
 /* The turn card (MapFeed::set_card): an image layer over the map at its
  * place in the picture, which never asks for the slot, holds it or holds
  * BMW's turn box; no layer while the map is hidden or its video stalled,

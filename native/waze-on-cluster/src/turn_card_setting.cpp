@@ -16,7 +16,9 @@ const char kKey[] = "turn_card";
 
 bool known(const std::string &value, TurnCardSetting::Mode *out)
 {
-    if (value == "off")
+    if (value == "none")
+        *out = TurnCardSetting::None;
+    else if (value == "off")
         *out = TurnCardSetting::Off;
     else if (value == "bottom")
         *out = TurnCardSetting::Bottom;
@@ -33,7 +35,7 @@ TurnCardSetting::Mode parse(const std::string &value, const std::string &from)
 {
     TurnCardSetting::Mode m = TurnCardSetting::Off;
     if (!known(value, &m))
-        log_warn("%s: %s must be off, bottom or top, not \"%s\": no turn card", from.c_str(), kKey, value.c_str());
+        log_warn("%s: %s must be none, off, bottom or top, not \"%s\": no turn card", from.c_str(), kKey, value.c_str());
     return m;
 }
 
@@ -62,7 +64,7 @@ TurnCardSetting::TurnCardSetting(const std::string &conf, const std::string &sta
 const char *TurnCardSetting::name() const
 {
     const Mode m = mode();
-    return m == Bottom ? "bottom" : m == Top ? "top" : "off";
+    return m == Bottom ? "bottom" : m == Top ? "top" : m == None ? "none" : "off";
 }
 
 bool TurnCardSetting::set_android_auto(bool aa)

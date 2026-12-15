@@ -9,16 +9,17 @@
  *                  {"cmd":"hud","hud_x":"-800".."800","hud_y":...}  where it is, from the centre
  *                  {"cmd":"hud","hud_brightness_pct":"10".."100"}  how bright the map is (it alone)
  *                  {"cmd":"hud","hud_keep_shown":"0"|"1"}  kept shown over BMW's pop-ups, or not
- *                  {"cmd":"guide","hide":0|1}  BMW's turn box hidden or not (guide_setting.h)
+ *                  {"cmd":"guide","hide":0|1}  BMW's logo hidden or not while no route guides (guide_setting.h)
  *                  {"cmd":"listen","on":"0"|"1"}  the media-bus stream left or joined (Side view's switch)
- *                  {"cmd":"turn_card","mode":"off"|"bottom"|"top"}  the turn card over the map (turn_card_setting.h)
- *                  {"cmd":"turn_card_hosted","on":"0"|"1"}  the card also over a host's map (off at start)
+ *                  {"cmd":"turn_card","mode":"none"|"off"|"bottom"|"top"}  the turn cards during a route (turn_card_setting.h)
+ *                  {"cmd":"turn_card_hosted","on":"0"|"1","below_y":"0".."2000"}  the card also over a host's map (off at
+ *                  start); below_y: the Bottom card's top in the host's target (0: inside the map)
  *                  {"cmd":"maneuver","kind":...,"distance":...,"road":...,"exit":...}  what the card shows
  *                  (turn_card.h's kinds; "exit": a roundabout's, in degrees); kind "none": nothing
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
  *                   "hud_width_pct":...,"hud_brightness_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1,
- *                   "turn_card":"off"|"bottom"|"top","turn_card_hosted":0|1}
+ *                   "turn_card":"none"|"off"|"bottom"|"top","turn_card_hosted":0|1}
  *                  {"ev":"log","line":...}
  *
  * One connection is the owner; a second one is told "busy" and closed. */

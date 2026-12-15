@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* Whether the map hides BMW's turn-by-turn box on the cluster: the map
- * layer's guide_hold (cluster-render's PROTOCOL.md). hide_bmw_guidance in
+/* Whether the map hides BMW's logo on the cluster (the badge in the turn
+ * box's slot) while no route guides: the map layer's guide_hold and
+ * hide_badge then (cluster-render's PROTOCOL.md; during a route the turn
+ * card setting decides, turn_card_setting.h). hide_bmw_guidance in
  * the configuration, unless the app's choice is saved in the state file,
  * which the app's switch writes ({"cmd":"guide","hide":0|1} on the control
  * socket). A value other than 0 or 1 in either, or a state file that does

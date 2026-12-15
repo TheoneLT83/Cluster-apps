@@ -2,8 +2,11 @@
 
 ## 0.9.166
 
-- Maps: one **Turn card** row (Off, Top, Bottom) for the cluster map and the fullscreen map; the fullscreen map's own
-  Turn card switch is gone. The card shows while the phone or BMW's navigation guides a route.
+- Maps: **Turn card** has four choices for a route, for the cluster map and the fullscreen map alike: **Off** (no turn
+  card), **OEM** (BMW's own turn box), **Top** or **Bottom** (ours, with BMW's hidden). The fullscreen map's own Turn
+  card switch is gone. Needs waze-on-cluster 0.16.10.
+- **Hide logo on the cluster** hides BMW's logo alone; BMW's turn box follows Turn card.
+- Fullscreen map: the Turn card at the Bottom sits under the info bar instead of behind it.
 
 ## 0.9.165
 

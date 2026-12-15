@@ -89,9 +89,10 @@ public:
      * for a cluster feed made later. */
     void set_turn_card(bool on, bool top);
     /* The turn card also over the map a host shows (Cluster functions'
-     * fullscreen map), as the app's switch asks; off until it does. Kept for
-     * a cluster feed made later. */
-    void set_turn_card_hosted(bool on);
+     * fullscreen map), as the app's switch asks; off until it does; the
+     * Bottom card's top at below_y in the host's target (0: inside the map).
+     * Kept for a cluster feed made later. */
+    void set_turn_card_hosted(bool on, int below_y = 0);
     bool turn_card_hosted() const { return card_hosted_; }
     void set_maneuver(const Maneuver &m);
     const Maneuver &maneuver() const { return maneuver_; }
@@ -156,6 +157,7 @@ private:
     bool live_ = false, frozen_ = false;
     Picture picture_ = Picture::None;
     bool card_on_ = false, card_top_ = false, card_hosted_ = false;
+    int card_below_y_ = 0;   /* set_turn_card_hosted */
     Maneuver maneuver_;
     std::vector<uint8_t> card_;
 };

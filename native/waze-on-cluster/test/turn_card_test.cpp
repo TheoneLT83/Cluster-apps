@@ -573,8 +573,8 @@ int main()
     ok("no saved choice: the configuration's off", TurnCardSetting("off", path).mode() == TurnCardSetting::Off);
     {
         TurnCardSetting s("top", path);
-        ok("no saved choice, Android Auto's map (its own turn card): off", s.set_android_auto(true) && s.mode() == TurnCardSetting::Off &&
-                                                                         std::string(s.name()) == "off");
+        ok("no saved choice, Android Auto's map (its own turn card): none", s.set_android_auto(true) && s.mode() == TurnCardSetting::None &&
+                                                                         std::string(s.name()) == "none" && !s.ours() && s.hides_bmw());
         ok("no saved choice, CarPlay's map again: the configuration's top", s.set_android_auto(false) && s.mode() == TurnCardSetting::Top);
         ok("no change of map: nothing changes", !s.set_android_auto(false));
     }
@@ -597,7 +597,11 @@ int main()
     }
     {
         TurnCardSetting s("bottom", path);
-        ok("the app's off", s.set("off") && s.mode() == TurnCardSetting::Off);
+        ok("the app's off: BMW's turn box alone", s.set("off") && s.mode() == TurnCardSetting::Off && !s.ours() && !s.hides_bmw());
+        ok("the app's none: neither card", s.set("none") && s.mode() == TurnCardSetting::None && !s.ours() && s.hides_bmw() &&
+                                               std::string(s.name()) == "none");
+        ok("the app's top: ours, BMW's hidden", s.set("top") && s.ours() && s.hides_bmw());
+        s.set("off");
     }
     ok("after a restart: off, over the configuration's top", TurnCardSetting("top", path).mode() == TurnCardSetting::Off);
     std::ofstream(path) << "turn_card = sideways\n";
