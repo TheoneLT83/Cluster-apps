@@ -107,6 +107,8 @@ std::string status_line(const FeedStatus &s, const char *turn_card, bool card_ho
            ",\"turn_card\":" + json_escape(turn_card) + ",\"turn_card_hosted\":" + (card_hosted ? "1" : "0") +
            /* only while a cluster setting keeps the card's manoeuvres away */
            (*turn_card_blocked ? ",\"turn_card_blocked\":" + json_escape(turn_card_blocked) : std::string()) +
+           /* only while BMW's own route keeps the map away */
+           (s.bmw_route ? ",\"bmw_route\":1" : "") +
            /* only while hosted: otherwise the line is as it always was */
            (s.hosted ? ",\"hosted\":1" : "") + "}";
 }
@@ -401,14 +403,14 @@ int serve(Config cfg)
         log_error("%s", err.c_str());
         return 1;
     }
-    /* The navigation's manoeuvres, read once the turn card is on (the
-     * loop starts it; after the signal mask: vsomeip's threads leave SIGINT
-     * and SIGTERM to sig_fd), and kept from then on. */
+    /* The navigation's guidance and manoeuvres (the loop starts it; after
+     * the signal mask: vsomeip's threads leave SIGINT and SIGTERM to
+     * sig_fd). */
     GuidanceLink guidance;
     guidance.set_hook_socket(cfg.str("guidance_socket"));
     bool guided = false, guidance_tried = cfg.num("guidance") != 1;
     if (guidance_tried)
-        log_info("guidance: off; the turn card shows the app's example only");
+        log_info("guidance: off; the turn card shows the app's example only, and the map stays over BMW's route");
 
     std::vector<uint8_t> frame;
     StatusLog status_log;
@@ -434,11 +436,11 @@ int serve(Config cfg)
     std::vector<pollfd> p;
     p.reserve(8);
     for (;;) {
-        if (!guidance_tried && card.mode() != TurnCardSetting::Off) {
+        if (!guidance_tried) {
             guidance_tried = true;
             guided = guidance.start(&err);
             if (!guided)
-                log_warn("guidance: %s; the turn card shows the app's example only", err.c_str());
+                log_warn("guidance: %s; the turn card shows the app's example only, and the map stays over BMW's route", err.c_str());
         }
         p.clear();
         p.push_back(pollfd{sig_fd, POLLIN, 0});
@@ -475,6 +477,7 @@ int serve(Config cfg)
             server.set_guided(next);
         const int64_t now = now_ms();
         server.tick(now);
+        feed.set_bmw_route(guided && guidance.bmw_route());
         uint64_t id = 0;
         bool same = false;
         OutputPart part;

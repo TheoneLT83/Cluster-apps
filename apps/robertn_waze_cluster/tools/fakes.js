@@ -171,6 +171,8 @@ class FakeRender extends LineServer {
         if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
         if (this.cardHosted !== null && this.cardHosted !== undefined) s.turn_card_hosted = this.cardHosted;
         if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
+        /* BMW's own route guides: the tool's feeds off, the settings kept */
+        if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', hud_state: 'off', bmw_route: 1 });
         if (this.hide !== null) {
             s.hide_bmw_guidance = this.hide;
             s.guide_disabled = this.guideDisabled;

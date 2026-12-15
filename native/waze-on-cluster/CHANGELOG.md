@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.16.8
+
+robertnisipeanu/idrive-apps' 0.16.7 (their numbering):
+- While BMW's navigation guides a route of its own, the map is off on the cluster and the HUD, so they show BMW's map
+  and route; it comes back once the route ends. A CarPlay or Android Auto route never hides it.
+
 ## 0.16.7
 
 - Needs cluster-render 0.9.15.

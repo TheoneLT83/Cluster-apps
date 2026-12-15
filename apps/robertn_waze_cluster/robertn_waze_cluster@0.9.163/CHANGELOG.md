@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.163
+
+robertnisipeanu/idrive-apps' Maps on cluster 0.7.2 (their numbering):
+- While BMW's navigation guides a route of its own, the cluster and HUD maps are hidden and Maps says **Hidden while
+  BMW navigation guides**; they come back once the route ends. Needs waze-on-cluster 0.16.8.
+
 ## 0.9.162
 
 - Hide logo on the cluster: the black over BMW's badge narrows towards its bottom, as the badge does, so it no longer
