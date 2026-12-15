@@ -309,15 +309,16 @@ async function main() {
         eq(L.speedshade.key, 'clear', 'speed off: its shade drawn clear, its layer kept for the map');
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, speed: 54.3, unit: 'mph' }));
         ok(L.speed && L.speedshade && /mph/.test(L.speed.key), 'mph: the speed again, in mph');
-        // the route's end under the speed: with the speed, not in the camera's or without the speed
-        const dest = { arrival: '14:32', left: '23 min', dist: '12 km' };
-        fm.update(Object.assign({}, media, { page: 'trip', dest }));
-        ok(L.dest && made[L.dest.ref].y === F.DEST_RECT.y, 'a route: its end under the speed');
-        ok(F.DEST_RECT.y >= F.SPEED_RECT.y + F.SPEED_RECT.h && [F.WIDGET_RECT, F.CORNER_RECT, F.SOC_RECT].every((r) => !overlap(F.DEST_RECT, r)), 'under the speed, clear of the rest');
+        // the route's end on the speed's line, the assistance moved up over it: with the speed, not without it
+        const dest = { arrival: '14:32', left: '23 min', dist: '12 km' }, assist = { cruise: true, active: true, speed: 90 };
+        fm.update(Object.assign({}, media, { page: 'trip', dest, assist }));
+        ok(L.dest && made[L.dest.ref].y === F.DEST_RECT.y && L.assistup && !L.assist && made[L.assistup.ref].y === F.ASSIST_UP.y, 'a route: its end on the speed\'s line, the assistance over it');
+        ok(F.DEST_RECT.y + F.DEST_RECT.h <= F.SPEED_RECT.y + F.LINE.y && !overlap(F.DEST_RECT, F.ASSIST_UP) && [F.WIDGET_RECT, F.CORNER_RECT, F.SOC_RECT, F.LOGO_RECT].every((r) => !overlap(F.DEST_RECT, r) && !overlap(F.ASSIST_UP, r)), 'over the line, clear of the rest');
+        fm.update(Object.assign({}, media, { page: 'trip', dest: null, assist }));
+        ok(!L.dest && L.assist && !L.assistup, 'no route: nothing, the assistance back in its place');
         fm.update(Object.assign({}, media, { page: 'trip', dest, speed: null, unit: null }));
         ok(!L.dest, 'speed off: the route\'s end gone with it');
-        fm.update(Object.assign({}, media, { page: 'trip', dest: null }));
-        ok(!L.dest, 'no route: nothing');
+        fm.update(Object.assign({}, media, { page: 'trip' }));
         // Hide logo on the cluster: black round the badge's cover, top middle, clear of the speed, the page and the corners
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, hideLogo: true }));
         ok(L.logo && made[L.logo.ref].target === 'panel' && made[L.logo.ref].under_host === true, 'hidden logo: the black round its cover, under the map');

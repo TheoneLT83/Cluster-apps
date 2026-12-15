@@ -52,8 +52,10 @@ const WIDGET_GLOW = { cell: 8, grow: 3, radius: 10, lo: 0.015, hi: 0.3, peak: SH
 // the cruise control, the limiter and the steering wheel symbol, above the speed (assist_state.js)
 const ASSIST_RECT = { x: 368, y: 262, w: 340, h: 64 };
 const SPEED_SHADE_RECT = { x: 200, y: 208, w: 600, h: 384 };
-// the route's arrival time, and the time and distance left, under the speed (dest_info.js), clear of the sign under it
-const DEST_RECT = { x: 368, y: 448, w: 340, h: 76 };
+// the route's arrival time, and the time and distance left, on the speed's line (dest_info.js); the assistance moved up
+// over it (ASSIST_UP) while it shows
+const DEST_RECT = { x: 368, y: 302, w: 340, h: 40 };
+const ASSIST_UP = Object.assign({}, ASSIST_RECT, { y: DEST_RECT.y - ASSIST_RECT.h });
 const SPEED_DARK = { x: 322, y: 366, w: 278, h: 68 };
 /* SPEED_DARK for a number of n characters: from DARK_IN px before its first one to the unit's end. */
 const DARK_IN = 27;
@@ -647,11 +649,15 @@ function drawAssist(cv, a) {
         drawWheel(cv, Math.min(x + 20, ASSIST_RECT.w - 22), cy, col, a.wheel === 'green');
     }
 }
-/* The route's end (dest_info.js now()): its arrival time, under it the time and the distance left; from the speed's left. */
+/* The route's end (dest_info.js now()) in a line from the speed's left: its arrival time, then the time and the distance left. */
 function drawDest(cv, d) {
-    const x = 8, rest = [d.left, d.dist].filter(Boolean).join(' · ');
-    if (d.arrival) outlined(cv, d.arrival, x, 30, 28, COL.white, { font: 'bold' });
-    if (rest) outlined(cv, rest, x, d.arrival ? 64 : 30, d.arrival ? 22 : 26, d.arrival ? COL.soft : COL.white, { font: 'bold' });
+    const rest = [d.left, d.dist].filter(Boolean).join(' · '), o = { font: 'bold' };
+    let x = 8;
+    if (d.arrival) {
+        outlined(cv, d.arrival, x, 30, 26, COL.white, o);
+        x += cv.textWidth(d.arrival, 26, face(d.arrival, Object.assign({ literal: true }, o))) + 14;
+    }
+    if (rest) outlined(cv, rest, x, 30, 22, d.arrival ? COL.soft : COL.white, o);
 }
 /* The developer grid (setting fullGrid): a pixel grid over the whole panel, to mark the map's outline:
  * a line every 40 px, a brighter one and its number every 120 px, the host's rect in cyan, each bite in orange with its number. */
@@ -1177,12 +1183,13 @@ class FullMap {
         // the lines drawn on the Map editor page, shown (its Show on cluster)
         if (w.sketch && w.sketch.length) this._layer('sketch', GRID_RECT, w.sketchKey, (cv) => drawSketch(cv, w.sketch), 61);
         else this._drop('sketch');
-        const a = w.assist;
-        if (a && (a.cruise || a.limiter || a.wheel)) this._layer('assist', ASSIST_RECT, JSON.stringify(a), (cv) => drawAssist(cv, a), 11);
-        else this._drop('assist');
-        const dest = !cam && w.unit !== null && w.dest;
-        if (dest && (dest.arrival || dest.left || dest.dist)) this._layer('dest', DEST_RECT, JSON.stringify(dest), (cv) => drawDest(cv, dest), 11);
+        const dest = !cam && w.unit !== null && w.dest && (w.dest.arrival || w.dest.left || w.dest.dist) ? w.dest : null;
+        if (dest) this._layer('dest', DEST_RECT, JSON.stringify(dest), (cv) => drawDest(cv, dest), 11);
         else this._drop('dest');
+        const a = w.assist, an = dest ? 'assistup' : 'assist';
+        this._drop(dest ? 'assist' : 'assistup');
+        if (a && (a.cruise || a.limiter || a.wheel)) this._layer(an, dest ? ASSIST_UP : ASSIST_RECT, JSON.stringify(a), (cv) => drawAssist(cv, a), 11);
+        else this._drop(an);
         // under the map (cluster-render's under_host): black where the map fades out, never over it
         if (w.hideLogo) this._layer('logo', LOGO_RECT, '1', drawLogoCover, 8, true);
         else this._drop('logo');
@@ -1250,5 +1257,5 @@ class FullMap {
     }
 }
 
-module.exports = { shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

@@ -2,9 +2,9 @@
 
 ## 0.9.164
 
-- Fullscreen map: under the speed, while a route guides (CarPlay's, Android Auto's or BMW's), the arrival time and
-  under it the time and the distance left ("23 min · 12 km", in miles with the speed in mph). The arrival time shows
-  only where it agrees with the head unit's clock.
+- Fullscreen map: on the speed's line, while a route guides (CarPlay's, Android Auto's or BMW's), the arrival time,
+  the time and the distance left ("14:32  23 min · 12 km", in miles with the speed in mph); the cruise control and
+  limiter move up over it. The arrival time shows only where it agrees with the head unit's clock.
 
 ## 0.9.163
 
