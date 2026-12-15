@@ -34,7 +34,7 @@ const ENGLISH_ONLY = ['BATTERY', 'CPU report', 'Developer options', 'Grid layer'
     // the Display page's
     '1 reading', '{0} readings', 'Map on', 'Map off', 'Head-up display', 'HUD readings', '+ Add',
     'Pick a reading for place {0}', 'Revs, a cold engine, eDrive: their readings', 'Not sent by this car',
-    'CarPlay or Android Auto map', 'The roundel over the map', 'The next turn and the arrival time', 'Tells you when the light turns green',
+    'CarPlay or Android Auto map', 'The roundel over the map', 'During a route: the next turn and arrival', 'Tells you when the light turns green',
     'Side camera while you signal', 'Everything of ours on the HUD', 'Arrows beside the map', 'Under the speed',
     'Without the speedometer\'s margin', 'The map darker at night', 'Low tyres and hot oil in place of the readings',
     'A new song\'s title for 10 s', 'Calls and lists leave the map shown', 'Hybrid battery, in and out, kW',

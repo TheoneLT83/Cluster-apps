@@ -74,7 +74,7 @@ const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPane
 /* The icon in front of each switch (icons.js), by its setting. */
 const ICON = { turnCard: 'turn', hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
-    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed', fullTurnCard: 'turn' };
+    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
 const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
     ['power', 'fullPower', 'Power and torque']];
@@ -866,8 +866,8 @@ async function background(bg) {
         (settings.get('clusterPanel') !== false && panelKinds().indexOf('gearbox') >= 0) || (!!full.map && full.page === 'trip'));
     gearWanted();
     settings.onChange(gearWanted);
-    // the turn card over the fullscreen map (setting fullTurnCard, off by default)
-    const hostCard = () => ctl.hostCard(settings.get('clusterFull') === true && settings.get('fullTurnCard') === true);
+    // the turn card over the fullscreen map too, where the cluster's Turn card row puts it (Off: none)
+    const hostCard = () => ctl.hostCard(settings.get('clusterFull') === true);
     ctl.on('change', () => { hostCard(); toHud(); toPanel(); changed(); });
     settings.onChange(hostCard);
     // Turn View (IterioDev's, native/turn-view): its tool's switch and calibration, the front camera asked of the camera
@@ -1338,7 +1338,7 @@ mgu.run({
          * Both lists scroll (a finger on them; the controller the readings). */
         const DLX = 24, DRX = 808, DPW = 768, DTOP = 44, DBOT = 512, DCARD = 76, DROW = 52, DPAD = 12;
         // the switches' notes, by setting
-        const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', turnCard: 'The next turn and the arrival time', greenLightCluster: 'Tells you when the light turns green',
+        const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', turnCard: 'During a route: the next turn and arrival', greenLightCluster: 'Tells you when the light turns green',
             sideView: 'Side camera while you signal', hudOn: 'Everything of ours on the HUD', hudTurn: 'Arrows beside the map', hudGear: 'Under the speed',
             realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
             hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
@@ -1464,8 +1464,6 @@ mgu.run({
                 .concat([['fullCorner', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), false],
                     // the speed: the row goes Off, Km/h, Mph in turn
                     ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
-                    ['fullTurnCard', t('Turn card'), settings.get('fullTurnCard') === true, flip('fullTurnCard'), !ctl.canHostCard(),
-                        ctl.renderStatus && !ctl.canHostCard() ? t('Update Waze on cluster') : ctl.turnCardHint() || null],
                     ['fullSigns', t('Speed limit cut-out'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : []) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {

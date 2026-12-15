@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.9.165",
+ "version": "0.9.166",
  "screens": [
   {
    "name": "MAIN",
@@ -337,13 +337,6 @@
    "label": "Oil and coolant",
    "type": "bool",
    "default": true,
-   "hidden": true
-  },
-  {
-   "key": "fullTurnCard",
-   "label": "Turn card",
-   "type": "bool",
-   "default": false,
    "hidden": true
   },
   {

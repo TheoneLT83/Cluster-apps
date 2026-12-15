@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.166
+
+- Maps: one **Turn card** row (Off, Top, Bottom) for the cluster map and the fullscreen map; the fullscreen map's own
+  Turn card switch is gone. The card shows while the phone or BMW's navigation guides a route.
+
 ## 0.9.165
 
 - Maps, the cluster's switches: **Turn card** puts our turn card at the top of the cluster map, at its bottom (under
