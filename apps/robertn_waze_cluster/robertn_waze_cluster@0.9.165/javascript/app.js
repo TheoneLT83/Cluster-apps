@@ -72,7 +72,7 @@ const HUD_ITEMS = [['hudOn', 'Displays on HUD'], ['hudTurn', 'Turn signals'], ['
     ['greenLightHud', 'Green light alert'], ['hudNight', 'Dimmer at night'], ['hudWarn', 'Warnings take over'], ['hudSong', 'Song name']];
 const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPanel', 'Info bar'], ['sideView', 'Side view']];
 /* The icon in front of each switch (icons.js), by its setting. */
-const ICON = { hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
+const ICON = { turnCard: 'turn', hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
     fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed', fullTurnCard: 'turn' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
@@ -136,6 +136,9 @@ const PANEL_MAX = 4, VEHICLE_MS = 2000;
 /* The fullscreen map's speed on the left (setting fullSpeed), and its words. */
 const SPEED_CHOICES = ['off', 'kmh', 'mph'];
 const SPEED_WORDS = { off: 'Off', kmh: 'Km/h', mph: 'Mph' };
+// the turn card over the cluster map: Off, at the top, at the bottom (under the phone's arrow)
+const CARD_CHOICES = ['off', 'top', 'bottom'];
+const CARD_WORDS = { off: 'Off', top: 'Top', bottom: 'Bottom' };
 /* Auto's readings among the ones chosen by hand: those chosen stay in their places, the last of them giving theirs up to
  * Auto's that are missing, up to max. */
 function withAuto(auto, chosen, max) {
@@ -1124,9 +1127,9 @@ mgu.run({
             if (!off && cv.own && !rowRuns) cv.target(x - 8, y - 10, 72, 50, run, key, 19);
         };
         /* Choices side by side from x, 140 wide, their middle at cy: [value, words], the one picked lit (its row picks). */
-        const choices = (cv, th, x, cy, list, picked) => {
-            const S = th.sel || th.accent, w = 140 / list.length;
-            cv.roundRect(x, cy - 15, 140, 30, 15, withAlpha('#ffffff', 0.12));
+        const choices = (cv, th, x, cy, list, picked, width) => {
+            const W = width || 140, S = th.sel || th.accent, w = W / list.length;
+            cv.roundRect(x, cy - 15, W, 30, 15, withAlpha('#ffffff', 0.12));
             list.forEach(([v, words], i) => {
                 if (v === picked) cv.roundRect(x + i * w, cy - 15, w, 30, 15, S);
                 cv.text(words, x + i * w + w / 2, cy + 5, 15, v === picked ? G.onColour(S) : th.text, { font: 'label', align: 'center' });
@@ -1335,7 +1338,7 @@ mgu.run({
          * Both lists scroll (a finger on them; the controller the readings). */
         const DLX = 24, DRX = 808, DPW = 768, DTOP = 44, DBOT = 512, DCARD = 76, DROW = 52, DPAD = 12;
         // the switches' notes, by setting
-        const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', greenLightCluster: 'Tells you when the light turns green',
+        const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', turnCard: 'The next turn and the arrival time', greenLightCluster: 'Tells you when the light turns green',
             sideView: 'Side camera while you signal', hudOn: 'Everything of ours on the HUD', hudTurn: 'Arrows beside the map', hudGear: 'Under the speed',
             realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
             hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
@@ -1443,6 +1446,9 @@ mgu.run({
                     !ctl.canChooseShownOn() || (clusterNow && ctl.hudOn() !== true)],
                 ['guide', t('Hide logo on the cluster'), !!ctl.hideGuidance(), () => ctl.toggleGuidance(),
                     ctl.guidanceUnavailable() || ctl.hideGuidance() === null],
+                // ours over the cluster map: the row goes Off, Top, Bottom in turn
+                ['turnCard', t('Turn card'), ctl.turnCard(), () => ctl.setTurnCard(CARD_CHOICES[(CARD_CHOICES.indexOf(ctl.turnCard()) + 1) % CARD_CHOICES.length]),
+                    ctl.turnCard() === null, ctl.renderStatus && ctl.turnCard() === null ? t('Update Waze on cluster') : ctl.turnCardHint() || null],
                 ['greenLightCluster', t('Green light alert'), settings.get('greenLightCluster') !== false, flip('greenLightCluster'), false],
                 ['sideView', t('Side view'), settings.get('sideView') === true && !tv.enabled(),
                     () => { settings.set('sideViewNone', false); flip('sideView')(); }, tv.enabled() || !ctl.sideReady(),
@@ -1467,6 +1473,7 @@ mgu.run({
                 // the green light alert's camera codes: a tap on the row's note side picks the car's other set
                 dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
                     key === 'fullSpeed' ? (rx, cy) => choices(cv, th, rx - 150, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), fullSpeedNow())
+                        : key === 'turnCard' ? (rx, cy) => choices(cv, th, rx - 190, cy, CARD_CHOICES.map((c) => [c, t(CARD_WORDS[c])]), ctl.turnCard(), 180)
                         : (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off, true), clip(i));
             }));
 

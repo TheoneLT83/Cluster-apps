@@ -34,7 +34,7 @@ const ENGLISH_ONLY = ['BATTERY', 'CPU report', 'Developer options', 'Grid layer'
     // the Display page's
     '1 reading', '{0} readings', 'Map on', 'Map off', 'Head-up display', 'HUD readings', '+ Add',
     'Pick a reading for place {0}', 'Revs, a cold engine, eDrive: their readings', 'Not sent by this car',
-    'CarPlay or Android Auto map', 'The roundel over the map', 'Tells you when the light turns green',
+    'CarPlay or Android Auto map', 'The roundel over the map', 'The next turn and the arrival time', 'Tells you when the light turns green',
     'Side camera while you signal', 'Everything of ours on the HUD', 'Arrows beside the map', 'Under the speed',
     'Without the speedometer\'s margin', 'The map darker at night', 'Low tyres and hot oil in place of the readings',
     'A new song\'s title for 10 s', 'Calls and lists leave the map shown', 'Hybrid battery, in and out, kW',
@@ -58,7 +58,7 @@ const DYNAMIC = {
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     'map_editor.js': ['t(label)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
-    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(text)',
+    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(CARD_WORDS[c])', 't(text)',
         "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(p)']
 };
 const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js', 'app/map_editor.js'];
@@ -83,7 +83,7 @@ const list = (name) => {
     return Array.isArray(v) ? v : Object.values(v);
 };
 list('PAGES').forEach((w) => used.add(w));
-['SWITCH_NOTE', 'READING_NOTE', 'SPEED_WORDS'].forEach((n) => list(n).forEach((w) => used.add(w)));
+['SWITCH_NOTE', 'READING_NOTE', 'SPEED_WORDS', 'CARD_WORDS'].forEach((n) => list(n).forEach((w) => used.add(w)));
 // the Display page's switches and readings: [setting or value, words]
 // the info bar's items: [item, setting, words]
 Function(`return ${/const PANEL_ITEMS = (\[[\s\S]*?\]\]);/.exec(MAIN)[1]};`)().forEach((it) => used.add(it[2]));

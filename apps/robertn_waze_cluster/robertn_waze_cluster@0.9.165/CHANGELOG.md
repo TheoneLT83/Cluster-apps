@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.165
+
+- Maps, the cluster's switches: **Turn card** puts our turn card at the top of the cluster map, at its bottom (under
+  the phone's arrow) or turns it off, for BMW's own turn box alone.
+
 ## 0.9.164
 
 - Fullscreen map: on the speed's line, while a route guides (CarPlay's, Android Auto's or BMW's), the arrival time,

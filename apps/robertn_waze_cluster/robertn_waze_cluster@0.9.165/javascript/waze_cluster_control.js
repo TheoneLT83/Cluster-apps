@@ -861,6 +861,19 @@ class WazeClusterControl extends EventEmitter {
             ? t('Instrument cluster > Central display area: Map view or Route preview') : '';
     }
 
+    /* Where the turn card shows over the cluster map, as the render last said: 'off', 'bottom' (under the phone's arrow)
+     * or 'top'; null while it has not. */
+    turnCard() {
+        const v = this.renderStatus && this.renderStatus.turn_card;
+        return v === 'off' || v === 'bottom' || v === 'top' ? v : null;
+    }
+    /* Puts it there: the render at once and saved there; its next status shows it. */
+    setTurnCard(mode) {
+        if (this.turnCard() !== null && ['off', 'bottom', 'top'].indexOf(mode) >= 0 && mode !== this.turnCard()) {
+            this.render.send({ cmd: 'turn_card', mode });
+        }
+    }
+
     canHostCard() {
         return !!this.renderStatus && this.renderStatus.turn_card_hosted !== undefined;
     }
