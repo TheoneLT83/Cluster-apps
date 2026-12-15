@@ -51,6 +51,7 @@ const { Units } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
 const { AssistState } = require('./assist_state.js');
 const { CallState } = require('./call_state.js');
+const { DestInfo } = require('./dest_info.js');
 const { VehicleKind, fits } = require('./vehicle_kind.js');
 const { NowPlaying } = require('./now_playing.js');
 const { Parts } = require('./parts.js');
@@ -550,6 +551,9 @@ async function background(bg) {
     // a phone call: the fullscreen map gives the cluster back to BMW's own screen, its call card on it, till the call ends (call_state.js)
     const call = new CallState({ signals: bg.signals, log });
     call.onChange(() => toFull());
+    // the route's arrival time, time and distance left under the speed (dest_info.js), watched while the map shows
+    const dest = new DestInfo({ signals: bg.signals, log });
+    dest.onChange(() => { if (full.map) toFull(); });
     const fullOn = () => {
         if (settings.get('clusterFull') !== true || more.left() || call.busy()) return false;
         if (camShows() && full.map) { full.since = Date.now(); return true; }
@@ -705,6 +709,7 @@ async function background(bg) {
         // not while the car is locked and left: nothing of the fullscreen map's subscribed while the car can sleep
         bcWatch(on || (!!full.bc && settings.get('clusterFull') === true && !more.left()));
         call.watch(settings.get('clusterFull') === true && !more.left());
+        dest.watch(on);
         if (!on) {
             fuelWatch(false);
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
@@ -735,7 +740,7 @@ async function background(bg) {
         full.map.update(Object.assign({ speed: speedOn && G.isNum(real.speed) ? (mph ? real.speed / 1.609344 : real.speed) : null, unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
             hideLogo: ctl.hideGuidance() === true, checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
-            widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), // the developer grid (Settings, Developer options)
+            widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), dest: speedOn ? dest.now(mph) : null, // the developer grid (Settings, Developer options)
             grid: settings.get('fullGrid') === true, signs: settings.get('fullSigns'),
             // the map's edge moved (Developer options, Map edge)
             edge: edgeOf(settings), bites: settings.get('fullBites') }, sketchShown(settings)));

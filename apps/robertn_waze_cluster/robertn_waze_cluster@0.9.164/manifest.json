@@ -389,6 +389,7 @@
       "attributes": {
         "currentLaneGuiding": "s",
         "currentRoad": "s",
+        "finalDestinationInfo": "rs",
         "guidanceState": "s",
         "isOnGuidableRoad": "s",
         "nextIntersection": "s"
