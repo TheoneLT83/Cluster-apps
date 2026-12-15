@@ -17,7 +17,8 @@
  * default, through midnight too; the time left only with a time. Each
  * payload judged once as it comes, its outcome kept while the clock goes on
  * (standing still); one that came before the clock judged once when the
- * first sample comes. */
+ * first sample comes. The distance left after the fixed part, its string
+ * and unit, after the time left; none for a unit not known or no number. */
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -247,6 +248,45 @@ int main()
         std::vector<uint8_t> bad = payload(14, 5, 0, 1);
         b.set(p.data(), p.size(), NOW);
         ok("shown: an invalid time drops both", b.set(bad.data(), bad.size(), NOW) && b.time().empty() && b.left().empty());
+    }
+
+    /* the distance left after the fixed part: a string and its unit, as the route box's */
+    {
+        auto str = [](std::vector<uint8_t> *v, const std::string &t) {
+            const uint32_t len = (uint32_t)t.size() + 4;
+            v->insert(v->end(), {(uint8_t)(len >> 24), (uint8_t)(len >> 16), (uint8_t)(len >> 8), (uint8_t)len, 0xEF, 0xBB, 0xBF});
+            v->insert(v->end(), t.begin(), t.end());
+            v->push_back(0);
+        };
+        auto with = [&](const std::string &t, uint32_t unit, bool name_first) {
+            std::vector<uint8_t> v = payload(14, 5);
+            if (name_first)
+                str(&v, "Vilnius 12");
+            str(&v, t);
+            v.insert(v.end(), {(uint8_t)(unit >> 24), (uint8_t)(unit >> 16), (uint8_t)(unit >> 8), (uint8_t)unit});
+            v.insert(v.end(), {0x3F, 0xF0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x2A, 0, 0, 0, 1});   /* a f64, the position and more */
+            return v;
+        };
+        std::vector<uint8_t> d = with("12,4", 1, false);
+        ok("distance: kilometres", distance_left(d.data(), d.size()) == "12,4 km");
+        d = with("850", 4, false);
+        ok("distance: metres", distance_left(d.data(), d.size()) == "850 m");
+        d = with("8,4", 1, true);
+        ok("distance: a name before it skipped", distance_left(d.data(), d.size()) == "8,4 km");
+        d = with("3,1", 2, false);
+        ok("distance: a unit not known: none", distance_left(d.data(), d.size()).empty());
+        d = with(" ", 0, false);
+        ok("distance: blank: none", distance_left(d.data(), d.size()).empty());
+        ok("distance: the fixed part alone: none", distance_left(p.data(), p.size()).empty());
+        d = with("12,4", 1, false);
+        ArrivalShown s;
+        ok("distance: shown after the time left", s.set(d.data(), d.size(), NOW) && s.time() == "14:05" &&
+                                                     s.left() == "21 min \u00b7 12,4 km");
+        d = with("12,3", 1, false);
+        ok("distance: a new distance is a change", s.set(d.data(), d.size(), NOW) && s.left() == "21 min \u00b7 12,3 km");
+        ok("distance: without the arrival time, nothing", s.set(d.data(), d.size(), NOW + 420) && s.left().empty());
+        s.guiding(1, 0);
+        ok("distance: dropped with the route", s.left().empty());
     }
 
     std::printf("%s\n", failures ? "FAILED" : "all ok");

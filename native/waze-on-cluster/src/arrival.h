@@ -18,7 +18,10 @@
  *   17 u8  date.invalid     18 u16 year           20 u8 month   21 u8 day
  *   22 u8  time.invalid     23 u8  hour           24 u8 minute  25 u8 seconds
  *
- * then the distance and more, which the card does not need. hour:minute
+ * then the distance left (formattedDistance: a CommonAPI string "12,4" or
+ * "850" - a u32 length over a UTF-8 BOM, the text and a NUL - and a u32
+ * unit, 1 kilometres, 4 metres, as the route box's, route_box.h), then the
+ * destination's position and more, which the card does not need. hour:minute
  * is local wall time as the phone gave it: timeOffset.valid is always 0 and
  * the offsets are never applied. travelTime is the time left in seconds.
  * Without a route: ffffffff 00000000 ffffffff 00 0000 0000 01 0000 00 00 01
@@ -89,6 +92,43 @@ inline std::string time_left(const uint8_t *p, size_t n)
     else
         std::snprintf(out, sizeof out, "%u h %02u", minutes / 60, minutes % 60);
     return out;
+}
+
+/* The distance left after the fixed part, as the card shows it: "12,4 km",
+ * "850 m"; "" without one. The first CommonAPI string after the fixed part
+ * that is a number (1 to 6 digits, a comma or a point among them) followed
+ * by the unit 1 or 4; another unit (miles, yards: their codes not seen)
+ * shows nothing. */
+inline std::string distance_left(const uint8_t *p, size_t n)
+{
+    if (!p || n < kArrivalFixedBytes + 16)
+        return "";
+    for (size_t i = kArrivalFixedBytes; i + 16 <= n; i++) {
+        const uint32_t len = (uint32_t)p[i] << 24 | (uint32_t)p[i + 1] << 16 | (uint32_t)p[i + 2] << 8 | (uint32_t)p[i + 3];
+        if (len < 5 || len > 10 || i + 8 + len > n || p[i + 4] != 0xEF || p[i + 5] != 0xBB || p[i + 6] != 0xBF ||
+            p[i + 3 + len] != 0)
+            continue;
+        const std::string t((const char *)p + i + 7, len - 4);
+        int digits = 0, marks = 0;
+        for (char ch : t) {
+            if (ch >= '0' && ch <= '9')
+                digits++;
+            else if (ch == ',' || ch == '.')
+                marks++;
+            else
+                digits = -100;
+        }
+        if (digits < 1 || marks > 1 || t.front() == ',' || t.front() == '.' || t.back() == ',' || t.back() == '.')
+            continue;
+        const uint8_t *u = p + i + 4 + len;
+        const uint32_t unit = (uint32_t)u[0] << 24 | (uint32_t)u[1] << 16 | (uint32_t)u[2] << 8 | (uint32_t)u[3];
+        if (unit == 1)
+            return t + " km";
+        if (unit == 4)
+            return t + " m";
+        return "";
+    }
+    return "";
 }
 
 /* The car's local time of day, as the cluster shows it: KombiIF (SOME/IP
@@ -212,6 +252,7 @@ public:
     bool set(const uint8_t *p, size_t n, int local_now)
     {
         payload_.assign(p, p + (n < kArrivalFixedBytes ? n : kArrivalFixedBytes));
+        distance_ = distance_left(p, n);
         return check(local_now);
     }
     /* A sample of the car's clock: the last payload checked if it came
@@ -238,12 +279,14 @@ public:
     void clear()
     {
         payload_.clear();
+        distance_.clear();
         time_.clear();
         left_.clear();
         check_ = ArrivalCheck::None;
         diff_s_ = 0;
     }
     const std::string &time() const { return time_; }
+    /* The time left, and the distance left after it where known: "12 min · 8,4 km". */
     const std::string &left() const { return left_; }
     /* The last check and the difference it found (check_arrival). */
     ArrivalCheck last_check() const { return check_; }
@@ -254,7 +297,9 @@ private:
     {
         std::string time;
         check_ = check_arrival(payload_.data(), payload_.size(), local_now, &time, &diff_s_);
-        const std::string left = time.empty() ? std::string() : time_left(payload_.data(), payload_.size());
+        std::string left = time.empty() ? std::string() : time_left(payload_.data(), payload_.size());
+        if (!left.empty() && !distance_.empty())
+            left += " \u00b7 " + distance_;
         const bool changed = time != time_ || left != left_;
         time_ = time;
         left_ = left;
@@ -262,6 +307,7 @@ private:
     }
 
     std::vector<uint8_t> payload_;   /* the last payload's fixed part */
+    std::string distance_;           /* its distance left (distance_left) */
     std::string time_, left_;
     ArrivalCheck check_ = ArrivalCheck::None;
     int diff_s_ = 0;

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.16.9
+
+- Turn card: the distance left to the destination after the time left, under the arrival time ("23 min · 12,4 km"),
+  as the navigation sends it (CarPlay's, Android Auto's or BMW's route). The one-line card keeps the arrival time alone.
+
 ## 0.16.8
 
 robertnisipeanu/idrive-apps' 0.16.7 (their numbering):

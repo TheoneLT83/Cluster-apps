@@ -516,6 +516,8 @@ void GuidanceLink::on_destination(const std::shared_ptr<vsomeip::message> &msg)
         changed = arrival_.set(d, n, clock_.now(arrival_ms_));
         note_check();
         arrival = arrival_.time();
+        if (!arrival.empty() && !arrival_.left().empty())
+            arrival += ", " + arrival_.left();
         const auto since = now - destination_logged_at_;
         log_it = bytes != logged_destination_ &&
                  (logged_destination_.empty() || since >= kDestinationLogEvery || (changed && since >= kDestinationLogMin));

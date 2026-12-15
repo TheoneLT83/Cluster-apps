@@ -402,7 +402,7 @@ void render_turn_card(const Maneuver &m, std::vector<uint8_t> *rgba, bool compac
     const int text_end = (int)kTurnCardW - 12, gap = 10;
     int arrival_w = 0, left_w = 0;
     const std::vector<CardRun> arrival = card_line(df, m.arrival, 100, &arrival_w);
-    std::vector<CardRun> left = arrival.empty() ? std::vector<CardRun>() : card_line(rf, m.remaining, 100, &left_w);
+    std::vector<CardRun> left = arrival.empty() ? std::vector<CardRun>() : card_line(rf, m.remaining, 150, &left_w);
     auto divider = [&](int x, int y0, int y1) {
         for (int y = y0; y < y1; y++)
             c.blend(x, y, 96, 102, 112, 1);

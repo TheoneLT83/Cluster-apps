@@ -68,7 +68,7 @@ struct Maneuver {
     std::string distance;   /* as shown: "200 m" */
     std::string road;       /* the road after the manoeuvre, or its description */
     std::string arrival;    /* the arrival time at the destination, "HH:MM"; "" none */
-    std::string remaining;  /* the time left to it, "12 min", "1 h 05"; only with arrival */
+    std::string remaining;  /* the time left to it and the distance, "12 min · 8,4 km", "1 h 05"; only with arrival */
 
     bool operator==(const Maneuver &o) const
     {
