@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.167
+
+- Log page: **Audio trace** switch, off by default. On, waze-on-cluster keeps the car's audio-glitch lines for Save
+  logs during wireless CarPlay and Android Auto; off, that tracing takes no CPU. Shown with waze-on-cluster 0.16.12.
+- Log page: its log lines refresh every 5 s, so the open page takes far less CPU.
+
 ## 0.9.166
 
 - Maps: **Turn card** has four choices for a route, for the cluster map and the fullscreen map alike: **Off** (no turn

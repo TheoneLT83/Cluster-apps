@@ -98,6 +98,8 @@ const ROAD_FPS = 15, ROAD_MIN_FPS = 8, ROAD_SHARE = 3;
 /* The app's screen drawn again for the car's samples at most this often, and only on the page that shows them (Display):
  * each sample (speed and engine speed come tens of times a second) drew the open page again, 8 to 56 ms of JS a time. */
 const SAMPLE_DRAW_MS = 250;
+/* The Log page's lines are drawn again at most this often. */
+const LOG_LINES_MS = 5000;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
 const SIDE_HOLD_MS = 1500;
@@ -1592,7 +1594,11 @@ mgu.run({
         function drawLog(cv, th) {
             const ex = G.pageBottom(cv) - G.BOTTOM;
             G.panel(cv, th, 24, 44, 1000, 468, t('Log'));
-            const n = 13 + Math.floor(ex / 28), shown = lines.slice(-n);
+            // the lines as they were up to LOG_LINES_MS ago: a new line each second would otherwise draw and send the
+            // whole page again each second (the most CPU this app takes)
+            const now = Date.now();
+            if (!logShown || now - logShownAt >= LOG_LINES_MS) { logShown = lines.slice(-60); logShownAt = now; }
+            const n = 13 + Math.floor(ex / 28), shown = logShown.slice(-n);
             if (!shown.length) line(cv, th, t('Nothing logged yet'), 48, 130, 952, th.dim);
             shown.forEach((s, i) => cv.text(fit(cv, s, 20, 952, 'label'), 48, 128 + i * 28, 20, /WARN|ERROR/.test(s) ? th.warn : th.dim, { font: 'label' }));
 
@@ -1611,12 +1617,16 @@ mgu.run({
                 for (let yy = 0; yy < n2; yy++) for (let xx = 0; xx < n2; xx++) if (q.getModule(xx, yy)) cv.fillRect(qx + k * (xx + 1), qy + k * (yy + 1), k, k, '#000000');
                 line(cv, th, t('Scan on a phone on the hotspot'), 1068, 310, qx - 1088, th.dim);
             }
+            if (ctl.audioTrace() !== null) {
+                line(cv, th, t('Audio trace'), 1068, 346, textW - 70);
+                toggle(cv, th, 1068 + textW - 56, 324, ctl.audioTrace(), () => ctl.toggleAudioTrace(), 'audio-trace');
+            }
             line(cv, th, cpu.statusText(), 1068, 380, textW, th.dim);
             G.button(cv, th, 1310, 440, 0, 50, t('CPU report'), () => cpu.start(), { busy: cpu.busy(), key: 'cpu' });
             line(cv, th, t('Cluster functions') + ' ' + ctx.spec.version, 1068, 416, 300, th.dim);
         }
 
-        let logsOpen = false, shown = false;
+        let logsOpen = false, shown = false, logShown = null, logShownAt = 0;
         let roadAt = 0, roadMs = 0;   // the last Road frame's start; the time a Road frame takes, averaged
         async function render(force) {
             if (!force && drawn === version) return;
@@ -1630,7 +1640,7 @@ mgu.run({
             if (pages[page] !== 'Turn View' && tv.calibrating) tv.calib(false);
             if ((pages[page] === 'Road') !== road.isOpen) { if (road.isOpen) road.close(); else road.open(); }
             const want = pages[page] === 'Log';
-            if (want !== logsOpen) { logsOpen = want; if (want) logs.open(); else logs.close(); }
+            if (want !== logsOpen) { logsOpen = want; logShown = null; if (want) logs.open(); else logs.close(); }
             const th = ctx.theme();
             const cv = ctx.canvas(W, H).clear(th.bg);
             ({ Maps: drawMaps, Display: drawDisplay, 'Turn View': drawTurnView, Road: (c) => road.draw(c, Date.now()), 'Map editor': (c, th) => editor.draw(c, th), Log: drawLog })[pages[page]](cv, th);

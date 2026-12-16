@@ -120,6 +120,7 @@ function startPatchd(name, dltReceive, extraEnv) {
         WOC_DLT_RETRY_MS: String(RETRY_MS),
         WOC_DLT_RETRY_MAX_MS: String(RETRY_MS),
         WOC_FOLLOW_MS: '100',
+        WOC_AUDIO_TRACE: __filename,   /* the trace on: the follow runs */
         WOC_SESSION_END_MS: '300',
         WOC_CAPTURE_SOCK: DEFAULT_CAPTURE_SOCK,
     }, SESSION, extraEnv || {});
@@ -420,6 +421,34 @@ async function followRaces() {
     fake.server.close();
 }
 
+/* The audio trace off: a session asks for no follow and starts no dlt-receive; the switch turns it on and off, kept in
+ * its file, and each status says it. */
+async function audioTraceSwitch() {
+    var fake = fakeCapture(path.join(dir, 'capture4.sock'));
+    var trace = path.join(dir, 'audio-trace');
+    setMode('hold');
+    var p = startPatchd('t', FAKE, { WOC_CAPTURE_SOCK: path.join(dir, 'capture4.sock'), WOC_AUDIO_TRACE: trace });
+    var r = await waitFor(p, 'patchd up', function (r) { return r; });
+    await sleep(600);
+    r = await logs(p);
+    ok('audio trace off: a session asks for no follow and starts no dlt-receive', fake.follows === 0 && r.dlt.runs === 0,
+        fake.follows + ' follows, ' + JSON.stringify(r.dlt));
+    var c = await client(p);
+    c.c.write('{"cmd":"audio-trace","on":1}\n');
+    await until(function () { return fake.follow === 'open'; });
+    ok('audio trace on: kept in its file, the reply says so, the follow opens', fs.existsSync(trace) &&
+        c.events.some(function (e) { return e.ev === 'audio-trace-reply' && e.ok && e.on === 1; }) && fake.follow === 'open', JSON.stringify(c.events));
+    c.c.write('{"cmd":"audio-trace","on":0}\n');
+    await until(function () { return fake.unfollows >= 1; });
+    ok('audio trace off again: its file gone, the follow ended', !fs.existsSync(trace) && fake.unfollows >= 1, fake.unfollows);
+    c.c.write('{"cmd":"audio-trace","on":2}\n');
+    await sleep(300);
+    ok('audio trace: anything but 0 or 1 refused', c.events.some(function (e) { return e.ev === 'audio-trace-reply' && e.ok === false; }));
+    c.c.destroy();
+    p.child.kill('SIGTERM');
+    fake.server.close();
+}
+
 async function main() {
     var defaultCapture = fakeCapture(DEFAULT_CAPTURE_SOCK);
     /* The fault runs are separate processes with their own directories:
@@ -582,6 +611,7 @@ async function main() {
     await capturePolls();
     await sessionGates();
     await followRaces();
+    await audioTraceSwitch();
 
     /* A run that fails before patchd answers, after, or with an uncaught
      * exception still reports the failure and leaves no patchd behind. */

@@ -21,7 +21,7 @@
  * reads both at the lowest priority, so every start reports. Capture
  * commands go to the DLT capture service on its own socket, and so does the
  * follow that keeps DLT tracing ON for dlt-receive while a wireless CarPlay
- * or Android Auto session runs (followSync); reading logs changes nothing. Started with --dlt-capture (its unit),
+ * or Android Auto session runs with the audio trace on (followSync); reading logs changes nothing. Started with --dlt-capture (its unit),
  * the daemon runs that service too (dlt_capture.js host, captureCheck): a
  * failure of it restarts the service, never the daemon, and its lines are
  * kept apart from the daemon's own log. It also reads which Wi-Fi band wireless CarPlay
@@ -95,6 +95,11 @@
  *                                   nothing is saved and the reply carries ok
  *                                   false, refused "profile", reason, the
  *                                   settings in effect and own_settings.
+ *                  {"cmd":"audio-trace","on":0|1}
+ *                                   the audio trace (followSync), kept over
+ *                                   starts; the reply (audio-trace-reply)
+ *                                   carries ok and on, or reason; each status
+ *                                   has "audio_trace" 0 or 1.
  *                  {"cmd":"profile","id":"<id>"|null}
  *                  {"cmd":"profile-own","id":"<id>","on":0|1}
  *                                   the driver profile now (the head unit's user
@@ -1296,6 +1301,7 @@ function status(extra, aaExtra, opts) {
         if (aaExtra) Object.keys(aaExtra).forEach(function (k) { msg.aa[k] = aaExtra[k]; });
         msg.wifi = wifi ? wifi.current() : null;
         msg.own_settings = ownSettings();
+        msg.audio_trace = audioTrace ? 1 : 0;
         if (sock) reply(sock, msg); else send(msg);
     }
     readState(function (s) { st = s; done(); }, fresh);
@@ -1746,6 +1752,10 @@ function dltRetryNow() {
  * contexts or the reason it is refused, goes to the log once. */
 var FOLLOW_MS = parseInt(process.env.WOC_FOLLOW_MS, 10) || 5000;
 var SESSION_END_MS = parseInt(process.env.WOC_SESSION_END_MS, 10) || 25000;
+/* The follow runs only while the owner has the audio trace on (the app's Log page): AUDIO_TRACE exists. Off, no
+ * session raises DLT tracing, so dlt-receive and the DLT daemon take no CPU through a drive. */
+var AUDIO_TRACE = process.env.WOC_AUDIO_TRACE || path.join(STATE_DIR, 'audio-trace');
+var audioTrace = fs.existsSync(AUDIO_TRACE);
 var projection = null;
 var captureWindow = false;   /* a capture window is open */
 var followState = 'off';     /* the follow as the capture service last said */
@@ -1768,7 +1778,7 @@ function followSync() {
         if (!followApp || followApp.name !== session.name || followApp.pid !== session.pid) followApp = { name: session.name, pid: session.pid, since: now };
         sessionSeen = now;
     }
-    if (followApp && now - sessionSeen < SESSION_END_MS) {
+    if (audioTrace && followApp && now - sessionSeen < SESSION_END_MS) {
         captureCommand({ cmd: 'follow', app: followApp.name, session: followApp.name + '-' + followApp.pid + '-' + followApp.since }, function () {});
     } else if (followState !== 'off') {
         followApp = null;
@@ -2847,6 +2857,20 @@ function handle(line, sock) {
             return;
         }
         saveMapSettings(sock, 'hud-brightness-reply', { hud_brightness_pct: b }, 'the HUD map brightness');
+        return;
+    }
+    /* The audio trace (the DLT follow, above), 0 or 1: kept over starts in AUDIO_TRACE. */
+    if (msg.cmd === 'audio-trace') {
+        if (msg.on !== 0 && msg.on !== 1) { reply(sock, { ev: 'audio-trace-reply', ok: false, reason: 'on must be 0 or 1' }); return; }
+        try {
+            if (msg.on) fs.writeFileSync(AUDIO_TRACE, '');
+            else if (fs.existsSync(AUDIO_TRACE)) fs.unlinkSync(AUDIO_TRACE);
+        } catch (e) { reply(sock, { ev: 'audio-trace-reply', ok: false, reason: e.message }); return; }
+        if (audioTrace !== !!msg.on) log('audio trace: ' + (msg.on ? 'on' : 'off'));
+        audioTrace = !!msg.on;
+        followSync();
+        reply(sock, { ev: 'audio-trace-reply', ok: true, on: msg.on });
+        status();
         return;
     }
     if (msg.cmd === 'hud-keep-shown') {

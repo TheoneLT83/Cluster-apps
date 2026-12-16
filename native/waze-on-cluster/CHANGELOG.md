@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.16.12
+
+- The DLT follow (audio-glitch lines for Save logs) runs only with the audio trace on (`{cmd:'audio-trace'}`, Maps on
+  cluster's **Audio trace**; `/var/opt/waze-on-cluster/audio-trace`). Off by default, so dlt-receive and the DLT daemon
+  take no CPU during wireless CarPlay and Android Auto.
+- The map runs at 30 fps (`target_fps`, `picture_fps`).
+
 ## 0.16.11
 
 robertnisipeanu/idrive-apps' 0.16.8 (their numbering):

@@ -893,6 +893,16 @@ class WazeClusterControl extends EventEmitter {
         this.patch.send({ cmd: 'features', set });
     }
     /* Flips it: the render at once, patchd saves it; the render's next status shows it. */
+    /* The audio trace (patchd's DLT follow while CarPlay or Android Auto runs), as patchd's status last said; null while it
+     * has not (waze-on-cluster before 0.16.12). */
+    audioTrace() {
+        const v = this.patchStatus && this.patchStatus.audio_trace;
+        return v === 0 || v === 1 ? v === 1 : null;
+    }
+    toggleAudioTrace() {
+        if (this.audioTrace() !== null) this.patch.send({ cmd: 'audio-trace', on: this.audioTrace() ? 0 : 1 });
+    }
+
     toggleHudKeep() {
         if (this.canKeepHud()) {
             const keep = !this.hudKeepShown();
