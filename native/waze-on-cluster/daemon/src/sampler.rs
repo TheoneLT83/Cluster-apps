@@ -70,8 +70,9 @@ impl Roots {
 }
 
 /// The processes watched: a name and how its comm (15 bytes at most) reads,
-/// whole or as a prefix; patchd is the node running patchd.js.
-const WATCH: [(&str, &str, bool); 9] = [
+/// whole or as a prefix; patchd is the node running patchd.js; NavigationBasic
+/// is BMW's navigation, which draws its own map behind ours.
+const WATCH: [(&str, &str, bool); 10] = [
     ("carplay", "carplay", false),
     ("aapd", "aapd", false),
     ("avbstreamhandler", "avbstreamhandl", true),
@@ -81,6 +82,7 @@ const WATCH: [(&str, &str, bool); 9] = [
     ("woc-aa-relays", "woc-aa-relays", false),
     ("woc-recovery", "woc-recovery", false),
     ("woc-journal", "woc-journal", false),
+    ("NavigationBasic", "NavigationBasi", true),
 ];
 const PATCHD: &str = "patchd";
 /// the sessions whose interface is looked for

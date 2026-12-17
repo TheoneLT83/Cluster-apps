@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.16.13
+
+- The samples log (Save logs' samples.log) has BMW's navigation (NavigationBasic) each second, with its busy threads,
+  next to the map's own counts: what BMW's map takes while the phone's map covers it.
+
 ## 0.16.12
 
 - The DLT follow (audio-glitch lines for Save logs) runs only with the audio trace on (`{cmd:'audio-trace'}`, Maps on
