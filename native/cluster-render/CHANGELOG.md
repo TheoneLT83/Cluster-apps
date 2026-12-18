@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.9.16
+
+robertnisipeanu/idrive-apps' 0.9.8 to 0.9.11 (their numbering):
+- When the cluster stops answering mid-drive while the map uploads, later drives upload a step slower, so a cluster
+  that cannot keep up stops losing the map. A cluster that stops answering also lowers the upload for later drives
+  when the head unit is restarted before it comes back.
+- The log records, second by second, how the connection to the cluster keeps up with the map's upload and how fast
+  the cluster answers.
+- The map's upload slows down when the cluster answers late or stops taking data for a moment, and speeds up again
+  once it keeps up.
+
 ## 0.9.15
 
 robertnisipeanu/idrive-apps' 0.9.5 to 0.9.7 (their numbering):

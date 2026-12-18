@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.16.14
+
+robertnisipeanu/idrive-apps' 0.16.9 (their numbering):
+- Save logs' wifi-power.txt also holds connman's errors when the car's P2P (wireless CarPlay and Android Auto) fails
+  to start, and the Wi-Fi chip's failures: a hung or crashed chip, firmware that did not load, commands that timed out.
+
 ## 0.16.13
 
 - The samples log (Save logs' samples.log) has BMW's navigation (NavigationBasic) each second, with its busy threads,
