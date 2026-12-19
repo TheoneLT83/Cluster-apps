@@ -59,6 +59,7 @@ Arrangement arrange(std::vector<StackItem> items)
             r.guide_hold = r.guide_hold && it.guide_hold;
             r.hide_badge = r.hide_badge || it.hide_badge;
             r.yield = r.yield && it.yield;
+            r.remember = r.remember || it.remember;
         }
     }
     return r;

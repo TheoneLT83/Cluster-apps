@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Falhou — prima Aplicar correção para tentar novamente",
     "Allow map downloads for Road page": "Permitir transferir mapas para a página Estrada",
     "Wrong way": "Contramão",
-    "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de visualização central: Visualização do mapa ou Perfil da rota"
+    "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de visualização central: Visualização do mapa ou Perfil da rota",
+    "Cluster map colours": "Cores do mapa no quadrante",
+    "Light": "Claro",
+    "Dark": "Escuro",
+    "Same Apple Maps view on both screens": "Apple Maps igual nos dois ecrãs",
+    "(from next connection)": "(a partir da próxima ligação)",
+    "Turned off: CarPlay kept disconnecting": "Desativado: o CarPlay desligava-se continuamente",
+    "App": "App"
   }
 }

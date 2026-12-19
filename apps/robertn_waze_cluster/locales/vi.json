@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Thất bại — nhấn Áp dụng bản vá để thử lại",
     "Allow map downloads for Road page": "Cho phép tải bản đồ cho trang Đường",
     "Wrong way": "Đi ngược chiều",
-    "Instrument cluster > Central display area: Map view or Route preview": "Cụm đồng hồ hiển thị > Miền hiển thị trung tâm: Kiểu bản đồ hoặc Kiểu dẫn đường"
+    "Instrument cluster > Central display area: Map view or Route preview": "Cụm đồng hồ hiển thị > Miền hiển thị trung tâm: Kiểu bản đồ hoặc Kiểu dẫn đường",
+    "Cluster map colours": "Màu bản đồ trên bảng đồng hồ",
+    "Light": "Sáng",
+    "Dark": "Tối",
+    "Same Apple Maps view on both screens": "Apple Maps giống nhau trên hai màn hình",
+    "(from next connection)": "(từ lần kết nối sau)",
+    "Turned off: CarPlay kept disconnecting": "Đã tắt: CarPlay liên tục ngắt kết nối",
+    "App": "Ứng dụng"
   }
 }

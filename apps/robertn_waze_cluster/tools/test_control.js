@@ -1594,6 +1594,45 @@ test('Side view: the cluster map leaves the render while the camera copy shows, 
     await side.close();
 });
 
+test('turn card: the map app\'s own card on CarPlay where the render offers it, our choices otherwise', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('turn card', () => c.turnCard() === 'top');
+    assert.strictEqual(c.hasPhoneCard(), false);
+    c.setTurnCard('phone');
+    await sleep(200);
+    assert.strictEqual(c.turnCard(), 'top', 'no phone card without the render offering it');
+    render.carplayCard = 0;
+    render._broadcast(render._status());
+    await until('offered', () => c.hasPhoneCard());
+    c.setTurnCard('phone');
+    await until('phone', () => c.turnCard() === 'phone');
+    c.setTurnCard('none');
+    await until('none', () => c.turnCard() === 'none' && render.carplayCard === 0);
+    c.close();
+});
+
+test('CarPlay map view: colours at once, same view on both screens, patchd\'s word decides', async (render, patch) => {
+    patch.carplayView = { colours: 'night', same_view: 0, dropped: false, supported: true, panels_info: 0 };
+    const c = control();
+    c.open();
+    await until('view', () => c.mapColours() === 'night');
+    assert.strictEqual(c.sameView(), false);
+    c.setMapColours('auto');
+    assert.strictEqual(c.mapColours(), 'auto', 'the asked colours show at once');
+    await until('saved', () => patch.carplayView.colours === 'auto' && c.mapColours() === 'auto');
+    c.toggleSameView();
+    await until('same view', () => patch.carplayView.same_view === 1 && c.sameView() === true);
+    assert.ok(/next connection/.test(c.sameViewText()), c.sameViewText());
+    patch.carplayView = Object.assign({}, patch.carplayView, { same_view: 0, dropped: true });
+    patch._broadcast(patch._status());
+    await until('dropped', () => c.sameViewDroppedText() !== '');
+    patch.carplayView = Object.assign({}, patch.carplayView, { supported: false });
+    patch._broadcast(patch._status());
+    await until('unsupported', () => c.mapColours() === null && c.sameView() === null);
+    c.close();
+});
+
 test('render unreachable while patched', async (render, patch) => {
     /* Only the patch daemon is up (the render socket is absent in this case). */
     const c = new WazeClusterControl({ renderPath: `/tmp/woc-none-${process.pid}.sock`, patchPath: PSOCK, retryMs: 100 });
@@ -1633,7 +1672,7 @@ test('logs: Save logs saves once, then lists the archive; the address and QR tex
         assert.strictEqual(l.canSave(), false, 'no second save while one runs');
         await until('saved', () => l.statusText() === 'Saved logs: 1');
         assert.strictEqual(logs.count('save'), 1);
-        assert(/^woc-logs-\d{8}T\d{6}Z\.tar\.gz · 412 KB$/.test(l.rows()[0]), l.rows()[0]);
+        assert(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC · 412 KB$/.test(l.rows()[0]), l.rows()[0]);
         assert.deepStrictEqual(l.rows().slice(1), ['', '', '', '']);
         logs.url = null;
         logs.announce();

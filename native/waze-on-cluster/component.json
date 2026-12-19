@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "0.16.14",
+  "version": "0.18.4",
   "license": "GPL-3.0-or-later",
   "title": "Waze on cluster",
   "description": "Shows the CarPlay or Android Auto map on the instrument cluster: a root helper applies the reversible carplay and aapd patches where each is supported, and the capture, running from boot, decodes the map's H.264 and draws it through the cluster renderer whenever the stream flows",
@@ -11,7 +11,8 @@
   },
   "uninstallable": true,
   "mguHmi": [
-    "ID7"
+    "ID7",
+    "ID8"
   ],
   "activate": [
     "node",
@@ -71,6 +72,21 @@
     {
       "path": "carplay_locate.js",
       "from": "patch/carplay_locate.js",
+      "mode": "0644"
+    },
+    {
+      "path": "cinemo_view_locate.js",
+      "from": "patch/cinemo_view_locate.js",
+      "mode": "0644"
+    },
+    {
+      "path": "cinemo_layouts_locate.js",
+      "from": "patch/cinemo_layouts_locate.js",
+      "mode": "0644"
+    },
+    {
+      "path": "cinemo_aa_layouts_locate.js",
+      "from": "patch/cinemo_aa_layouts_locate.js",
       "mode": "0644"
     },
     {
@@ -214,6 +230,21 @@
       "mode": "0644"
     },
     {
+      "path": "layouts.js",
+      "from": "patch/layouts.js",
+      "mode": "0644"
+    },
+    {
+      "path": "layout_claims.js",
+      "from": "patch/layout_claims.js",
+      "mode": "0644"
+    },
+    {
+      "path": "cluster_map_layouts.js",
+      "from": "js/cluster_map_layouts.js",
+      "mode": "0644"
+    },
+    {
       "path": "collect-logs.sh",
       "from": "tools/collect-logs.sh",
       "mode": "0755"
@@ -231,6 +262,11 @@
     {
       "path": "LICENSE-OFL-1.1.txt",
       "from": "LICENSES/OFL-1.1.txt",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE-MPL-2.0.txt",
+      "from": "LICENSES/MPL-2.0.txt",
       "mode": "0644"
     },
     {

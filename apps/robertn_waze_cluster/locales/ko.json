@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "실패 — 다시 하려면 패치 적용을 누르세요",
     "Allow map downloads for Road page": "도로 페이지 지도 다운로드 사용",
     "Wrong way": "역주행",
-    "Instrument cluster > Central display area: Map view or Route preview": "계기판 > 중심 표시 영역: 지도 모드 또는 경로 미리보기"
+    "Instrument cluster > Central display area: Map view or Route preview": "계기판 > 중심 표시 영역: 지도 모드 또는 경로 미리보기",
+    "Cluster map colours": "계기판 지도 색상",
+    "Light": "라이트",
+    "Dark": "다크",
+    "Same Apple Maps view on both screens": "두 화면에 같은 Apple Maps 보기",
+    "(from next connection)": "(다음 연결부터)",
+    "Turned off: CarPlay kept disconnecting": "꺼짐: CarPlay 연결이 계속 끊김",
+    "App": "앱"
   }
 }

@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "ไม่สำเร็จ — กด ใช้แพตช์ เพื่อลองอีกครั้ง",
     "Allow map downloads for Road page": "อนุญาตให้ดาวน์โหลดแผนที่สำหรับหน้าถนน",
     "Wrong way": "ขับย้อนศร",
-    "Instrument cluster > Central display area: Map view or Route preview": "แผงหน้าปัด > ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง"
+    "Instrument cluster > Central display area: Map view or Route preview": "แผงหน้าปัด > ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง",
+    "Cluster map colours": "สีแผนที่บนหน้าปัด",
+    "Light": "สว่าง",
+    "Dark": "มืด",
+    "Same Apple Maps view on both screens": "มุมมอง Apple Maps เดียวกันทั้งสองหน้าจอ",
+    "(from next connection)": "(ตั้งแต่การเชื่อมต่อครั้งถัดไป)",
+    "Turned off: CarPlay kept disconnecting": "ปิดแล้ว: CarPlay ตัดการเชื่อมต่อซ้ำ ๆ",
+    "App": "แอป"
   }
 }

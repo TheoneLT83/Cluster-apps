@@ -168,7 +168,14 @@ module.exports = [
    "Failed — press Patch to try again": "فشل — اضغط «تطبيق التصحيح» للمحاولة مجددًا",
    "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق",
    "Wrong way": "اتجاه خاطئ",
-   "Instrument cluster > Central display area: Map view or Route preview": "شاشة العدادات والبيانات > مجال البيان المركزي: عرض الخريطة أو عرض مسبق للطريق"
+   "Instrument cluster > Central display area: Map view or Route preview": "شاشة العدادات والبيانات > مجال البيان المركزي: عرض الخريطة أو عرض مسبق للطريق",
+   "Cluster map colours": "ألوان خريطة لوحة العدادات",
+   "Light": "فاتح",
+   "Dark": "داكن",
+   "Same Apple Maps view on both screens": "نفس عرض Apple Maps على الشاشتين",
+   "(from next connection)": "(من الاتصال التالي)",
+   "Turned off: CarPlay kept disconnecting": "أُوقف: انقطع اتصال CarPlay مرارًا",
+   "App": "التطبيق"
   }
  },
  {
@@ -338,7 +345,14 @@ module.exports = [
    "Failed — press Patch to try again": "Selhalo — zkuste znovu „Použít opravu“",
    "Allow map downloads for Road page": "Povolit stahování mapy pro stránku Silnice",
    "Wrong way": "Jízda v protisměru",
-   "Instrument cluster > Central display area: Map view or Route preview": "Přístrojová deska > Střední část displeje: Režim mapy nebo Prohlídka trasy"
+   "Instrument cluster > Central display area: Map view or Route preview": "Přístrojová deska > Střední část displeje: Režim mapy nebo Prohlídka trasy",
+   "Cluster map colours": "Barvy mapy na štítu",
+   "Light": "Světlé",
+   "Dark": "Tmavé",
+   "Same Apple Maps view on both screens": "Stejný pohled Apple Maps na obou displejích",
+   "(from next connection)": "(od dalšího připojení)",
+   "Turned off: CarPlay kept disconnecting": "Vypnuto: CarPlay se stále odpojoval",
+   "App": "Aplikace"
   }
  },
  {
@@ -508,7 +522,14 @@ module.exports = [
    "Failed — press Patch to try again": "Mislykkedes — tryk på Anvend patch for at prøve igen",
    "Allow map downloads for Road page": "Tillad kortdownload til siden Vej",
    "Wrong way": "Forkert kørselsretning",
-   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt visningsområde: Kortvisning eller Rute-preview"
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt visningsområde: Kortvisning eller Rute-preview",
+   "Cluster map colours": "Kortfarver i instrumentpanel",
+   "Light": "Lys",
+   "Dark": "Mørk",
+   "Same Apple Maps view on both screens": "Samme Apple Maps-visning på begge skærme",
+   "(from next connection)": "(ved ny forbindelse)",
+   "Turned off: CarPlay kept disconnecting": "Slået fra: CarPlay blev ved med at afbryde",
+   "App": "App"
   }
  },
  {
@@ -678,7 +699,14 @@ module.exports = [
    "Failed — press Patch to try again": "Fehlgeschlagen — zum erneuten Versuch „Patchen“ drücken",
    "Allow map downloads for Road page": "Kartendownload für Straßenseite erlauben",
    "Wrong way": "Falschfahrer",
-   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentenkombination > Zentraler Anzeigebereich: Kartenansicht oder Routenvorschau"
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentenkombination > Zentraler Anzeigebereich: Kartenansicht oder Routenvorschau",
+   "Cluster map colours": "Kartenfarben im Kombi",
+   "Light": "Hell",
+   "Dark": "Dunkel",
+   "Same Apple Maps view on both screens": "Apple Maps auf beiden Displays gleich",
+   "(from next connection)": "(ab nächster Verbindung)",
+   "Turned off: CarPlay kept disconnecting": "Ausgeschaltet: CarPlay trennte sich immer wieder",
+   "App": "App"
   }
  },
  {
@@ -848,7 +876,14 @@ module.exports = [
    "Failed — press Patch to try again": "Απέτυχε — πατήστε «Εφαρμογή διόρθωσης» για νέα προσπάθεια",
    "Allow map downloads for Road page": "Λήψη χάρτη για τη σελίδα Δρόμος",
    "Wrong way": "Λάθος κατεύθυνση",
-   "Instrument cluster > Central display area: Map view or Route preview": "Ταμπλό οργάνων > Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής"
+   "Instrument cluster > Central display area: Map view or Route preview": "Ταμπλό οργάνων > Κεντρική περιοχή ενδείξεων: Προβολή χάρτη ή Προεπισκόπηση διαδρομής",
+   "Cluster map colours": "Χρώματα χάρτη στα όργανα",
+   "Light": "Φωτεινό",
+   "Dark": "Σκούρο",
+   "Same Apple Maps view on both screens": "Ίδια προβολή Apple Maps στις δύο οθόνες",
+   "(from next connection)": "(στην επόμενη σύνδεση)",
+   "Turned off: CarPlay kept disconnecting": "Απενεργοποιήθηκε: το CarPlay αποσυνδεόταν συνεχώς",
+   "App": "Εφαρμογή"
   }
  },
  {
@@ -1018,7 +1053,14 @@ module.exports = [
    "Failed — press Patch to try again": "Error — toca Aplicar parche para reintentar",
    "Allow map downloads for Road page": "Permitir descargar mapas para la página Carretera",
    "Wrong way": "Sentido contrario",
-   "Instrument cluster > Central display area: Map view or Route preview": "Cuadro de instrumentos > Zona de indicación central: Vista del mapa o Vista previa de ruta"
+   "Instrument cluster > Central display area: Map view or Route preview": "Cuadro de instrumentos > Zona de indicación central: Vista del mapa o Vista previa de ruta",
+   "Cluster map colours": "Colores del mapa en el tablero",
+   "Light": "Claro",
+   "Dark": "Oscuro",
+   "Same Apple Maps view on both screens": "Apple Maps igual en ambas pantallas",
+   "(from next connection)": "(desde la próxima conexión)",
+   "Turned off: CarPlay kept disconnecting": "Desactivado: CarPlay se desconectaba una y otra vez",
+   "App": "App"
   }
  },
  {
@@ -1188,7 +1230,14 @@ module.exports = [
    "Failed — press Patch to try again": "Error — pulsa Aplicar parche para reintentar",
    "Allow map downloads for Road page": "Permitir descargar mapas para la página Carretera",
    "Wrong way": "Sentido contrario",
-   "Instrument cluster > Central display area: Map view or Route preview": "Cuadro de instrumentos > Zona de indicación central: Vista del mapa o Vista previa de ruta"
+   "Instrument cluster > Central display area: Map view or Route preview": "Cuadro de instrumentos > Zona de indicación central: Vista del mapa o Vista previa de ruta",
+   "Cluster map colours": "Colores del mapa en el cuadro",
+   "Light": "Claro",
+   "Dark": "Oscuro",
+   "Same Apple Maps view on both screens": "Apple Maps igual en ambas pantallas",
+   "(from next connection)": "(desde la próxima conexión)",
+   "Turned off: CarPlay kept disconnecting": "Desactivado: CarPlay se desconectaba una y otra vez",
+   "App": "App"
   }
  },
  {
@@ -1358,7 +1407,14 @@ module.exports = [
    "Failed — press Patch to try again": "Epäonnistui — yritä uudelleen valitsemalla Asenna korjaus",
    "Allow map downloads for Road page": "Salli karttojen lataus Tie-sivulle",
    "Wrong way": "Väärä ajosuunta",
-   "Instrument cluster > Central display area: Map view or Route preview": "Mittaristo > Näytön keskiosa: Karttanäkymä tai Reitin esikatselu"
+   "Instrument cluster > Central display area: Map view or Route preview": "Mittaristo > Näytön keskiosa: Karttanäkymä tai Reitin esikatselu",
+   "Cluster map colours": "Mittaristokartan värit",
+   "Light": "Vaalea",
+   "Dark": "Tumma",
+   "Same Apple Maps view on both screens": "Apple Maps samana molemmilla näytöillä",
+   "(from next connection)": "(seuraavasta yhteydestä)",
+   "Turned off: CarPlay kept disconnecting": "Poistettu käytöstä: CarPlay katkesi jatkuvasti",
+   "App": "Sovellus"
   }
  },
  {
@@ -1528,7 +1584,14 @@ module.exports = [
    "Failed — press Patch to try again": "Échec — touchez Appliquer le correctif pour réessayer",
    "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route",
    "Wrong way": "Sens interdit",
-   "Instrument cluster > Central display area: Map view or Route preview": "Combiné d'instruments > Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire"
+   "Instrument cluster > Central display area: Map view or Route preview": "Combiné d'instruments > Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire",
+   "Cluster map colours": "Couleurs de la carte au combiné",
+   "Light": "Clair",
+   "Dark": "Sombre",
+   "Same Apple Maps view on both screens": "Même vue Apple Maps sur chaque écran",
+   "(from next connection)": "(à la prochaine connexion)",
+   "Turned off: CarPlay kept disconnecting": "Désactivé : CarPlay se déconnectait sans cesse",
+   "App": "Appli"
   }
  },
  {
@@ -1698,7 +1761,14 @@ module.exports = [
    "Failed — press Patch to try again": "Échec — appuyez sur Appliquer le correctif pour réessayer",
    "Allow map downloads for Road page": "Autoriser le téléchargement de cartes pour la page Route",
    "Wrong way": "Sens interdit",
-   "Instrument cluster > Central display area: Map view or Route preview": "Combiné d'instruments > Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire"
+   "Instrument cluster > Central display area: Map view or Route preview": "Combiné d'instruments > Zone d'affichage centrale: Orientation carte ou Prévisualisation itinéraire",
+   "Cluster map colours": "Couleurs de la carte au combiné",
+   "Light": "Clair",
+   "Dark": "Sombre",
+   "Same Apple Maps view on both screens": "Même vue Apple Maps sur chaque écran",
+   "(from next connection)": "(à la prochaine connexion)",
+   "Turned off: CarPlay kept disconnecting": "Désactivé : CarPlay se déconnectait sans cesse",
+   "App": "Appli"
   }
  },
  {
@@ -1868,7 +1938,14 @@ module.exports = [
    "Failed — press Patch to try again": "נכשל — הקש על החלת תיקון כדי לנסות שוב",
    "Allow map downloads for Road page": "אפשר הורדת מפות לדף הכביש",
    "Wrong way": "כיוון נסיעה שגוי",
-   "Instrument cluster > Central display area: Map view or Route preview": "לוח שעונים > אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה"
+   "Instrument cluster > Central display area: Map view or Route preview": "לוח שעונים > אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה",
+   "Cluster map colours": "צבעי המפה בלוח המחוונים",
+   "Light": "בהיר",
+   "Dark": "כהה",
+   "Same Apple Maps view on both screens": "אותה תצוגת Apple Maps בשני המסכים",
+   "(from next connection)": "(מהחיבור הבא)",
+   "Turned off: CarPlay kept disconnecting": "כובה: CarPlay התנתק שוב ושוב",
+   "App": "אפליקציה"
   }
  },
  {
@@ -2038,7 +2115,14 @@ module.exports = [
    "Failed — press Patch to try again": "Sikertelen — próbálja újra a Javítás alkalmazása gombbal",
    "Allow map downloads for Road page": "Térképletöltés engedélyezése az Út oldalhoz",
    "Wrong way": "Rossz irány",
-   "Instrument cluster > Central display area: Map view or Route preview": "Műszerfal > Központi kijelzőterület: Térképnézet vagy Útvonal előnézete"
+   "Instrument cluster > Central display area: Map view or Route preview": "Műszerfal > Központi kijelzőterület: Térképnézet vagy Útvonal előnézete",
+   "Cluster map colours": "Térkép színei a műszerfalon",
+   "Light": "Világos",
+   "Dark": "Sötét",
+   "Same Apple Maps view on both screens": "Azonos Apple Maps-nézet a két kijelzőn",
+   "(from next connection)": "(következő csatlakozáskor)",
+   "Turned off: CarPlay kept disconnecting": "Kikapcsolva: a CarPlay folyamatosan bontotta a kapcsolatot",
+   "App": "App"
   }
  },
  {
@@ -2208,7 +2292,14 @@ module.exports = [
    "Failed — press Patch to try again": "Gagal — tekan Terapkan patch untuk mencoba lagi",
    "Allow map downloads for Road page": "Izinkan unduhan peta untuk halaman Jalan",
    "Wrong way": "Arah salah",
-   "Instrument cluster > Central display area: Map view or Route preview": "Instrument cluster > Area tampilan sentral: Tampilan peta atau Prediksi rute"
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrument cluster > Area tampilan sentral: Tampilan peta atau Prediksi rute",
+   "Cluster map colours": "Warna peta di panel",
+   "Light": "Terang",
+   "Dark": "Gelap",
+   "Same Apple Maps view on both screens": "Tampilan Apple Maps sama di kedua layar",
+   "(from next connection)": "(mulai koneksi baru)",
+   "Turned off: CarPlay kept disconnecting": "Dimatikan: CarPlay terus terputus",
+   "App": "Aplikasi"
   }
  },
  {
@@ -2378,7 +2469,14 @@ module.exports = [
    "Failed — press Patch to try again": "Non riuscito — premi Applica patch per riprovare",
    "Allow map downloads for Road page": "Consenti download mappe per la pagina Strada",
    "Wrong way": "Contromano",
-   "Instrument cluster > Central display area: Map view or Route preview": "Quadro strumenti > Area di visualizzazione centrale: Visualizzazione mappa o Anteprima percorso"
+   "Instrument cluster > Central display area: Map view or Route preview": "Quadro strumenti > Area di visualizzazione centrale: Visualizzazione mappa o Anteprima percorso",
+   "Cluster map colours": "Colori della mappa sul quadro",
+   "Light": "Chiaro",
+   "Dark": "Scuro",
+   "Same Apple Maps view on both screens": "Apple Maps uguale sui due schermi",
+   "(from next connection)": "(dalla prossima connessione)",
+   "Turned off: CarPlay kept disconnecting": "Disattivato: CarPlay continuava a disconnettersi",
+   "App": "App"
   }
  },
  {
@@ -2548,7 +2646,14 @@ module.exports = [
    "Failed — press Patch to try again": "失敗 — 「パッチを適用」で再試行",
    "Allow map downloads for Road page": "道路ページの地図ダウンロードを許可",
    "Wrong way": "逆走",
-   "Instrument cluster > Central display area: Map view or Route preview": "メーターパネル > 中央表示領域：地図表示 または ルート情報"
+   "Instrument cluster > Central display area: Map view or Route preview": "メーターパネル > 中央表示領域：地図表示 または ルート情報",
+   "Cluster map colours": "メーターの地図の色",
+   "Light": "ライト",
+   "Dark": "ダーク",
+   "Same Apple Maps view on both screens": "両方の画面で同じApple Maps表示",
+   "(from next connection)": "（次回接続から）",
+   "Turned off: CarPlay kept disconnecting": "オフ：CarPlayの切断が続きました",
+   "App": "アプリ"
   }
  },
  {
@@ -2718,7 +2823,14 @@ module.exports = [
    "Failed — press Patch to try again": "실패 — 다시 하려면 패치 적용을 누르세요",
    "Allow map downloads for Road page": "도로 페이지 지도 다운로드 사용",
    "Wrong way": "역주행",
-   "Instrument cluster > Central display area: Map view or Route preview": "계기판 > 중심 표시 영역: 지도 모드 또는 경로 미리보기"
+   "Instrument cluster > Central display area: Map view or Route preview": "계기판 > 중심 표시 영역: 지도 모드 또는 경로 미리보기",
+   "Cluster map colours": "계기판 지도 색상",
+   "Light": "라이트",
+   "Dark": "다크",
+   "Same Apple Maps view on both screens": "두 화면에 같은 Apple Maps 보기",
+   "(from next connection)": "(다음 연결부터)",
+   "Turned off: CarPlay kept disconnecting": "꺼짐: CarPlay 연결이 계속 끊김",
+   "App": "앱"
   }
  },
  {
@@ -2888,7 +3000,14 @@ module.exports = [
    "Failed — press Patch to try again": "Mislyktes — trykk Bruk patch for å prøve igjen",
    "Allow map downloads for Road page": "Tillat kartnedlasting for Vei-siden",
    "Wrong way": "Feil kjøreretning",
-   "Instrument cluster > Central display area: Map view or Route preview": "Kombiinstrument > Midtre visningsområde: Kartvisning eller Forhåndsvisning av rute"
+   "Instrument cluster > Central display area: Map view or Route preview": "Kombiinstrument > Midtre visningsområde: Kartvisning eller Forhåndsvisning av rute",
+   "Cluster map colours": "Kartfarger i instrumentpanel",
+   "Light": "Lys",
+   "Dark": "Mørk",
+   "Same Apple Maps view on both screens": "Samme Apple Maps-visning på begge skjermer",
+   "(from next connection)": "(ved ny tilkobling)",
+   "Turned off: CarPlay kept disconnecting": "Slått av: CarPlay koblet fra gang på gang",
+   "App": "App"
   }
  },
  {
@@ -3060,7 +3179,14 @@ module.exports = [
    "Failed — press Patch to try again": "Mislukt — druk op Patchen om het opnieuw te proberen",
    "Allow map downloads for Road page": "Kaartdownloads voor de pagina Weg toestaan",
    "Wrong way": "Spookrijder",
-   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentencombinatie > Centraal weergavegedeelte: Kaartaanzicht of Routevoorbeeld"
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentencombinatie > Centraal weergavegedeelte: Kaartaanzicht of Routevoorbeeld",
+   "Cluster map colours": "Kaartkleuren in paneel",
+   "Light": "Licht",
+   "Dark": "Donker",
+   "Same Apple Maps view on both screens": "Apple Maps op beide schermen gelijk",
+   "(from next connection)": "(vanaf volgende verbinding)",
+   "Turned off: CarPlay kept disconnecting": "Uitgeschakeld: CarPlay bleef de verbinding verbreken",
+   "App": "App"
   }
  },
  {
@@ -3230,7 +3356,14 @@ module.exports = [
    "Failed — press Patch to try again": "Niepowodzenie — naciśnij Zastosuj poprawkę, aby ponowić",
    "Allow map downloads for Road page": "Zezwól na pobieranie mapy dla strony Droga",
    "Wrong way": "Jazda pod prąd",
-   "Instrument cluster > Central display area: Map view or Route preview": "Zestaw wskaźników > Centralny obszar wyświetlania: Widok mapy lub Przegląd trasy"
+   "Instrument cluster > Central display area: Map view or Route preview": "Zestaw wskaźników > Centralny obszar wyświetlania: Widok mapy lub Przegląd trasy",
+   "Cluster map colours": "Kolory mapy na zegarach",
+   "Light": "Jasne",
+   "Dark": "Ciemne",
+   "Same Apple Maps view on both screens": "Ten sam widok Apple Maps na ekranach",
+   "(from next connection)": "(od nowego połączenia)",
+   "Turned off: CarPlay kept disconnecting": "Wyłączono: CarPlay ciągle się rozłączał",
+   "App": "Aplikacja"
   }
  },
  {
@@ -3400,7 +3533,14 @@ module.exports = [
    "Failed — press Patch to try again": "Falhou — toque em Aplicar patch para tentar de novo",
    "Allow map downloads for Road page": "Permitir download de mapas para a página Estrada",
    "Wrong way": "Contramão",
-   "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de exibição central: Visão do mapa ou Pré-visual. rota"
+   "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de exibição central: Visão do mapa ou Pré-visual. rota",
+   "Cluster map colours": "Cores do mapa no painel",
+   "Light": "Claro",
+   "Dark": "Escuro",
+   "Same Apple Maps view on both screens": "Apple Maps igual nas duas telas",
+   "(from next connection)": "(a partir da próxima conexão)",
+   "Turned off: CarPlay kept disconnecting": "Desativado: o CarPlay desconectava sem parar",
+   "App": "App"
   }
  },
  {
@@ -3570,7 +3710,14 @@ module.exports = [
    "Failed — press Patch to try again": "Falhou — prima Aplicar correção para tentar novamente",
    "Allow map downloads for Road page": "Permitir transferir mapas para a página Estrada",
    "Wrong way": "Contramão",
-   "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de visualização central: Visualização do mapa ou Perfil da rota"
+   "Instrument cluster > Central display area: Map view or Route preview": "Painel de instrumentos > Área de visualização central: Visualização do mapa ou Perfil da rota",
+   "Cluster map colours": "Cores do mapa no quadrante",
+   "Light": "Claro",
+   "Dark": "Escuro",
+   "Same Apple Maps view on both screens": "Apple Maps igual nos dois ecrãs",
+   "(from next connection)": "(a partir da próxima ligação)",
+   "Turned off: CarPlay kept disconnecting": "Desativado: o CarPlay desligava-se continuamente",
+   "App": "App"
   }
  },
  {
@@ -3740,7 +3887,14 @@ module.exports = [
    "Failed — press Patch to try again": "Eșuat — apăsați Aplicare patch pentru a reîncerca",
    "Allow map downloads for Road page": "Permite descărcarea hărților pentru pagina Drum",
    "Wrong way": "Sens greșit",
-   "Instrument cluster > Central display area: Map view or Route preview": "Panou de bord > Zonă de afișare centrală: Orientare hartă sau Previzualizare rută"
+   "Instrument cluster > Central display area: Map view or Route preview": "Panou de bord > Zonă de afișare centrală: Orientare hartă sau Previzualizare rută",
+   "Cluster map colours": "Culori hartă pe bord",
+   "Light": "Luminos",
+   "Dark": "Întunecat",
+   "Same Apple Maps view on both screens": "Apple Maps la fel pe ambele ecrane",
+   "(from next connection)": "(de la următoarea conectare)",
+   "Turned off: CarPlay kept disconnecting": "Dezactivat: CarPlay se deconecta continuu",
+   "App": "Aplicație"
   }
  },
  {
@@ -3910,7 +4064,14 @@ module.exports = [
    "Failed — press Patch to try again": "Ошибка — нажмите «Применить патч», чтобы повторить",
    "Allow map downloads for Road page": "Разрешить загрузку карт для страницы «Дорога»",
    "Wrong way": "Встречное направление",
-   "Instrument cluster > Central display area: Map view or Route preview": "Панель приборов > Центр. обл. индикации: Вид карты или Просмотр маршрута"
+   "Instrument cluster > Central display area: Map view or Route preview": "Панель приборов > Центр. обл. индикации: Вид карты или Просмотр маршрута",
+   "Cluster map colours": "Цвета карты на приборах",
+   "Light": "Светлые",
+   "Dark": "Тёмные",
+   "Same Apple Maps view on both screens": "Один вид Apple Maps на обоих экранах",
+   "(from next connection)": "(с нового подключения)",
+   "Turned off: CarPlay kept disconnecting": "Отключено: CarPlay постоянно отключался",
+   "App": "Прил."
   }
  },
  {
@@ -4080,7 +4241,14 @@ module.exports = [
    "Failed — press Patch to try again": "Zlyhalo — skúste znova „Použiť opravu“",
    "Allow map downloads for Road page": "Povoliť sťahovanie mapy pre stránku Cesta",
    "Wrong way": "Jazda v protismere",
-   "Instrument cluster > Central display area: Map view or Route preview": "Prístrojový panel > Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy"
+   "Instrument cluster > Central display area: Map view or Route preview": "Prístrojový panel > Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy",
+   "Cluster map colours": "Farby mapy na prístrojovke",
+   "Light": "Svetlé",
+   "Dark": "Tmavé",
+   "Same Apple Maps view on both screens": "Rovnaké Apple Maps na oboch displejoch",
+   "(from next connection)": "(od ďalšieho pripojenia)",
+   "Turned off: CarPlay kept disconnecting": "Vypnuté: CarPlay sa stále odpájal",
+   "App": "Aplikácia"
   }
  },
  {
@@ -4250,7 +4418,14 @@ module.exports = [
    "Failed — press Patch to try again": "Ni uspelo — za ponovni poskus pritisnite Uveljavi popravek",
    "Allow map downloads for Road page": "Dovoli prenos zemljevidov za stran Cesta",
    "Wrong way": "Napačna smer",
-   "Instrument cluster > Central display area: Map view or Route preview": "Kombinirani zaslon > Osrednje prikazno območje: Pogled zemljevida ali Predogled poti"
+   "Instrument cluster > Central display area: Map view or Route preview": "Kombinirani zaslon > Osrednje prikazno območje: Pogled zemljevida ali Predogled poti",
+   "Cluster map colours": "Barve zemljevida na armaturi",
+   "Light": "Svetle",
+   "Dark": "Temne",
+   "Same Apple Maps view on both screens": "Enak prikaz Apple Maps na obeh zaslonih",
+   "(from next connection)": "(od naslednje povezave)",
+   "Turned off: CarPlay kept disconnecting": "Izklopljeno: CarPlay se je vedno znova prekinjal",
+   "App": "Aplikacija"
   }
  },
  {
@@ -4420,7 +4595,14 @@ module.exports = [
    "Failed — press Patch to try again": "Misslyckades — tryck på Patcha för att försöka igen",
    "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg",
    "Wrong way": "Fel körriktning",
-   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv."
+   "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv.",
+   "Cluster map colours": "Kartfärger i kombiinstrumentet",
+   "Light": "Ljusa",
+   "Dark": "Mörka",
+   "Same Apple Maps view on both screens": "Samma Apple Maps-vy på båda skärmarna",
+   "(from next connection)": "(från nästa anslutning)",
+   "Turned off: CarPlay kept disconnecting": "Avstängd: CarPlay kopplades från gång på gång",
+   "App": "App"
   }
  },
  {
@@ -4590,7 +4772,14 @@ module.exports = [
    "Failed — press Patch to try again": "ไม่สำเร็จ — กด ใช้แพตช์ เพื่อลองอีกครั้ง",
    "Allow map downloads for Road page": "อนุญาตให้ดาวน์โหลดแผนที่สำหรับหน้าถนน",
    "Wrong way": "ขับย้อนศร",
-   "Instrument cluster > Central display area: Map view or Route preview": "แผงหน้าปัด > ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง"
+   "Instrument cluster > Central display area: Map view or Route preview": "แผงหน้าปัด > ส่วนการแสดงผลหลัก: มุมมองแผนที่ หรือ ดูภาพรวมของเส้นทาง",
+   "Cluster map colours": "สีแผนที่บนหน้าปัด",
+   "Light": "สว่าง",
+   "Dark": "มืด",
+   "Same Apple Maps view on both screens": "มุมมอง Apple Maps เดียวกันทั้งสองหน้าจอ",
+   "(from next connection)": "(ตั้งแต่การเชื่อมต่อครั้งถัดไป)",
+   "Turned off: CarPlay kept disconnecting": "ปิดแล้ว: CarPlay ตัดการเชื่อมต่อซ้ำ ๆ",
+   "App": "แอป"
   }
  },
  {
@@ -4760,7 +4949,14 @@ module.exports = [
    "Failed — press Patch to try again": "Başarısız — yeniden denemek için Yamala’ya basın",
    "Allow map downloads for Road page": "Yol sayfası için harita indirmeye izin ver",
    "Wrong way": "Ters yön",
-   "Instrument cluster > Central display area: Map view or Route preview": "Gösterge paneli > Merkezi gösterge alanı: Harita görünümü veya Rota önizleme"
+   "Instrument cluster > Central display area: Map view or Route preview": "Gösterge paneli > Merkezi gösterge alanı: Harita görünümü veya Rota önizleme",
+   "Cluster map colours": "Gösterge haritası renkleri",
+   "Light": "Açık",
+   "Dark": "Koyu",
+   "Same Apple Maps view on both screens": "İki ekranda aynı Apple Maps görünümü",
+   "(from next connection)": "(sonraki bağlantıda)",
+   "Turned off: CarPlay kept disconnecting": "Kapatıldı: CarPlay sürekli bağlantıyı kesti",
+   "App": "Uygulama"
   }
  },
  {
@@ -4930,7 +5126,14 @@ module.exports = [
    "Failed — press Patch to try again": "Помилка — натисніть «Застосувати патч», щоб повторити",
    "Allow map downloads for Road page": "Дозволити завантаження мап для сторінки «Дорога»",
    "Wrong way": "Зустрічний напрямок",
-   "Instrument cluster > Central display area: Map view or Route preview": "Панель приладів > Центральна зона індикації: Вигляд мапи або Передпоказ маршр."
+   "Instrument cluster > Central display area: Map view or Route preview": "Панель приладів > Центральна зона індикації: Вигляд мапи або Передпоказ маршр.",
+   "Cluster map colours": "Кольори карти на приладах",
+   "Light": "Світлі",
+   "Dark": "Темні",
+   "Same Apple Maps view on both screens": "Apple Maps однаково на обох екранах",
+   "(from next connection)": "(з нового підключення)",
+   "Turned off: CarPlay kept disconnecting": "Вимкнено: CarPlay постійно відключався",
+   "App": "Дод."
   }
  },
  {
@@ -5100,7 +5303,14 @@ module.exports = [
    "Failed — press Patch to try again": "Thất bại — nhấn Áp dụng bản vá để thử lại",
    "Allow map downloads for Road page": "Cho phép tải bản đồ cho trang Đường",
    "Wrong way": "Đi ngược chiều",
-   "Instrument cluster > Central display area: Map view or Route preview": "Cụm đồng hồ hiển thị > Miền hiển thị trung tâm: Kiểu bản đồ hoặc Kiểu dẫn đường"
+   "Instrument cluster > Central display area: Map view or Route preview": "Cụm đồng hồ hiển thị > Miền hiển thị trung tâm: Kiểu bản đồ hoặc Kiểu dẫn đường",
+   "Cluster map colours": "Màu bản đồ trên bảng đồng hồ",
+   "Light": "Sáng",
+   "Dark": "Tối",
+   "Same Apple Maps view on both screens": "Apple Maps giống nhau trên hai màn hình",
+   "(from next connection)": "(từ lần kết nối sau)",
+   "Turned off: CarPlay kept disconnecting": "Đã tắt: CarPlay liên tục ngắt kết nối",
+   "App": "Ứng dụng"
   }
  },
  {
@@ -5272,7 +5482,14 @@ module.exports = [
    "Failed — press Patch to try again": "失败 — 按“应用补丁”重试",
    "Allow map downloads for Road page": "允许为道路页面下载地图",
    "Wrong way": "逆行",
-   "Instrument cluster > Central display area: Map view or Route preview": "组合仪表 > 中央显示区域：地图模式或路线预览"
+   "Instrument cluster > Central display area: Map view or Route preview": "组合仪表 > 中央显示区域：地图模式或路线预览",
+   "Cluster map colours": "仪表盘地图颜色",
+   "Light": "浅色",
+   "Dark": "深色",
+   "Same Apple Maps view on both screens": "两块屏幕显示相同 Apple Maps 视图",
+   "(from next connection)": "（下次连接起）",
+   "Turned off: CarPlay kept disconnecting": "已关闭：CarPlay 反复断开连接",
+   "App": "应用"
   }
  },
  {
@@ -5444,7 +5661,14 @@ module.exports = [
    "Failed — press Patch to try again": "失敗 — 按「套用修補」重試",
    "Allow map downloads for Road page": "允許為道路頁面下載地圖",
    "Wrong way": "逆向行駛",
-   "Instrument cluster > Central display area: Map view or Route preview": "儀表板 > 中央顯示區域：地圖模式或路徑預覽"
+   "Instrument cluster > Central display area: Map view or Route preview": "儀表板 > 中央顯示區域：地圖模式或路徑預覽",
+   "Cluster map colours": "儀表板地圖顏色",
+   "Light": "淺色",
+   "Dark": "深色",
+   "Same Apple Maps view on both screens": "兩個螢幕顯示相同 Apple Maps 檢視",
+   "(from next connection)": "（下次連線起）",
+   "Turned off: CarPlay kept disconnecting": "已關閉：CarPlay 反覆中斷連線",
+   "App": "App"
   }
  }
 ];

@@ -72,7 +72,7 @@ const HUD_ITEMS = [['hudOn', 'Displays on HUD'], ['hudTurn', 'Turn signals'], ['
     ['greenLightHud', 'Green light alert'], ['hudNight', 'Dimmer at night'], ['hudWarn', 'Warnings take over'], ['hudSong', 'Song name']];
 const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPanel', 'Info bar'], ['sideView', 'Side view']];
 /* The icon in front of each switch (icons.js), by its setting. */
-const ICON = { turnCard: 'turn', hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
+const ICON = { turnCard: 'turn', mapColours: 'night', sameView: 'layers', hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
     fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
@@ -140,7 +140,10 @@ const SPEED_CHOICES = ['off', 'kmh', 'mph'];
 const SPEED_WORDS = { off: 'Off', kmh: 'Km/h', mph: 'Mph' };
 // the turn cards during a route: Off (none), OEM (BMW's turn box alone), ours at the Top or the Bottom (BMW's hidden)
 const CARD_CHOICES = ['none', 'off', 'top', 'bottom'];
-const CARD_WORDS = { none: 'Off', off: 'OEM', top: 'Top', bottom: 'Bottom' };
+const CARD_WORDS = { none: 'Off', off: 'OEM', top: 'Top', bottom: 'Bottom', phone: 'App' };
+// CarPlay's cluster map colours: the row goes Auto, Day, Night in turn
+const COLOUR_CHOICES = ['auto', 'day', 'night'];
+const COLOUR_WORDS = { auto: 'Auto', day: 'Light', night: 'Dark' };
 /* Auto's readings among the ones chosen by hand: those chosen stay in their places, the last of them giving theirs up to
  * Auto's that are missing, up to max. */
 function withAuto(auto, chosen, max) {
@@ -1444,14 +1447,21 @@ mgu.run({
             };
             const flip = (key) => () => settings.set(key, settings.get(key) === false ? true : !settings.get(key));
             // [setting, words, on, run, off, note]
+            // the map app's own card (CarPlay) where the render offers it
+            const cardList = ctl.hasPhoneCard() ? CARD_CHOICES.concat(['phone']) : CARD_CHOICES;
             const sw = cl ? [
                 ['map', t('Map'), clusterNow, () => ctl.showOn(clusterNow ? 'hud' : ctl.hudOn() === true ? 'both' : 'cluster'),
                     !ctl.canChooseShownOn() || (clusterNow && ctl.hudOn() !== true)],
                 ['guide', t('Hide logo on the cluster'), !!ctl.hideGuidance(), () => ctl.toggleGuidance(),
                     ctl.guidanceUnavailable() || ctl.hideGuidance() === null],
                 // ours over the cluster map: the row goes Off, Top, Bottom in turn
-                ['turnCard', t('Turn card'), ctl.turnCard(), () => ctl.setTurnCard(CARD_CHOICES[(CARD_CHOICES.indexOf(ctl.turnCard()) + 1) % CARD_CHOICES.length]),
+                ['turnCard', t('Turn card'), ctl.turnCard(), () => ctl.setTurnCard(cardList[(cardList.indexOf(ctl.turnCard()) + 1) % cardList.length]),
                     ctl.turnCard() === null, ctl.renderStatus && ctl.turnCard() === null ? t('Update Waze on cluster') : ctl.turnCardHint() || null],
+            ].concat(ctl.mapColours() !== null ? [
+                ['mapColours', t('Cluster map colours'), ctl.mapColours(), () => ctl.setMapColours(COLOUR_CHOICES[(COLOUR_CHOICES.indexOf(ctl.mapColours()) + 1) % COLOUR_CHOICES.length]), false],
+            ] : []).concat(ctl.sameView() !== null ? [
+                ['sameView', ctl.sameViewText(), ctl.sameView(), () => ctl.toggleSameView(), false, ctl.sameViewDroppedText() || null],
+            ] : []).concat([
                 ['greenLightCluster', t('Green light alert'), settings.get('greenLightCluster') !== false, flip('greenLightCluster'), false],
                 ['sideView', t('Side view'), settings.get('sideView') === true && !tv.enabled(),
                     () => { settings.set('sideViewNone', false); flip('sideView')(); }, tv.enabled() || !ctl.sideReady(),
@@ -1467,14 +1477,15 @@ mgu.run({
                 .concat([['fullCorner', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), false],
                     // the speed: the row goes Off, Km/h, Mph in turn
                     ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
-                    ['fullSigns', t('Speed limit cut-out'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : []) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
+                    ['fullSigns', t('Speed limit cut-out'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');
                 // the green light alert's camera codes: a tap on the row's note side picks the car's other set
                 dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
                     key === 'fullSpeed' ? (rx, cy) => choices(cv, th, rx - 150, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), fullSpeedNow())
-                        : key === 'turnCard' ? (rx, cy) => choices(cv, th, rx - 250, cy, CARD_CHOICES.map((c) => [c, t(CARD_WORDS[c])]), ctl.turnCard(), 240)
+                        : key === 'turnCard' ? (rx, cy) => choices(cv, th, rx - cardList.length * 60 - 10, cy, cardList.map((c) => [c, t(CARD_WORDS[c])]), ctl.turnCard(), cardList.length * 60)
+                        : key === 'mapColours' ? (rx, cy) => choices(cv, th, rx - 190, cy, COLOUR_CHOICES.map((c) => [c, t(COLOUR_WORDS[c])]), ctl.mapColours(), 180)
                         : (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off, true), clip(i));
             }));
 

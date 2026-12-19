@@ -11,7 +11,8 @@
  *                  {"cmd":"hud","hud_keep_shown":"0"|"1"}  kept shown over BMW's pop-ups, or not
  *                  {"cmd":"guide","hide":0|1}  BMW's logo hidden or not while no route guides (guide_setting.h)
  *                  {"cmd":"listen","on":"0"|"1"}  the media-bus stream left or joined (Side view's switch)
- *                  {"cmd":"turn_card","mode":"none"|"off"|"bottom"|"top"}  the turn cards during a route (turn_card_setting.h)
+ *                  {"cmd":"turn_card","mode":"none"|"off"|"bottom"|"top"|"phone"}  the turn cards during a route
+ *                  (turn_card_setting.h; "phone": CarPlay's map app draws its own)
  *                  {"cmd":"turn_card_hosted","on":"0"|"1","below_y":"0".."2000"}  the card also over a host's map (off at
  *                  start); below_y: the Bottom card's top in the host's target (0: inside the map)
  *                  {"cmd":"maneuver","kind":...,"distance":...,"road":...,"exit":...}  what the card shows
@@ -19,7 +20,8 @@
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
  *                   "hud_width_pct":...,"hud_brightness_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1,
- *                   "turn_card":"none"|"off"|"bottom"|"top","turn_card_hosted":0|1}
+ *                   "turn_card":"none"|"off"|"bottom"|"top","turn_card_hosted":0|1,"carplay_card":0|1}
+ *                  carplay_card only when the phone's full layout is available; 1: the map app's own card
  *                  {"ev":"log","line":...}
  *
  * One connection is the owner; a second one is told "busy" and closed. */

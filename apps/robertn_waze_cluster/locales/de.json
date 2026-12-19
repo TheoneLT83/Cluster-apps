@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Fehlgeschlagen — zum erneuten Versuch „Patchen“ drücken",
     "Allow map downloads for Road page": "Kartendownload für Straßenseite erlauben",
     "Wrong way": "Falschfahrer",
-    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentenkombination > Zentraler Anzeigebereich: Kartenansicht oder Routenvorschau"
+    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentenkombination > Zentraler Anzeigebereich: Kartenansicht oder Routenvorschau",
+    "Cluster map colours": "Kartenfarben im Kombi",
+    "Light": "Hell",
+    "Dark": "Dunkel",
+    "Same Apple Maps view on both screens": "Apple Maps auf beiden Displays gleich",
+    "(from next connection)": "(ab nächster Verbindung)",
+    "Turned off: CarPlay kept disconnecting": "Ausgeschaltet: CarPlay trennte sich immer wieder",
+    "App": "App"
   }
 }

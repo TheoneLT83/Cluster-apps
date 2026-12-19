@@ -58,7 +58,7 @@ const DYNAMIC = {
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     'map_editor.js': ['t(label)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
-    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(CARD_WORDS[c])', 't(text)',
+    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(CARD_WORDS[c])', 't(COLOUR_WORDS[c])', 't(text)',
         "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(p)']
 };
 const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js', 'app/map_editor.js'];
@@ -83,7 +83,7 @@ const list = (name) => {
     return Array.isArray(v) ? v : Object.values(v);
 };
 list('PAGES').forEach((w) => used.add(w));
-['SWITCH_NOTE', 'READING_NOTE', 'SPEED_WORDS', 'CARD_WORDS'].forEach((n) => list(n).forEach((w) => used.add(w)));
+['SWITCH_NOTE', 'READING_NOTE', 'SPEED_WORDS', 'CARD_WORDS', 'COLOUR_WORDS'].forEach((n) => list(n).forEach((w) => used.add(w)));
 // the Display page's switches and readings: [setting or value, words]
 // the info bar's items: [item, setting, words]
 Function(`return ${/const PANEL_ITEMS = (\[[\s\S]*?\]\]);/.exec(MAIN)[1]};`)().forEach((it) => used.add(it[2]));

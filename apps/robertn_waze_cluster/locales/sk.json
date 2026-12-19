@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Zlyhalo — skúste znova „Použiť opravu“",
     "Allow map downloads for Road page": "Povoliť sťahovanie mapy pre stránku Cesta",
     "Wrong way": "Jazda v protismere",
-    "Instrument cluster > Central display area: Map view or Route preview": "Prístrojový panel > Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy"
+    "Instrument cluster > Central display area: Map view or Route preview": "Prístrojový panel > Centrálna zobrazovacia oblasť: Náhľad mapy alebo Náhľad trasy",
+    "Cluster map colours": "Farby mapy na prístrojovke",
+    "Light": "Svetlé",
+    "Dark": "Tmavé",
+    "Same Apple Maps view on both screens": "Rovnaké Apple Maps na oboch displejoch",
+    "(from next connection)": "(od ďalšieho pripojenia)",
+    "Turned off: CarPlay kept disconnecting": "Vypnuté: CarPlay sa stále odpájal",
+    "App": "Aplikácia"
   }
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.2
+
+robertnisipeanu/idrive-apps' Maps on cluster 0.8.0 to 0.10.1 (their numbering), in our Maps page:
+
+- **Turn card** has a fifth choice, **App**, on CarPlay setups that support it: the phone's map app gets a wider area
+  and draws its own directions; neither our card nor BMW's turn box shows. Each app decides what to show (Waze may
+  show none).
+- **Cluster map colours** (CarPlay): **Auto**, **Light** or **Dark** for the cluster map, without changing the centre
+  screen's.
+- **Same Apple Maps view on both screens** (CarPlay), taken at the iPhone's next connection. If CarPlay keeps
+  disconnecting with it, it turns itself off and the row says so.
+- Log page: each saved archive shows its date and time (UTC) and size.
+- Needs waze-on-cluster 0.18.4 and cluster-render 0.10.1.
+
+Their illustrated settings page, the Android Auto zoom slider and iDrive 8 support are not taken: our page and its
+controls stay as they are.
+
 ## 0.9.167
 
 - Log page: **Audio trace** switch, off by default. On, waze-on-cluster keeps the car's audio-glitch lines for Save

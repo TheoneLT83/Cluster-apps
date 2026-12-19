@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "فشل — اضغط «تطبيق التصحيح» للمحاولة مجددًا",
     "Allow map downloads for Road page": "السماح بتنزيل الخرائط لصفحة الطريق",
     "Wrong way": "اتجاه خاطئ",
-    "Instrument cluster > Central display area: Map view or Route preview": "شاشة العدادات والبيانات > مجال البيان المركزي: عرض الخريطة أو عرض مسبق للطريق"
+    "Instrument cluster > Central display area: Map view or Route preview": "شاشة العدادات والبيانات > مجال البيان المركزي: عرض الخريطة أو عرض مسبق للطريق",
+    "Cluster map colours": "ألوان خريطة لوحة العدادات",
+    "Light": "فاتح",
+    "Dark": "داكن",
+    "Same Apple Maps view on both screens": "نفس عرض Apple Maps على الشاشتين",
+    "(from next connection)": "(من الاتصال التالي)",
+    "Turned off: CarPlay kept disconnecting": "أُوقف: انقطع اتصال CarPlay مرارًا",
+    "App": "التطبيق"
   }
 }

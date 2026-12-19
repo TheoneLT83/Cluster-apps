@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Ошибка — нажмите «Применить патч», чтобы повторить",
     "Allow map downloads for Road page": "Разрешить загрузку карт для страницы «Дорога»",
     "Wrong way": "Встречное направление",
-    "Instrument cluster > Central display area: Map view or Route preview": "Панель приборов > Центр. обл. индикации: Вид карты или Просмотр маршрута"
+    "Instrument cluster > Central display area: Map view or Route preview": "Панель приборов > Центр. обл. индикации: Вид карты или Просмотр маршрута",
+    "Cluster map colours": "Цвета карты на приборах",
+    "Light": "Светлые",
+    "Dark": "Тёмные",
+    "Same Apple Maps view on both screens": "Один вид Apple Maps на обоих экранах",
+    "(from next connection)": "(с нового подключения)",
+    "Turned off: CarPlay kept disconnecting": "Отключено: CarPlay постоянно отключался",
+    "App": "Прил."
   }
 }

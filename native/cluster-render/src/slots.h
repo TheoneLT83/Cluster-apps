@@ -331,6 +331,7 @@ struct TargetSpec {
     bool scene_files = false;
     uint32_t content_class = 0;
     uint64_t content = 0;   /* iDrive 8 */
+    bool static_focus = false;
     uint64_t scene_id = 0;
     uint32_t width = 0, height = 0;   /* scene size in pixels */
     int linger_ms = 2000;             /* kept mapped this long after the last layer stops wanting it */
@@ -366,7 +367,7 @@ struct TargetSpec {
     uint32_t alt_width = 0, alt_height = 0;
     std::vector<uint64_t> alt_yield_slots;
     /* Its layers write from the HUD's share of the upload budget, and its
-     * evidence never moves the upload cap (compositor.h). The HUD's. */
+     * own failures do not move the upload cap (compositor.h). */
     bool share = false;
 };
 
@@ -404,6 +405,8 @@ public:
     /* Show the target's published scene in its slot. Answered by
      * SlotManager::on_shown or on_refused. */
     virtual void request(const TargetSpec &t) = 0;
+    /* The active layers' choice for an offered iDrive 8 widget. */
+    virtual void set_remember(uint64_t /*content*/, bool /*remember*/) {}
     /* Take it out of its slot. No answer is awaited. */
     virtual void release(const TargetSpec &t) = 0;
     /* The display unmapped t's scene with a lock of its slot: keep it
@@ -578,9 +581,9 @@ public:
      * stock pop-ups (yield), and whether any of its layers, visible or
      * not, has preload 1 (Preload, above). */
     /* hide_badge: a hold that follows it is held with no box mapped too, so the KOMBI's badge (eDrive logo, M
-     * emblem) is covered while the target is shown. */
+     * emblem) is covered while the target is shown. remember: an iDrive 8 widget kept while the layer wants it. */
     void want(int target, bool wanted, bool contend, bool guide_hold = true, bool yield = true, bool preload = false,
-              bool hide_badge = false);
+              bool hide_badge = false, bool remember = false);
     /* After the compositor's wants: each hold is wanted, contending, exactly
      * while the target it follows is shown and its wanting layers let it
      * hold (none has guide_hold false), one of take_over_contents is mapped
@@ -631,6 +634,11 @@ public:
      * kept target released (Kept through a lock), every loaded one released
      * and loaded again on the ladder (Preload). */
     void drop_kept(const char *why, int64_t now_ms);
+    /* Link loss uses drawing on the target that actually went away. */
+    void written(int target, bool frame, int64_t now_ms);
+    void heartbeat_silent(int64_t now_ms);
+    void slept();
+    Drawing lost_drawing() const { return lost_drawing_; }
 
     void tick(int64_t now_ms);
 
@@ -748,6 +756,7 @@ private:
         TargetStatus status;
         bool wanted = false, contend = false, guide_hold = true, hide_badge = false;
         bool yield = true;   /* no wanting layer has yield false (popup_blocks) */
+        bool remember = false;
         bool requested = false;
         bool refused = false;        /* a hold whose slot the display refused: not asked for again */
         bool declined = false;       /* a hold: the target it follows does not let it hold */
@@ -762,6 +771,10 @@ private:
         int64_t scene_ms = 0;        /* when it was published */
         int fresh_retries = 0;       /* fetch failures since, asked again after kFreshRetryMs */
         bool fresh_retry = false;    /* the next request may go kFreshRetryMs after the last */
+        struct Writes {
+            int64_t last_ms = -1, frame_ms = -1, moving_ms = -1;
+            Drawing at_stall = Drawing::None;
+        } writes;
         int64_t shown_ms = 0;        /* the display showed it */
         int64_t check_ms = 0;        /* Checking since */
         /* Its renderer's subscription is read from then on if the console is
@@ -1037,6 +1050,7 @@ private:
     std::string loss_hint_;
     /* An incident logged as the display service gone (on_display_gone). */
     bool gone_logged_ = false;
+    Drawing lost_drawing_ = Drawing::None;
     uint64_t status_gen_ = 0;
 };
 

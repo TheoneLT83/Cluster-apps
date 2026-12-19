@@ -166,6 +166,13 @@
     "Failed — press Patch to try again": "失敗 — 按「套用修補」重試",
     "Allow map downloads for Road page": "允許為道路頁面下載地圖",
     "Wrong way": "逆向行駛",
-    "Instrument cluster > Central display area: Map view or Route preview": "儀表板 > 中央顯示區域：地圖模式或路徑預覽"
+    "Instrument cluster > Central display area: Map view or Route preview": "儀表板 > 中央顯示區域：地圖模式或路徑預覽",
+    "Cluster map colours": "儀表板地圖顏色",
+    "Light": "淺色",
+    "Dark": "深色",
+    "Same Apple Maps view on both screens": "兩個螢幕顯示相同 Apple Maps 檢視",
+    "(from next connection)": "（下次連線起）",
+    "Turned off: CarPlay kept disconnecting": "已關閉：CarPlay 反覆中斷連線",
+    "App": "App"
   }
 }

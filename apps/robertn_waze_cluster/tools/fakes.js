@@ -139,6 +139,7 @@ class FakeRender extends LineServer {
         this.hudKeep = 0;
         this.turnCard = 'top';   /* as shipped; null: a tool without the turn card */
         this.cardHosted = 0;     /* the card over a host's map; null: a tool without it */
+        this.carplayCard = undefined;   /* 0 or 1 where the phone can draw the card */
         this.turnCardBlocked = null;   /* the cluster setting that keeps the card empty: 'off' or 'assisted_driving_view' */
         this._showTimer = null;
     }
@@ -170,6 +171,7 @@ class FakeRender extends LineServer {
         /* turnCard null: a tool without the turn card */
         if (this.turnCard !== null && this.turnCard !== undefined) s.turn_card = this.turnCard;
         if (this.cardHosted !== null && this.cardHosted !== undefined) s.turn_card_hosted = this.cardHosted;
+        if (this.carplayCard !== undefined) s.carplay_card = this.carplayCard;
         if (this.turnCardBlocked) s.turn_card_blocked = this.turnCardBlocked;
         /* BMW's own route guides: the tool's feeds off, the settings kept */
         if (this.bmwRoute) Object.assign(s, { state: 'off', reason: '', hud_state: 'off', bmw_route: 1 });
@@ -209,7 +211,13 @@ class FakeRender extends LineServer {
             this.cluster = Number(msg.on);
             this._broadcast(this._status());
         }
+        if (msg.cmd === 'turn_card' && msg.mode === 'phone' && this.carplayCard !== undefined && this.turnCard) {
+            this.carplayCard = 1;
+            this.turnCard = 'none';
+            this._broadcast(this._status());
+        }
         if (msg.cmd === 'turn_card' && ['none', 'off', 'bottom', 'top'].indexOf(msg.mode) >= 0 && this.turnCard) {
+            if (this.carplayCard !== undefined) this.carplayCard = 0;
             this.turnCard = msg.mode;
             this._broadcast(this._status());
         }
@@ -314,7 +322,25 @@ class FakePatch extends LineServer {
             pending: this.pending, conflict: this.conflict, recovered: this.recovered, removed: this.removed, aa: this.aa,
             removable: this.removable !== null ? this.removable : this.pending === 'apply' || (!this.pending && ['patched', 'unknown', 'error'].includes(this.state)),
             busy: this.busy ? 'carplay' : this.aa.state === 'busy' ? 'aa' : this._rebooting ? 'restart' : null,
-            restart: this.restart, wifi: this.wifi, ...(this.zoom !== undefined ? { zoom: this.zoom, zooms: [100, 133, 176] } : {}) };
+            restart: this.restart, wifi: this.wifi, ...(this.zoom !== undefined ? { zoom: this.zoom, zooms: [100, 133, 176] } : {}),
+            ...(this.carplayView !== undefined ? { carplay_view: this.carplayView } : {}),
+            ...(this.layoutsPending !== undefined ? { layouts_pending: this.layoutsPending } : {}) };
+    }
+
+    /* patchd's carplay-view: saved, answered, a status to every client. */
+    _carplayView(msg, socket) {
+        if (this.carplayView === undefined) return;
+        if (('colours' in msg && !['auto', 'day', 'night'].includes(msg.colours)) || ('same_view' in msg && ![0, 1].includes(msg.same_view))) {
+            this._send(socket, { ev: 'carplay-view-reply', ok: false, reason: 'a bad value' });
+            return;
+        }
+        const v = Object.assign({}, this.carplayView);
+        if ('colours' in msg) v.colours = msg.colours;
+        if ('same_view' in msg) v.same_view = msg.same_view;
+        if (msg.same_view === 1) v.dropped = false;
+        this.carplayView = v;
+        this._send(socket, { ev: 'carplay-view-reply', ok: true, carplay_view: this.carplayView });
+        this._broadcast(this._status());
     }
 
     /* patchd's profileCmd: the settings in effect saved into the entry they
@@ -374,6 +400,10 @@ class FakePatch extends LineServer {
             const v = msg.cmd === 'hud-pos' ? [msg.hud_x, msg.hud_y] : [msg.cmd === 'hud-size' ? msg.hud_width_pct : msg.on];
             this.map = Object.assign({}, this.map);
             MAP[msg.cmd].forEach((k, i) => { this.map[k] = v[i]; });
+            return;
+        }
+        if (msg.cmd === 'carplay-view') {
+            this._carplayView(msg, socket);
             return;
         }
         if (msg.cmd === 'reboot') {

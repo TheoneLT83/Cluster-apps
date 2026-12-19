@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "נכשל — הקש על החלת תיקון כדי לנסות שוב",
     "Allow map downloads for Road page": "אפשר הורדת מפות לדף הכביש",
     "Wrong way": "כיוון נסיעה שגוי",
-    "Instrument cluster > Central display area: Map view or Route preview": "לוח שעונים > אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה"
+    "Instrument cluster > Central display area: Map view or Route preview": "לוח שעונים > אזור תצוגה מרכזי: תצוגת מפה או תצוגה מקדימה של מסלול הנסיעה",
+    "Cluster map colours": "צבעי המפה בלוח המחוונים",
+    "Light": "בהיר",
+    "Dark": "כהה",
+    "Same Apple Maps view on both screens": "אותה תצוגת Apple Maps בשני המסכים",
+    "(from next connection)": "(מהחיבור הבא)",
+    "Turned off: CarPlay kept disconnecting": "כובה: CarPlay התנתק שוב ושוב",
+    "App": "אפליקציה"
   }
 }

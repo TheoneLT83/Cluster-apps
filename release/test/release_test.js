@@ -200,7 +200,7 @@ test('the Waze chain: app -> waze-on-cluster -> cluster-render and a hook-runnin
     assert.ok(needs === 'next' || (catalog.SEMVER.test(needs) && catalog.compareVersions(renderer.version, needs) >= 0),
         'the renderer released beside it meets the tool\'s minimum, or is the one released with it');
     assert.deepStrictEqual(renderer.requires, { 'mgu-deploy': '0.4.0' });
-    assert.deepStrictEqual(tool.mguHmi, ['ID7']);
+    assert.deepStrictEqual(tool.mguHmi, ['ID7', 'ID8'], 'the tool serves iDrive 8 too');
     const c = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'native', 'waze-on-cluster', 'component.json'), 'utf8'));
     assert.deepStrictEqual(c.activate, ['node', 'patchd.js', 'activate']);
     assert.deepStrictEqual(c.deactivate, ['node', 'patchd.js', 'deactivate']);

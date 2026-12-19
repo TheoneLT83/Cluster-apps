@@ -43,6 +43,11 @@ var locator = require('../aapd_locate.js');
 var earlier = require('./earlier_patcher.js');
 var proc = require('./carplay_proc.js');
 var SRC = fs.readFileSync(BIN), SRCCONF = fs.readFileSync(CONF);
+/* Cinemo's Android Auto library the plan's aa-layouts line is located in:
+ * none (the plan as without it) but where a test names one (CINEMO_AA_LIB,
+ * libNmeAndroidAuto.so 523deb44). */
+var AA_LIB = process.env.CINEMO_AA_LIB || '';
+process.env.WOC_CINEMO_AA = path.join(path.dirname(BIN), 'no-such-dir', 'libNmeAndroidAuto.so');
 var LOC = locator.locate(SRC);
 if (!LOC.ok) { process.stdout.write('FAIL AAPD_BIN is not located: ' + LOC.reason + '\n'); process.exit(1); }
 var REGIONS = locator.EDITS.map(function (e) { return [LOC[e].offset, LOC[e].len]; });
@@ -53,6 +58,9 @@ var UNPROVEN = (function () {
     b[at] ^= 0xff;
     return b;
 })();
+var section = process.argv[2];
+if (section && !['patcher', 'hooks', 'head-unit', 'socket', 'recovery'].includes(section)) throw Error('Unknown section ' + section);
+function selected(name) { return !section || section === name; }
 var fails = 0;
 function ok(name, cond, detail) {
     process.stdout.write((cond ? 'ok   ' : 'FAIL ') + name + (detail !== undefined && !cond ? '  — ' + detail : '') + '\n');
@@ -100,8 +108,13 @@ function unit(bin) {
  * a car still has that patch on disk. */
 function patcher(t, args) {
     var mine = path.join(PATCH, 'aapd_patch.js'), script = earlier.aaScriptFor(args, mine);
-    var r = cp.spawnSync(process.execPath, [script].concat(args, ['--target', t.bin, '--conf', t.conf], script === mine ? ['--kombi', t.kombi] : ['--coding', t.coding]),
-        { encoding: 'utf8', env: Object.assign({}, process.env, { WOC_DF: t.df }) });
+    var argv = [script].concat(args, ['--target', t.bin, '--conf', t.conf], script === mine ? ['--kombi', t.kombi] : ['--coding', t.coding]);
+    var env = Object.assign({}, process.env, { WOC_DF: t.df });
+    if (process.env.WOC_SCANS) {
+        var result = require('./fast_cli.js').run(argv, env);
+        return { code: result.code, out: result.stdout + result.stderr };
+    }
+    var r = cp.spawnSync(process.execPath, argv, { encoding: 'utf8', env: env });
     return { code: r.status, out: r.stdout + r.stderr };
 }
 function status(t) { return patcher(t, ['status']).out; }
@@ -127,7 +140,8 @@ function foreignAapd(u) {
 function slowStatus(u) {
     var js = path.join(u.d, 'slow-status.js'), started = path.join(u.d, 'status-started'), go = path.join(u.d, 'status-go');
     fs.writeFileSync(js, 'if (/aapd_patch\\.js$/.test(process.argv[1] || "") && process.argv[2] === "status") { var fs = require("fs"); ' +
-        'fs.writeFileSync(' + JSON.stringify(started) + ', ""); var t = Date.now() + ' + HANG_MS + '; while (!fs.existsSync(' + JSON.stringify(go) + ') && Date.now() < t); }\n');
+        'fs.writeFileSync(' + JSON.stringify(started) + ', ""); var t = Date.now() + ' + HANG_MS + '; var wait = new Int32Array(new SharedArrayBuffer(4)); ' +
+        'while (!fs.existsSync(' + JSON.stringify(go) + ') && Date.now() < t) Atomics.wait(wait, 0, 0, 10); }\n');
     u.env.NODE_OPTIONS = '--require=' + js;
     return { started: function () { return fs.existsSync(started); }, release: function () { fs.writeFileSync(go, ''); } };
 }
@@ -141,7 +155,7 @@ function onlyEdits(a, b) {
 function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.REPORTED_SCREEN_DENSITY; }
 
 /* ---- modes under umask 077: aapd runs as cia_13006 ---- */
-(function modeTests() {
+if (selected('patcher')) (function modeTests() {
     var mask = process.umask(0o077);
     function mode(f) { return fs.statSync(f).mode & 0o7777; }
     function modes(t) { return mode(t.bin).toString(8) + ' ' + mode(t.conf).toString(8); }
@@ -168,7 +182,7 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
 })();
 
 /* ---- the patcher ---- */
-(function patcherTests() {
+if (selected('patcher')) (function patcherTests() {
     var t = unit();
     var s = status(t);
     ok('status: the pristine build, coding 7, nothing to restore, nothing foreign, no list of builds named', /known:\s+yes, pristine build 2dfb9881/.test(s) && !/^proven:/m.test(s) && /^coding:\s+kombi high_4_1$/m.test(s) &&
@@ -258,7 +272,8 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
     r = plan(nf, ['--unproven']);
     ok('a site not found: the plan refused with the reason, nothing written', r.code === 1 && /refusing: gate: variant check not found/.test(r.out) &&
         sha(nf.bin) === sha(nb) && !fs.existsSync(r.plan), r.out);
-    ok('a site not found: status says which', /known:\s+NO — gate: variant check not found/.test(status(nf)) && /gate:\s+UNKNOWN/.test(status(nf)), status(nf));
+    var nfStatus = status(nf);
+    ok('a site not found: status says which', /known:\s+NO — gate: variant check not found/.test(nfStatus) && /gate:\s+UNKNOWN/.test(nfStatus), nfStatus);
     /* aapd's config path string is no site: a build without it, or with it
      * twice, is planned all the same, the reads redirected. */
     var CONF_AT = SRC.indexOf(Buffer.from('\0/etc/aapd.conf\0', 'latin1')) + 1;
@@ -297,7 +312,8 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
         var x = plan(u);
         ok('conf with ' + c[0] + ': the plan refused, nothing written', x.code === 1 && /^error: refusing: /m.test(x.out) && c[2].test(x.out) && sha(u.bin) === sha(SRC) &&
             fs.readFileSync(u.conf, 'utf8') === c[1] && !fs.existsSync(x.copy), x.out);
-        ok('conf with ' + c[0] + ': status says why', new RegExp('geometry:\\s+UNKNOWN \\(').test(status(u)) && c[2].test(status(u)), status(u));
+        var uStatus = status(u);
+        ok('conf with ' + c[0] + ': status says why', new RegExp('geometry:\\s+UNKNOWN \\(').test(uStatus) && c[2].test(uStatus), uStatus);
     });
     var cc = unit();
     fs.appendFileSync(cc.conf, '\n');
@@ -339,6 +355,38 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
     ok('plan: the copy asks for 30 frames a second on the cluster (60 as it ships), the main display as it ships',
         JSON.parse(SRCCONF).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === 60 && c.FRAME_RATE === 30 && conf.CLUSTER_FPS === 30 &&
         JSON.stringify(JSON.parse(fs.readFileSync(p.copy, 'utf8')).SCREENS.MAIN_DISPLAY) === JSON.stringify(JSON.parse(SRCCONF).SCREENS.MAIN_DISPLAY));
+    ok('plan: without Cinemo\'s Android Auto library, no aa-layouts line, record 3, and why', p.sum.record === 3 && !/\naa-layouts /.test(lines) &&
+        /libNmeAndroidAuto\.so: ENOENT$/.test(p.sum.layouts), JSON.stringify(p.sum));
+    if (fs.existsSync(AA_LIB)) {
+        /* The cluster map's layouts: the line, the wide copy, record 6. */
+        process.env.WOC_CINEMO_AA = AA_LIB;
+        var pl = plan(unit()), ll = fs.readFileSync(pl.plan, 'utf8');
+        ok('layouts: the plan has the aa-layouts line: the files, the library, the map in the 1920x1080 stream, the facts', pl.code === 0 &&
+            ll === lines.replace('\nend 5\n', '\naa-layouts /var/opt/waze-on-cluster/layouts /run/waze-on-cluster/layouts /run/waze-on-cluster/view.sock ' +
+                '523deb44ffc333af0ee3cdd15f741548cc3bd0eb 780 438 0 0 500 234 150 54 250 1b0 0 0 500 234 6 12 1 f 10 11 1 9011c8 5 9012a0 4 5\nend 5\n'), ll);
+        ok('layouts: record 6, located', pl.sum.record === 6 && pl.sum.layouts === 'located' && pl.sum.planSha256 === sha(pl.plan), JSON.stringify(pl.sum));
+        var wk = JSON.parse(fs.readFileSync(pl.copy, 'utf8')).SCREENS.KOMBI_DISPLAY, wc = wk.CODEC_DEFINITION.HIGH_1080P, ws = wk.DIMENSIONS['12.3'];
+        ok('layouts: the copy asks for a 1920x1080 stream with the map\'s UI, safe area and density where the 1280x720 one has them',
+            wc.CODEC_WIDTH === 1920 && wc.CODEC_HEIGHT === 1080 && wc.HORIZONTAL_MARGIN_SIZE === 640 && wc.VERTICAL_MARGIN_SIZE === 516 &&
+            wc.OFFSET_LEFT_TARGET_VIEWPORT === 0 && wc.OFFSET_TOP_TARGET_VIEWPORT === 0 && wc.WIDTH_TARGET_VIEWPORT === 1280 && wc.HEIGHT_TARGET_VIEWPORT === 564 &&
+            wc.REPORTED_SCREEN_DENSITY === 180 && wc.FRAME_RATE === 30 && ws.SA_OFFSET_LEFTPIXELS === 336 && ws.SA_OFFSET_TOPPIXELS === 84 &&
+            ws.SA_WIDTHPIXELS === 592 && ws.SA_HEIGHTPIXELS === 432, JSON.stringify(wc));
+        var lo = patcher(t, ['overlay', '--plan', pl.plan, '--conf-copy', pl.copy]).out;
+        ok('layouts: the overlay reads the plan patched and the copy as ours, in the wide stream', /^overlay:\s+ok$/m.test(lo) &&
+            /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 30 fps, in a 1920x1080 stream\)$/m.test(lo), lo);
+        var ph = plan(unit(), ['--card', 'hidden', '--dpi', '240']), lh = fs.readFileSync(ph.plan, 'utf8');
+        ok('layouts: the card hidden: the whole 1280x720 UI, the safe area from its top, the crop under the card',
+            / 780 438 0 0 500 2d0 150 0 250 2a0 4 a0 4f6 230 6 /.test(lh) && ph.sum.writes.crop === '1280x720:4,160,1270,560', lh);
+        var id8 = (process.env.CINEMO_AA_LIBS || '').split(':').filter(function (f) { return f && fs.existsSync(f) && !require('../cinemo_aa_layouts_locate.js').lib(fs.readFileSync(f)).ok; })[0];
+        if (id8) {
+            process.env.WOC_CINEMO_AA = id8;
+            var pn = plan(unit());
+            ok('layouts: a library the locator refuses: the plan and copy as without it, record 3, and why', pn.code === 0 && pn.sum.record === 3 &&
+                fs.readFileSync(pn.plan, 'utf8') === lines && JSON.parse(fs.readFileSync(pn.copy, 'utf8')).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.CODEC_HEIGHT === 720 &&
+                /^\/.*: SetMargins: /.test(pn.sum.layouts), JSON.stringify(pn.sum));
+        }
+        process.env.WOC_CINEMO_AA = path.join(path.dirname(BIN), 'no-such-dir', 'libNmeAndroidAuto.so');
+    } else process.stdout.write('skip the layouts\' plan: set CINEMO_AA_LIB to a copy of the unit\'s /usr/lib/cinemo/libNmeAndroidAuto.so\n');
     var o = patcher(t, ['overlay', '--plan', p.plan, '--conf-copy', p.copy]).out;
     ok('overlay: every site patched, aapd.conf redirected, the copy\'s geometry, ok', ['gate', 'selfstart-call', 'selfstart-guard', 'screen', 'readystart'].every(function (e) {
         return new RegExp('^' + e + ':\\s+PATCHED$', 'm').test(o); }) && /^redirect:\s+REDIRECTED \(\/etc\/aapd\.conf -> \/run\/aapd\.conf\)$/m.test(o) && /^geometry:\s+PATCHED \(180 dpi, card shown, crop 1280x720:0,0,1280,564, 30 fps\)$/m.test(o) && /^overlay:\s+ok$/m.test(o), o);
@@ -383,7 +431,15 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
     var noRate = origText.replace(/("HIGH_1080P": \{[^}]*?)"FRAME_RATE": 60,\s*/, '$1');
     var nr = conf.check(noRate) === null && JSON.parse(noRate).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined ? conf.transform(noRate, 180, 'shown') : null;
     ok('a codec definition without FRAME_RATE: patched without one, recognised', nr !== null && JSON.parse(nr).SCREENS.KOMBI_DISPLAY.CODEC_DEFINITION.HIGH_1080P.FRAME_RATE === undefined &&
-        JSON.stringify(conf.edited(noRate, nr)) === JSON.stringify({ dpi: 180, card: 'shown', fps: null }), nr);
+        JSON.stringify(conf.edited(noRate, nr)) === JSON.stringify({ dpi: 180, card: 'shown', fps: null, wide: false }), nr);
+    every = true;
+    conf.DENSITIES.forEach(function (d) {
+        conf.CARDS.forEach(function (cd) {
+            var w = conf.transform(origText, d, cd, false, true), e = conf.edited(origText, w);
+            if (!e || e.dpi !== d || e.card !== cd || e.fps !== 30 || e.wide !== true || conf.otherFile(w, origText) || conf.stockOriginal(w) !== origText) every = false;
+        });
+    });
+    ok('every density and card in the 1920x1080 stream is recognised as such, the original\'s file, put back from the shipped values', every);
     /* The frame rate is optional: an aapd.conf whose cluster codec has no
      * FRAME_RATE plans every edit and the geometry, and leaves the rate out. */
     var nu = unit();
@@ -430,11 +486,13 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
     var fob = fs.readFileSync(fo.bin);
     fob[0x1000] ^= 1;
     fs.writeFileSync(fo.bin, fob);
-    ok('an earlier patch beside another change in aapd: foreign', /^foreign:\s+yes$/m.test(status(fo)), status(fo));
+    var foStatus = status(fo);
+    ok('an earlier patch beside another change in aapd: foreign', /^foreign:\s+yes$/m.test(foStatus), foStatus);
     var foc = unit();
     patcher(foc, ['apply', '--yes']);
     fs.writeFileSync(foc.conf, fs.readFileSync(foc.conf, 'utf8').replace(/"RACK_MODE"\s*:\s*\w+/, '"RACK_MODE": 1'));
-    ok('an earlier patch beside another change in aapd.conf: foreign', /^foreign:\s+yes$/m.test(status(foc)), status(foc));
+    var focStatus = status(foc);
+    ok('an earlier patch beside another change in aapd.conf: foreign', /^foreign:\s+yes$/m.test(focStatus), focStatus);
 
     /* A backup that is not its record's original is never trusted: on a
      * build outside the proven list aapd is then not undone; the proven
@@ -521,7 +579,8 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
         '--target', nbk.bin, '--conf', nbk.conf, '--kombi', nbk.kombi], { encoding: 'utf8' });
     ok('no backup: revert restores both byte-exact with the shipped modes under umask 077', um.status === 0 && sha(nbk.bin) === sha(SRC) && sha(nbk.conf) === sha(SRCCONF) &&
         (fs.statSync(nbk.bin).mode & 0o7777) === 0o755 && (fs.statSync(nbk.conf).mode & 0o7777) === 0o644, um.stdout + um.stderr);
-    ok('no backup, the originals: nothing left to undo', /^undo:\s+aapd original, aapd\.conf original$/m.test(status(nbk)) && /^restorable:\s+no/m.test(status(nbk)), status(nbk));
+    var nbkStatus = status(nbk);
+    ok('no backup, the originals: nothing left to undo', /^undo:\s+aapd original, aapd\.conf original$/m.test(nbkStatus) && /^restorable:\s+no/m.test(nbkStatus), nbkStatus);
     fs.chmodSync(nbk.bin, 0o700);
     r = patcher(nbk, ['revert', '--yes']);
     ok('the original aapd with another mode and no backup of ours: not restorable, revert leaves the mode', /^restorable:\s+no/m.test(status(nbk)) &&
@@ -598,14 +657,15 @@ function density(text) { return JSON.parse(text).SCREENS.KOMBI_DISPLAY.CODEC_DEF
     fs.unlinkSync(nu.bin + '.woc-orig'); fs.unlinkSync(nu.bin + '.woc-orig.json');
     var nuBin = sha(nu.bin);
     r = patcher(nu, ['revert', '--yes']);
+    var nuStatus = status(nu);
     ok('no backup, a build outside the proven list: aapd left as it is, aapd.conf restored', sha(nu.bin) === nuBin && sha(nu.conf) === sha(SRCCONF) &&
-        /^undo:\s+aapd none, aapd\.conf original$/m.test(status(nu)), r.out + status(nu));
+        /^undo:\s+aapd none, aapd\.conf original$/m.test(nuStatus), r.out + nuStatus);
 })();
 
 /* ---- patchd: hooks and socket, next to carplay ---- */
 var HAVE_CP = fs.existsSync(CARPLAY);
 /* A unit for patchd: aapd's main process in a fake /proc (carplay_proc.js)
- * as unit.json's pid (0: none), started by the fake systemctl from the file
+ * with its PID in aapd.pid (0: none), started by the fake systemctl from the file
  * on disk, armed when this boot's env file is there. */
 function patchdUnit(opts) {
     var t = unit();
@@ -634,21 +694,32 @@ function patchdUnit(opts) {
         "}",
     ].join('\n') + '\n');
     fs.chmodSync(mount, 0o755);
-    /* systemctl: show answers from unit.json (waze-on-cluster.service's
+    /* systemctl: show answers from aapd.pid (waze-on-cluster.service's
      * main PID from render.pid, 0 without one), start starts aapd in the
      * fake /proc, every call recorded. */
-    t.unitState = path.join(d, 'unit.json');
+    t.unitState = path.join(d, 'aapd.pid');
     t.renderPid = path.join(d, 'render.pid');
-    fs.writeFileSync(t.unitState, JSON.stringify({ pid: 0 }));
-    fs.writeFileSync(path.join(d, 'bin', 'systemctl'), '#!' + process.execPath + '\n' + [
-        "var fs = require('fs'), a = process.argv.slice(2), u = JSON.parse(fs.readFileSync(" + JSON.stringify(t.unitState) + ", 'utf8'));",
-        "var proc = require(" + JSON.stringify(path.join(__dirname, 'carplay_proc.js')) + ");",
-        "fs.appendFileSync(" + JSON.stringify(t.calls) + ", 'systemctl ' + a.join(' ') + '\\n');",
-        "if (a[0] === 'show' && a[1] === 'waze-on-cluster.service') { var r = 0; try { r = parseInt(fs.readFileSync(" + JSON.stringify(t.renderPid) + ", 'utf8'), 10); } catch (e) {} process.stdout.write('MainPID=' + r + '\\n'); }",
-        "else if (a[0] === 'show') process.stdout.write('MainPID=' + u.pid + '\\nInvocationID=run-' + u.pid + '\\nExecMainStartTimestampMonotonic=1\\nActiveState=active\\nEnvironment=\\nUser=cia_13002\\n');",
-        "else if (a[0] === 'start' && a[1] === 'aapd.service') proc.start(" + JSON.stringify(t.proc) + ", u.pid, " + JSON.stringify(t.bin) + ", " + JSON.stringify(t.run) + ", 'aapd');",
-        "else if (a[0] === 'is-active') process.stdout.write('active\\n');",
+    fs.writeFileSync(t.unitState, '0\n');
+    fs.writeFileSync(path.join(d, 'bin', 'systemctl'), [
+        '#!/bin/sh',
+        'd=${0%/bin/systemctl}',
+        'printf "%s\\n" "systemctl $*" >> "$d/calls"',
+        'case "$1 $2" in',
+        '  "show waze-on-cluster.service") pid=0; if [ -f "$d/render.pid" ]; then read -r pid < "$d/render.pid"; fi; echo "MainPID=$pid" ;;',
+        '  "show "*) read -r pid < "$d/aapd.pid"; echo "MainPID=$pid',
+        'InvocationID=run-$pid',
+        'ExecMainStartTimestampMonotonic=1',
+        'ActiveState=active',
+        'Environment=',
+        'User=cia_13002" ;;',
+        '  "start aapd.service") exec "$TEST_NODE" "$d/start.js" ;;',
+        '  "is-active "*) echo active ;;',
+        'esac'
     ].join('\n') + '\n');
+    fs.writeFileSync(path.join(d, 'start.js'),
+        "var proc = require(" + JSON.stringify(path.join(__dirname, 'carplay_proc.js')) + ");\n" +
+        "var pid = Number(require('fs').readFileSync(__dirname + '/aapd.pid', 'utf8'));\n" +
+        "proc.start(__dirname + '/proc', pid, __dirname + '/aapd', __dirname + '/run', 'aapd');\n");
     fs.chmodSync(path.join(d, 'bin', 'systemctl'), 0o755);
     t.reboot = path.join(d, 'bin', 'reboot');
     fs.writeFileSync(t.reboot, '#!/bin/sh\necho reboot >> "' + t.calls + '"\n' + (opts && opts.rebootFails ? 'exit 1\n' : ''));
@@ -665,7 +736,7 @@ function patchdUnit(opts) {
     fs.writeFileSync(path.join(d, 'libwocpatch.so'), 'a stand-in for libwocpatch.so\n');
     fs.writeFileSync(path.join(d, 'passwd'), 'root:x:0:0::/:/bin/sh\ncia_13002:x:13002:13002::/:/bin/false\n');
     t.env = Object.assign({}, process.env, {
-        WOC_PRELOAD_LIB: path.join(d, 'libwocpatch.so'), WOC_PASSWD: path.join(d, 'passwd'), WOC_PRELOAD_DIR: t.run, WOC_AAPD_RUN_CONF: t.runConf,
+        TEST_NODE: process.execPath, WOC_PRELOAD_LIB: path.join(d, 'libwocpatch.so'), WOC_PASSWD: path.join(d, 'passwd'), WOC_PRELOAD_DIR: t.run, WOC_AAPD_RUN_CONF: t.runConf,
         PATH: path.join(d, 'bin') + path.delimiter + process.env.PATH,
         WOC_PATCH_SOCK: path.join(t.shm, 'patch.sock'), WOC_CARPLAY: t.carplay, WOC_AAPD: t.bin, WOC_AAPD_CONF: t.conf, WOC_KOMBI: t.kombi,
         WOC_DF: t.df, WOC_MOUNT: mount, WOC_PROC_MOUNTS: t.mounts, WOC_PROC: t.proc, WOC_RECMGR_CONF: t.recmgr,
@@ -675,6 +746,7 @@ function patchdUnit(opts) {
         WOC_STATE_DIR: path.join(d, 'var'), WOC_RESTART_POLL_MS: '20', WOC_CARPLAY_DROPIN: path.join(d, 'dropin.conf'),
         WOC_RECOVERY_STATE: path.join(d, 'var', 'boot-recovery.json'),
     });
+    if (process.env.WOC_SCANS) t.env.NODE_OPTIONS = (t.env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(path.join(__dirname, 'fast_cli.js'));
     return t;
 }
 function hook(t, which) {
@@ -692,7 +764,7 @@ function noAaInmem(t) { return !aaRecord(t) && !armedAa(t) && !fs.existsSync(pat
 /* aapd's main process (pid) started now from the file on disk: armed when
  * this boot's env file is there. */
 function aapdStarts(t, pid) {
-    fs.writeFileSync(t.unitState, JSON.stringify({ pid: pid }));
+    fs.writeFileSync(t.unitState, pid + '\n');
     return proc.start(t.proc, pid, t.bin, t.run, 'aapd');
 }
 /* A running render (waze-on-cluster.service) in the fake /proc, with the
@@ -703,7 +775,7 @@ function renderStarts(t) {
     try { crop = fs.readFileSync(path.join(t.d, 'var', 'aa-crop.env'), 'utf8'); } catch (e) {}
     fs.mkdirSync(path.join(t.proc, String(RENDER_PID)), { recursive: true });
     fs.writeFileSync(path.join(t.proc, String(RENDER_PID), 'environ'), 'PATH=/usr/bin\0' + (crop ? crop.trim() + '\0' : ''));
-    fs.writeFileSync(t.renderPid, String(RENDER_PID));
+    fs.writeFileSync(t.renderPid, RENDER_PID + '\n');
 }
 /* The next head-unit start: /dev/shm emptied, the boot step arms, aapd
  * starts, and a running render reads the crop override again. */
@@ -715,7 +787,7 @@ function nextStart(t, pid) {
     return started;
 }
 
-(function hooks() {
+if (selected('hooks')) (function hooks() {
     var t = patchdUnit({ recmgr: ['carplay', 'aapd'] });
     var r = hook(t, 'activate');
     var rec = aaRecord(t);
@@ -989,7 +1061,8 @@ function nextStart(t, pid) {
     r = hook(norec, 'deactivate');
     ok('deactivate with aapd.conf\'s backup unrecorded: refused, its backup kept', r.code === 1 && sha(norec.bin) === sha(SRC) &&
         sha(norec.conf) !== norecConf && fs.existsSync(norec.conf + '.woc-orig') && /not undone/.test(JSON.stringify(r.result.aa)), r.out);
-    ok('status names what is left to undo', /^undo:\s+aapd original, aapd\.conf untrusted$/m.test(status(norec)), status(norec));
+    var norecStatus = status(norec);
+    ok('status names what is left to undo', /^undo:\s+aapd original, aapd\.conf untrusted$/m.test(norecStatus), norecStatus);
 })();
 
 /* patchd's socket: one connection, its status events and replies. */
@@ -1035,7 +1108,7 @@ function daemon(t) {
 }
 function cropEnv(t) { try { return fs.readFileSync(path.join(t.d, 'var', 'aa-crop.env'), 'utf8'); } catch (e) { return null; } }
 function aaDone(m) { return m.ev === 'status' && m.aa && m.aa.state !== 'busy' && !/^(applying|reverting)$/.test(m.aa.reason || ''); }
-/* A dummy aapd main process, as unit.json's pid. */
+/* A dummy aapd main process, with its PID in aapd.pid. */
 function dummyAapd(t) {
     var c = cp.spawn('sleep', ['300']);
     aapdStarts(t, c.pid);
@@ -1669,17 +1742,29 @@ async function recoveryTests() {
     var u = patchdUnit();
     patcher(u, ['apply', '--yes']);
     var remounting = path.join(u.d, 'remounting');
-    fs.writeFileSync(u.env.WOC_MOUNT, '#!/bin/sh\ncase "$*" in *rw*) : > "' + remounting + '";; esac\nsleep 1\ncase "$*" in *rw*) echo "/dev/root / ext4 rw 0 0" > "' + u.mounts + '";; *) echo "/dev/root / ext4 ro 0 0" > "' + u.mounts + '";; esac\n');
+    var proceed = path.join(u.d, 'proceed');
+    fs.writeFileSync(u.env.WOC_MOUNT, [
+        '#!/bin/sh',
+        'case "$*" in',
+        '  *rw*) echo "/dev/root / ext4 rw 0 0" > "' + u.mounts + '"',
+        '        : > "' + remounting + '"',
+        '        while [ ! -f "' + proceed + '" ]; do sleep 0.02; done;;',
+        '  *)    echo "/dev/root / ext4 ro 0 0" > "' + u.mounts + '";;',
+        'esac', ''
+    ].join('\n'));
     var envU = Object.assign({}, u.env, { WOC_BOOT_ID: path.join(u.d, 'bootid') });
     fs.writeFileSync(path.join(u.d, 'bootid'), 'x\n');
     var ch = cp.spawn(process.execPath, [path.join(PATCH, 'recovery.js'), 'boot', 'aapd'], { env: envU });
     var chOut = '';
     ch.stdout.on('data', function (d) { chOut += d; });
     ch.stderr.on('data', function (d) { chOut += d; });
-    await until(function () { return fs.existsSync(remounting); });
-    ch.kill('SIGTERM');
-    await new Promise(function (res2) { ch.on('exit', res2); });
-    ok('boot step: SIGTERM mid-put-back lets it finish, / read-only', fs.existsSync(remounting) && sha(u.bin) === sha(SRC) && ro(u), chOut);
+    await until(function () { return fs.existsSync(remounting) || ch.exitCode !== null || ch.signalCode !== null; });
+    var signalled = !ro(u) && ch.kill('SIGTERM');
+    fs.writeFileSync(proceed, '');
+    await exited(ch);
+    ok('boot step: SIGTERM mid-put-back lets it finish, / read-only',
+        signalled && ch.exitCode === 0 && fs.existsSync(remounting) && sha(u.bin) === sha(SRC) && ro(u),
+        [ch.exitCode, ch.signalCode, chOut].join(' '));
 
     /* Both boot steps over earlier patches in the same boot: they share the
      * remount lock, and each waits for the other's put-back. */
@@ -1750,7 +1835,7 @@ async function recoveryTests() {
     }));
     var unitText = fs.readFileSync(path.join(PATCH, '..', 'systemd', 'waze-on-cluster-aa-boot.service'), 'utf8');
     ok('the aa boot unit runs before aapd.service, after the coding, a oneshot', /^Before=aapd\.service$/m.test(unitText) && /^After=.*runvariantp\.service/m.test(unitText) &&
-        /^Type=oneshot$/m.test(unitText) && /recovery\.js boot aapd$/m.test(unitText));
+        /^Type=oneshot$/m.test(unitText) && /^ExecStart=.*woc-recovery" boot aapd; .*recovery\.js" boot aapd'$/m.test(unitText));
     var dropin = fs.readFileSync(path.join(PATCH, '..', 'systemd', 'aapd.service.d', '50-waze-on-cluster.conf'), 'utf8');
     ok('aapd.service\'s drop-in reads the env file of an armed start, optional', /^EnvironmentFile=-\/run\/woc-preload\/aapd\.env$/m.test(dropin) &&
         !/^(ExecStart|Environment|User|SuccessExitStatus)=/m.test(dropin));
@@ -1883,9 +1968,9 @@ function headUnitTests() {
 }
 
 (async function () {
-    headUnitTests();
-    await socketTests();
-    await recoveryTests();
+    if (selected('head-unit')) headUnitTests();
+    if (selected('socket')) await socketTests();
+    if (selected('recovery')) await recoveryTests();
     process.stdout.write(fails ? fails + ' FAILED\n' : 'all passed\n');
     process.exit(fails ? 1 : 0);
 })().catch(function (e) { ok('no exception', false, e.stack); process.exit(1); });

@@ -42,7 +42,7 @@ struct StackItem {
      * over it, 1 or -2, by its host's anchor: compositor.h) */
     int under = 0;
     bool visible = true, ready = false, exclusive = false, prewarm = false, contend = false, guide_hold = true, hide_badge = false;
-    bool yield = true, preload = false;
+    bool yield = true, preload = false, remember = false;
     bool shown = true;   /* its pixels are on the display (Layer::on_display) */
 };
 
@@ -50,7 +50,7 @@ struct Arrangement {
     std::vector<uint32_t> order;       /* every layer, bottom to top */
     std::vector<uint32_t> drawn;       /* visible, ready and not below a drawn, shown exclusive layer */
     std::vector<uint32_t> suspended;   /* visible and ready, but below a drawn, shown exclusive layer */
-    bool wanted = false, contend = false, guide_hold = true, hide_badge = false, yield = true, preload = false;
+    bool wanted = false, contend = false, guide_hold = true, hide_badge = false, yield = true, preload = false, remember = false;
 };
 
 Arrangement arrange(std::vector<StackItem> items);

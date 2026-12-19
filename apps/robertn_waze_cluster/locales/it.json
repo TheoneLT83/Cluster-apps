@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Non riuscito — premi Applica patch per riprovare",
     "Allow map downloads for Road page": "Consenti download mappe per la pagina Strada",
     "Wrong way": "Contromano",
-    "Instrument cluster > Central display area: Map view or Route preview": "Quadro strumenti > Area di visualizzazione centrale: Visualizzazione mappa o Anteprima percorso"
+    "Instrument cluster > Central display area: Map view or Route preview": "Quadro strumenti > Area di visualizzazione centrale: Visualizzazione mappa o Anteprima percorso",
+    "Cluster map colours": "Colori della mappa sul quadro",
+    "Light": "Chiaro",
+    "Dark": "Scuro",
+    "Same Apple Maps view on both screens": "Apple Maps uguale sui due schermi",
+    "(from next connection)": "(dalla prossima connessione)",
+    "Turned off: CarPlay kept disconnecting": "Disattivato: CarPlay continuava a disconnettersi",
+    "App": "App"
   }
 }

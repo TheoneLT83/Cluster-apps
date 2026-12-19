@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Помилка — натисніть «Застосувати патч», щоб повторити",
     "Allow map downloads for Road page": "Дозволити завантаження мап для сторінки «Дорога»",
     "Wrong way": "Зустрічний напрямок",
-    "Instrument cluster > Central display area: Map view or Route preview": "Панель приладів > Центральна зона індикації: Вигляд мапи або Передпоказ маршр."
+    "Instrument cluster > Central display area: Map view or Route preview": "Панель приладів > Центральна зона індикації: Вигляд мапи або Передпоказ маршр.",
+    "Cluster map colours": "Кольори карти на приладах",
+    "Light": "Світлі",
+    "Dark": "Темні",
+    "Same Apple Maps view on both screens": "Apple Maps однаково на обох екранах",
+    "(from next connection)": "(з нового підключення)",
+    "Turned off: CarPlay kept disconnecting": "Вимкнено: CarPlay постійно відключався",
+    "App": "Дод."
   }
 }

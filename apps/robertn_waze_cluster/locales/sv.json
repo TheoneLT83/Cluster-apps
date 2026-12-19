@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Misslyckades — tryck på Patcha för att försöka igen",
     "Allow map downloads for Road page": "Tillåt kartnedladdning för sidan Väg",
     "Wrong way": "Fel körriktning",
-    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv."
+    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentkombination > Centralt indikeringsområde: Kartvy eller Förhandsvisa färdv.",
+    "Cluster map colours": "Kartfärger i kombiinstrumentet",
+    "Light": "Ljusa",
+    "Dark": "Mörka",
+    "Same Apple Maps view on both screens": "Samma Apple Maps-vy på båda skärmarna",
+    "(from next connection)": "(från nästa anslutning)",
+    "Turned off: CarPlay kept disconnecting": "Avstängd: CarPlay kopplades från gång på gång",
+    "App": "App"
   }
 }

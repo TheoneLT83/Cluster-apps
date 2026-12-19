@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## 0.18.4
+
+robertnisipeanu/idrive-apps' 0.16.10 to 0.18.3 (their numbering):
+- Turn card: `phone` on CarPlay, where the phone's full layout is available: the map app draws its own card and gets
+  the wider safe area, switched during a drive; `none`, `off`, `top` and `bottom` stay as they are, and Android Auto
+  keeps its own choice.
+- **Cluster map colours** (Auto, Light or Dark; Dark by default) reach CarPlay's cluster map and apply at once.
+- **Same Apple Maps view on both screens** reaches CarPlay at the iPhone's next connection, and turns itself off when
+  CarPlay keeps disconnecting with it.
+- Map layouts: apps that host the map can declare layouts of their own, and the cluster map follows the phone from one
+  layout to another without restarting the picture or reconnecting.
+- On Android Auto, the cluster stream is 1920x1080 from the next head-unit start, with the map drawn as before; builds
+  where Cinemo's Android Auto library or aapd's listener is not found keep 1280x720.
+- When the CarPlay map on the cluster loses its picture (`Stream lost`), the head unit asks the phone for a new one,
+  so the map comes back by itself without reconnecting.
+- The Store shows on Maps on cluster's row when a CarPlay or Android Auto patch is not working because of the tool,
+  with the reason.
+- The boot check waits for an ongoing restore to finish if a stop arrives as soon as the restore starts.
+- On iDrive 8, the experimental HUD map follows the CarPlay cluster stream.
+- Save logs holds the map layouts and the stream requests.
+
 ## 0.16.14
 
 robertnisipeanu/idrive-apps' 0.16.9 (their numbering):

@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Epäonnistui — yritä uudelleen valitsemalla Asenna korjaus",
     "Allow map downloads for Road page": "Salli karttojen lataus Tie-sivulle",
     "Wrong way": "Väärä ajosuunta",
-    "Instrument cluster > Central display area: Map view or Route preview": "Mittaristo > Näytön keskiosa: Karttanäkymä tai Reitin esikatselu"
+    "Instrument cluster > Central display area: Map view or Route preview": "Mittaristo > Näytön keskiosa: Karttanäkymä tai Reitin esikatselu",
+    "Cluster map colours": "Mittaristokartan värit",
+    "Light": "Vaalea",
+    "Dark": "Tumma",
+    "Same Apple Maps view on both screens": "Apple Maps samana molemmilla näytöillä",
+    "(from next connection)": "(seuraavasta yhteydestä)",
+    "Turned off: CarPlay kept disconnecting": "Poistettu käytöstä: CarPlay katkesi jatkuvasti",
+    "App": "Sovellus"
   }
 }

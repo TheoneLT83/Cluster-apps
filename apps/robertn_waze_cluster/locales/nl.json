@@ -166,6 +166,13 @@
     "Failed — press Patch to try again": "Mislukt — druk op Patchen om het opnieuw te proberen",
     "Allow map downloads for Road page": "Kaartdownloads voor de pagina Weg toestaan",
     "Wrong way": "Spookrijder",
-    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentencombinatie > Centraal weergavegedeelte: Kaartaanzicht of Routevoorbeeld"
+    "Instrument cluster > Central display area: Map view or Route preview": "Instrumentencombinatie > Centraal weergavegedeelte: Kaartaanzicht of Routevoorbeeld",
+    "Cluster map colours": "Kaartkleuren in paneel",
+    "Light": "Licht",
+    "Dark": "Donker",
+    "Same Apple Maps view on both screens": "Apple Maps op beide schermen gelijk",
+    "(from next connection)": "(vanaf volgende verbinding)",
+    "Turned off: CarPlay kept disconnecting": "Uitgeschakeld: CarPlay bleef de verbinding verbreken",
+    "App": "App"
   }
 }

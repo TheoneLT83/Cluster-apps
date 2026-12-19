@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Selhalo — zkuste znovu „Použít opravu“",
     "Allow map downloads for Road page": "Povolit stahování mapy pro stránku Silnice",
     "Wrong way": "Jízda v protisměru",
-    "Instrument cluster > Central display area: Map view or Route preview": "Přístrojová deska > Střední část displeje: Režim mapy nebo Prohlídka trasy"
+    "Instrument cluster > Central display area: Map view or Route preview": "Přístrojová deska > Střední část displeje: Režim mapy nebo Prohlídka trasy",
+    "Cluster map colours": "Barvy mapy na štítu",
+    "Light": "Světlé",
+    "Dark": "Tmavé",
+    "Same Apple Maps view on both screens": "Stejný pohled Apple Maps na obou displejích",
+    "(from next connection)": "(od dalšího připojení)",
+    "Turned off: CarPlay kept disconnecting": "Vypnuto: CarPlay se stále odpojoval",
+    "App": "Aplikace"
   }
 }

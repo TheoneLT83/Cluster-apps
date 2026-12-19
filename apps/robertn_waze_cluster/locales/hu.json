@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Sikertelen — próbálja újra a Javítás alkalmazása gombbal",
     "Allow map downloads for Road page": "Térképletöltés engedélyezése az Út oldalhoz",
     "Wrong way": "Rossz irány",
-    "Instrument cluster > Central display area: Map view or Route preview": "Műszerfal > Központi kijelzőterület: Térképnézet vagy Útvonal előnézete"
+    "Instrument cluster > Central display area: Map view or Route preview": "Műszerfal > Központi kijelzőterület: Térképnézet vagy Útvonal előnézete",
+    "Cluster map colours": "Térkép színei a műszerfalon",
+    "Light": "Világos",
+    "Dark": "Sötét",
+    "Same Apple Maps view on both screens": "Azonos Apple Maps-nézet a két kijelzőn",
+    "(from next connection)": "(következő csatlakozáskor)",
+    "Turned off: CarPlay kept disconnecting": "Kikapcsolva: a CarPlay folyamatosan bontotta a kapcsolatot",
+    "App": "App"
   }
 }

@@ -164,6 +164,13 @@
     "Failed — press Patch to try again": "Ni uspelo — za ponovni poskus pritisnite Uveljavi popravek",
     "Allow map downloads for Road page": "Dovoli prenos zemljevidov za stran Cesta",
     "Wrong way": "Napačna smer",
-    "Instrument cluster > Central display area: Map view or Route preview": "Kombinirani zaslon > Osrednje prikazno območje: Pogled zemljevida ali Predogled poti"
+    "Instrument cluster > Central display area: Map view or Route preview": "Kombinirani zaslon > Osrednje prikazno območje: Pogled zemljevida ali Predogled poti",
+    "Cluster map colours": "Barve zemljevida na armaturi",
+    "Light": "Svetle",
+    "Dark": "Temne",
+    "Same Apple Maps view on both screens": "Enak prikaz Apple Maps na obeh zaslonih",
+    "(from next connection)": "(od naslednje povezave)",
+    "Turned off: CarPlay kept disconnecting": "Izklopljeno: CarPlay se je vedno znova prekinjal",
+    "App": "Aplikacija"
   }
 }
