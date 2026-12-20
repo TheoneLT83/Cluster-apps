@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.18.5
+
+robertnisipeanu/idrive-apps' waze-on-cluster 0.18.4 (their numbering):
+
+- The turn card shows the arrival time in iDrive's 12-hour or 24-hour format, also when the setting changes during
+  navigation.
+- Faster recovery checks at the start (independent ones run side by side).
+
 ## 0.18.4
 
 robertnisipeanu/idrive-apps' 0.16.10 to 0.18.3 (their numbering):

@@ -257,13 +257,19 @@ whether it guides (Guidance 0xFB1A: guidanceState, event 0x8002, for BMW's
 own route, and guidingProvider, event 0x8015, for CarPlay's or Android
 Auto's), and while it does the card keeps an instruction with no distance
 (the way out) through those spells and one with a distance for 2.5 s
-(`src/guided_card.h`). The arrival time, `HH:MM` in bold, over the time
-left (`12 min`, `1 h 05`) in a segment of its own after a thin divider at
-the card's right end (on the compact card the time left only where the
-road still fits), is the destination's as the navigation has it
-(Guidance's finalDestinationInfo, event 0x8005, `src/arrival.h`). Nothing
-in it says whether its hour is the car's (CarPlay's is UTC until the phone
-sends its time zone), so the card checks each payload, as it comes, against
+(`src/guided_card.h`).
+
+The arrival time at the right of the card follows iDrive's clock format
+(`2:01 PM` or `14:01`), even during navigation. The card reads the time
+unit from Vehicle's statusNewCurrentUnitsStatusExt (SOME/IP 0xB510, event
+0x802E) and uses 24-hour time until it receives a valid setting. The time
+left (`12 min`, `1 h 05`) goes below the arrival time, or beside it on the
+compact card when there is room for the road.
+
+The destination time comes from Guidance's finalDestinationInfo (event
+0x8005, `src/arrival.h`). Nothing in it says whether its hour is the car's
+(CarPlay's is UTC until the phone sends its time zone), so the card checks
+each payload, as it comes, against
 the car's own clock (KombiIF's statusShowTimeDate) plus the time left, and
 keeps the outcome until the next one: within 2 min, it shows
 it; off by a time zone's whole quarter hours, it shows the car's clock plus
@@ -858,10 +864,14 @@ Node targets that passed with matching inputs can be reused across worktrees
 of this clone. The keys include the patch code and helpers, individual test,
 unit files, configuration, release tags, Node version, platform, host daemons
 and supplied firmware contents. Within a run, identical firmware scans
-are shared separately for each patcher. Android Auto tests reuse compiled
-CLI code and give each test daemon a worker for status, plan and overlay
-commands. Tests that inject process failures and delayed reads keep their
-own subprocesses. CI and filtered runs bypass reuse.
+are shared separately for each patcher. The CarPlay, Android Auto and activation
+tests reuse compiled CLI code. One-shot install and removal hooks run
+status, plan and overlay commands in process. Socket daemons run them on
+a worker to keep accepting requests.
+Tests that inject process failures and delayed reads keep their own
+subprocesses. CI and filtered runs bypass reuse.
+The boot recovery tests run their cases several at a time, each in its own
+folder and processes.
 For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,
 the named target always runs. Use `make test` for fresh verification.
 
