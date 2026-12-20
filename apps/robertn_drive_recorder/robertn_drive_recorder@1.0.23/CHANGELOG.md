@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.23
+
+- The shared page code of Cluster functions 0.10.3 (the controller leaving a page's rows is reported to the page);
+  nothing changes in Drive recorder.
+
 ## 1.0.22
 
 - The head unit's settings screen gets the settings only while it is open: no brief black screen after a setting

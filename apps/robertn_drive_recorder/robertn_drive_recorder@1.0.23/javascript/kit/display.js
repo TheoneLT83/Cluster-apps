@@ -138,7 +138,7 @@ class Display {
             });
             c.on('focus', (ev) => {
                 if (!ev || typeof ev.value !== 'boolean') return;          // (row-only events)
-                if (ev.value) { inFront(); this.focused = b[0]; this.focusTab = null; this.focusKey = 'bar:' + b[0]; this._scroll(); } else if (this.focused === b[0]) this.focused = null;
+                if (ev.value) { inFront(); this.focused = b[0]; this.focusTab = null; this.focusKey = 'bar:' + b[0]; this._scroll(); if (this.onFocusTarget) try { this.onFocusTarget(null); } catch (e) { this.log.error('focus', e); } } else if (this.focused === b[0]) this.focused = null;
                 this._repaint();
             });
         });
@@ -415,7 +415,7 @@ class Display {
         this.focusTab = p && p.tab != null ? p.tab : null;
         this.focused = p && p.bar ? p.bar : null;
         if (this.focused) this._scroll();
-        if (p && p.tgt && this.onFocusTarget) try { this.onFocusTarget(p.tgt.key); } catch (e) { this.log.error('focus', e); }
+        if (this.onFocusTarget) try { this.onFocusTarget(p && p.tgt ? p.tgt.key : null); } catch (e) { this.log.error('focus', e); }
     }
 
     /**
