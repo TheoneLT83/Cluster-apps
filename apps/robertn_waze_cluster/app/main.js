@@ -1364,6 +1364,7 @@ mgu.run({
         if (ctx.onScroll) ctx.onScroll((dy, at) => {
             if (pagesNow()[page] !== 'Display') return false;
             const side = at && at.x < DRX ? 'left' : 'right', was = dScroll[side];
+            if (side === 'right' && dispHl) { dispHl = null; changed(); return true; }    // the panel back first
             dScroll[side] = Math.max(0, Math.min(dMax[side], was + dy));
             if (dScroll[side] !== was) changed();
             return dScroll[side] !== was;
@@ -1494,9 +1495,11 @@ mgu.run({
 
             // the readings: their switch, what shows now, the places, Auto, then the readings to put there
             const RW = DPW, on = cl ? settings.get('clusterPanel') !== false : settings.get('hudReadings') !== false;
+            // under a switch's explanation (dispHl) a tap on the panel only brings it back: nothing hidden is changed
+            const shown = (run) => () => { if (dispHl) { dispHl = null; changed(); return; } run(); };
             icons.draw(cv, cl ? 'bar' : 'hud', DRX + 30, DTOP + 32, th.text);
             cv.text(cl ? t('Info bar') : t('HUD readings'), DRX + 58, DTOP + 40, 24, th.text, { font: 'bold' });
-            toggle(cv, th, DRX + RW - 82, DTOP + 17, on, () => settings.set(cl ? 'clusterPanel' : 'hudReadings', !on), 'readings-on', !cl && !hudOnNow);
+            toggle(cv, th, DRX + RW - 82, DTOP + 17, on, shown(() => settings.set(cl ? 'clusterPanel' : 'hudReadings', !on)), 'readings-on', !cl && !hudOnNow);
             // what shows now, as on the display: the cluster's bar, the HUD's row on the glass's black
             const py = DTOP + 64, ph = 68;
             cv.roundRect(DRX + 20, py, RW - 40, ph, 14, '#05070a');
@@ -1519,14 +1522,14 @@ mgu.run({
                 cv.strokeRoundRect(x, sy, sw2, sh, 12, picked ? 2 : 1, picked ? S : withAlpha('#ffffff', k ? 0.14 : 0.1));
                 cv.text(String(i + 1), x + 18, sy + 30, 17, picked ? th.text : th.dim, { font: 'bold', align: 'center' });
                 cv.text(k ? fit(cv, names[k] || k, 17, sw2 - 44, 'label') : t('+ Add'), x + 34, sy + 30, 17, k ? th.text : th.dim, { font: 'label' });
-                if (cv.own && on) cv.target(x, sy, sw2, sh, () => { dispSlot = picked ? -1 : i; changed(); }, 'place-' + i, 12);
+                if (cv.own && on) cv.target(x, sy, sw2, sh, shown(() => { dispSlot = picked ? -1 : i; changed(); }), 'place-' + i, 12);
             }
             // Auto: the readings for what the car is doing in the places of the last chosen
             const ay = sy + sh + 8, auto = settings.get(cl ? 'clusterAuto' : 'hudAuto') === true;
             cv.text(t('Auto'), DRX + 28, ay + 28, 20, on ? th.text : th.dim, { font: 'bold' });
             cv.text(fit(cv, dispSlot >= 0 ? t('Pick a reading for place {0}', dispSlot + 1) : t('Revs, a cold engine, eDrive: their readings'), 16, RW - 200, 'label'),
                 DRX + 92, ay + 27, 16, dispSlot >= 0 ? S : th.dim, { font: 'label' });
-            toggle(cv, th, DRX + RW - 82, ay + 6, auto, () => settings.set(cl ? 'clusterAuto' : 'hudAuto', !auto), 'readings-auto', !on);
+            toggle(cv, th, DRX + RW - 82, ay + 6, auto, shown(() => settings.set(cl ? 'clusterAuto' : 'hudAuto', !auto)), 'readings-auto', !on);
             cv.fillRect(DRX + 20, ay + 46, RW - 40, 1, withAlpha('#ffffff', 0.1));
             // the readings: a tap puts one in the place picked, or else switches it on (at the end) or off
             const list = READINGS[which]();
@@ -1534,20 +1537,20 @@ mgu.run({
                 const data = hasData(which, k), n = order.indexOf(k) + 1, full = !n && order.length >= most && dispSlot < 0;
                 const note = data === false ? t('Not sent by this car') : t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '');
                 dRow(cv, th, DRX + 16, top + i * DROW, RW - 40, READING_ICON[k] || 'speed', asName(t(text)), note, data === false || !on || full,
-                    on && !full ? () => {
+                    on && !full ? shown(() => {
                         // a reading put in a place: the next empty place lit for the next one
                         const was = dispSlot;
                         place(which, was, k);
                         const n2 = orderOf(which).length;
                         dispSlot = was >= 0 && n2 < most && orderOf(which).indexOf(k) >= 0 ? n2 : -1;
                         changed();
-                    } : null, 'reading-' + k, (rx, cy) => {
+                    }) : null, 'reading-' + k, (rx, cy) => {
                         if (n) { cv.circle(rx - 30, cy, 14, on ? S : withAlpha(S, 0.4)); cv.text(String(n), rx - 30, cy + 6, 16, G.onColour(S), { font: 'bold', align: 'center' }); }
                         else cv.arc(rx - 30, cy, 12.5, 14, 0, 360, withAlpha('#ffffff', full || !on || data === false ? 0.12 : 0.3));
                     }, clip(i));
             }));
             // the switch the controller is on: what it does over the right panel (its targets stay, so the controller
-            // still moves right onto them, and the panel comes back)
+            // still moves right onto them and the panel comes back; a tap there only brings it back: shown)
             const hlRow = dispHl && sw.find(([key]) => 'sw-' + key === dispHl);
             if (hlRow) explain(cv, th, DRX, DTOP, RW, DBOT - DTOP, hlRow);
             // a finger drags the lists; the controller goes through their rows (onFocusTarget scrolls to them)

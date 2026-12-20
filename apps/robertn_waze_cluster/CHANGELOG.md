@@ -5,6 +5,8 @@
 - Display page: with the controller on a switch, the right panel explains it in place of the Info bar: what it does
   with its current choice, and for **Turn card**, **Cluster map colours** and **Hide logo on the cluster** a picture
   of the cluster with it. Moving the controller to the right brings the Info bar back; with touch it stays.
+- A controller press there changes only the switch it is on. A tap on the right panel while an explanation shows only
+  brings the Info bar back, so nothing hidden under it is switched.
 
 ## 0.10.2
 
