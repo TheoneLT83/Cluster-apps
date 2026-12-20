@@ -602,7 +602,8 @@ async function runInner(impl) {
          */
         onScroll(fn) { display.onScroll = fn; },
         /**
-         * onFocusTarget(fn): fn(key) when the controller moves onto the page's target key (cv.target's). With
+         * onFocusTarget(fn): fn(key) when the controller moves onto the page's target key (cv.target's), fn(null) when
+         * it moves onto a tab, the bar or nowhere. With
          * cv.scroll = { y, bar, knob: false } the controller goes through a list's rows rather than scrolling it:
          * every row a target (one out of sight drawn with no height), the list scrolled by fn to show it.
          */

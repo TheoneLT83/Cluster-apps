@@ -26,8 +26,14 @@ let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert(cond, msg); };
 const eq = (got, want, msg) => { checks += 1; assert.deepStrictEqual(got, want, msg); };
 
+/* The Display page's explanations of a highlighted switch (app/main.js EXPLAIN), in English like its notes. */
+function EXPLAIN_WORDS() {
+    const m = /const EXPLAIN = (\{[^}]*\});/.exec(fs.readFileSync(path.join(HERE, 'app', 'main.js'), 'utf8'));
+    assert(m, 'app/main.js: EXPLAIN');
+    return Object.values(Function(`return ${m[1]};`)());
+}
 /* Words shown in English in every language (the owner's choice: no translations for them). */
-const ENGLISH_ONLY = ['OEM', 'BATTERY', 'CPU report', 'Developer options', 'Grid layer', 'Oil, coolant, gearbox; average and range', 'map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Camera codes: learned on the car', 'Camera codes: learning', 'Camera codes learned: green', 'red', 'Side view', 'Off while Turn View is on', 'No side camera given', 'Side view: no side camera given', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
+const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report', 'Developer options', 'Grid layer', 'Oil, coolant, gearbox; average and range', 'map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Camera codes: learned on the car', 'Camera codes: learning', 'Camera codes learned: green', 'red', 'Side view', 'Off while Turn View is on', 'No side camera given', 'Side view: no side camera given', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
     'GEARBOX', 'RANGE', 'TIME', 'DRIVE', 'TYRES', 'Low tyre pressure', 'Turn View',
     // the fullscreen map's speed
     'Speed', 'Off', 'Km/h', 'Mph', 'In place of BMW\'s, left',
@@ -47,7 +53,7 @@ const ENGLISH_ONLY = ['OEM', 'BATTERY', 'CPU report', 'Developer options', 'Grid
     'Fullscreen map', 'Now playing', 'Tyre pressure and alerts', 'Trip and powertrain', 'Power and torque',
     'BMW\'s own dials around the map: Map view in the car', 'Album art with CarPlay; the BC button shows the next',
     'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure', 'Bottom left corner',
-    'Turn card', 'Speed limit cut-out', 'Map editor page', 'Map editor', 'Cut-out', 'Map edge', 'Edge', 'Reset all', 'All', 'Left', 'Right', 'Top', 'Bottom', 'Corner left', 'Corner right', 'Not used', 'Add', 'Width', 'Height', 'Corner', 'Remove', 'Draw', 'Draw on the cluster with a finger', 'Lines', 'Show on cluster', 'Shown on cluster', 'Undo', 'Clear', 'Map edge: all', 'Map edge: left', 'Map edge: right', 'Map edge: top', 'Map edge: bottom', 'Map corner: left', 'Map corner: right', 'Off: the map over BMW\'s speed limit signs'];
+    'Turn card', 'Speed limit cut-out', 'Map editor page', 'Map editor', 'Cut-out', 'Map edge', 'Edge', 'Reset all', 'All', 'Left', 'Right', 'Top', 'Bottom', 'Corner left', 'Corner right', 'Not used', 'Add', 'Width', 'Height', 'Corner', 'Remove', 'Draw', 'Draw on the cluster with a finger', 'Lines', 'Show on cluster', 'Shown on cluster', 'Undo', 'Clear', 'Map edge: all', 'Map edge: left', 'Map edge: right', 'Map edge: top', 'Map edge: bottom', 'Map corner: left', 'Map corner: right', 'Off: the map over BMW\'s speed limit signs']);
 
 /* ---- the words the app shows ---- */
 const used = new Set();
@@ -59,7 +65,8 @@ const DYNAMIC = {
     'map_editor.js': ['t(label)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
     'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(CARD_WORDS[c])', 't(COLOUR_WORDS[c])', 't(text)',
-        "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(p)']
+        "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(EXPLAIN_VALUE[key][value])',
+        "t(EXPLAIN[key + ':' + value] || EXPLAIN[key] || SWITCH_NOTE[key] || '')", 't(p)']
 };
 const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js', 'app/map_editor.js'];
 MODULES.forEach((m) => {
@@ -83,7 +90,7 @@ const list = (name) => {
     return Array.isArray(v) ? v : Object.values(v);
 };
 list('PAGES').forEach((w) => used.add(w));
-['SWITCH_NOTE', 'READING_NOTE', 'SPEED_WORDS', 'CARD_WORDS', 'COLOUR_WORDS'].forEach((n) => list(n).forEach((w) => used.add(w)));
+['SWITCH_NOTE', 'READING_NOTE', 'SPEED_WORDS', 'CARD_WORDS', 'COLOUR_WORDS', 'EXPLAIN'].forEach((n) => list(n).forEach((w) => used.add(w)));
 // the Display page's switches and readings: [setting or value, words]
 // the info bar's items: [item, setting, words]
 Function(`return ${/const PANEL_ITEMS = (\[[\s\S]*?\]\]);/.exec(MAIN)[1]};`)().forEach((it) => used.add(it[2]));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.3
+
+- Display page: with the controller on a switch, the right panel explains it in place of the Info bar: what it does
+  with its current choice, and for **Turn card**, **Cluster map colours** and **Hide logo on the cluster** a picture
+  of the cluster with it. Moving the controller to the right brings the Info bar back; with touch it stays.
+
 ## 0.10.2
 
 robertnisipeanu/idrive-apps' Maps on cluster 0.8.0 to 0.10.1 (their numbering), in our Maps page:

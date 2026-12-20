@@ -1356,6 +1356,7 @@ mgu.run({
         // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
         const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
         let dispSlot = -1;                       // the place picked in the readings' row (-1: none)
+        let dispHl = null;                       // the switch the controller is on ('sw-<key>'): its explanation on the right
         const dScroll = { left: 0, right: 0 }, dMax = { left: 0, right: 0 }, dRoom = { left: 0, right: 0 };
         // each row's list and place in it (rowAt[key]: [side, index]), for scrolling to the row the controller is on
         let rowAt = {};
@@ -1369,6 +1370,8 @@ mgu.run({
         });
         // the controller on a row out of sight: its list scrolled to show it
         if (ctx.onFocusTarget) ctx.onFocusTarget((key) => {
+            const hl = key && /^sw-/.test(key) && pagesNow()[page] === 'Display' ? key : null;
+            if (hl !== dispHl) { dispHl = hl; changed(); }
             const at = rowAt[key];
             if (!at || pagesNow()[page] !== 'Display') return;
             const [side, i] = at, was = dScroll[side];
@@ -1543,9 +1546,98 @@ mgu.run({
                         else cv.arc(rx - 30, cy, 12.5, 14, 0, 360, withAlpha('#ffffff', full || !on || data === false ? 0.12 : 0.3));
                     }, clip(i));
             }));
+            // the switch the controller is on: what it does over the right panel (its targets stay, so the controller
+            // still moves right onto them, and the panel comes back)
+            const hlRow = dispHl && sw.find(([key]) => 'sw-' + key === dispHl);
+            if (hlRow) explain(cv, th, DRX, DTOP, RW, DBOT - DTOP, hlRow);
             // a finger drags the lists; the controller goes through their rows (onFocusTarget scrolls to them)
             cv.scroll = { y: ay + 50, bar, knob: false };
         }
+
+        /* A highlighted switch's explanation, in English like the Display page's notes: per setting, or per its value. */
+        const EXPLAIN = {
+            map: 'The phone\'s map (CarPlay or Android Auto) in the middle of the cluster, in place of BMW\'s. Off: BMW\'s own content.',
+            guide: 'Hides BMW\'s roundel logo that shows over the map while no route guides. BMW\'s turn box follows Turn card.',
+            'turnCard:none': 'No turn card: neither ours nor BMW\'s turn box shows during a route.',
+            'turnCard:off': 'BMW\'s own turn box, as from the factory.',
+            'turnCard:top': 'Our card at the top of the cluster map: the next turn, arrival time and time left. BMW\'s turn box is hidden.',
+            'turnCard:bottom': 'Our card at the bottom of the cluster map, under the phone\'s arrow: the next turn, arrival time and time left. BMW\'s turn box is hidden.',
+            'turnCard:phone': 'The map app draws its own directions on a wider map. Neither our card nor BMW\'s turn box shows. Each app decides what to show; Waze may show none.',
+            'mapColours:auto': 'The cluster map is light by day and dark at night, following the car. The centre screen keeps its own colours.',
+            'mapColours:day': 'The cluster map stays light. The centre screen keeps its own colours.',
+            'mapColours:night': 'The cluster map stays dark, as BMW has it. The centre screen keeps its own colours.',
+            sameView: 'Apple Maps shows the same view on the cluster as on the centre screen. Taken at the iPhone\'s next connection; it turns itself off if CarPlay keeps disconnecting.',
+            greenLightCluster: 'While you wait at a red light, the cluster tells you when it turns green. Uses the front camera.',
+            sideView: 'The side camera\'s picture on the cluster while you signal.',
+            clusterFull: 'The map over the whole cluster, with BMW\'s own dials around it. Set Instrument cluster › Central display area to Map view in the car.'
+        };
+        const EXPLAIN_VALUE = { turnCard: CARD_WORDS, mapColours: COLOUR_WORDS };
+        /* Words wrapped to lines of at most w px. */
+        const wrap = (cv, str, size, w) => {
+            const out = [];
+            let line = '';
+            str.split(' ').forEach((word) => {
+                const next = line ? line + ' ' + word : word;
+                if (line && cv.textWidth(next, size, { font: 'label' }) > w) { out.push(line); line = word; } else line = next;
+            });
+            if (line) out.push(line);
+            return out;
+        };
+        /* A small cluster map: the route, the car's arrow, and per setting its turn card, colours or logo. */
+        const clusterPicture = (cv, th, x, y, w, h, key, value) => {
+            const S = th.sel || th.accent, light = key === 'mapColours' && value === 'day';
+            const ground = light ? '#e6e3da' : '#15171b', road = light ? '#b9b5aa' : '#3a3d44';
+            cv.roundRect(x - 2, y - 2, w + 4, h + 4, 18, withAlpha('#ffffff', 0.25));
+            if (key === 'mapColours' && value === 'auto') {
+                // day on the left half, night on the right
+                cv.roundRect(x, y, w, h, 16, '#15171b');
+                cv.roundRect(x, y, w / 2, h, 16, '#e6e3da');
+                cv.fillRect(x + w / 2 - 16, y, 16, h, '#e6e3da');
+            } else cv.roundRect(x, y, w, h, 16, ground);
+            [[0.05, 0.3, 0.95, 0.38], [0.05, 0.8, 0.95, 0.7], [0.3, 0.02, 0.36, 0.98], [0.72, 0.02, 0.66, 0.98]]
+                .forEach(([a, b, c, d]) => cv.line(x + a * w, y + b * h, x + c * w, y + d * h, 3, key === 'mapColours' && value === 'auto' ? '#80828a' : road));
+            const ax = x + w / 2, ay = y + h * 0.66;
+            cv.line(ax, y + h - 6, ax, ay, 6, S);
+            cv.polyline([[ax, ay], [ax, y + h * 0.4], [ax + w * 0.12, y + h * 0.32], [ax + w * 0.12, y + 6]], 6, S);
+            cv.quad([[ax, ay - 30], [ax + 20, ay + 14], [ax, ay + 4], [ax - 20, ay + 14]], S);
+            const card = (cx, cy, cw, ch, fill, edge) => {
+                cv.roundRect(cx, cy, cw, ch, 10, fill);
+                if (edge) cv.strokeRoundRect(cx, cy, cw, ch, 10, 3, edge);
+                cv.polyline([[cx + 18, cy + ch / 2 + 8], [cx + 18, cy + ch / 2 - 6], [cx + 34, cy + ch / 2 - 6]], 4, '#ffffff');
+                cv.quad([[cx + 34, cy + ch / 2 - 14], [cx + 44, cy + ch / 2 - 6], [cx + 34, cy + ch / 2 + 2], [cx + 34, cy + ch / 2 + 2]], '#ffffff');
+                cv.fillRect(cx + 56, cy + ch / 2 - 10, cw * 0.45, 5, '#ffffff');
+                cv.fillRect(cx + 56, cy + ch / 2 + 6, cw * 0.6, 4, withAlpha('#ffffff', 0.5));
+            };
+            if (key === 'turnCard') {
+                if (value === 'top') card(x + w * 0.18, y + 14, w * 0.64, 58, '#101216', S);
+                else if (value === 'bottom') card(x + w * 0.18, y + h - 72, w * 0.64, 58, '#101216', S);
+                else if (value === 'off') card(x + w - 170, y + 14, 156, 58, '#2a2d33', null);
+                else if (value === 'phone') card(x + 14, y + 14, w * 0.42, 70, '#1e5bd8', null);
+            }
+            if (key === 'guide') {
+                // the roundel, struck through: hidden
+                const gx = x + w * 0.22, gy = y + h * 0.5;
+                cv.arc(gx, gy, 22, 28, 0, 360, '#d8d8d8');
+                cv.line(gx - 30, gy + 30, gx + 30, gy - 30, 4, S);
+            }
+        };
+        /* The explanation panel over the right one: the setting, its value now, a picture where one helps, then the
+         * words. row: the Display page's [setting, words, on, ...]. */
+        const explain = (cv, th, x, y, w, h, [key, words, on]) => {
+            const S = th.sel || th.accent;
+            cv.roundRect(x, y, w, h, 18, th.bg || '#0b0c0f');
+            cv.roundRect(x, y, w, h, 18, withAlpha('#ffffff', 0.035));
+            cv.strokeRoundRect(x, y, w, h, 18, 1, withAlpha('#ffffff', 0.08));
+            cv.text(fit(cv, words, 26, w - 56, 'bold'), x + 28, y + 44, 26, th.text, { font: 'bold' });
+            const value = EXPLAIN_VALUE[key] ? on : null;
+            const valueWords = value !== null ? (value && EXPLAIN_VALUE[key][value] ? t(EXPLAIN_VALUE[key][value]) : '') : on ? t('On') : t('Off');
+            cv.text(valueWords, x + 28, y + 76, 20, S, { font: 'label' });
+            const text = t(EXPLAIN[key + ':' + value] || EXPLAIN[key] || SWITCH_NOTE[key] || '');
+            const pic = key === 'turnCard' || key === 'mapColours' || key === 'guide';
+            const pw = pic ? 400 : 0, tx = x + 28 + (pic ? pw + 28 : 0), tw = x + w - 28 - tx;
+            if (pic) clusterPicture(cv, th, x + 28, y + 104, pw, h - 136, key, value);
+            wrap(cv, text, 20, tw).forEach((line, i) => cv.text(line, tx, y + 124 + i * 30, 20, th.text, { font: 'label' }));
+        };
 
         /* Turn View (IterioDev's): on / off and what the tool says on the left, its calibration on the right. Words in
          * English in every language. */

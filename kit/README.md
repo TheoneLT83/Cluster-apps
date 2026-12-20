@@ -24,4 +24,6 @@ Differences from that commit:
   out as 1920 x 720 and given to the renderer scaled to it.
 - `runtime/car.js`: `need(list)` reads only the groups and extra fields listed, letting go of an interface none of
   whose fields is wanted; `watching(name)` says whether one is read.
+- `runtime/display.js`, `runtime/mgu.js`: `onFocusTarget(fn)` also calls `fn(null)` when the controller leaves the
+  page's targets (a tab, the bar).
 - `tools/build.py`: `--no-sdk`, and the app and output folders from `MGU_KIT_APPS` and `MGU_KIT_DIST`.
