@@ -112,9 +112,11 @@ std::string status_line(const FeedStatus &s, bool hide_logo, const TurnCardSetti
            ",\"hud_width_pct\":" + std::to_string(s.hud_width_pct) +
            ",\"hud_brightness_pct\":" + std::to_string(s.hud_brightness_pct) +
            (s.hud_standard_pct ? ",\"hud_standard_pct\":" + std::to_string(s.hud_standard_pct) : std::string()) +
+           (s.hud_max_pct ? ",\"hud_max_pct\":" + std::to_string(s.hud_max_pct) : std::string()) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
-           (s.state == "native" ? std::string() : ",\"turn_card\":" + json_escape(card.name())) +
+           (s.state == "native" ? std::string() : ",\"turn_card\":" + json_escape(card.name()) +
+            ",\"turn_card_size_pct\":" + std::to_string(card.size_pct())) +
            ",\"turn_card_hosted\":" + (card_hosted ? "1" : "0") +
            (card.offers_phone() ? (card.phone() ? ",\"carplay_card\":1" : ",\"carplay_card\":0") : "") +
            /* only while a cluster setting keeps the card's manoeuvres away */
@@ -152,6 +154,8 @@ public:
             /* the turn card over the map off, or where it goes (turn_card_setting.h) */
             log_info("turn card: %s", card_->phone() ? "phone" : card_->name());
             feeds_->set_turn_card(card_->ours(), card_->mode() == TurnCardSetting::Top);
+        } else if (cmd == "turn_card_size" && msg.count("pct") && card_->set_size(msg.at("pct"), now_ms())) {
+            feeds_->set_turn_card_size(card_->size_pct());
         } else if (cmd == "turn_card_hosted" && on != msg.end() && (on->second == "0" || on->second == "1")) {
             /* the turn card also over Cluster functions' fullscreen map */
             auto below = msg.find("below_y");
@@ -171,7 +175,7 @@ public:
                     m.road = msg.at("road");
                 if (msg.count("exit"))
                     m.exit_deg = (int)std::strtol(msg.at("exit").c_str(), nullptr, 10) % 360;
-                choice_.set_example(m, now_ms());
+                choice_.set_example(m, now_ms(), msg.count("if_idle") && msg.at("if_idle") == "1");
                 show_maneuver();
             }
         } else if (cmd == "layout") {
@@ -253,11 +257,15 @@ public:
         show_maneuver();
     }
 
-    /* Each pass of the main loop: the app's example ends once its time is
-     * up, whether or not the app's own end came. */
-    void tick(int64_t now)
+    /* Each pass of the main loop, with whether the navigation guides: saves
+     * a size due; the app's example ends once its time is up, whether or not
+     * the app's own end came, and a slider's example once the navigation
+     * guides. */
+    void tick(int64_t now, bool guiding)
     {
-        if (choice_.expire(now)) {
+        card_->tick(now);
+        const bool yielded = choice_.set_guiding(guiding);
+        if (choice_.expire(now) || yielded) {
             log_info("turn card: the app's example ends");
             show_maneuver();
         }
@@ -632,7 +640,10 @@ int serve(Config cfg)
     }
     MapFeeds feed(fc, !id8 && cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
     TurnCardSetting card(cfg.str("turn_card"), cfg.str("turn_card_state_file"));
-    if (!id8) feed.set_turn_card(card.ours(), card.mode() == TurnCardSetting::Top);
+    if (!id8) {
+        feed.set_turn_card_size(card.size_pct());
+        feed.set_turn_card(card.ours(), card.mode() == TurnCardSetting::Top);
+    }
     Server server(&feed, &guide, &producer, &card, id8);
     Control control(&server);
     server.set_control(&control);
@@ -728,7 +739,7 @@ int serve(Config cfg)
         if (guided && guidance.take(&next))   /* each pass: it also subscribes once due */
             server.set_guided(next);
         const int64_t now = now_ms();
-        server.tick(now);
+        server.tick(now, guided && guidance.guiding() == 1);
         feed.set_bmw_route(guided && guidance.bmw_route());
         /* BMW's turn box during a route as the turn card setting has it,
          * its logo otherwise as the guide switch has it: one hold of the

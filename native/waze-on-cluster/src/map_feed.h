@@ -48,7 +48,9 @@
  * the scaling worker, as the HUD's are: one decode, one upload, of that part
  * only. Hidden by the host, there is no layer at all and nothing goes to the
  * renderer; the newest picture is held, and goes first when shown again.
- * The host ending, or the renderer going away, puts the layer back on the
+ * The turn card goes with the map where the host gives it a place
+ * (PROTOCOL.md "The host's turn card"), held inside the host's rect. The
+ * host ending, or the renderer going away, puts the layer back on the
  * feed's own target.
  *
  * With hosted_vpp_scale (FeedConfig::vpp_scale), the part and its size go
@@ -103,9 +105,13 @@
 
 namespace woc {
 
-/* The HUD map's widest size, % of the HUD's width: wider is cut off at its
- * edges. A larger hud_width_pct is held to it. */
-const unsigned kHudMaxPct = 85;
+/* The HUD map's widest size, % of the HUD's width: on iDrive 7 wider is cut
+ * off at its edges; iDrive 8's HUD scene is the HUD's map box itself. A
+ * larger hud_width_pct is held to it. */
+const unsigned kHudMaxPct = 85, kId8HudMaxPct = 100;
+/* The default width on iDrive 8's HUD, 172 px high: the cluster lowers the
+ * box from 203 px to 173 px in some views (README.md "The HUD on iDrive 8"). */
+const unsigned kId8HudStandardPct = 85;
 /* The F Series HUD's scene (cluster-render's hud target in slot 0x373), and
  * the HUD map's default width there, % of the HUD's width: about the share
  * the kit's fitted box takes of the 800x480 HUD, so it sits inside what the
@@ -120,8 +126,8 @@ struct FeedConfig {
     MapRect rect;             /* where in the target; unset: the map area */
     bool guide_hold = true;   /* the layer's guide_hold: BMW's turn box hidden while the map shows */
     /* On the HUD: the map's width in percent of the HUD's (its height follows
-     * the picture's shape, at most the HUD's), centred. 0: kHudMaxPct on
-     * iDrive 8's HUD, kHudStandardPct on the F Series HUD, else the kit's
+     * the picture's shape, at most the HUD's), centred. 0: kId8HudStandardPct
+     * on iDrive 8's HUD, kHudStandardPct on the F Series HUD, else the kit's
      * fitted box (about 57 %). */
     unsigned hud_width_pct = 0;
     /* On the HUD: the map moved from its centred place, in the HUD scene's
@@ -173,7 +179,8 @@ struct FeedStatus {
     bool bmw_route = false;        /* BMW's own route keeps the map away (MapFeeds::set_bmw_route) */
     std::string hud_state = "off";   /* off, disabled, or the HUD feed's state */
     unsigned hud_width_pct = 0;   /* the HUD map's size setting (0: the default) */
-    unsigned hud_standard_pct = 0;   /* the default's width, % of the HUD's: iDrive 8's widest, else 0 (not said) */
+    unsigned hud_standard_pct = 0;   /* the default's width, % of the HUD's, on iDrive 8; else 0 (not said) */
+    unsigned hud_max_pct = 0;        /* the widest size, % of the HUD's; 0 until the renderer is connected */
     int hud_offset_x = 0, hud_offset_y = 0;   /* and where it is moved to from the centre */
     unsigned hud_brightness_pct = 100;   /* and how bright, % */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
@@ -224,16 +231,23 @@ public:
      * RGBA at x, y of the map's picture; rgba null: none. It has a layer
      * only while the map is shown and its video live (not stalled, before
      * its first frame or refused), on a cluster target of the feed's own
-     * where the picture is shown at its size (not hosted, not scaled, not
-     * the HUD); that layer never asks for or holds the slot or BMW's turn
-     * box. Pixels that differ from the last card's go as one rectangle. */
-    void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y);
+     * where the picture is shown at its size (not scaled, not the HUD), or
+     * hosted by an app that gives the card a place (then there, at most as
+     * wide as it says, and not at x, y; one for the bottom only with a place
+     * there); that layer never asks for or holds the slot or BMW's turn
+     * box. Pixels that differ from the last card's go as one rectangle.
+     * size_pct scales it about its top edge, or its bottom with
+     * bottom_anchor. */
     /* Whether the card shows also while the map is hosted (off: only on the
      * feed's own target); there its top at below_y in the host's target,
      * under the host's map (0: inside the map, where the picture has it). */
     void set_card_hosted(bool on, int below_y = 0);
+    void set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y,
+                  unsigned size_pct = 100, bool bottom_anchor = false);
     /* The card has a layer (for the tests and the status). */
     bool card_drawn() const { return card_layer_ != 0; }
+    /* The map's host has a place for a card at the top, none at the bottom. */
+    bool card_top_only() const { return hosted() && host_.card_w && !host_.card_bottom; }
     const std::string &target() const { return cfg_.target; }
     /* The HUD map's size (FeedConfig::hud_width_pct), applied at once to a
      * map on the HUD. */
@@ -398,6 +412,8 @@ private:
     bool card_hosted_ = false;
     int card_below_y_ = 0;   /* set_card_hosted */
     MapRect hosted_crop_, hosted_place_;   /* the hosted map's part (host_crop) and its rect */
+    unsigned card_size_pct_ = 100;
+    bool card_bottom_anchor_ = false;
     bool card_refused_ = false;   /* the renderer refused its layer: none until the card is set again */
     uint32_t card_layer_ = 0;
     cr::LayerOptions card_lo_;

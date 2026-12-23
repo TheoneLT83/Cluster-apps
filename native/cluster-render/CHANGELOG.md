@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.11.1
+
+robertnisipeanu/idrive-apps' 0.11.0 (their numbering):
+- An app that hosts the map can name the place for its turn card there, and the map's producer is told where.
+
 ## 0.10.1
 
 robertnisipeanu/idrive-apps' 0.9.12 to 0.10.0 (their numbering):

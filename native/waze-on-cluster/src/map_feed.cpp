@@ -3,6 +3,7 @@
 #include "map_feed.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,6 +39,12 @@ bool target_size(const std::string &targets, const std::string &name, uint32_t *
         return std::sscanf(t.c_str() + colon + 1, "%ux%u", w, h) == 2;
     }
     return false;
+}
+
+/* The HUD map's widest size on the renderer's backend. */
+unsigned hud_max_pct(const std::string &backend)
+{
+    return backend == "id8" ? kId8HudMaxPct : kHudMaxPct;
 }
 
 /* Why always_packed does not apply to a layer (MapFeed::unpacked_why_). */
@@ -286,7 +293,8 @@ void MapFeed::make_layer()
     sync_card();
 }
 
-void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y)
+void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h, int x, int y,
+                       unsigned size_pct, bool bottom_anchor)
 {
     card_refused_ = false;
     if (!rgba || !w || !h || rgba->size() != (size_t)w * h * 4) {
@@ -329,6 +337,8 @@ void MapFeed::set_card(const std::vector<uint8_t> *rgba, unsigned w, unsigned h,
     card_h_ = h;
     card_x_ = x;
     card_y_ = y;
+    card_size_pct_ = size_pct;
+    card_bottom_anchor_ = bottom_anchor;
     sync_card();
 }
 
@@ -346,19 +356,22 @@ void MapFeed::set_card_hosted(bool on, int below_y)
 void MapFeed::sync_card()
 {
     /* only over a map shown at its picture's size on a cluster target of
-     * the feed's own (the card's place is in the picture's pixels), or over
-     * the map a host shows (Cluster functions' fullscreen map): there at
-     * its own size where the host shows its place, held kHostedCardMargin
-     * px inside the host's rect (hosted_at), while the app's switch has it
-     * (set_card_hosted); and only while that map is
-     * shown and its video live: not before its first frame, stalled or
-     * refused. Otherwise no layer at all. */
+     * the feed's own (the card's place is in the picture's pixels); at the
+     * place its host gives the card; or, with no such place, over the map a
+     * host shows (Cluster functions' fullscreen map): there at its own size
+     * where the host shows its place, held kHostedCardMargin px inside the
+     * host's rect (hosted_at), while the app's switch has it
+     * (set_card_hosted); and only while that map is shown and its video
+     * live: not before its first frame, stalled or refused. Otherwise no
+     * layer at all. */
     const bool live = lo_.visible && layer_state_ != "stalled" && layer_state_ != "error" && layer_state_ != "hidden";
+    const bool host_place = hosted() && host_.card_w;
     int hx = 0, hy = 0;
-    const bool placed = hosted() ? card_hosted_ && hosted_at(hosted_crop_, hosted_place_, card_x_, card_y_, card_w_, card_h_,
-                                             kHostedCardMargin, &hx, &hy)
-                                 : !scaling_ && !layout() && lo_.w == cfg_.video.w && lo_.h == cfg_.video.h;
-    if (hosted() && card_below_y_)
+    const bool placed = host_place ? (host_.card_bottom || !card_bottom_anchor_) && layer_state_ != "waiting"
+                        : hosted() ? card_hosted_ && hosted_at(hosted_crop_, hosted_place_, card_x_, card_y_, card_w_, card_h_,
+                                                               kHostedCardMargin, &hx, &hy)
+                                   : !scaling_ && !layout() && lo_.w == cfg_.video.w && lo_.h == cfg_.video.h;
+    if (hosted() && !host_place && card_below_y_)
         hy = card_below_y_;   /* under the host's map (set_card_hosted) */
     const bool want = !card_px_.empty() && !card_refused_ && layer_ && live && cfg_.target != "hud" && placed;
     if (!want || (card_layer_ && card_lo_.target != lo_.target)) {
@@ -386,11 +399,27 @@ void MapFeed::sync_card()
     lo.y = hosted() ? hy : lo_.y + card_y_;
     lo.w = card_w_;
     lo.h = card_h_;
+    // Keep the horizontal centre and the edge nearest the cluster frame fixed.
+    lo.sx = lo.sy = card_size_pct_ / 100.0f;
+    lo.pivot = true;
+    lo.px = card_w_ / 2.0f;
+    lo.py = card_bottom_anchor_ ? card_h_ : 0;
+    if (host_place) {
+        /* at most as wide as the host's place, and inside its rect */
+        const int half = (card_w_ + 1) / 2;
+        lo.sx = lo.sy = std::min({lo.sx, host_.card_w / (2.0f * half), host_.h / (float)card_h_});
+        const int tall = std::min((int)std::ceil(card_h_ * lo.sy), (int)host_.h);
+        lo.x = host_.card_x - half;
+        lo.px = half;
+        lo.y = card_bottom_anchor_ ? std::max(host_.card_bottom, host_.y + tall) - (int)card_h_
+                                   : std::min(host_.card_top, host_.y + (int)host_.h - tall);
+    }
     if (!card_layer_) {
         cr::ImageOptions io;
         io.w = card_w_;
         io.h = card_h_;
         io.fps = 5;
+        io.bilinear = true;   /* scaled by the owner's size */
         card_layer_ = client_.image(lo, io);
         if (!card_layer_) {
             card_refused_ = true;
@@ -401,7 +430,7 @@ void MapFeed::sync_card()
         log_info("render: turn card on %s, %ux%u at %d,%d", lo.target.c_str(), lo.w, lo.h, lo.x, lo.y);
         return;
     }
-    if (lo.x != card_lo_.x || lo.y != card_lo_.y) {
+    if (lo.x != card_lo_.x || lo.y != card_lo_.y || lo.sx != card_lo_.sx || lo.py != card_lo_.py) {
         card_lo_ = lo;
         client_.set(card_layer_, lo);
     }
@@ -418,8 +447,18 @@ void MapFeed::set_host(const cr::Host &h)
 {
     if (h == host_)
         return;
+    cr::Host map = h;   /* the host's, but for the card's place */
+    map.card_x = host_.card_x;
+    map.card_top = host_.card_top;
+    map.card_bottom = host_.card_bottom;
+    map.card_w = host_.card_w;
+    const bool card_only = map == host_;
     host_ = h;
-    host_unusable_ = remake_ = false;
+    if (card_only) {
+        sync_card();   /* the map stays as it is */
+        return;
+    }
+    host_unusable_ = remake_ = card_refused_ = false;
     part_ = OutputPart();   /* the next layer's, if any */
     if (!hosted())
         log_info("render: %s is not hosted any more: the map on its own target", cfg_.target.c_str());
@@ -498,16 +537,17 @@ crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
     /* the shape of what the HUD shows: the frame, or a layout's part of it */
     const MapRect src = shown_part();
     crk::QuadRect q;
-    /* iDrive 8's HUD scene is the HUD's map box itself: the default is the
-     * widest size, not the kit's fitted box */
+    /* iDrive 8's HUD scene is the HUD's map box itself: a default of its
+     * own, not the kit's fitted box */
     const bool f_series = tw == kFSeriesHudWidth && th == kFSeriesHudHeight;
+    const unsigned max = hud_max_pct(client_.backend);
     const unsigned pct = cfg_.hud_width_pct ? cfg_.hud_width_pct
-                         : client_.backend == "id8" ? kHudMaxPct
+                         : client_.backend == "id8" ? kId8HudStandardPct
                          : f_series ? kHudStandardPct : 0;
     if (!pct) {
         q = crk::map_quad(tw, th, src.w, src.h);
     } else {
-        uint64_t w = (uint64_t)tw * (pct > kHudMaxPct ? kHudMaxPct : pct) / 100;
+        uint64_t w = (uint64_t)tw * (pct > max ? max : pct) / 100;
         uint64_t h = (w * src.h + src.w / 2) / src.w;
         if (h > th) {
             h = th;
@@ -971,7 +1011,8 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.guide_hold = cfg_.guide_hold;
     auto g = client_.guide_disabled.find(cfg_.target);
     s.guide_disabled = client_.connected() && g != client_.guide_disabled.end() && g->second;
-    s.hud_standard_pct = client_.connected() && client_.backend == "id8" ? kHudMaxPct : 0;
+    s.hud_max_pct = client_.connected() ? hud_max_pct(client_.backend) : 0;
+    s.hud_standard_pct = client_.connected() && client_.backend == "id8" ? kId8HudStandardPct : 0;
     s.disabled = disabled();
     char cap[96] = "";
     if (cap_kb_ && cap_kb_ < max_kb_)

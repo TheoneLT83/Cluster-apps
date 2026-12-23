@@ -139,18 +139,17 @@ fs.writeFileSync(path.join(BIN, 'systemctl'), [
  * links any more (its fake /proc exe is the inode's only link), as the
  * kernel refuses it. */
 var MOUNT = path.join(dir, 'mount');
-fs.writeFileSync(MOUNT, '#!' + process.execPath + '\n' + [
-    "var fs = require('fs'), path = require('path');",
-    "var a = process.argv.slice(2).join(' '), P = " + JSON.stringify(PROC) + ", M = " + JSON.stringify(MOUNTS) + ";",
-    "fs.appendFileSync(" + JSON.stringify(MOUNT_CALLS) + ", a + '\\n');",
-    "if (/remount,rw/.test(a)) {",
-    "    if (fs.existsSync(" + JSON.stringify(RW_FAILS) + ")) { process.stderr.write('mount: / is busy\\n'); process.exit(32); }",
-    "    fs.writeFileSync(M, '/dev/root / ext4 rw 0 0\\n');",
-    "} else if (/remount,ro/.test(a)) {",
-    "    var open = fs.readdirSync(P).some(function (p) { try { return fs.statSync(path.join(P, p, 'exe')).nlink <= 1; } catch (e) { return false; } });",
-    "    if (open) { process.stderr.write('mount: / is busy\\n'); process.exit(32); }",
-    "    fs.writeFileSync(M, '/dev/root / ext4 ro 0 0\\n');",
-    "}",
+fs.writeFileSync(MOUNT, [
+    '#!/bin/sh',
+    'echo "$*" >> "' + MOUNT_CALLS + '"',
+    'case "$*" in',
+    '*remount,rw*)',
+    '  if [ -e "' + RW_FAILS + '" ]; then echo "mount: / is busy" >&2; exit 32; fi',
+    '  echo "/dev/root / ext4 rw 0 0" > "' + MOUNTS + '";;',
+    '*remount,ro*)',
+    '  if [ -n "$(find "' + PROC + '" -mindepth 2 -maxdepth 2 -name exe -links -2)" ]; then echo "mount: / is busy" >&2; exit 32; fi',
+    '  echo "/dev/root / ext4 ro 0 0" > "' + MOUNTS + '";;',
+    'esac',
 ].join('\n') + '\n');
 fs.chmodSync(MOUNT, 0o755);
 
@@ -175,7 +174,8 @@ if (process.env.WOC_SCANS) ENV.NODE_OPTIONS = (ENV.NODE_OPTIONS || '') + ' --req
 
 /* One hook run: { code, result (the last stdout line as JSON), out }. */
 function hook(which) {
-    var r = cp.spawnSync(process.execPath, [PATCHD, which], { env: ENV, encoding: 'utf8', timeout: 60000 });
+    var cli = require('./fast_cli.js');
+    var r = cli.hook(which, ENV, 60000, 'carplay');
     var lines = (r.stdout || '').split('\n').filter(function (l) { return l.trim(); });
     var result = null;
     try { result = JSON.parse(lines[lines.length - 1]); } catch (e) {}
@@ -195,7 +195,7 @@ var mountSeen = 0;
 /* The remounts since the last call. */
 function remounts() { var all = fs.readFileSync(MOUNT_CALLS, 'utf8').split('\n').filter(Boolean), n = all.slice(mountSeen); mountSeen = all.length; return n; }
 function verify() {
-    return cp.spawnSync(process.execPath, [PATCHER, 'verify', '--target', TGT], { encoding: 'utf8' }).stdout;
+    return require('./fast_cli.js').execute([PATCHER, 'verify', '--target', TGT]).stdout;
 }
 /* `apply`: an earlier release's patch of the file (this version has none). */
 function patcher(args) {
@@ -213,7 +213,7 @@ function planText() { try { return fs.readFileSync(IP.plan, 'utf8'); } catch (e)
 function armed() { return fs.existsSync(IP.env); }
 function noInmem() {
     [IP.record, IP.plan].forEach(function (f) { try { fs.unlinkSync(f); } catch (e) {} });
-    cp.execFileSync('rm', ['-rf', RUN]);
+    fs.rmSync(RUN, { recursive: true, force: true });
 }
 /* What the running carplay's memory holds at the plan's sites. */
 function mem() { return inmem.memState('carplay', 4242); }
@@ -225,7 +225,7 @@ function stops() { carplayProc.stop(PROC); }
  * carplay runs what is on disk. */
 function headUnitStart() {
     try { fs.unlinkSync(PENDING); } catch (e) {}
-    if (!inmem.current('carplay')) cp.execFileSync('rm', ['-rf', RUN]);
+    if (!inmem.current('carplay')) fs.rmSync(RUN, { recursive: true, force: true });
     return runs(TGT);
 }
 function fresh(buf) {
@@ -238,7 +238,26 @@ function fresh(buf) {
 }
 /* The patch an earlier release's install wrote to the file (IC_HIGH, the
  * stock AVB sink), with our backup and its record. */
-function earlierPatch() { patcher(['apply', '--target', TGT, '--panel', 'high', '--coding', headUnit.CODING, '--yes']); }
+var earlierImage;
+function earlierPatch() {
+    var record = require('../patch_record.js');
+    var clean = process.env.WOC_SCANS && !fs.existsSync(BAK) && !fs.existsSync(BAK + '.json') &&
+        !fs.existsSync(record.recordPath(TGT)) && stockBytes() && fs.existsSync(headUnit.CODING) &&
+        fs.readFileSync(headUnit.CODING).equals(headUnit.codingImage(7)) && fs.existsSync(process.env.WOC_CMDLINE) &&
+        fs.readFileSync(process.env.WOC_CMDLINE, 'utf8') === headUnit.HIGH;
+    if (clean && earlierImage) {
+        // Replace the inode. The running process must still see the stock bytes.
+        fs.unlinkSync(TGT);
+        earlierImage();
+        return;
+    }
+    patcher(['apply', '--target', TGT, '--panel', 'high', '--coding', headUnit.CODING, '--yes']);
+    if (clean) {
+        var image = require('./snapshot.js')([TGT, BAK, BAK + '.json']);
+        var fields = record.current(TGT);
+        if (fields) earlierImage = function () { image(); record.write(TGT, fields); };
+    }
+}
 /* An earlier release's app patch `b` (carplay 22.28.3) with this version's
  * bytes where they differ: the safe area 8x368 at (534,72), the ShowUI
  * URL asking for the map alone and the cluster display's max FPS 30
@@ -266,7 +285,7 @@ function daemonStatus() { return daemonCommand(null, function (m) { return m.ev 
  * and the first event after that done(event) accepts. */
 function daemonCommand(msg, done) {
     return new Promise(function (resolve, reject) {
-        var d = cp.spawn(process.execPath, [PATCHD], { env: ENV, stdio: ['ignore', 'ignore', 'inherit'] });
+        var d = cp.spawn(process.execPath, [PATCHD], { env: require('./fast_cli.js').daemonEnv(ENV), stdio: ['ignore', 'ignore', 'inherit'] });
         var sock = path.join(SOCKDIR, 'patch.sock');
         var tries = 0;
         (function connect() {
@@ -1096,7 +1115,7 @@ async function coding() {
     fresh(SRCBUF);
     earlierPatch();
     stops();
-    cp.execFileSync('rm', ['-rf', RUN]);
+    fs.rmSync(RUN, { recursive: true, force: true });
     var bootStep = cp.spawnSync(process.execPath, [path.join(__dirname, '..', 'recovery.js'), 'boot', 'carplay'], { env: ENV, encoding: 'utf8', timeout: 60000 });
     var toPlan = rec();
     ok('a patch in carplay\'s file at the boot step: put back as it ships before carplay starts, planned there and that start armed',
@@ -1218,7 +1237,6 @@ async function coding() {
                 '), the backup dropped, nothing planned, / read-only',
                 r.code === 0 && stockBytes() && !fs.existsSync(BAK) && m === null && !armed() && r.result.conflict === NOT(v) && /put back as it ships/.test(r.result.status || '') && ro(),
                 JSON.stringify([r.result, m]));
-            hook('deactivate');
         });
     });
     earlierOnDisk(true, false);

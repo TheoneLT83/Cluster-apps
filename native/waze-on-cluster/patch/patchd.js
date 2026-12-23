@@ -18,10 +18,9 @@
  * It applies no patch on its own. Each status read of a patcher also
  * leaves its build's patch report on tmpfs for the Store's usage
  * statistics (patch_report.js), and REPORT_AFTER_MS after its start it
- * reads both at the lowest priority, so every start reports. Capture
- * commands go to the DLT capture service on its own socket, and so does the
- * follow that keeps DLT tracing ON for dlt-receive while a wireless CarPlay
- * or Android Auto session runs with the audio trace on (followSync); reading logs changes nothing. Started with --dlt-capture (its unit),
+ * reads both at the lowest priority, so every start reports. Explicit
+ * capture commands go to the DLT capture service on its own socket; reading
+ * logs does not change tracing mode. Started with --dlt-capture (its unit),
  * the daemon runs that service too (dlt_capture.js host, captureCheck): a
  * failure of it restarts the service, never the daemon, and its lines are
  * kept apart from the daemon's own log. It also reads which Wi-Fi band wireless CarPlay
@@ -55,7 +54,7 @@
  *                                   or Android Auto's, is pending; never
  *                                   stops/restarts carplay or aapd.
  *                                   reboot-reply carries ok/reason.
- *                  {"cmd":"logs"}   carplay + marker + avb + audio log lines, dlt-receive health, patchd log,
+ *                  {"cmd":"logs"}   carplay + marker + avb log lines, dlt-receive health, patchd log,
  *                                   the capture service's log ("capture")
  *                                   (to the asker, read-only). LOGS_SOCK
  *                                   (root:systemd-journal, 0660: Save logs)
@@ -69,7 +68,7 @@
  *                                   or patchd stopping kills it
  *                  {"cmd":"cluster","on":0|1}
  *                  {"cmd":"hud","on":0|1}
- *                  {"cmd":"hud-size","hud_width_pct":0|20..100}   (over 85 saved as 85)
+ *                  {"cmd":"hud-size","hud_width_pct":0|20..100}
  *                  {"cmd":"hud-pos","hud_x":-800..800,"hud_y":-800..800}
  *                  {"cmd":"hud-brightness","hud_brightness_pct":10..100}
  *                  {"cmd":"hud-keep-shown","on":0|1}
@@ -97,11 +96,6 @@
  *                                   nothing is saved and the reply carries ok
  *                                   false, refused "profile", reason, the
  *                                   settings in effect and own_settings.
- *                  {"cmd":"audio-trace","on":0|1}
- *                                   the audio trace (followSync), kept over
- *                                   starts; the reply (audio-trace-reply)
- *                                   carries ok and on, or reason; each status
- *                                   has "audio_trace" 0 or 1.
  *                  {"cmd":"profile","id":"<id>"|null}
  *                  {"cmd":"profile-own","id":"<id>","on":0|1}
  *                                   the driver profile now (the head unit's user
@@ -271,7 +265,6 @@ var FIFO = process.env.WOC_FIFO || '/run/waze-on-cluster/alt.h264';
 /* The local UDP sink for udp mode. Must match the render's udp_port
  * (waze-on-cluster.conf); the render listens on 127.0.0.1:UDP_PORT. */
 var UDP_PORT = process.env.WOC_UDP_PORT || '20557';
-var HUD_MAX_PCT = 85;   /* the widest HUD map size: wider is cut off at the HUD's edges */
 var SOCK = process.env.WOC_PATCH_SOCK || '/dev/shm/waze-on-cluster/patch.sock';
 var SOCK_GROUP = process.env.WOC_PATCH_GROUP || 'tm_oap_app';
 var LOGS_SOCK = process.env.WOC_PATCH_LOGS_SOCK || path.join(path.dirname(SOCK), 'patch-logs.sock');
@@ -1459,7 +1452,6 @@ function status(extra, aaExtra, opts) {
         if (aaExtra) Object.keys(aaExtra).forEach(function (k) { msg.aa[k] = aaExtra[k]; });
         msg.wifi = wifi ? wifi.current() : null;
         msg.own_settings = ownSettings();
-        msg.audio_trace = audioTrace ? 1 : 0;
         ensureViewFiles();
         var vs = readViewState(), dropped = viewDrop(vs);
         msg.carplay_view = viewMsg(vs);
@@ -1696,31 +1688,7 @@ function isDltAvbMarker(line) {
 var dltErrorLogged = false;
 function own(s) { return Buffer.from(s, 'utf8').toString('utf8'); }
 
-/* Audio diagnostics on DLT, from CarPlay's and Android Auto's apps (whose
- * Cinemo contexts the follow raises): Cinemo's CarPlay receiver (its
- * glitch minutes, session summaries, lost, late, concealed and
- * retransmitted packets, jitter buffer underruns) and its ALSA output, which
- * Android Auto's player shares (underruns, XRUN recoveries). Each kept line
- * is dlt-receive's, with the daemon's time and the message's timestamp, in
- * audioLines (AUDIO_RING, the newest kept); audio counts every line that
- * matched, since patchd started. */
-var AUDIO = /glitch|underrun|underflow|xrun|snd_pcm_recover|retransmit|lost packets|burst packet loss|unrecovered|late packet|late units|concealed|jitter buffer|buffer full|unacknowledged|AirPlay session ended|Idle timeout/i;
-var AUDIO_RING = 600;
-var AUDIO_LINE_MAX = 600;
-var audioLines = [];
-var audio = { lines: 0, since: Date.now() };
-/* dlt-receive -a: "<date> <time> <timestamp> <counter> <ECU> <app> <context> ..." */
-var AUDIO_APPS = Object.keys(require('./dlt_capture.js').APPS).map(function (k) { return require('./dlt_capture.js').APPS[k].apid; });
-var DLT_APP = /^\S+ \S+\s+[\d.-]+ [\d-]+ \S+ (\S+) /;
-function isAudioLine(line) {
-    var m = DLT_APP.exec(line);
-    return !!m && AUDIO_APPS.indexOf(m[1]) >= 0 && AUDIO.test(line);
-}
-function pushAudio(t, line) {
-    audio.lines++;
-    audioLines.push({ t: t, msg: own(line.slice(0, AUDIO_LINE_MAX)) });
-    if (audioLines.length > AUDIO_RING) audioLines.shift();
-}
+var dltPolicy = require('./dlt_policy.js');
 
 /* dlt-receive's health, so an empty DLT capture can be told apart from no
  * CarPlay activity. Each start of dlt-receive is a run: its DLT lines, when the
@@ -1776,17 +1744,6 @@ function dltEnded(run, code, signal) {
     }
 }
 
-/* How long to wait before the next dlt-receive start. A capped doubling delay
- * over consecutive failed starts, from DLT_RETRY_MS up to DLT_RETRY_MAX_MS, so a
- * DLT daemon that never accepts a local client (its socket is not opened at
- * startup) is not respawned every few seconds for the life of the unit; a run
- * that carries DLT data resets failed_runs and so the delay to the base. */
-function dltRetryDelay() {
-    var n = dlt.failed_runs > 0 ? dlt.failed_runs - 1 : 0;
-    var d = DLT_RETRY_MS * Math.pow(2, n < 20 ? n : 20);
-    return d < DLT_RETRY_MAX_MS ? d : DLT_RETRY_MAX_MS;
-}
-
 function followDlt() {
     var j;
     var run = { started: Date.now(), first_data: null, last_data: null, lines: 0, messages: '', error: null };
@@ -1828,7 +1785,6 @@ function followDlt() {
                 dltMessage(run, (end < line.length ? line.slice(0, end) : line) + '\n');
             } else {
                 run.lines++;
-                if (isAudioLine(line)) pushAudio(now, end < line.length ? line.slice(0, end) : line);
             }
             if (isMarker(line)) {
                 var trimmed = end < line.length ? line.slice(0, end) : line;
@@ -1852,7 +1808,7 @@ function followDlt() {
         if (!dltWanted()) { dlt.state = 'idle'; return; }
         dlt.state = 'retrying';
         dltRetryTimer = setTimeout(function () { dltRetryTimer = null; if (dltWanted()) followDlt(); else dlt.state = 'idle'; },
-            dltRetryDelay());
+            dltPolicy.retryDelay(dlt.failed_runs, DLT_RETRY_MS, DLT_RETRY_MAX_MS));
     });
     j.on('error', function (e) {
         run.error = e.message;
@@ -1866,13 +1822,11 @@ var CAPTURE_SOCK = process.env.WOC_CAPTURE_SOCK || '/run/woc-dlt-capture/control
  * so, and after a failed one, until a status says otherwise. A reply to a
  * request sent before the last start or stop does not change it. */
 var captureMayBeOpen = true;
-var captureSent = 0, captureChanged = 0, followChanged = 0;
+var captureSent = 0, captureChanged = 0;
+var captureWindow = false;   /* a capture window is open */
 function captureCommand(command, cb) {
-    var msg = typeof command === 'string' ? { cmd: command } : command;
-    command = msg.cmd;
     var socket = net.connect(CAPTURE_SOCK), buf = '', done = false, sent = ++captureSent;
     if (command === 'start' || command === 'stop') captureChanged = sent;
-    if (command === 'follow' || command === 'unfollow') followChanged = sent;
     var timer = setTimeout(function () { finish(new Error('capture service timed out')); }, 3000);
     function finish(err, result) {
         if (done) return;
@@ -1880,13 +1834,15 @@ function captureCommand(command, cb) {
         clearTimeout(timer);
         socket.destroy();
         var state = err ? { state: 'unavailable', error: err.message } : result;
-        if (sent >= captureChanged) captureMayBeOpen = !!err || state.state === 'opening' || state.state === 'open';
-        if (sent >= captureChanged) captureWindow = !err && state.state === 'open';
-        if (!err && state.follow && sent >= followChanged) followSeen(state);
+        var window = dltPolicy.windowState(sent, captureChanged, !!err, state.state);
+        if (window) {
+            captureMayBeOpen = window.poll;
+            captureWindow = window.open;
+        }
         if (dltWanted()) dltRetryNow();
         cb(state);
     }
-    socket.on('connect', function () { socket.write(JSON.stringify(msg) + '\n'); });
+    socket.on('connect', function () { socket.write(JSON.stringify({ cmd: command }) + '\n'); });
     socket.on('error', function (err) { finish(err); });
     socket.on('end', function () { finish(new Error('capture service closed without a reply')); });
     socket.on('data', function (data) {
@@ -1898,58 +1854,28 @@ function captureCommand(command, cb) {
     });
 }
 /* dlt-receive started now when it is neither running nor waiting for its
- * next start (whose backoff stands): the DLT daemon has a listener while a
- * capture window or the follow is open. */
+ * next start (whose backoff stands): the DLT daemon has a listener only
+ * while a capture window is open. */
+function dltWanted() { return !quitting && captureWindow; }
 function dltRetryNow() {
     if (quitting || dltProc || dltRetryTimer) return;
     followDlt();
 }
 
-/* The DLT follow: tracing ON, with the Cinemo contexts of the app in session
- * at INFO (dlt_capture.js), only while a wireless CarPlay or Android Auto
- * session runs (projection.js), so the daemon has a listener for
- * dlt-receive then; the default log level and every other context stay as
- * they are. Every FOLLOW_MS the session is read again and the capture
- * service asked for the follow of that app and session; once no session has
- * run for SESSION_END_MS (a brief reconnect keeps the follow), it is asked
- * to end it, again each time until it says the follow is off. dlt-receive
- * runs only while a capture window or the follow is open (dltWanted), never
- * while one opens or is refused. Each change of the follow, with its
- * contexts or the reason it is refused, goes to the log once. */
-var FOLLOW_MS = parseInt(process.env.WOC_FOLLOW_MS, 10) || 5000;
-var SESSION_END_MS = parseInt(process.env.WOC_SESSION_END_MS, 10) || 25000;
-/* The follow runs only while the owner has the audio trace on (the app's Log page): AUDIO_TRACE exists. Off, no
- * session raises DLT tracing, so dlt-receive and the DLT daemon take no CPU through a drive. */
-var AUDIO_TRACE = process.env.WOC_AUDIO_TRACE || path.join(STATE_DIR, 'audio-trace');
-var audioTrace = fs.existsSync(AUDIO_TRACE);
+/* The wireless CarPlay or Android Auto session (projection.js), read every
+ * SESSION_POLL_MS for the layouts; one that ended less than SESSION_END_MS
+ * ago counts as running (a brief reconnect). */
+var SESSION_POLL_MS = parseInt(process.env.WOC_SESSION_POLL_MS, 10) || 5000;
+var SESSION_END_MS = 25000;
 var projection = null;
-var captureWindow = false;   /* a capture window is open */
-var followState = 'off';     /* the follow as the capture service last said */
-var followLogged = 'DLT follow: off';
-var followApp = null;        /* the session followed: { name, pid, since } */
-var sessionSeen = 0;         /* when a session last ran */
-function dltWanted() { return !quitting && (captureWindow || followState === 'open'); }
-function followSeen(st) {
-    followState = st.follow;
-    var line = 'DLT follow: ' + st.follow + (st.follow === 'open' && st.contexts ? '; Cinemo contexts ' + st.contexts : '') +
-        (st.follow_error && st.follow !== 'open' && st.follow !== 'off' ? ' (' + st.follow_error + ')' : '');
-    if (line !== followLogged) log(line);
-    followLogged = line;
-}
-function followSync() {
+var sessionApp = null;       /* the app of the last session */
+var sessionSeen = 0;         /* when it last ran */
+function sessionPoll() {
     if (quitting) return;
     var now = monoMs(), session = projection.poll(now);
-    if (session) {
-        /* a session begins when none ran, or another app's or process's does */
-        if (!followApp || followApp.name !== session.name || followApp.pid !== session.pid) followApp = { name: session.name, pid: session.pid, since: now };
-        sessionSeen = now;
-    }
-    if (audioTrace && followApp && now - sessionSeen < SESSION_END_MS) {
-        captureCommand({ cmd: 'follow', app: followApp.name, session: followApp.name + '-' + followApp.pid + '-' + followApp.since }, function () {});
-    } else if (followState !== 'off') {
-        followApp = null;
-        captureCommand('unfollow', function (st) { if (st.state === 'unavailable') log('DLT follow: not ended yet (' + st.error + ')'); });
-    } else followApp = null;
+    if (!session) return;
+    sessionApp = session.name;
+    sessionSeen = now;
 }
 
 /* The capture service (dlt_capture.js) runs in this daemon when its unit
@@ -2458,24 +2384,33 @@ function inmemRevert(t, noRestart, removal, done, run) {
 /* What t runs against what is wanted (action): nothing to do, a restart
  * where allowed (restartBlocked), else pending until the next start. */
 function activate(t, action, noRestart, done, planText, keepPending, run) {
-    memOf(t, function (pid, mem) {
-        if (action === 'apply' ? runsPatch(t, pid, mem) : mem === 'stock' || !pid) {
-            if (!keepPending) unlinkQuiet(t.pending);
+    activateWith(activationIO, t, action, noRestart, done, planText, keepPending, run);
+}
+
+var activationIO = {
+    memOf: memOf, runsPatch: runsPatch, unlinkQuiet: unlinkQuiet, restartBlocked: restartBlocked,
+    writePending: writePending, restartUnit: restartUnit, afterStart: afterStart, log: log
+};
+
+function activateWith(io, t, action, noRestart, done, planText, keepPending, run) {
+    io.memOf(t, function (pid, mem) {
+        if (action === 'apply' ? io.runsPatch(t, pid, mem) : mem === 'stock' || !pid) {
+            if (!keepPending) io.unlinkQuiet(t.pending);
             done(null, null, null);
             return;
         }
-        (noRestart ? function (cb) { cb('installing'); } : function (cb) { restartBlocked(t, cb); })(function (blocked) {
+        (noRestart ? function (cb) { cb('installing'); } : function (cb) { io.restartBlocked(t, cb); })(function (blocked) {
             if (blocked) {
-                log(t.name + ' not restarted (' + blocked + '); ' + t.reasons[action]);
-                writePending(t, action, run);
+                io.log(t.name + ' not restarted (' + blocked + '); ' + t.reasons[action]);
+                io.writePending(t, action, run);
                 done(null, null, 'deferred');
                 return;
             }
-            restartUnit(t, function (rErr) {
+            io.restartUnit(t, function (rErr) {
                 if (rErr) { done(rErr, null, null); return; }
-                afterStart(t, action, function (pid2, mem2) {
-                    var good = action === 'apply' ? runsPatch(t, pid2, mem2) : mem2 === 'stock';
-                    log(t.name + ' restarted (MainPID ' + pid2 + '); its memory reads ' + (mem2 || 'unreadable') + ' at the edit sites');
+                io.afterStart(t, action, function (pid2, mem2) {
+                    var good = action === 'apply' ? io.runsPatch(t, pid2, mem2) : mem2 === 'stock';
+                    io.log(t.name + ' restarted (MainPID ' + pid2 + '); its memory reads ' + (mem2 || 'unreadable') + ' at the edit sites');
                     done(good ? null : new Error(t.name + ' restarted but runs ' + (mem2 || 'unknown') + ' bytes at the edit sites; see ' + inmem.paths(t.name).result), null, 'restarted');
                 }, 0, planText);
             });
@@ -2735,6 +2670,20 @@ function aaApply(noRestart, done, preSt) {
             });
         }, run, st);
     }, preSt);
+}
+
+function aaChoice(msg, elapsed, spacing) {
+    var density = msg.cmd === 'aa-density', value = density ? Number(msg.value) : String(msg.value);
+    if ((density ? aapdConf.DENSITIES : aapdConf.CARDS).indexOf(value) < 0) {
+        return { error: density ? 'density must be ' + aapdConf.DENSITY_MIN + '-' + aapdConf.DENSITY_MAX + ' in steps of ' + aapdConf.DENSITY_STEP
+            : 'card must be ' + aapdConf.CARDS.join(' or ') };
+    }
+    if (elapsed < spacing) return { error: 'changed moments ago; try again in a few seconds' };
+    return { density: density, value: value };
+}
+
+function aaNeedsPlan(st, rec) {
+    return (rec && rec.enabled === true) || st.state === 'patched' || st.binary === 'patched' || st.pending === 'apply';
 }
 
 /* A conflict a new plan may clear: a plan the library or the overlay
@@ -3103,7 +3052,6 @@ function operate(target, label, fn) {
  * against. */
 function logsRings() {
     return { ev: 'logs', now: Date.now(), carplay: carplayLines.slice(), markers: markerLines.slice(), avb: avbLines.slice(),
-             audio: Object.assign({ ring: AUDIO_RING }, audio, { kept: audioLines.slice() }),
              dlt: Object.assign({}, dlt, { window: undefined }), patchd: logLines.slice(),
              capture: captureLines.slice(),
              layouts: layouts ? Object.assign(layoutsList(), { claim: claims && claims.last }) : null };
@@ -3170,7 +3118,7 @@ function acceptLogs(sock) {
  * daemon. */
 var layouts = null, claims = null, layoutsPendingNow = false;
 var CLAIMS_GROUP = process.env.WOC_CLAIMS_GROUP || SOCK_GROUP;
-function sessionUp(name) { return !!followApp && followApp.name === name && monoMs() - sessionSeen < SESSION_END_MS; }
+function sessionUp(name) { return sessionApp === name && monoMs() - sessionSeen < SESSION_END_MS; }
 function layoutsList() { return layouts.list(sessionUp('carplay'), sessionUp('aapd')); }
 /* a status to every client when the app's "applies at next phone
  * connection" line comes or goes */
@@ -3286,7 +3234,7 @@ function handle(line, sock) {
             reply(sock, { ev: 'hud-size-reply', ok: false, reason: 'HUD width must be 0 or 20-100 %' });
             return;
         }
-        saveMapSettings(sock, 'hud-size-reply', { hud_width_pct: Math.min(pct, HUD_MAX_PCT) }, 'the HUD map size');
+        saveMapSettings(sock, 'hud-size-reply', { hud_width_pct: pct }, 'the HUD map size');
         return;
     }
     if (msg.cmd === 'hud-pos') {
@@ -3304,20 +3252,6 @@ function handle(line, sock) {
             return;
         }
         saveMapSettings(sock, 'hud-brightness-reply', { hud_brightness_pct: b }, 'the HUD map brightness');
-        return;
-    }
-    /* The audio trace (the DLT follow, above), 0 or 1: kept over starts in AUDIO_TRACE. */
-    if (msg.cmd === 'audio-trace') {
-        if (msg.on !== 0 && msg.on !== 1) { reply(sock, { ev: 'audio-trace-reply', ok: false, reason: 'on must be 0 or 1' }); return; }
-        try {
-            if (msg.on) fs.writeFileSync(AUDIO_TRACE, '');
-            else if (fs.existsSync(AUDIO_TRACE)) fs.unlinkSync(AUDIO_TRACE);
-        } catch (e) { reply(sock, { ev: 'audio-trace-reply', ok: false, reason: e.message }); return; }
-        if (audioTrace !== !!msg.on) log('audio trace: ' + (msg.on ? 'on' : 'off'));
-        audioTrace = !!msg.on;
-        followSync();
-        reply(sock, { ev: 'audio-trace-reply', ok: true, on: msg.on });
-        status();
         return;
     }
     if (msg.cmd === 'hud-keep-shown') {
@@ -3392,13 +3326,9 @@ function handle(line, sock) {
         }
         status();
     } else if (msg.cmd === 'aa-density' || msg.cmd === 'aa-card') {
-        var density = msg.cmd === 'aa-density', v = density ? Number(msg.value) : String(msg.value), now = monoMs();
-        if ((density ? aapdConf.DENSITIES : aapdConf.CARDS).indexOf(v) < 0) {
-            refuse(density ? 'density must be ' + aapdConf.DENSITY_MIN + '-' + aapdConf.DENSITY_MAX + ' in steps of ' + aapdConf.DENSITY_STEP
-                : 'card must be ' + aapdConf.CARDS.join(' or '));
-            return;
-        }
-        if (now - lastDensityAt < DENSITY_SPACING_MS) { refuse('changed moments ago; try again in a few seconds'); return; }
+        var now = monoMs(), choice = aaChoice(msg, now - lastDensityAt, DENSITY_SPACING_MS);
+        if (choice.error) { refuse(choice.error); return; }
+        var density = choice.density, v = choice.value;
         /* Busy from here on. A conflict Patch is refused for refuses the
          * choice too, before it is saved; otherwise a patch of ours on disk
          * gets the new geometry, and without one the choice waits for the
@@ -3418,7 +3348,7 @@ function handle(line, sock) {
             log('Android Auto: ' + (density ? 'density ' + v + ' dpi' : 'turn card ' + v) + ' chosen');
             invalidateStatusCache(AA);
             var arec = inmem.readRecord('aapd');
-            if ((arec && arec.enabled === true) || aa.state === 'patched' || aa.binary === 'patched' || aa.pending === 'apply') {
+            if (aaNeedsPlan(aa, arec)) {
                 operate('aa', 'applying', aaEnable);
                 return;
             }
@@ -3429,7 +3359,7 @@ function handle(line, sock) {
 
 var lastCaptureKey = null;
 var lastCaptureState = null;
-/* What the app's capture row shows: the window alone, never the follow. */
+/* What the app's capture row shows. */
 function captureWindowOf(state) {
     return { state: state.state, closes_at: state.closes_at || null, error: state.error || null };
 }
@@ -3687,8 +3617,8 @@ function main() {
         followCarplayJournal();
         projection = new (require('./projection.js').Watch)({ proc: process.env.WOC_PROJECTION_PROC || '/proc',
             sys: process.env.WOC_PROJECTION_SYS || '/sys' });
-        followSync();
-        setInterval(function () { followSync(); layoutsFollow(); }, FOLLOW_MS);
+        sessionPoll();
+        setInterval(function () { sessionPoll(); layoutsFollow(); }, SESSION_POLL_MS);
         startLayouts();
         wifi = wifiBand.start(log, function () { if (clients.length) status(); }, dir);
         setTimeout(function () { readState(function () { readAaState(function () {}, false, true); }, false, true); }, REPORT_AFTER_MS);
@@ -3703,7 +3633,7 @@ function main() {
         /* The capture's state each second while a client is connected or a
          * capture may be open (for dltRetryNow); broadcast only when the state
          * changes or to a newly connected client. */
-        setInterval(function () {
+        setInterval(function pollCapture() {
             if (!clients.length && !captureMayBeOpen) return;
             captureCommand('status', function (state) { broadcastCapture(state); });
         }, 1000);
@@ -3713,8 +3643,7 @@ function main() {
     process.on('SIGINT', quit);
 }
 
-/* editState: for the tests, which require this file without starting it. */
-module.exports = { editState: editState };
+module.exports = { editState: editState, aaChoice: aaChoice, aaNeedsPlan: aaNeedsPlan, activateWith: activateWith };
 
 if (require.main === module) {
     if (process.argv[2] === 'activate' || process.argv[2] === 'deactivate') oneShot(process.argv[2]);

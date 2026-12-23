@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.20.4
+
+robertnisipeanu/idrive-apps' waze-on-cluster 0.18.5 to 0.20.3 (their numbering):
+
+- Uses less of the head unit's processor during wireless CarPlay and Android Auto: the head unit's diagnostic log is
+  read only while **Start capture** runs. The Log page's **Audio trace** switch goes with it.
+- The turn card can be sized from 75% to 150% (`{"cmd":"turn_card_size"}`), and goes where an app that hosts the
+  map gives it a place.
+- **Save logs** adds `processes.txt`: every app and process with its CPU and memory at that moment; the journal's
+  30-second lines name the 12 busiest processes with their memory.
+- On iDrive 8, the HUD map can fill the whole width of the HUD's map area, and the page follows the display language.
+- Faster CarPlay and Android Auto compatibility checks.
+
 ## 0.18.5
 
 robertnisipeanu/idrive-apps' waze-on-cluster 0.18.4 (their numbering):

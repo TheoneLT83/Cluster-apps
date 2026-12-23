@@ -18,6 +18,7 @@
 #define WOC_TURN_CARD_SETTING_H
 
 #include <string>
+#include <stdint.h>
 
 namespace woc {
 
@@ -27,6 +28,9 @@ public:
 
     /* conf: turn_card's value; state_path: the app's choice. */
     TurnCardSetting(const std::string &conf, const std::string &state_path);
+    ~TurnCardSetting();
+    TurnCardSetting(const TurnCardSetting &) = delete;
+    TurnCardSetting &operator=(const TurnCardSetting &) = delete;
     /* Where the card goes now. */
     Mode mode() const { return phone() ? None : saved_ ? saved_mode_ : android_auto_ ? None : conf_mode_; }
     /* Whether ours is drawn (bottom or top). */
@@ -39,15 +43,27 @@ public:
     /* The app's choice, "none", "off", "bottom", "top" or, on CarPlay,
      * "phone"; false for any other value, nothing changed. */
     bool set(const std::string &value);
+    unsigned size_pct() const { return size_pct_; }
+    /* The owner's size, "75".."150" (%) in steps of 5: at once, and saved
+     * 500 ms after the last change, in state_path + ".size" (an earlier
+     * version reads state_path whole). */
+    bool set_size(const std::string &value, int64_t now);
+    /* Saves a size whose time has come. */
+    void tick(int64_t now);
     /* True when a change of map or available layouts changes the overlay. */
     bool set_projection(bool aa, bool phone_layout);
 
 private:
+    void flush_size();
     std::string path_;
     Mode conf_mode_ = Off, saved_mode_ = Off;
     bool saved_ = false;
     bool android_auto_ = false;
     bool phone_layout_ = false, phone_ = false;
+    unsigned size_pct_ = 100;
+    unsigned saved_size_pct_ = 100;
+    bool size_dirty_ = false;
+    int64_t size_save_at_ = 0;
 };
 
 }  // namespace woc

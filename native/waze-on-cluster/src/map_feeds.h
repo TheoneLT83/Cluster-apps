@@ -85,8 +85,9 @@ public:
     void set_cluster_yield(bool yield);
     /* The turn card over the cluster's map (turn_card.h): the manoeuvre it
      * shows (kind None: none) and where (top: at the top of the map; else
-     * below the phone's position arrow), or no card at all while !on. Kept
-     * for a cluster feed made later. */
+     * below the phone's position arrow), or no card at all while !on. A
+     * host with a place for it at the top only gets the top one. Kept for a
+     * cluster feed made later. */
     void set_turn_card(bool on, bool top);
     /* The turn card also over the map a host shows (Cluster functions'
      * fullscreen map), as the app's switch asks; off until it does; the
@@ -94,6 +95,8 @@ public:
      * Kept for a cluster feed made later. */
     void set_turn_card_hosted(bool on, int below_y = 0);
     bool turn_card_hosted() const { return card_hosted_; }
+    /* The card's size, 75-150 (%), around its top or bottom edge. */
+    void set_turn_card_size(unsigned pct);
     void set_maneuver(const Maneuver &m);
     const Maneuver &maneuver() const { return maneuver_; }
 
@@ -153,6 +156,10 @@ private:
     void feed_hud(int64_t now_ms);
     /* The card the settings and the manoeuvre make, to the cluster's feed. */
     void send_card();
+    /* The card is the one for the bottom, and made again as a host coming or
+     * going changes that. */
+    bool compact_card() const;
+    void follow_card();
 
     FeedConfig base_;
     unsigned hud_fps_;
@@ -168,6 +175,8 @@ private:
     Picture picture_ = Picture::None;
     bool card_on_ = false, card_top_ = false, card_hosted_ = false;
     int card_below_y_ = 0;   /* set_turn_card_hosted */
+    bool card_compact_ = false;   /* compact_card() at the last send_card() */
+    unsigned card_size_pct_ = 100;
     Maneuver maneuver_;
     std::vector<uint8_t> card_;
 };

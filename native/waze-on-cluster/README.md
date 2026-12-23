@@ -166,13 +166,22 @@ the arrival time and the time left as an image layer over the cluster map
 (`src/turn_card.h`): at the top of the map, on two lines (the default);
 below the phone's position arrow and the street name it writes there,
 compact (all on one line); or none. It shows and hides with the map, on
-the map slot, and over Cluster functions' fullscreen map (a host's) while its
-switch asks for it (`{"cmd":"turn_card_hosted","on":"1"}`; off at each start):
-there at its own size where the map shows its place, at least 24 px inside
-the host's rect; never on the HUD. The app's **Turn
+the map slot or where an app that hosts the map gives it a place ("Inside
+another app's scene" below), and over Cluster functions' fullscreen map (a
+host's, with no such place) while its switch asks for it
+(`{"cmd":"turn_card_hosted","on":"1"}`; off at each start): there at its own
+size where the map shows its place, at least 24 px inside the host's rect;
+never on the HUD. The app's **Turn
 card** sets where, kept in `turn_card_state_file`. Where the carplay
 build allows it, CarPlay asks the phone for the map alone and centres its
 car arrow in a narrow safe area (PATCH.md, Edit 4 "Safe area" and Edit 6).
+
+**Size** (`turn_card_size`, 75-150%, kept in `turn_card_state_file.size`)
+scales the card's layer around its horizontal centre and its top edge (the
+compact card's bottom edge). Above 125% the card is drawn narrower, so it
+stays within 450 pixels of the map, the part the cluster shows in full.
+The app's slider sends a `maneuver` example with `if_idle` while it moves:
+shown only while the navigation does not guide, ended once it does.
 
 **From map app (CarPlay)** selects the full cluster page with a 504x368
 safe area and turns off the overlay. The phone decides which directions
@@ -306,7 +315,7 @@ end does not come while its page is in the background.
 **Where the map shows.** The app's **Show on** sets the cluster, the HUD,
 both or neither (**Off**), at once. On the HUD the frames are scaled on the
 head unit to the size shown (**Size**, 30 % to 85 % of the HUD's width, or
-Standard, about 57 %), moved by **Position**, the corners rounded and a
+Standard, about 57 %; 45 % to 100 % and 85 % on iDrive 8), moved by **Position**, the corners rounded and a
 night map's background made black, which the HUD shows as nothing. With
 both, the HUD gets up to half the upload budget, only what it uses. The
 HUD map steps aside while BMW's HUD lists and pop-ups show (never for route guidance),
@@ -330,7 +339,14 @@ display crop covers the standard, M road and sport safe areas (1376×790
 at 48,58 in 1920×900). It stays fixed through Check Control layout
 changes, so the map may be off centre. The mid display uses 800×460 at
 560,150 in 1920×720. Other sizes and Android Auto guidance are excluded.
-**Size** defaults to 85% of the HUD width. **Position** moves the map.
+**Size** defaults to 85% of the HUD width and goes up to all of it.
+**Position** moves the map. The scene is 353×203, the HUD's map box on the
+HUD High 3.5. Other HUDs have other boxes (cluster firmware,
+`InputContentResolutionsSystem`): High 4 353×243, C HUD 2 374×240, Mid 1.6
+253×132, Rolls-Royce 353×173. On cars with a flag set in the cluster's
+vehicle data, High 3.5 has 353×173 and High 4 353×199. The cluster copies
+the scene 1:1 and cuts off what is outside the box. While a Check Control
+message shows on the HUD, it hides the bottom 75 rows on High 3.5 and High 4.
 BMW retains control of the turn box and pop-ups. Check their visibility
 and the actual HUD framing in the car before relying on this feature.
 
@@ -362,7 +378,11 @@ shows the map nowhere on one of its pages sends its host with `shown` 0
 and `hide` (PROTOCOL.md "Hosting from layers"): the map is then hidden,
 nothing of it sent, while the app's layers are drawn on that target and
 no other app shows the map; without `hide`, `shown` 0 puts it back on its
-own slot.
+own slot. The turn card is drawn on a hosted map only where the app gives
+it a place (PROTOCOL.md "The host's turn card"): as **Turn card** sets, at
+the app's top or bottom place, at the top when it has none at the bottom,
+scaled down to the width it names. With **From map app (CarPlay)** a
+hosted map has no card: CarPlay is then asked for the map alone.
 
 ### Settings
 
@@ -701,9 +721,10 @@ and reporting a problem"), or run as root on the unit
 `sh /var/opt/waze-on-cluster/current/collect-logs.sh [-o <folder>]`: it
 writes `woc-logs-<UTC date and time>.tar.gz` into the folder (`/tmp` by
 default) and prints its path. The archive holds both tools' logs, the kept
-journal, the samples of each second (`samples.log`), patchd's CarPlay, DLT
-and audio lines and the DLT capture's own log (`patchd-logs.json`), the
-status files, the patchers' state and the head unit's restart records.
+journal, the samples of each second (`samples.log`), patchd's CarPlay and
+DLT lines and the DLT capture's own log (`patchd-logs.json`), every
+process with its CPU over 3 s, memory, app or service and command line
+(`processes.txt`), the status files, the patchers' state and the head unit's restart records.
 `kombi-net.txt` shows the head unit's link to the cluster (KOMBI), whose
 display service the map needs, as it is when you press Save logs:
 strongSwan's IPsec associations (`ipsec statusall`) and journal, the
@@ -730,7 +751,8 @@ sources are left out.
   lines that explain nothing (the firewall's blocked packets, Wi-Fi scans,
   audit records) and with a short summary of each boot's kernel log. Every
   30 s it adds a load line: the load averages, MemAvailable, the processes
-  in D state and the 5 processes that used the most CPU.
+  in D state and the 12 processes that used the most CPU, each with the app
+  or systemd service it belongs to, its CPU and its memory.
 - It writes the newest of those lines to `/var/opt/waze-on-cluster/journal/`
   only when they are worth keeping across a restart: shortly after a
   failure (an `INCIDENT` line, a crash or failure of carplay, aapd or one
@@ -763,30 +785,6 @@ sources are left out.
   Android Auto's connections use, the CarPlay Wi-Fi band and frequency
   patchd reads, the map's state, host and HUD, and each source that cannot
   be read, with why. Processes are looked for every 10 s.
-- With the audio trace on (Maps on cluster's Log page, **Audio trace**;
-  kept in `/var/opt/waze-on-cluster/audio-trace`), while a wireless CarPlay
-  or Android Auto session runs, patchd keeps the DLT daemon's tracing on, which the daemon needs to take a reader, and
-  raises to INFO only the Cinemo contexts of the app in session (CarPlay's
-  `ACP` or Android Auto's `AAPD`, checked by the app's description, the
-  contexts by theirs); the default log level and every other context stay
-  as they are. A session runs while carplay or aapd holds an established
-  connection to another device whose address is on a P2P interface that is
-  up, or on the bridge the P2P groups are in while one of its P2P ports is
-  up and receives 128 B/s or more (as the Wi-Fi band keeps a session). A
-  restart of carplay or aapd is a new session: its contexts are raised
-  again. 25 s after the session ends, or when patchd stops, the
-  contexts and then the tracing mode go back as they were; one the daemon
-  will not take back is tried again, and the mode goes back regardless.
-  The follow is refused, with its reason in patchd's log, while another
-  DLT reader is open or the daemon's record of this lifecycle holds 400
-  lines, keeping room for **Start capture**; it is tried again at the next
-  session. Of the DLT lines of those two apps, Cinemo's CarPlay receiver's
-  and its audio output's lines about glitches, underruns, lost, late and
-  concealed packets and retransmissions, which Android Auto's player
-  shares, are kept in RAM (the newest 600) and go to Save logs as `audio`
-  in `patchd-logs.json`, with the daemon's time and the message's
-  timestamp. Tracing on writes nothing to the eMMC: the head unit's
-  `dlt.conf` sets no offline trace or log storage.
 - **Save logs** keeps at most 5 archives in `/var/opt/waze-on-cluster/saved`.
   The Logs page serves them to a phone on the car's Wi-Fi hotspot, at the
   address it shows, while the page is open and for 15 minutes after a save.
@@ -859,19 +857,47 @@ make test-firmware ROOTFS=<dir>   # DLT capture against the unit's own dlt-daemo
 make test-msdk-sw MFXSW=<dir>     # the decoder's layouts against the unit's software Media SDK in Docker
 ```
 
-Use `make test-fast` between edits. It always runs native tests and Clippy.
-Node targets that passed with matching inputs can be reused across worktrees
-of this clone. The keys include the patch code and helpers, individual test,
-unit files, configuration, release tags, Node version, platform, host daemons
-and supplied firmware contents. Within a run, identical firmware scans
-are shared separately for each patcher. The CarPlay, Android Auto and activation
-tests reuse compiled CLI code. One-shot install and removal hooks run
-status, plan and overlay commands in process. Socket daemons run them on
-a worker to keep accepting requests.
-Tests that inject process failures and delayed reads keep their own
-subprocesses. CI and filtered runs bypass reuse.
-The boot recovery tests run their cases several at a time, each in its own
-folder and processes.
+Use `make test-fast` between edits. Make builds the host binaries before
+checking for matching passes in this clone's private Git directory. Native
+checks depend on the executables and fixtures they use. Rust tests and
+Clippy also depend on the daemon sources, lockfile and tool versions.
+Each Node target tracks the files it reads, including helpers and host
+daemons. The runner also checks test drivers, release tags, Node version,
+platform and supplied firmware. Matching firmware scans and compiled Node
+code can be reused between fast runs. CI and filtered runs bypass saved passes.
+
+`make test` executes every target with a new, empty scan directory. The
+tests share firmware scans and SHA-256 work on byte-identical inputs.
+The first command of each kind through the CLI helper and the first
+install and removal hooks in each group use real subprocesses. Repeated
+hooks and their repeated reverts run in a worker local to the test.
+It reloads modules that depend on the fixture and keeps the scanners.
+Repeated systemctl queries for the same simulated service state reuse
+the fixture script's answer. The worker exits with the test. Nothing
+runs between suites.
+
+Socket daemons with the CLI helper run each patcher's first status, plan
+and overlay read per test group in a separate process, then use a worker.
+The rollback parts count as one group. This checkout and the latest
+release (0.18.7 or later) each run repeated plans and restores in an
+isolated worker loaded from that version. Each scenario gets private
+copies of the saved plan and state. Reuse requires unchanged stock bytes
+and file identity. Older releases run in separate processes.
+
+The tests exercise density and card decisions directly. At every density
+from 150 to 400 the CLI must write the expected binary edits and a copy
+of the configuration with that density. Android Auto socket cases that
+need only a second service use a small synthetic CarPlay image.
+Dual-service checks use both originals.
+Recovery trip sequences share serialized state in memory between boots
+under a controlled clock. File durability, native boots, signals, fault
+injection and hook deadlines retain their integration tests.
+
+Use `make test WOC_REAL_CLI=1` to run the CLI in separate processes, use
+real firmware where supplied and keep state on disk, without worker reuse
+or shared scans.
+Boot recovery, logging and capture tests run independent cases side by
+side, each with its own temporary files.
 For one test, e.g. `make node-patchd_activate` or `make node-aapd.socket`,
 the named target always runs. Use `make test` for fresh verification.
 
@@ -889,12 +915,17 @@ the transition from a separate capture service to capture inside patchd.
 The weekly and manual Historical rollback compatibility workflow runs that
 matrix on synthetic inputs. For full coverage run `make test-history` with
 the firmware inputs below. Release trees are shared by Git tree ID across
-worktrees. Test workers have separate writable files and process state.
-Local caches live in `woc-release-trees` and `woc-test-results` under the
-common Git directory. They can be removed between runs.
+worktrees. Rollback workers share the stock CarPlay scan and the on-disk
+patch fixture for the duration of a run. Each worker tests its own copy.
+Local caches live in `woc-release-trees`, `woc-test-results`, `woc-test-scans`
+and `woc-node-compile-cache` under the common Git directory. They can be
+removed between runs.
 
-Host C++ builds use ccache when installed and host Cargo builds can use
-sccache. The head-unit release builds are independent of these caches.
+The host suite starts long tests early. The renderer kit and Cargo share
+Make's job pool with the other tests. Host C++ builds use ccache when
+installed. Pass `RUSTC_WRAPPER=sccache` to opt in to a persistent cache
+server for host Cargo builds. The head-unit release builds are independent
+of these caches.
 
 `test-msdk-sw` takes `MFXSW`, a folder with the unit's `libmfxsw64.so` and
 the `libva.so.1` it needs (links to them do), and decodes

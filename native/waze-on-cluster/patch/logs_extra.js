@@ -39,6 +39,11 @@
  *                          often systemd restarted it (systemctl show
  *                          NRestarts) in this boot
  *
+ *   node logs_extra.js processes <dir>
+ *       processes.txt: the unit's load and memory, and every process with its
+ *       CPU over PROCESSES_MS, memory, app or service and command line, the
+ *       busiest first (processes.js)
+ *
  *   node logs_extra.js snapshot [dir]
  *       as root (waze-on-cluster-logs-fw.service before the logs service
  *       starts and at each save it asks for, logs_fw.js, or collect-logs.sh
@@ -154,6 +159,7 @@ var SERVICES = ['cluster-render', 'waze-on-cluster', 'waze-on-cluster-side', 'wa
 var SHOW = ['ActiveState', 'SubState', 'Result', 'NRestarts', 'ExecMainStatus', 'ExecMainCode', 'ActiveEnterTimestamp'];
 var CMD_MS = 3000;
 var OPEN_MAX = 400;
+var PROCESSES_MS = Number(process.env.WOC_PROCESSES_MS) || 3000;
 var KOMBI = require('./coding.js').KOMBI_DIR;
 var CONTEXTS = 3;
 var CONTEXT_MAX = 4 * 1024 * 1024;
@@ -317,6 +323,13 @@ function report(dir) {
         ['deploy.txt', deployText],
         ['system.txt', systemText],
     ].concat(names.map(function (n) { return ['restart-record-' + n, fileText(path.join(records, n))]; })));
+}
+
+/* ---- processes ------------------------------------------------------------- */
+
+function processesFile(dir) {
+    require('./processes.js').table({ proc: r('/proc'), state: r('/var/opt/mgu-deploy/state.json'), ms: PROCESSES_MS },
+        function (text) { put(dir, 'processes.txt', text); });
 }
 
 /* ---- snapshot -------------------------------------------------------------- */
@@ -878,6 +891,7 @@ function scrubDir(from, to, budgetMs) {
 if (require.main === module) {
     var cmd = process.argv[2], dir = process.argv[3];
     if (cmd === 'report' && dir) report(dir);
+    else if (cmd === 'processes' && dir) processesFile(dir);
     else if (cmd === 'snapshot' && dir) snapshot(dir);
     else if (cmd === 'snapshot') snapshotInPlace();
     else if (cmd === 'kombi-net' && dir) kombiNetFile(dir, PATCHD_SOCK, KOMBI_MS, function () {});
@@ -885,7 +899,7 @@ if (require.main === module) {
     else if (cmd === 'incidents' && dir) fs.writeFileSync(path.join(dir, 'incidents.txt'), incidentsText(dir, Date.now()), { mode: 0o640 });
     else if (cmd === 'scrub' && dir && process.argv[4]) scrubDir(dir, process.argv[4], SCRUB_MS);
     else {
-        process.stderr.write('usage: logs_extra.js report <dir> | snapshot [dir] | kombi-net <dir> | patchd <dir> | incidents <dir> | scrub <from> <to>\n');
+        process.stderr.write('usage: logs_extra.js report <dir> | processes <dir> | snapshot [dir] | kombi-net <dir> | patchd <dir> | incidents <dir> | scrub <from> <to>\n');
         process.exit(2);
     }
 }

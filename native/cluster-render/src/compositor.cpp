@@ -1955,6 +1955,22 @@ SceneEdits *Compositor::edits(uint64_t owner, uint32_t id)
     return it == scenes_.end() || it->second.owner != owner ? nullptr : &it->second.edits;
 }
 
+/* All of it, at its full width (twice each side: an odd w has no middle pixel). */
+bool HostCard::within(const Rect &r) const
+{
+    const int64_t right = (int64_t)r.x + r.w, low = (int64_t)r.y + r.h;
+    return 2 * (int64_t)x - w >= 2 * (int64_t)r.x && 2 * (int64_t)x + w <= 2 * right && top >= r.y && top < low &&
+           (!bottom || (bottom > r.y && bottom <= low));
+}
+
+std::string HostCard::text() const
+{
+    if (!w)
+        return std::string();
+    return ", turn card " + std::to_string(w) + " wide at " + std::to_string(x) + ", top " + std::to_string(top) +
+           (bottom ? ", bottom " + std::to_string(bottom) : "");
+}
+
 std::string Compositor::scene_text(uint32_t id) const
 {
     auto it = scenes_.find(id);
@@ -1976,6 +1992,7 @@ std::string Compositor::scene_text(uint32_t id) const
         text += b;
         if (!h.layout.empty())
             text += ", layout " + h.layout;
+        text += h.card.text();
         if (h.edge.on()) {
             std::snprintf(b, sizeof b, ", its edge %u up and %u down (fade %u, dim %u, blur %u)%s", h.edge.top,
                           h.edge.bottom, h.edge.fade, h.edge.dim, h.edge.blur,
