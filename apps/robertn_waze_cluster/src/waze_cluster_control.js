@@ -828,11 +828,17 @@ class WazeClusterControl extends EventEmitter {
     moveHud(dir) {
         const d = MOVES[dir];
         const at = this.hudOffset();
-        if (!d || !at || !this.canChangeHudSize()) {
+        if (!d || !at || !this.canMoveHud(dir)) {
             return;
         }
         const clamp = (v) => Math.max(-HUD_MOVE_MAX, Math.min(HUD_MOVE_MAX, v));
         this._setHudPos(clamp(at[0] + d[0] * HUD_MOVE_PX), clamp(at[1] + d[1] * HUD_MOVE_PX));
+    }
+    /* Whether the map has room to move that way: none where it is as wide or
+     * high as the HUD, but for a pixel of rounding. */
+    canMoveHud(dir) {
+        const s = this.renderStatus;
+        return this.canChangeHudSize() && !(s[dir === 'left' || dir === 'right' ? 'hud_room_x' : 'hud_room_y'] <= 1);
     }
     canCentreHud() {
         const at = this.hudOffset();

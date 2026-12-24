@@ -114,6 +114,7 @@
     "EV": "EV",
     "OIL": "HUILE",
     "COOLANT": "REFROID.",
+    "GEAR": "RAPPORT",
     "Hide logo on the cluster": "Masquer le logo au tableau de bord",
     "Reinstall patch": "Réinstaller le correctif",
     "Display": "Affichage",

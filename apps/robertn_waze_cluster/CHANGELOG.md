@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.4
+
+- Info bar: **Gear**, the gear engaged as D1 to D8, S1 to S8 or M1 to M8, and P, R, N.
+- **Speed limit and eDRIVE cut-outs** (was Speed limit cut-out) off has the fullscreen map over BMW's eDRIVE on the rev
+  dial too, as well as over its speed limit signs.
+- Less CPU while the app's page is open but one of BMW's pop-ups covers it: it is drawn once a second there, at once
+  when it is in front again.
+- Maps page: a **Position** button is grey once the HUD map is at that edge.
+
 ## 0.10.3
 
 - Display page: with the controller on a switch, the right panel explains it in place of the Info bar: what it does

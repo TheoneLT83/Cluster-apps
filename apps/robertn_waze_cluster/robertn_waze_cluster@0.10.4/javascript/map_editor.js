@@ -8,7 +8,7 @@
  * (setting fullSketchShow), each written to the log to send in. */
 const G = require('./kit/gauges');
 const { t } = require('./i18n.js');
-const { mapGeom, mapFade, cleanBites, roundLine, DEFAULT_BITES, BITES } = require('./full_map.js');
+const { mapGeom, SIGN_BITES, mapFade, cleanBites, roundLine, DEFAULT_BITES, BITES } = require('./full_map.js');
 
 /* The edge's rows: the setting, its words, its step (px). */
 const EDGE_ROWS = [['fullEdgeAll', 'All', 4], ['fullEdgeLeft', 'Left', 4], ['fullEdgeRight', 'Right', 4], ['fullEdgeTop', 'Top', 4],
@@ -72,8 +72,8 @@ function MapEditor(opts) {
         cv.strokeRoundRect(X(g.host.x), Y(g.host.y), g.host.w * k, g.host.h * k, 2, ed.sel === 0 ? 3 : 1, ed.sel === 0 ? S : '#60ffff');
         g.cutouts.forEach((b, i) => {
             if (!b) return;
-            // drawn as far as the cluster's bottom; 1 and 2 faint while the speed limit cut-out is off
-            const on = ed.sel === i + 1, bh = Math.min(b.h, 720 - b.y), off = settings.get('fullSigns') === false && i < 2;
+            // drawn as far as the cluster's bottom; SIGN_BITES faint while the setting fullSigns is off
+            const on = ed.sel === i + 1, bh = Math.min(b.h, 720 - b.y), off = settings.get('fullSigns') === false && SIGN_BITES.indexOf(i) >= 0;
             if (on) cv.fillRect(X(b.x), Y(b.y), b.w * k, bh * k, G.withAlpha(S, 0.3));
             cv.strokeRoundRect(X(b.x), Y(b.y), b.w * k, bh * k, 2, on ? 3 : 1, on ? S : G.withAlpha('#ff8a00', off ? 0.4 : 1));
             cv.text(String(i + 1), X(b.x) + 6, Y(b.y) + 20, 18, on ? th.text : '#ff8a00', { font: 'label' });

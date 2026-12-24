@@ -116,6 +116,7 @@
     "EV": "EV",
     "OIL": "機油",
     "COOLANT": "冷卻液",
+    "GEAR": "檔位",
     "Hide logo on the cluster": "隱藏儀表上的標誌",
     "Reinstall patch": "重新套用修補",
     "Display": "顯示",

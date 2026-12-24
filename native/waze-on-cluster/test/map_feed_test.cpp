@@ -97,7 +97,9 @@
  *   as it is when a hello has the same size (renderer_hud_resized);
  * - iDrive 8 (idrive8_hud): the HUD map alone, by default 85 % of the
  *   353x203 HUD, the status native for the cluster with the HUD's part as
- *   the HUD feed's, no layer on the cluster. */
+ *   the HUD feed's, no layer on the cluster;
+ * - the part of iDrive 8's high display picture the HUD shows, by the area
+ *   the phone draws in (idrive8_area). */
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -449,8 +451,19 @@ static void show_off()
     ok("Off: the cluster's map up first, the stock map and box parked behind it and the hold",
        map_up() && shown("map", f1) && feeds.status("decode").state == "showing");
 
+    std::vector<uint8_t> newest;
+    uint32_t w = 0, h = 0;
+    uint64_t id = 0;
+    ok("the newest picture for a reader that joins a map standing still, whole, with its size and id",
+       feeds.latest(&newest, &w, &h, &id) && newest.size() == f1.size() && w == 1088 && h == 480 && id &&
+           std::equal(newest.begin() + 1088, newest.end(), f1.begin() + 1088));
+    feeds.set_frame_size(1632, 720);
+    ok("none while the layer still has the size before", !feeds.latest(&newest, &w, &h, &id));
+    feeds.set_frame_size(1088, 480);
+
     /* Off from the cluster alone: the app sends the cluster off */
     feeds.set_cluster(false);
+    ok("Off: no newest picture", !feeds.latest(&newest, &w, &h, &id));
     pump(5000, &f2);
     FeedStatus st = feeds.status("decode");
     ok("Off from the cluster: no feed or layer, nothing wanted, the map's slot and the hold released, the stock map and box back",
@@ -1619,8 +1632,68 @@ static void renderer_hud_resized()
        extent(r.layer_op(), &right, &bottom) && right == 352 && bottom == 179);
 }
 
-/* iDrive 8 (the hello's backend id8): the HUD map alone, from the HUD's
- * part of the cluster display (612x352); on the 353x203 HUD its default size
+/* The high display's 1920x900 picture at 1024x480, the phone's map drawn in
+ * x,y,w,h of it and black around it. */
+static std::vector<uint8_t> high_picture(unsigned x, unsigned y, unsigned w, unsigned h)
+{
+    std::vector<uint8_t> luma(1024 * 480, 16);
+    for (unsigned r = (y * 8 + 14) / 15; r < (y + h) * 8 / 15; r++)
+        for (unsigned c = (x * 8 + 14) / 15; c < (x + w) * 8 / 15; c++)
+            luma[r * 1024 + c] = (uint8_t)(35 + (r / 8 + c / 8) % 5 * 20);
+    return luma;
+}
+
+/* iDrive 8's high display: the HUD shows only what the phone draws, in each
+ * area of carplay.conf (the whole picture) and carplay_bmw_m.conf (road,
+ * sport), all of its safe area with it. */
+static void idrive8_area()
+{
+    struct Case {
+        const char *name;
+        unsigned vx, vy, vw, vh, sx, sy, sw, sh;
+    } cases[] = {{"the whole picture", 0, 0, 1920, 900, 514, 192, 612, 526},
+                 {"M road", 328, 148, 1544, 644, 794, 192, 612, 526},
+                 {"M sport", 34, 204, 672, 526, 64, 204, 610, 526}};
+    auto within = [](const HudPart &p, unsigned x, unsigned y, unsigned w, unsigned h) {   /* p inside x,y,w,h of 1920x900 */
+        return p.x * 15 >= x * 8 && p.y * 15 >= y * 8 && (p.x + p.w) * 15 <= (x + w) * 8 && (p.y + p.h) * 15 <= (y + h) * 8;
+    };
+    auto shows = [](const HudPart &p, unsigned x, unsigned y, unsigned w, unsigned h) {   /* but for 4 px at its edges */
+        return p.x * 15 <= (x + 4) * 8 && p.y * 15 <= (y + 4) * 8 && (p.x + p.w) * 15 + 32 >= (x + w) * 8 &&
+               (p.y + p.h) * 15 + 32 >= (y + h) * 8;
+    };
+    for (const Case &c : cases) {
+        HighArea area;
+        const HudPart p = area.part(high_picture(c.vx, c.vy, c.vw, c.vh).data(), 1024, 480);
+        ok((std::string("iDrive 8, ") + c.name + ": only what the phone draws, the safe area whole").c_str(),
+           within(p, c.vx, c.vy, c.vw, c.vh) && shows(p, c.sx, c.sy, c.sw, c.sh));
+    }
+    HighArea area;
+    const std::vector<uint8_t> road = high_picture(328, 148, 1544, 644), sport = high_picture(34, 204, 672, 526),
+                               black = high_picture(0, 0, 0, 0), whole = high_picture(0, 0, 1920, 900);
+    const HudPart r = area.part(road.data(), 1024, 480);
+    HudPart s;
+    for (int i = 0; i < 4; i++)
+        s = area.part(whole.data(), 1024, 480);
+    ok("iDrive 8: four pictures drawn outside both M areas change nothing", s == r);
+    s = area.part(sport.data(), 1024, 480);
+    ok("iDrive 8: the sport layout from its first picture", s != r && within(s, 34, 204, 672, 526));
+    for (int i = 0; i < 10; i++)
+        s = area.part(black.data(), 1024, 480);
+    ok("iDrive 8: a black picture changes nothing", within(s, 34, 204, 672, 526) && s.w > 0);
+
+    for (int i = 0; i < 5; i++)
+        s = area.part(whole.data(), 1024, 480);
+    ok("iDrive 8: the whole picture after five", s == HighArea().part(whole.data(), 1024, 480));
+
+    std::vector<uint8_t> sea = whole;   /* dark water at the left, at night */
+    for (size_t i = 0; i < sea.size(); i++)
+        if (i % 1024 < 180)
+            sea[i] = 40;
+    ok("iDrive 8: a dark even part of a map is drawn", HighArea().part(sea.data(), 1024, 480) == s);
+}
+
+/* iDrive 8 (the hello's backend id8): the HUD map alone, from the mid
+ * display's part (612x352); on the 353x203 HUD its default size
  * is 85 % of the HUD's width and its widest all of it, which the status says. The status
  * as the app reads it there: the cluster's part the cluster's own map
  * (native, the turn box not held), the HUD's part the HUD feed's, and no
@@ -1690,6 +1763,14 @@ static void idrive8_hud()
         ok("iDrive 8, 100 %: the whole HUD, not held to iDrive 7's widest",
            field(r.layer_op(), "w") == "352" && field(r.layer_op(), "h") == "200" &&
                feeds.status("decode", "").hud_width_pct == 100);
+        ok("iDrive 8, 100 %: no room to move", feeds.status("decode", "").hud_room_x == 0 && feeds.status("decode", "").hud_room_y == 0);
+        /* the high display's picture, the M sport layout's part of it */
+        HighArea area;
+        feeds.set_frame_size(1024, 480, area.part(high_picture(34, 204, 672, 526).data(), 1024, 480));
+        run(r, [&](int64_t now) { feeds.poll(now); });
+        ok("iDrive 8, 100 %: the M sport layout's shape, as high as the HUD, room at its sides",
+           field(r.layer_op(), "w") == "260" && field(r.layer_op(), "h") == "200" && feeds.status("decode", "").hud_room_x > 40 &&
+               feeds.status("decode", "").hud_room_y == 0);
         feeds.set_hud(false);
         run(r, [&](int64_t now) { feeds.poll(now); });
         st = feeds.status("decode", "");
@@ -2384,6 +2465,7 @@ int main()
     renderer_changed();
     renderer_fresh_changed();
     renderer_hud_resized();
+    idrive8_area();
     idrive8_hud();
     hud_layout_part();
     unseen_map();

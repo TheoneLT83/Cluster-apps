@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.24
+
+- Less CPU while the app is open but one of BMW's pop-ups covers it: its page is drawn once a second there, at once when
+  it is in front again.
+
 ## 1.0.23
 
 - The shared page code of Cluster functions 0.10.3 (the controller leaving a page's rows is reported to the page);

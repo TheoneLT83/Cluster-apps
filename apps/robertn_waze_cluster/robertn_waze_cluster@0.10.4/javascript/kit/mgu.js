@@ -40,6 +40,7 @@ const RHMI_RES = path.join(APP_ROOT, 'rhmiData', 'resources');
 /* ---------------- logging: SDK logger (DLT) + small rotating file ---------------- */
 const LOG_FILE = path.join(DATA_DIR, SPEC.id + '.log');
 const RUN_TAG = Date.now().toString(36);
+const COVERED_FPS = 1;     // loop(): a software-drawn screen covered by an HMI popup
 // drop drawn frames left by earlier runs
 try { fs.readdirSync(RHMI_RES).filter((f) => /^dyn_/.test(f)).forEach((f) => { try { fs.unlinkSync(path.join(RHMI_RES, f)); } catch (e) {} }); } catch (e) {}
 function fileLog(level, msg) {
@@ -163,6 +164,7 @@ class Ui {
         this._focus = Object.create(null);    // stateName -> false while a popup covers it
         this._focusHandlers = [];
         this.timing = { png: 0, push: 0 };    // ms spent encoding / handing images to the HMI
+        this.drawnImages = 0;                 // images handed to image(), sent or unchanged
         this._cnText = new HmiText();
     }
     comp(name) {
@@ -245,6 +247,7 @@ class Ui {
      * name and renamed into place, so the HMI never reads half a file.
      */
     image(name, img, cell) {
+        this.drawnImages++;
         if (this.display) return this.display.present(name, img, (n, cv) => this._image(n, cv, cell));
         return this._image(name, img, cell);
     }
@@ -617,23 +620,25 @@ async function runInner(impl) {
         canvas(w, h) { return display.canvas(w, h); },
         /**
          * Run fn while screen `stateName` is visible: once per screen refresh (up to 60 fps)
-         * when the GPU renderer shows it, else about `fps` times a second.
+         * when the GPU renderer shows it, else about `fps` times a second (covered by an HMI popup: COVERED_FPS).
          */
         loop(stateName, fps, fn) {
-            let timer = null, on = false, running = false, frames = 0, spent = 0;
+            let timer = null, on = false, running = false, frames = 0, spent = 0, software = 0;
             const gpuOn = () => display.active(stateName);
+            // covered by an HMI popup, a software-drawn screen is drawn COVERED_FPS times a second
+            const rate = () => (ui.hasFocus(stateName) ? fps : Math.min(fps, COVERED_FPS));
             const tick = async () => {
                 timer = null;
                 if (!on || running) return;
                 running = true;
-                const t0 = Date.now();
+                const t0 = Date.now(), sent = ui.drawnImages;
                 try { await fn(); } catch (e) { log.error('loop ' + stateName, e); }
                 running = false;
                 const dt = Date.now() - t0;
                 frames++; spent += dt;
                 // software frames allocate image and PNG buffers; Node 8 frees them lazily, which lets
                 // memory float up to the platform's limit (the app is then killed). Collect regularly.
-                if (!gpuOn() && frames % 3 === 0 && typeof global.gc === 'function') { try { global.gc(); } catch (e) { /* ignore */ } }
+                if (!gpuOn() && ui.drawnImages !== sent && ++software % 3 === 0 && typeof global.gc === 'function') { try { global.gc(); } catch (e) { /* ignore */ } }
                 if (frames % (gpuOn() ? 600 : 100) === 0) {
                     const n = gpuOn() ? 600 : 100, tm = ui.timing, png = Math.round(tm.png / n), push = Math.round(tm.push / n), all = (spent / n).toFixed(1);
                     log.info('loop ' + stateName + ': ' + all + ' ms per frame in JS' + (gpuOn() ? ' (GPU renderer)' : ' (draw ' + Math.max(0, all - png - push) + ', png ' + png + ', hmi ' + push + '; asked for ' + fps + ' fps)'));
@@ -648,7 +653,7 @@ async function runInner(impl) {
                     // not sent (unchanged), look again shortly
                     // (a tick normally follows a sent frame; 250 ms is the safety net if none comes)
                     timer = setTimeout(tick, display.gpu.waiting ? 250 : 16);
-                } else timer = setTimeout(tick, Math.max(15, 1000 / fps - (dt || 0)));
+                } else timer = setTimeout(tick, Math.max(15, 1000 / rate() - (dt || 0)));
             };
             display.onTick(() => {
                 // a tick from the renderer, or the renderer went away (then back to the timer)
@@ -663,10 +668,9 @@ async function runInner(impl) {
             };
             ui.onVisible((name, v) => { if (name === stateName) set(v); });
             if (ui.isVisible(stateName)) set(true);
-            return {
-                stop: () => set(false),
-                kick: () => { if (on && !running) { if (timer !== null) clearTimeout(timer); timer = setTimeout(tick, 0); } },
-            };
+            const kick = () => { if (on && !running) { if (timer !== null) clearTimeout(timer); timer = setTimeout(tick, 0); } };
+            ui.onFocus((name, v) => { if (name === stateName && v) kick(); });   // in front again: at once
+            return { stop: () => set(false), kick };
         },
     };
 

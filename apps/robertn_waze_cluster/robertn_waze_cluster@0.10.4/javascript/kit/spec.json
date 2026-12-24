@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.10.3",
+ "version": "0.10.4",
  "screens": [
   {
    "name": "MAIN",
@@ -341,7 +341,7 @@
   },
   {
    "key": "fullSigns",
-   "label": "Speed limit cut-out",
+   "label": "Speed limit and eDRIVE cut-outs",
    "type": "bool",
    "default": true,
    "hidden": true
@@ -447,6 +447,13 @@
   {
    "key": "clusterDrive",
    "label": "Drive time",
+   "type": "bool",
+   "default": false,
+   "hidden": true
+  },
+  {
+   "key": "clusterGear",
+   "label": "Gear",
    "type": "bool",
    "default": false,
    "hidden": true

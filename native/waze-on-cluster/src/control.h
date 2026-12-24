@@ -22,10 +22,11 @@
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
  *                   "hud_width_pct":...,"hud_max_pct":...,"hud_brightness_pct":...,"hud_x":...,"hud_y":...,
- *                   "hud_keep_shown":0|1,"turn_card":"none"|"off"|"bottom"|"top","turn_card_size_pct":...,
+ *                   "hud_room_x":...,"hud_room_y":...,"hud_keep_shown":0|1,"turn_card":"none"|"off"|"bottom"|"top","turn_card_size_pct":...,
  *                   "turn_card_hosted":0|1,"carplay_card":0|1}
  *                  carplay_card only when the phone's full layout is available; 1: the map app's own card;
- *                  hud_max_pct, the widest HUD map size, once the cluster renderer has said which HUD it is
+ *                  hud_max_pct, the widest HUD map size, once the cluster renderer has said which HUD it is;
+ *                  hud_room_x/y, how far the HUD map can move from its centre each way, once it is placed
  *                  {"ev":"log","line":...}
  *
  * One connection is the owner; a second one is told "busy" and closed. */

@@ -114,6 +114,7 @@
     "EV": "EV",
     "OIL": "油温",
     "COOLANT": "水温",
+    "GEAR": "ギア",
     "Hide logo on the cluster": "メーターのロゴを隠す",
     "Reinstall patch": "パッチを再適用",
     "Display": "表示",

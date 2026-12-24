@@ -94,7 +94,8 @@ clock and bottom strip, with ours where BMW's own sit in that view (`app/full_ma
 [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0); the cluster hides its own right-side widget while
 an app draws there.
 
-- **Speed limit cut-out** off has the map over BMW's speed limit signs, bottom left; the Maps page's **Turn card** at
+- **Speed limit and eDRIVE cut-outs** off has the map over BMW's speed limit signs, bottom left, and its eDRIVE, on the
+  rev dial; the Maps page's **Turn card** at
   Top or Bottom shows waze-on-cluster's turn card over this map too, the Bottom one under the info bar;
 - Developer options' **Map edge** and **Map corner** move the map's edges and round its top corners, and **Map editor
   page** adds a page to move them and the cut-outs (1 to 6: chosen by number or a tap, moved by a tap, sized, removed,

@@ -263,19 +263,20 @@ function cleanBites(list) {
     });
 }
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
-/* The map's place, source and shape: signs false, no bites round BMW's speed limit signs (bites 1 and 2), the map over
- * them down to the info bar; adj, the edge moved (EDGE_KEYS). The source keeps the map's scale where Waze's picture
+/* The map's place, source and shape: signs false, no bites round BMW's speed limit signs and its eDRIVE (SIGN_BITES), the map
+ * over them; adj, the edge moved (EDGE_KEYS). The source keeps the map's scale where Waze's picture
  * holds it, so the streets stay where they were; past the picture (the default already shows its whole width), the
  * picture fitted, its shape kept; bites, the cut-outs (cleanBites; left out, DEFAULT_BITES). code and cuts: the edge and the
  * cut-outs in lines to send (edgeCode, bitesCode). */
+/* The cut-outs, by their place in the list, that go with the setting fullSigns off: 1 and 2 (the speed limit signs), 4 (eDRIVE). */
+const SIGN_BITES = [0, 1, 3];
 function mapGeom(signs, adj, bites) {
     const a = {};
     EDGE_KEYS.forEach((k) => { a[k] = Math.round(num(adj && adj[k]) / 2) * 2; });
     const shape = Object.assign({}, MAP_SHAPE), list = cleanBites(bites) || DEFAULT_BITES;
     for (let n = 1; n <= BITES; n++) ['x', 'y', 'w', 'h', 'radius'].forEach((k) => delete shape[BITE_KEY(n) + k]);
     list.forEach((b, i) => {
-        // the speed limit cut-out off (setting fullSigns): no cut-outs 1 and 2
-        if (!b || (signs === false && i < 2)) return;
+        if (!b || (signs === false && SIGN_BITES.indexOf(i) >= 0)) return;
         const p = BITE_KEY(i + 1);
         Object.assign(shape, { [p + 'x']: b.x, [p + 'y']: b.y, [p + 'w']: b.w, [p + 'h']: b.h });
         // cut-out 1's corners: bite_radius, the others' default; the others their own where it differs
@@ -1257,5 +1258,5 @@ class FullMap {
     }
 }
 
-module.exports = { shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, SIGN_BITES, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

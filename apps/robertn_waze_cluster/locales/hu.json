@@ -114,6 +114,7 @@
     "EV": "EV",
     "OIL": "OLAJ",
     "COOLANT": "HŰTŐF.",
+    "GEAR": "FOKOZAT",
     "Hide logo on the cluster": "Logó elrejtése a műszerfalon",
     "Reinstall patch": "Javítás újratelepítése",
     "Display": "Kijelző",

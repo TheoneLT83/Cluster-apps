@@ -117,7 +117,7 @@ const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 75;  // the HUD's values looked at
  * at again every SLOW_TICK_MS; slow readings (temperatures, the battery's charge and range, tyres, fuel, the clock) are
  * taken again every SLOW_MS. */
 const SLOW_TICK_MS = 1000, SLOW_MS = 5000;
-const FAST = ['rpm', 'boost', 'power', 'torque', 'kw', 'speed'];
+const FAST = ['rpm', 'boost', 'power', 'torque', 'kw', 'speed', 'gear'];
 /* A value too hot pulses on the cluster's info bar this long when it gets there, PULSE_MS a beat. */
 const HOT_PULSE_MS = 6000, PULSE_MS = 500;
 const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 10000, HOT = { oil: 130, coolant: 115, gearbox: 120 };
@@ -133,7 +133,7 @@ const PANEL_ITEMS = [['power', 'clusterKw', 'Battery kW usage'], ['soc', 'cluste
     ['coolant', 'clusterCoolant', 'COOLANT'], ['boost', 'clusterBoost', 'Boost'], ['rpm', 'clusterRpm', 'Engine speed'],
     ['torque', 'clusterTorque', 'TORQUE'], ['speed', 'clusterSpeed', 'Real speed'], ['tyres', 'clusterTyres', 'Tyre pressures'],
     ['gearbox', 'clusterGearbox', 'Gearbox oil'], ['fuel', 'clusterFuel', 'Fuel range'], ['clock', 'clusterClock', 'Clock'],
-    ['drive', 'clusterDrive', 'Drive time']];
+    ['drive', 'clusterDrive', 'Drive time'], ['gear', 'clusterGear', 'Gear']];
 const PANEL_MAX = 4, VEHICLE_MS = 2000;
 /* The fullscreen map's speed on the left (setting fullSpeed), and its words. */
 const SPEED_CHOICES = ['off', 'kmh', 'mph'];
@@ -170,7 +170,7 @@ const READING_NOTE = { power: 'Hybrid battery, in and out, kW', kw: 'Hybrid batt
     ev: 'Distance left on the battery', oil: 'Engine oil temperature, °C', coolant: 'Engine coolant temperature, °C', boost: 'Turbo pressure',
     rpm: 'Revs, coloured from the shift point', torque: 'Engine torque now', speed: 'The car\'s speed, without the speedometer\'s margin',
     tyres: 'The four tyres, bar', gearbox: 'Gearbox oil temperature, °C', fuel: 'Distance left in the tank', clock: 'Time of day',
-    drive: 'Time since the engine started', hudPower: 'Engine power now' };
+    drive: 'Time since the engine started', gear: 'P, R, N, D1-D8, S1-S8, M1-M8', hudPower: 'Engine power now' };
 const LOG_LINES = 60;
 const HMI_CONTEXT = ['de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID'];
 /* The HUD overlay's state, by hud.state(), for the log. */
@@ -357,7 +357,7 @@ async function background(bg) {
     let liveSince = 0;
     const sourceOf = (which, k) => (which === 'hud' && k === 'power' ? 'torque' : k === 'kw' ? 'power' : k);
     const VALUE = { oil: (r) => r.oil, coolant: (r) => r.coolant, rpm: (r) => r.rpm, torque: (r) => r.torque, speed: (r) => r.speed,
-        boost: () => boost, gearbox: () => more.gearbox(), fuel: () => more.range(),
+        boost: () => boost, gearbox: () => more.gearbox(), fuel: () => more.range(), gear: (r) => (gearText(Object.assign({}, r, { program })) ? 1 : null),
         tyres: () => { const p = more.tyres(); return p && Object.keys(p).some((w) => G.isNum(p[w])) ? 1 : null; } };
     (function look() {
         const d = car.data(), real = d && !d.demo ? d : null;
@@ -498,6 +498,7 @@ async function background(bg) {
             if (k === 'fuel') { const r = inUnit(slow('fuel', () => more.range())); return val(t('RANGE'), r, String(Math.round(r))); }
             if (k === 'clock') return { kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) };
             if (k === 'drive') return { kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) };
+            if (k === 'gear') return { kind: 'value', label: t('GEAR'), text: gearNow() || '--' };
             if (k === 'boost') {
                 const b = units.boost(G.isNum(boost) && !(d && d.demo) ? boost : NaN);
                 const has = G.isNum(b.value), text = !has ? '--' : b.unit === 'bar' ? b.value.toFixed(1) : String(Math.round(b.value));
@@ -778,10 +779,10 @@ async function background(bg) {
         },
     }, log).catch((e) => log.warn('day / night: ' + e.message));
     const mapNow = () => mapRect(ctl.hudWidth() || 0, ctl.hudOffset() || [0, 0]);
-    // the HUD shows the car's gear only, never demo data
     const revZones = (real) => revs.zones(engine.redline(), engine.value('coldLimit', { diesel: 3000, petrol: 4500 }), real.oil);
     // the engine speed's stage (revs.js): the HUD's engine speed slider red from the shift point, flashing near the redline
     const revStage = () => { const d = car.data(); return d && !d.demo && G.isNum(d.rpm) ? revs.stage(d.rpm, revZones(d)) : 'white'; };
+    // the gear on the HUD and the info bar: the car's own, never demo data
     const gearNow = () => { const d = car.data(); return d && !d.demo ? gearText(Object.assign({}, d, { program })) : null; };
     /* The data under the map (hud_overlay.js drawData), the car's own only; preview: every chosen one, '--' for
      * a value not known. */
@@ -964,7 +965,7 @@ async function background(bg) {
         const has = (...ks) => ks.some((k) => shown.indexOf(k) >= 0);
         const auto = (hudOn && settings.get('hudAuto') === true && hudData.length > 0) || (panel.length > 0 && settings.get('clusterAuto') === true);
         const warn = (hudOn || panel.length > 0) && settings.get('hudWarn') !== false;
-        const gear = hudOn && settings.get('hudGear') !== false;
+        const gear = (hudOn && settings.get('hudGear') !== false) || has('gear');
         // the fullscreen map's page on screen now (an alert over it: none), and its speed unless set Off
         const fullPage = (p) => !!full.map && !full.alert && full.page === p;
         const fullSpeed = !!full.map && settings.get('fullSpeed') !== 'off';
@@ -1335,7 +1336,7 @@ mgu.run({
                 ctl.canChangeHudBrightness(-1), ctl.canChangeHudBrightness(1), 'bright');
             label(cv, th, t('Position'), 1256, 308);
             [['up', 1376, 320, '^'], ['left', 1304, 376, '<'], ['right', 1448, 376, '>'], ['down', 1376, 432, 'v']].forEach(([dir, px, py, glyph]) =>
-                G.button(cv, th, px, py, 60, 48, glyph, () => ctl.moveHud(dir), { busy: !can2, key: 'move-' + dir, glyph: dir, round: true }));
+                G.button(cv, th, px, py, 60, 48, glyph, () => ctl.moveHud(dir), { busy: !ctl.canMoveHud(dir), key: 'move-' + dir, glyph: dir, round: true }));
             G.button(cv, th, 1376, 376, 60, 48, 'o', () => ctl.centreHud(), { busy: !ctl.canCentreHud(), key: 'centre', glyph: 'centre', round: true });
         }
 
@@ -1350,9 +1351,9 @@ mgu.run({
             hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
             clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
             fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullCorner: 'Bottom left corner',
-            fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map over BMW\'s speed limit signs' };
+            fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers them' };
         const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',
-            rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer' };
+            rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer', gear: 'gear' };
         // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
         const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
         let dispSlot = -1;                       // the place picked in the readings' row (-1: none)
@@ -1481,7 +1482,7 @@ mgu.run({
                 .concat([['fullCorner', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), false],
                     // the speed: the row goes Off, Km/h, Mph in turn
                     ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
-                    ['fullSigns', t('Speed limit cut-out'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
+                    ['fullSigns', t('Speed limit and eDRIVE cut-outs'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');

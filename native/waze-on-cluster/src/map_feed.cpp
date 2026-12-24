@@ -562,6 +562,8 @@ crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
     q.y = (uint32_t)(y < 0 ? 0 : y > ymax ? ymax : y);
     placed_x_ = (int)q.x - (int)cx;
     placed_y_ = (int)q.y - (int)cy;
+    room_x_ = (int)cx;
+    room_y_ = (int)cy;
     return q;
 }
 
@@ -1004,6 +1006,8 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.hud_width_pct = cfg_.hud_width_pct;
     s.hud_brightness_pct = cfg_.hud_brightness_pct;
     s.hud_offset_x = placed_x_;
+    s.hud_room_x = room_x_;
+    s.hud_room_y = room_y_;
     s.hud_keep_shown = cfg_.hud_keep_shown;
     s.hud_offset_y = placed_y_;
     s.upload_cap_kb = cap_kb_;

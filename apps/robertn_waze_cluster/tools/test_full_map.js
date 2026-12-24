@@ -381,11 +381,12 @@ async function main() {
     eq([F.mapFade(1490, 600), F.mapFade(1350, 600) > 0], [0, true], 'in cut-out 5 (bottom right): none; left of it: the map');
     eq(F.mapFade(300, 150), 0, 'the speedometer\'s top corner: none');
     {
-        // the speed limit cut-out (setting fullSigns): on by default, off the map over BMW's signs
+        // the cut-outs of setting fullSigns: on by default, off the map over BMW's signs and eDRIVE
         const near = F.mapGeom(), open = F.mapGeom(false);
         eq([near.host, near.shape], [F.MAP_HOST, F.MAP_SHAPE], 'the map\'s place and shape by default');
         eq([F.mapFade(560, 570, near), F.mapFade(560, 570, open)], [0, 1], 'the cut-out off: the map over BMW\'s speed limit signs');
-        eq(F.mapFade(1700, 316, open), 0, 'the cut-out off: eDRIVE\'s bite stays');
+        ok(F.mapFade(1700, 316, near) === 0 && F.mapFade(1700, 316, open) > 0.5, 'and over its eDRIVE');
+        eq(F.mapFade(1490, 600, open), 0, 'cut-out 5 stays');
     }
     {
         // the map's edge moved (Developer options, Map edge): the default with nothing moved, and its code

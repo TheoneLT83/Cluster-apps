@@ -114,6 +114,7 @@
     "EV": "EV",
     "OIL": "OLIO",
     "COOLANT": "REFRIG.",
+    "GEAR": "MARCIA",
     "Hide logo on the cluster": "Nascondi il logo nel quadro",
     "Reinstall patch": "Reinstalla la patch",
     "Display": "Display",

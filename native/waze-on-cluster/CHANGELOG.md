@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.21.2
+
+robertnisipeanu/idrive-apps' waze-on-cluster 0.20.4 to 0.21.1 (their numbering):
+
+- Android Auto's map shows on the cluster and the HUD again when the phone is
+  connected over 2.4 GHz Wi-Fi: the car offers it a 1280x720 cluster map beside
+  the 1920x1080 one, which phones take over 5 GHz only. On 2.4 GHz, map layouts
+  larger than 1280x720 are not available. Restart the head unit once after the
+  update.
+- Other tools and apps can read the map's pictures as waze-on-cluster decodes
+  them. Nothing changes for those that don't.
+- On iDrive 8, the HUD map fills its area. On M cars a dark strip was left
+  around it, and the map was smaller than its size setting.
+
 ## 0.20.4
 
 robertnisipeanu/idrive-apps' waze-on-cluster 0.18.5 to 0.20.3 (their numbering):

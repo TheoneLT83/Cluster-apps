@@ -114,6 +114,7 @@
     "EV": "EV",
     "OIL": "ACEITE",
     "COOLANT": "REFRIG.",
+    "GEAR": "MARCHA",
     "Hide logo on the cluster": "Ocultar el logo en el cuadro",
     "Reinstall patch": "Reinstalar parche",
     "Display": "Pantalla",
