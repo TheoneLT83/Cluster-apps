@@ -7,7 +7,7 @@
   dial too, as well as over its speed limit signs.
 - Less CPU while the app's page is open but one of BMW's pop-ups covers it: it is drawn once a second there, at once
   when it is in front again.
-- Maps page: a **Position** button is grey once the HUD map is at that edge.
+- Maps page: a **Position** button is grey where the HUD map has no room to move that way.
 
 ## 0.10.3
 
