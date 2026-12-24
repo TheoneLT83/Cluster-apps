@@ -337,7 +337,6 @@ module.exports = [
   "evidence": "N",
   "events": [],
   "fields": [
-   "extendedLaneGuiding",
    "laneGuiding"
   ],
   "methods": [],

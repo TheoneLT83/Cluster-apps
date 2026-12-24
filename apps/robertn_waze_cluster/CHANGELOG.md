@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.5
+
+- Installs on head units without the `extendedLaneGuiding` signal (F40, G31 and others), also from Stores that refuse an
+  app asking for a signal the car lacks. The app did not use it.
+- Needs Maps on cluster 0.21.2, which shows Android Auto's map again on 2.4 GHz Wi-Fi: updating this app brings it along.
+
 ## 0.10.4
 
 - Info bar: **Gear**, the gear engaged as D1 to D8, S1 to S8 or M1 to M8, and P, R, N.

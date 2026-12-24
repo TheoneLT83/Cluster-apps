@@ -398,7 +398,6 @@
     "de.bmw.infotainment.LaneGuiding": {
       "instances": "1",
       "attributes": {
-        "extendedLaneGuiding": "s",
         "laneGuiding": "s"
       }
     },
