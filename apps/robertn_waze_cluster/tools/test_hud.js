@@ -94,7 +94,7 @@ async function main() {
 
     const sock = path.join(os.tmpdir(), `woc-hud-${process.pid}.sock`);
     const svc = spawn(bin, [sock], { stdio: ['pipe', 'pipe', 'ignore'] });
-    await new Promise((r) => svc.stdout.once('data', r));
+    await new Promise((r, no) => { svc.stdout.once('data', r); svc.once('error', no); svc.once('exit', (c) => no(new Error(bin + ' did not start: exit ' + c))); });
     const cr = new ClusterRender('robertn_waze_cluster', sock);
     const sent = [];
     const pixels = cr.pixels.bind(cr);

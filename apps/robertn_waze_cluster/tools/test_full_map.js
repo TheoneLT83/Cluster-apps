@@ -227,7 +227,7 @@ async function main() {
     const bin = process.argv[2] || path.join(REPO, 'native', 'cluster-render', 'build', 'host', 'host_service');
     const sock = path.join(os.tmpdir(), `woc-full-${process.pid}.sock`);
     const svc = spawn(bin, [sock], { stdio: ['pipe', 'pipe', 'ignore'] });
-    await new Promise((r) => svc.stdout.once('data', r));
+    await new Promise((r, no) => { svc.stdout.once('data', r); svc.once('error', no); svc.once('exit', (c) => no(new Error(bin + ' did not start: exit ' + c))); });
     // Waze's map on its own target, as waze-on-cluster draws it: told where the host puts it
     const waze = new ClusterRender('waze_on_cluster', sock);
     let placed = null;
@@ -375,7 +375,7 @@ async function main() {
         fm.update(song('A song with a very long title that does not fit its place at all'));
         ok(L.title, 'back after it');
         fm.update(song('Short'));
-        ok(!L.title && fm.titleRef === null, 'a short title: no layer, its picture dropped');
+        ok(await until(() => !L.title && fm.titleRef === null, 2000), 'a short title: no layer, its picture dropped, as the page is drawn again');
         const keys = F.titleKeys(300);
         ok(keys[0][1] === 0 && keys[2][1] === 300 && keys[4][1] === 0 && keys.every((k, i) => !i || k[0] > keys[i - 1][0]), 'to its end and back');
         // an alert: over the page at once, the page back when it is dismissed
