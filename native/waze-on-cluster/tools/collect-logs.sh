@@ -52,6 +52,8 @@
 # at this save; perf-open.txt from the snapshot just before, its apps named), processes.txt: every process with its
 # CPU over 3 s, memory, app or service and command line, and incidents.txt: the tools' INCIDENT lines with the
 # boots and this export, oldest first (logs_extra.js).
+# 0-summary.txt, to read first: the car's software, the map now, the problems
+# found and the versions installed; store-updater.log(.1): the Store's own log.
 # Everything is gathered in a folder of its own, then scrubbed into the
 # archive's (logs_extra.js scrub: VINs, MAC and IP addresses, network and
 # device names, keys and tokens); a file that cannot be scrubbed is left out.
@@ -240,6 +242,7 @@ UPLINK_LINES='^[^]]*\]: wifi: (the unit woke|taking |giving |keeping |unblocked 
 
 if [ -f "$HERE/logs_extra.js" ]; then
     "$NODE" "$HERE/logs_extra.js" incidents "$DIR" > /dev/null 2>&1
+    "$NODE" "$HERE/logs_extra.js" summary "$DIR" > /dev/null 2>&1
     "$NODE" "$HERE/logs_extra.js" scrub "$DIR" "$STAGE/$NAME" > /dev/null 2>&1 ||
         echo "the scrub failed; what it had not written is left out" >> "$STAGE/$NAME/left-out.txt"
 else

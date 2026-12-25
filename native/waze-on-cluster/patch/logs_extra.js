@@ -74,6 +74,10 @@
  *                          firmware's provider gives it (coding.js), from
  *                          /run/variant/kombi, which only root and the
  *                          provider read
+ *       store-updater.log, store-updater.log.1
+ *                          the Store's updater's own log (storeLogs)
+ *       software.txt       MainApp's version
+ *       system.txt         as report's, whose user systemctl does not answer
  *       varopt-open.txt    every file a process holds open on /var/opt, and
  *                          programs running from a deleted file there: the
  *                          pid, fd, read or WRITE, DELETED, the file and the
@@ -110,6 +114,11 @@
  *       journal in dir saw (kept-journal*: journal-keep's "boot" lines) and
  *       this export,
  *       oldest first, at most INCIDENTS lines
+ *
+ *   node logs_extra.js summary <dir>
+ *       0-summary.txt: what a reader looks for first, taken from the other
+ *       files in dir (summaryText): the car's software, the map now, the
+ *       versions installed, and the problems the logs hold
  *
  *   node logs_extra.js scrub <from> <to>
  *       every file in from, scrubbed (Scrubber), into to: VINs (any
@@ -416,6 +425,20 @@ function appLogs() {
     roots.forEach(function (n) { walk(path.join(r(OAP), n), 1); });
     return found.map(function (f) { return ['app-' + path.basename(f), tailText(f)]; });
 }
+/* The Store's updater's own log and its rotation (updater.conf state_dir): sources, updates, installs and errors. */
+function storeLogs() {
+    return ['updater.log', 'updater.log.1'].filter(function (n) {
+        try { return fs.lstatSync(r('/var/opt/mgu-updater/state/' + n)).isFile(); } catch (e) { return false; }
+    }).map(function (n) { return ['store-' + n, tailText(r('/var/opt/mgu-updater/state/' + n))]; });
+}
+/* MainApp's version. */
+function softwareText() {
+    var out = [];
+    ['oap-mainapp', 'oap-mainapp21'].forEach(function (n) {
+        try { out.push(n + ' ' + str(readJson(r('/usr/lib/' + n + '/package.json')).version)); } catch (e) { /* not this one */ }
+    });
+    return out.length ? out.join('\n') + '\n' : null;
+}
 /* The crash handler's record of aapd's newest CONTEXTS crashes
  * (dlt-cdh/context.<time>.aapd.<pid>.txt), only what tells where it
  * crashed: its first lines (process, thread, signal), the kernel stack,
@@ -548,7 +571,10 @@ function kombiNet(cb) {
 }
 
 function snapshot(dir) {
-    writeParts(dir, appLogs().concat([
+    writeParts(dir, appLogs().concat(storeLogs(), [
+        // again as root: systemctl does not answer the logs service's user
+        ['system.txt', systemText],
+        ['software.txt', softwareText],
         ['restartInfo-recmgr.xml', fileText(r(SIN + '/recmgr/restartInfo.xml'))],
         ['restartInfo-crashhandler.xml', fileText(r(SIN + '/crashhandler/restartInfo.xml'))],
         ['coding.txt', codingText],
@@ -708,6 +734,67 @@ function incidentsText(dir, now) {
     return '-- INCIDENT lines of cluster-render.log* and waze-on-cluster.log*, the boots the kept journal saw and this export; ' +
         'oldest first, UTC' + (rows.some(function (r) { return r.t === '~'; }) ? ' (~: no time)' : '') + '\n' +
         rows.map(function (r) { return r.t + ' ' + r.s; }).join('\n') + '\n';
+}
+
+/* ---- summary --------------------------------------------------------------- */
+
+var LAST = 3;
+/* The archive's first page. Every part is taken from a file already in dir, and one that is absent is left out. */
+function summaryText(dir, now) {
+    function text(n) { try { var s = readSource(path.join(dir, n), SCRUB_FILE_MAX); return s ? s.text : ''; } catch (e) { return ''; } }
+    function find(re, s) { var m = re.exec(s); return m ? m[1] : null; }
+    var out = [], deploy = text('deploy.txt'), system = text('system.txt'), names = [];
+    try { names = fs.readdirSync(dir).sort(); } catch (e) { /* none */ }
+    function part(title, lines) { if (lines.length) out.push(title, lines.map(function (l) { return '  ' + l; }).join('\n'), ''); }
+    function versions(kind) {
+        var all = {}, m, re = new RegExp('^  ' + kind + ' (\\S+) (\\S+)', 'gm');
+        while ((m = re.exec(deploy))) if (!all[m[1]]) all[m[1]] = m[2];
+        return Object.keys(all).sort().map(function (id) { return id + ' ' + all[id]; });
+    }
+
+    var car = [], fw = find(/ firmware (.+?)(?: \(.*)?$/m, deploy), mainapp = text('software.txt').trim(), kombi = text('coding.txt').trim();
+    var room = /^\S+ +(\d+) +\d+ +(\d+) +\d+% +\/var\/opt$/m.exec(system);
+    car.push('saved: ' + stamp(now).slice(0, 16) + ' UTC');
+    if (fw) car.push('software: ' + fw);
+    if (mainapp) car.push('MainApp: ' + mainapp.replace(/\n/g, ', '));
+    if (kombi) car.push('cluster: ' + kombi);
+    if (room) car.push('free space: ' + (room[2] / 1048576).toFixed(1) + ' of ' + (room[1] / 1048576).toFixed(1) + ' GB');
+    part('CAR', car);
+
+    var st = null;
+    try { st = JSON.parse(text('run-waze-on-cluster-status.json')); } catch (e) { /* not running */ }
+    part('MAP NOW', st ? ['cluster: ' + (st.cluster === 0 ? 'off' : [st.state, st.page, st.reason].filter(Boolean).map(str).join(', ')),
+        'head-up display: ' + (st.hud ? str(st.hud_state) : 'off')] : ['the map service gave no status']);
+
+    // [last time (or ''), words]
+    var bad = [];
+    function count(what, rows) { if (rows.length) bad.push(rows.length + ' x ' + what + ', last ' + rows[rows.length - 1].slice(0, 19)); }
+    var inc = text('incidents.txt').split('\n');
+    count('the cluster map lost', inc.filter(function (l) { return /INCIDENT target (map|panel) lost/.test(l); }));
+    count('the head-up display map lost', inc.filter(function (l) { return /INCIDENT target hud lost/.test(l); }));
+    count('the head unit started', inc.filter(function (l) { return / -- boot /.test(l); }));
+    if (st && /display service not available/.test(str(st.reason))) bad.push('the instrument cluster offers no display now');
+    system.split('\n').forEach(function (l) {
+        var m = /^  (\S+): ActiveState=(\S+)/.exec(l), n = Number(find(/ NRestarts=(\d+)/, l));
+        if (m && (m[2] === 'failed' || n > 0)) bad.push('service ' + m[1] + ': ' + m[2] + (n ? ', restarted ' + n + ' x' : ''));
+    });
+    deploy.split('\n').forEach(function (l) { if (/ FAILED|pending restart:/.test(l)) bad.push(l.trim()); });
+    if (names.indexOf('aapd-crashes.txt') >= 0) bad.push('Android Auto crashed before: aapd-crashes.txt');
+    part('PROBLEMS', bad.length ? bad : ['none found']);
+
+    // each log's warnings and errors: how many, and the last ones
+    var logs = [];
+    names.forEach(function (n) {
+        if (!/^(app-|store-|cluster-render\.log|waze-on-cluster\.log)/.test(n) || /\.1$/.test(n)) return;
+        var rows = text(n).split('\n').filter(function (l) { return / (WARN|ERROR|E) /.test(l.slice(0, 40)) || (/^store-/.test(n) && /\b(error|failed|refused)\b/i.test(l)); });
+        if (!rows.length) return;
+        logs.push(n + ': ' + rows.length);
+        rows.slice(-LAST).forEach(function (l) { logs.push('  ' + l.slice(0, 200)); });
+    });
+    part('WARNINGS AND ERRORS IN THE LOGS (the last ' + LAST + ' of each)', logs);
+    part('APPS', versions('app'));
+    part('COMPONENTS', versions('tool'));
+    return out.join('\n');
 }
 
 /* ---- scrub ------------------------------------------------------------------- */
@@ -897,13 +984,14 @@ if (require.main === module) {
     else if (cmd === 'kombi-net' && dir) kombiNetFile(dir, PATCHD_SOCK, KOMBI_MS, function () {});
     else if (cmd === 'patchd' && dir) patchdLogs(PATCHD_SOCK, path.join(dir, 'patchd-logs.json'), PATCHD_MS, function (e) { if (e) process.exit(1); });
     else if (cmd === 'incidents' && dir) fs.writeFileSync(path.join(dir, 'incidents.txt'), incidentsText(dir, Date.now()), { mode: 0o640 });
+    else if (cmd === 'summary' && dir) fs.writeFileSync(path.join(dir, '0-summary.txt'), summaryText(dir, Date.now()), { mode: 0o640 });
     else if (cmd === 'scrub' && dir && process.argv[4]) scrubDir(dir, process.argv[4], SCRUB_MS);
     else {
-        process.stderr.write('usage: logs_extra.js report <dir> | processes <dir> | snapshot [dir] | kombi-net <dir> | patchd <dir> | incidents <dir> | scrub <from> <to>\n');
+        process.stderr.write('usage: logs_extra.js report <dir> | processes <dir> | snapshot [dir] | kombi-net <dir> | patchd <dir> | incidents <dir> | summary <dir> | scrub <from> <to>\n');
         process.exit(2);
     }
 }
 
 module.exports = { scrub: scrub, readSource: readSource, redact: redact, report: report, snapshot: snapshot, CAP: CAP, ROWS: ROWS, ENTRIES: ENTRIES, SQLITE_MS: SQLITE_MS,
-    Scrubber: Scrubber, scrubDir: scrubDir, scrubOrder: scrubOrder, incidentsText: incidentsText, patchdLogs: patchdLogs, PATCHD_MS: PATCHD_MS,
+    Scrubber: Scrubber, scrubDir: scrubDir, scrubOrder: scrubOrder, incidentsText: incidentsText, summaryText: summaryText, patchdLogs: patchdLogs, PATCHD_MS: PATCHD_MS,
     kombiNet: kombiNet };

@@ -306,6 +306,9 @@ for (i = 0; i < 3000; i++) appLog += '2026-11-16T19:' + String(i % 60).padStart(
 mk('var/opt/public/oap/oap_12215/apps/edrive/data/edrive.log', appLog + '2026-11-16T19:22:00.000Z WARN soc failed for WBA8E9C50GK123456\n');
 mk('var/opt/public/oap/oap_12215/apps/edrive/data/edrive.log.1', 'older\n');
 mk('var/opt/public/oap/oap_12215/apps/edrive/notes.log', 'not a data folder\n');
+/* the Store's own log, and MainApp's version */
+mk('var/opt/mgu-updater/state/updater.log', '2026-11-16T19:20:00.000Z source x: login failed, token=abcdef123456\n');
+mk('usr/lib/oap-mainapp/package.json', '{"name":"oap-mainapp","version":"8.3.2"}');
 Object.assign(XENV, { WOC_PERF_MS: '200', WOC_SYSTEMCTL: SYSTEMCTL });
 var asRoot = process.getuid && process.getuid() === 0;
 if (!asRoot) {
@@ -335,6 +338,15 @@ assert.strictEqual(get('deploy.txt'), 'mgu-deploy 0.8.9\ntools installed (/var/o
     '  tool waze-on-cluster 0.9.7\nstate.json:\n  tool waze-on-cluster 0.9.7 firmware S18A-23-07-550\n  app robertn_store 1.4.0\n' +
     '  pending restart: waze-on-cluster - new units\n  last bounce: 2026-11-08T20:33:20Z\n' +
     'last check of new versions 2026-11-08T20:35:00Z:\n  cluster-render 0.4.3 ok\n  waze-on-cluster 0.9.8 FAILED: did not start (back to 0.9.7)\n');
+assert.strictEqual(get('store-updater.log').indexOf('abcdef123456'), -1);
+assert(/login failed/.test(get('store-updater.log')), get('store-updater.log'));
+assert.strictEqual(get('software.txt'), 'oap-mainapp 8.3.2\n');
+var sum = get('0-summary.txt');
+assert(sum.indexOf('CAR\n  saved: ') === 0 && /\n  software: S18A-23-07-550\n  MainApp: oap-mainapp 8\.3\.2\n  cluster: kombi high_4_1\n/.test(sum), sum);
+assert(/\n  service cluster-render: active, restarted 2 x\n/.test(sum) && /\n  waze-on-cluster 0\.9\.8 FAILED: did not start \(back to 0\.9\.7\)\n/.test(sum) &&
+    /\n  pending restart: waze-on-cluster - new units\n/.test(sum), sum);
+assert(/\n  app-edrive\.log: 1\n    2026-11-16T19:22:00\.000Z WARN soc failed for <VIN>\n/.test(sum) && /\n  store-updater\.log: 1\n/.test(sum), sum);
+assert(/\nAPPS\n  robertn_store 1\.4\.0\n\nCOMPONENTS\n  cluster-render 0\.4\.3\n  waze-on-cluster 0\.9\.7\n/.test(sum), sum);
 var system = get('system.txt');
 assert(system.indexOf('/var/opt mount:\n  /dev/mmcblk0p9 /var/opt ext4 rw,noatime 0 0\n\nfree space (df -k):\n') === 0, system);
 assert(/\nservices \(systemctl show\):\n  cluster-render: ActiveState=active SubState=running Result=success NRestarts=2 ExecMainStatus=0 ExecMainCode=0 ActiveEnterTimestamp=Mon 2026-12-07 05:40:00 UTC\n$/.test(system), system);
@@ -442,7 +454,8 @@ cp.execFileSync('rm', ['-rf', path.join(U, 'var/opt/public/sin/recmgr'), path.jo
 var snap3 = path.join(dir, 'snap3');
 fs.mkdirSync(snap3);
 cp.execFileSync(process.execPath, [path.join(CUR, 'logs_extra.js'), 'snapshot', snap3], { env: XENV });
-assert.deepStrictEqual(fs.readdirSync(snap3).sort(), ['aapd-crashes.txt', 'app-edrive.log', 'app-edrive.log.1', 'coding.txt', 'core-dumps.txt', 'perf.txt', 'restartInfo-crashhandler.xml', 'varopt-open.txt']);
+assert.deepStrictEqual(fs.readdirSync(snap3).sort(), ['aapd-crashes.txt', 'app-edrive.log', 'app-edrive.log.1', 'coding.txt', 'core-dumps.txt', 'perf.txt', 'restartInfo-crashhandler.xml',
+    'software.txt', 'store-updater.log', 'system.txt', 'varopt-open.txt']);
 assert(fs.readFileSync(path.join(snap3, 'core-dumps.txt'), 'utf8').indexOf('kerneldump') < 0);
 console.log('ok   a hung sqlite3 is killed at 2 s; what is absent is left out');
 

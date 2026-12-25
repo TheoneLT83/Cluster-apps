@@ -12,6 +12,8 @@
   showing half.
 - Maps page: **Instrument cluster not connected** in place of Starting… when the cluster offers no display for 20
   seconds.
+- **Save logs** makes one file with everything: each app's log, the Store's own log and a summary to read first (Maps on
+  cluster 0.21.3).
 - Needs Maps on cluster 0.21.3, which asks CarPlay for the map again when its first picture does not come: updating this
   app brings it along.
 

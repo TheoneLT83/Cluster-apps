@@ -8,6 +8,11 @@
   for 15 seconds, the cluster display's ShowUI is sent once more, and again a minute later. Until now only a map that had
   been running was asked for again. From atlanteg's FULLMAP.
 
+- Save logs: one file with everything. It now holds the Store's own log too, and starts with `0-summary.txt`: the car's
+  software and MainApp version, what the map shows, the problems found (map losses, failed updates, services that
+  restarted), the last warnings of each app and every version installed.
+- Save logs: `system.txt` lists the services' state again; it was empty, as only root is answered.
+
 ## 0.21.2
 
 robertnisipeanu/idrive-apps' waze-on-cluster 0.20.4 to 0.21.1 (their numbering):

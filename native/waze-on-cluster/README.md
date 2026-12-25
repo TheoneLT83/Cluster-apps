@@ -774,7 +774,10 @@ For a report, use the app's **Logs** page (Maps on cluster README, "Logs
 and reporting a problem"), or run as root on the unit
 `sh /var/opt/waze-on-cluster/current/collect-logs.sh [-o <folder>]`: it
 writes `woc-logs-<UTC date and time>.tar.gz` into the folder (`/tmp` by
-default) and prints its path. The archive holds both tools' logs, the kept
+default) and prints its path. Read `0-summary.txt` first: the car's software,
+the map now, the problems found, each log's last warnings and the versions
+installed. The archive holds both tools' logs, the apps' own logs
+(`app-<id>.log`), the Store's (`store-updater.log`), the kept
 journal, the samples of each second (`samples.log`), patchd's CarPlay and
 DLT lines and the DLT capture's own log (`patchd-logs.json`), every
 process with its CPU over 3 s, memory, app or service and command line
