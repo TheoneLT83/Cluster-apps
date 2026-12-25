@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Apple Maps однаково на обох екранах",
     "(from next connection)": "(з нового підключення)",
     "Turned off: CarPlay kept disconnecting": "Вимкнено: CarPlay постійно відключався",
-    "App": "Дод."
+    "App": "Дод.",
+    "Instrument cluster not connected": "Панель приладів не підключена"
   }
 }

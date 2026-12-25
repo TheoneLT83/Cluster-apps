@@ -16,16 +16,53 @@ namespace {
 /* The wait after the first, second and third request; kSteadyMs after
  * those. */
 const int64_t kBackoffMs[] = {2000, 4000, 8000};
+const int64_t kConnectionPollToleranceMs = 2000;
 
 }  // namespace
 
-KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool carplay, int64_t last_frame_ms, std::string *line)
+KeyframeAsk::Ask KeyframeAsk::first_frame(int64_t now_ms, bool carplay, int64_t last_frame_ms, bool retry,
+                                        std::string *line)
+{
+    if (!carplay) {
+        if (connected_ms_ >= 0)
+            disconnected_frame_ms_ = last_frame_ms;
+        connected_ms_ = -1;
+        first_showuis_ = 0;
+        first_frame_seen_ = false;
+        return None;
+    }
+    if (connected_ms_ < 0)
+        connected_ms_ = now_ms;
+    if (!first_frame_seen_ && last_frame_ms > disconnected_frame_ms_ &&
+        last_frame_ms >= connected_ms_ - kConnectionPollToleranceMs) {
+        /* a frame can come just before the poll sees the connection */
+        first_frame_seen_ = true;
+        if (first_showuis_)
+            *line = "waze: first CarPlay map frame received " + std::to_string((now_ms - connected_ms_) / 1000) +
+                    " s after connection";
+    }
+    if (!retry || first_frame_seen_ || now_ms - connected_ms_ < kFirstFrameWaitMs ||
+        first_showuis_ >= kShowUiMax || (first_showui_ms_ >= 0 && now_ms - first_showui_ms_ < kShowUiGapMs) ||
+        (last_ms_ >= 0 && now_ms - last_ms_ < kMinGapMs))
+        return None;
+
+    ++first_showuis_;
+    first_showui_ms_ = last_ms_ = now_ms;
+    *line = "waze: still waiting for the first CarPlay map frame after " +
+            std::to_string((now_ms - connected_ms_) / 1000) + " s: requesting the cluster stream again (attempt " +
+            std::to_string(first_showuis_) + ")";
+    return ShowUi;
+}
+
+KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool carplay, int64_t last_frame_ms, std::string *line,
+                                    bool wants_map)
 {
     line->clear();
+    const Ask startup = first_frame(now_ms, carplay, last_frame_ms, wants_map && !lost, line);
     if (!lost || !carplay) {
         if (episode_) {
             const bool back = last_frame_ms >= episode_ms_;
-            if (asks_ && !resumed_) {
+            if (asks_ && !resumed_ && line->empty()) {
                 char l[160];
                 std::snprintf(l, sizeof l, "waze: %s %lld s after the first of %u keyframe requests",
                               back ? "the picture is back" : !carplay ? "CarPlay's cluster stream ended" : "a keyframe arrived",
@@ -35,7 +72,7 @@ KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool carplay, in
             back_ms_ = back && carplay ? now_ms : -1;
         }
         episode_ = false;
-        return None;
+        return startup;
     }
     if (!episode_) {
         episode_ = true;

@@ -129,6 +129,7 @@ const SHOWN_ON = ['cluster', 'hud', 'both', 'off'];
 /* The HUD map moved from its centre, HUD_MOVE_PX a press, within +-HUD_MOVE_MAX; the render holds it inside the
  * HUD and reports the offset as far as it went. An asked size or place shows until the render's status has it,
  * HUD_ASKED_MS has passed, the render reconnects or patchd fails to save the size; then the render's own. */
+const AWAY_MS = 20000;
 const HUD_MOVE_PX = 10, HUD_MOVE_MAX = 400, HUD_ASKED_MS = 300;
 /* The HUD map's brightness, % (the map alone; BMW's HUD content keeps its own): HUD_BRIGHT_STEP a press,
  * HUD_BRIGHT_MIN to 100. A waze-on-cluster before it reports none. */
@@ -395,6 +396,9 @@ class WazeClusterControl extends EventEmitter {
         this._wakeTimer = null;
         this._forget();
         this.captureState = { state: 'unavailable' };
+        this.awayMs = o.awayMs || AWAY_MS;
+        this._away = false;   /* the cluster gave no display for AWAY_MS (clusterAway) */
+        this._awayTimer = null;
         this.renderStatus = null;   /* the render tool's last status while connected */
         this._yield = false;        /* another app holds the HUD (yieldHud) */
         this._night = false;        /* the map darker at night (nightDim) */
@@ -436,6 +440,7 @@ class WazeClusterControl extends EventEmitter {
         /* a new connection's status decides: an asked change it never answered is dropped */
         const reset = () => {
             this.renderStatus = null;
+            this._noteAway(null);
             this._askedShownOn = null;
             this._sentBright = null;
             this._heldHud = false;
@@ -465,6 +470,7 @@ class WazeClusterControl extends EventEmitter {
         this.side.close();
         this.patch.close();
         this.renderStatus = null;
+        this._noteAway(null);
         this._forget();
         clearTimeout(this._wakeTimer);
         this.emit('change');
@@ -1105,6 +1111,22 @@ class WazeClusterControl extends EventEmitter {
         return t('Cluster map: {0}', this._mapState());
     }
 
+    /* True while the instrument cluster has offered no display for AWAY_MS: a moment without one is a start of the car. */
+    clusterAway() {
+        return this._away;
+    }
+
+    _noteAway(rs) {
+        const none = !!rs && rs.state === 'starting' && /display service not available/.test(rs.reason || '');
+        if (none === !!(this._awayTimer || this._away)) return;
+        clearTimeout(this._awayTimer);
+        this._awayTimer = null;
+        this._away = false;
+        if (!none) return;
+        this._awayTimer = setTimeout(() => { this._awayTimer = null; this._away = true; this.emit('change'); }, this.awayMs);
+        if (this._awayTimer.unref) this._awayTimer.unref();
+    }
+
     _mapState() {
         if ((!this._inEffect.carplay && !this._inEffect.androidAuto) || this.clusterOn() === false) {
             return t('Off');
@@ -1118,7 +1140,7 @@ class WazeClusterControl extends EventEmitter {
         }
         switch (rs && rs.state) {
         case 'starting':
-            return t('Starting…');
+            return this.clusterAway() ? t('Instrument cluster not connected') : t('Starting…');
         case 'showing':
             return t('Showing {0}', rs.page || t('map')) + (rs.reason ? ` — ${rs.reason}` : '');
         case 'error':
@@ -1546,6 +1568,7 @@ class WazeClusterControl extends EventEmitter {
                 msg = Object.assign({}, msg, { hud: 1, hud_state: 'yielded' });
             }
             this.renderStatus = msg;
+            this._noteAway(msg);
             if (this._askedShownOn && this._askedShownOn === shownOnOf(msg)) {
                 this._askedShownOn = null;
             }

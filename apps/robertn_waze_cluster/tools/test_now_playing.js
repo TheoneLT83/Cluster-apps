@@ -76,6 +76,23 @@ npr.gotTime({ elapsed: 40, total: 200, hasProgress: true });
 npr.gotTime({ elapsed: 40, total: 200 }, true);
 eq(npr.progress(), { elapsed: 40, total: 200 }, 'a song again: its time');
 
+// album pictures (cover_art.js): PNGs of the kinds players send, 2 x 2, one row filtered
+{
+    const zlib = require('zlib'), { decodePng } = require('../app/cover_art.js');
+    const chunk = (kind, body) => { const n = Buffer.alloc(4); n.writeUInt32BE(body.length); return Buffer.concat([n, Buffer.from(kind), body, Buffer.alloc(4)]); };
+    const png = (depth, type, rows, extra) => {
+        const head = Buffer.alloc(13); head.writeUInt32BE(2, 0); head.writeUInt32BE(2, 4); head[8] = depth; head[9] = type;
+        return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), chunk('IHDR', head)].concat(extra || [], [chunk('IDAT', zlib.deflateSync(Buffer.from(rows))), chunk('IEND', Buffer.alloc(0))]));
+    };
+    const px = (b) => { const p = decodePng(b); return p && Array.from(p.data); };
+    eq(px(png(8, 0, [0, 10, 20, 2, 5, 5])), [10, 10, 10, 255, 20, 20, 20, 255, 15, 15, 15, 255, 25, 25, 25, 255], 'grey, its second row on the first');
+    eq(px(png(1, 3, [0, 0x40, 0, 0x80], [chunk('PLTE', Buffer.from([1, 2, 3, 4, 5, 6])), chunk('tRNS', Buffer.from([0]))])),
+        [1, 2, 3, 0, 4, 5, 6, 255, 4, 5, 6, 255, 1, 2, 3, 0], 'a palette of 1 bit, one colour clear');
+    eq(px(png(8, 4, [0, 10, 255, 20, 128, 0, 1, 2, 3, 4])), [10, 10, 10, 255, 20, 20, 20, 128, 1, 1, 1, 2, 3, 3, 3, 4], 'grey with alpha');
+    eq(px(png(8, 2, [1, 1, 2, 3, 1, 1, 1, 0, 9, 9, 9, 8, 8, 8])), [1, 2, 3, 255, 2, 3, 4, 255, 9, 9, 9, 255, 8, 8, 8, 255], 'RGB');
+    eq(decodePng(png(8, 0, [7, 1, 2, 0, 1, 2])), null, 'an unknown filter: refused');
+}
+
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 const np3 = new NowPlaying({ signals: {}, log: { info() {}, warn() {} }, now: () => t });
 np3.gotPicture({ coverArt: PNG, coverArtId: 7, trackId: 1, offset: 0, totalSize: PNG.length, sink: 'FRONT' });

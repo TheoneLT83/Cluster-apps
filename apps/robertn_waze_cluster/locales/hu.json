@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Azonos Apple Maps-nézet a két kijelzőn",
     "(from next connection)": "(következő csatlakozáskor)",
     "Turned off: CarPlay kept disconnecting": "Kikapcsolva: a CarPlay folyamatosan bontotta a kapcsolatot",
-    "App": "App"
+    "App": "App",
+    "Instrument cluster not connected": "A műszerfal nincs csatlakoztatva"
   }
 }

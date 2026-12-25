@@ -47,7 +47,7 @@ ok(!fits('soc', 'ice', true) && fits('oil', 'ice') && !fits('oil', 'bev') && fit
 // full_map.js as the package has it: javascript/ with kit/ and the renderer's client beside it
 const HERE = path.join(__dirname, '..'), REPO = path.join(HERE, '..', '..'), STAGE = dir();
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['full_map.js', 'cpu_report.js', 'cluster_panel.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
+['full_map.js', 'm_logo.js', 'cpu_report.js', 'cluster_panel.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 const F = require(path.join(STAGE, 'full_map.js'));
 const rects = { CORNER_RECT: F.CORNER_RECT, SOC_RECT: F.SOC_RECT, WIDGET_RECT: F.WIDGET_RECT, WIDGET_SHADE_RECT: F.WIDGET_SHADE_RECT,

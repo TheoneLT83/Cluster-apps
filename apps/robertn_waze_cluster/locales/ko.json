@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "두 화면에 같은 Apple Maps 보기",
     "(from next connection)": "(다음 연결부터)",
     "Turned off: CarPlay kept disconnecting": "꺼짐: CarPlay 연결이 계속 끊김",
-    "App": "앱"
+    "App": "앱",
+    "Instrument cluster not connected": "계기판 연결 안 됨"
   }
 }

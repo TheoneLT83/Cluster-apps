@@ -129,8 +129,8 @@ there too; the map round it is made black (a soft-edged patch, `drawLogoCover`) 
 top edge. A layer is drawn again only when what
 it shows changed: the speed at most 8 times a second, the page's values twice, the song's time once a second and its bar
 every 2 seconds (layers of their own). A page's data is read only while it shows (the BC button only with two pages or more). With the fullscreen
-map off, none of these show. **M logo** draws the M logo over the map, top middle, under the driver camera's window (`drawMLogo`,
-one picture sent once); it goes while a camera shows, and during a route unless the turn card is Bottom or None.
+map off, none of these show. **Logo** opens a list on the right (M, M2 to M8, their CS, X3 M to X6 M, M Performance models) and draws the one
+picked over the map, top middle, under the driver camera's window (`app/m_logo.js`, one picture sent once); it goes while a camera shows, and during a route unless the turn card is Bottom or None.
 
 ## Started with the car
 
@@ -212,6 +212,7 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | `app/road_*.js` (but `road_page.js`) | Raslin777's Road Sight 0.9.8 (MIT, `LICENSE-road-sight.txt`): the Road page's scene, the car's own position and the downloaded map (OpenStreetMap squares fetched while the page is open, setting **Allow map downloads for Road page**; the app's only use of the internet) |
 | `app/car_font.js` | the car's own BMW font for the app's text; its TrueType reading and rasterizer follow skillZeeZ's [livecockpit](https://github.com/skillZeeZ/livecockpit) `bmw_font.js` (GPL-3.0, as this app) |
 | `app/full_map.js` | the fullscreen map's pages and corner readings, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0, as this app) |
+| `app/m_logo.js` | the fullscreen map's logos; the letters beside the M are outlines from Russo One (SIL Open Font License, `LICENSE-russo-one.txt`) |
 | `app/vehicle_kind.js`, the gear window in `app/full_map.js` (`KEEP_OUT`) | ideas from Hyperionism's [idrive7-cockpit-plus](https://github.com/Hyperionism/idrive7-cockpit-plus) (GPL-3.0, as this app): telling petrol/diesel, plug-in hybrid and electric cars apart, and keeping every layer off BMW's gear window (x 1380-1460, y 656-720) |
 | `tools/` | stage, build, fakes, tests, icon |
 | `robertn_waze_cluster@<version>/` | the package tree (`tools/stage.js`) |

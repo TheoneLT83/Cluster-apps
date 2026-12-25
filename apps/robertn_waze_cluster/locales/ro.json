@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Apple Maps la fel pe ambele ecrane",
     "(from next connection)": "(de la următoarea conectare)",
     "Turned off: CarPlay kept disconnecting": "Dezactivat: CarPlay se deconecta continuu",
-    "App": "Aplicație"
+    "App": "Aplicație",
+    "Instrument cluster not connected": "Bordul nu este conectat"
   }
 }

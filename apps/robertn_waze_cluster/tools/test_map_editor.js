@@ -15,7 +15,7 @@ const HERE = path.join(__dirname, '..');
 const REPO = path.join(HERE, '..', '..');
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-editor-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['full_map.js', 'map_editor.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js']
+['full_map.js', 'm_logo.js', 'map_editor.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js']
     .forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 ['i18n.js', 'locales.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'src', f), path.join(STAGE, f)));

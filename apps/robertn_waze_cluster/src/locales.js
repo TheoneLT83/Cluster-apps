@@ -176,7 +176,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "نفس عرض Apple Maps على الشاشتين",
    "(from next connection)": "(من الاتصال التالي)",
    "Turned off: CarPlay kept disconnecting": "أُوقف: انقطع اتصال CarPlay مرارًا",
-   "App": "التطبيق"
+   "App": "التطبيق",
+   "Instrument cluster not connected": "لوحة العدادات غير متصلة"
   }
  },
  {
@@ -354,7 +355,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Stejný pohled Apple Maps na obou displejích",
    "(from next connection)": "(od dalšího připojení)",
    "Turned off: CarPlay kept disconnecting": "Vypnuto: CarPlay se stále odpojoval",
-   "App": "Aplikace"
+   "App": "Aplikace",
+   "Instrument cluster not connected": "Přístrojový štít není připojen"
   }
  },
  {
@@ -532,7 +534,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Samme Apple Maps-visning på begge skærme",
    "(from next connection)": "(ved ny forbindelse)",
    "Turned off: CarPlay kept disconnecting": "Slået fra: CarPlay blev ved med at afbryde",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Instrumentpanelet er ikke tilsluttet"
   }
  },
  {
@@ -710,7 +713,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps auf beiden Displays gleich",
    "(from next connection)": "(ab nächster Verbindung)",
    "Turned off: CarPlay kept disconnecting": "Ausgeschaltet: CarPlay trennte sich immer wieder",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Kombiinstrument nicht verbunden"
   }
  },
  {
@@ -888,7 +892,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Ίδια προβολή Apple Maps στις δύο οθόνες",
    "(from next connection)": "(στην επόμενη σύνδεση)",
    "Turned off: CarPlay kept disconnecting": "Απενεργοποιήθηκε: το CarPlay αποσυνδεόταν συνεχώς",
-   "App": "Εφαρμογή"
+   "App": "Εφαρμογή",
+   "Instrument cluster not connected": "Ο πίνακας οργάνων δεν είναι συνδεδεμένος"
   }
  },
  {
@@ -1066,7 +1071,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps igual en ambas pantallas",
    "(from next connection)": "(desde la próxima conexión)",
    "Turned off: CarPlay kept disconnecting": "Desactivado: CarPlay se desconectaba una y otra vez",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Tablero no conectado"
   }
  },
  {
@@ -1244,7 +1250,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps igual en ambas pantallas",
    "(from next connection)": "(desde la próxima conexión)",
    "Turned off: CarPlay kept disconnecting": "Desactivado: CarPlay se desconectaba una y otra vez",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Cuadro de instrumentos no conectado"
   }
  },
  {
@@ -1422,7 +1429,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps samana molemmilla näytöillä",
    "(from next connection)": "(seuraavasta yhteydestä)",
    "Turned off: CarPlay kept disconnecting": "Poistettu käytöstä: CarPlay katkesi jatkuvasti",
-   "App": "Sovellus"
+   "App": "Sovellus",
+   "Instrument cluster not connected": "Mittaristo ei ole yhteydessä"
   }
  },
  {
@@ -1600,7 +1608,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Même vue Apple Maps sur chaque écran",
    "(from next connection)": "(à la prochaine connexion)",
    "Turned off: CarPlay kept disconnecting": "Désactivé : CarPlay se déconnectait sans cesse",
-   "App": "Appli"
+   "App": "Appli",
+   "Instrument cluster not connected": "Combiné d’instruments non connecté"
   }
  },
  {
@@ -1778,7 +1787,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Même vue Apple Maps sur chaque écran",
    "(from next connection)": "(à la prochaine connexion)",
    "Turned off: CarPlay kept disconnecting": "Désactivé : CarPlay se déconnectait sans cesse",
-   "App": "Appli"
+   "App": "Appli",
+   "Instrument cluster not connected": "Combiné d’instruments non connecté"
   }
  },
  {
@@ -1956,7 +1966,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "אותה תצוגת Apple Maps בשני המסכים",
    "(from next connection)": "(מהחיבור הבא)",
    "Turned off: CarPlay kept disconnecting": "כובה: CarPlay התנתק שוב ושוב",
-   "App": "אפליקציה"
+   "App": "אפליקציה",
+   "Instrument cluster not connected": "לוח המחוונים אינו מחובר"
   }
  },
  {
@@ -2134,7 +2145,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Azonos Apple Maps-nézet a két kijelzőn",
    "(from next connection)": "(következő csatlakozáskor)",
    "Turned off: CarPlay kept disconnecting": "Kikapcsolva: a CarPlay folyamatosan bontotta a kapcsolatot",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "A műszerfal nincs csatlakoztatva"
   }
  },
  {
@@ -2312,7 +2324,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Tampilan Apple Maps sama di kedua layar",
    "(from next connection)": "(mulai koneksi baru)",
    "Turned off: CarPlay kept disconnecting": "Dimatikan: CarPlay terus terputus",
-   "App": "Aplikasi"
+   "App": "Aplikasi",
+   "Instrument cluster not connected": "Panel instrumen tidak terhubung"
   }
  },
  {
@@ -2490,7 +2503,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps uguale sui due schermi",
    "(from next connection)": "(dalla prossima connessione)",
    "Turned off: CarPlay kept disconnecting": "Disattivato: CarPlay continuava a disconnettersi",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Quadro strumenti non collegato"
   }
  },
  {
@@ -2668,7 +2682,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "両方の画面で同じApple Maps表示",
    "(from next connection)": "（次回接続から）",
    "Turned off: CarPlay kept disconnecting": "オフ：CarPlayの切断が続きました",
-   "App": "アプリ"
+   "App": "アプリ",
+   "Instrument cluster not connected": "メーターが接続されていません"
   }
  },
  {
@@ -2846,7 +2861,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "두 화면에 같은 Apple Maps 보기",
    "(from next connection)": "(다음 연결부터)",
    "Turned off: CarPlay kept disconnecting": "꺼짐: CarPlay 연결이 계속 끊김",
-   "App": "앱"
+   "App": "앱",
+   "Instrument cluster not connected": "계기판 연결 안 됨"
   }
  },
  {
@@ -3024,7 +3040,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Samme Apple Maps-visning på begge skjermer",
    "(from next connection)": "(ved ny tilkobling)",
    "Turned off: CarPlay kept disconnecting": "Slått av: CarPlay koblet fra gang på gang",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Instrumentpanelet er ikke tilkoblet"
   }
  },
  {
@@ -3204,7 +3221,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps op beide schermen gelijk",
    "(from next connection)": "(vanaf volgende verbinding)",
    "Turned off: CarPlay kept disconnecting": "Uitgeschakeld: CarPlay bleef de verbinding verbreken",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Instrumentenpaneel niet verbonden"
   }
  },
  {
@@ -3382,7 +3400,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Ten sam widok Apple Maps na ekranach",
    "(from next connection)": "(od nowego połączenia)",
    "Turned off: CarPlay kept disconnecting": "Wyłączono: CarPlay ciągle się rozłączał",
-   "App": "Aplikacja"
+   "App": "Aplikacja",
+   "Instrument cluster not connected": "Zegary nie są połączone"
   }
  },
  {
@@ -3560,7 +3579,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps igual nas duas telas",
    "(from next connection)": "(a partir da próxima conexão)",
    "Turned off: CarPlay kept disconnecting": "Desativado: o CarPlay desconectava sem parar",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Painel de instrumentos não conectado"
   }
  },
  {
@@ -3738,7 +3758,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps igual nos dois ecrãs",
    "(from next connection)": "(a partir da próxima ligação)",
    "Turned off: CarPlay kept disconnecting": "Desativado: o CarPlay desligava-se continuamente",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Painel de instrumentos não ligado"
   }
  },
  {
@@ -3916,7 +3937,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps la fel pe ambele ecrane",
    "(from next connection)": "(de la următoarea conectare)",
    "Turned off: CarPlay kept disconnecting": "Dezactivat: CarPlay se deconecta continuu",
-   "App": "Aplicație"
+   "App": "Aplicație",
+   "Instrument cluster not connected": "Bordul nu este conectat"
   }
  },
  {
@@ -4094,7 +4116,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Один вид Apple Maps на обоих экранах",
    "(from next connection)": "(с нового подключения)",
    "Turned off: CarPlay kept disconnecting": "Отключено: CarPlay постоянно отключался",
-   "App": "Прил."
+   "App": "Прил.",
+   "Instrument cluster not connected": "Приборная панель не подключена"
   }
  },
  {
@@ -4272,7 +4295,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Rovnaké Apple Maps na oboch displejoch",
    "(from next connection)": "(od ďalšieho pripojenia)",
    "Turned off: CarPlay kept disconnecting": "Vypnuté: CarPlay sa stále odpájal",
-   "App": "Aplikácia"
+   "App": "Aplikácia",
+   "Instrument cluster not connected": "Prístrojovka nie je pripojená"
   }
  },
  {
@@ -4450,7 +4474,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Enak prikaz Apple Maps na obeh zaslonih",
    "(from next connection)": "(od naslednje povezave)",
    "Turned off: CarPlay kept disconnecting": "Izklopljeno: CarPlay se je vedno znova prekinjal",
-   "App": "Aplikacija"
+   "App": "Aplikacija",
+   "Instrument cluster not connected": "Armatura ni povezana"
   }
  },
  {
@@ -4628,7 +4653,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Samma Apple Maps-vy på båda skärmarna",
    "(from next connection)": "(från nästa anslutning)",
    "Turned off: CarPlay kept disconnecting": "Avstängd: CarPlay kopplades från gång på gång",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "Kombiinstrumentet är inte anslutet"
   }
  },
  {
@@ -4806,7 +4832,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "มุมมอง Apple Maps เดียวกันทั้งสองหน้าจอ",
    "(from next connection)": "(ตั้งแต่การเชื่อมต่อครั้งถัดไป)",
    "Turned off: CarPlay kept disconnecting": "ปิดแล้ว: CarPlay ตัดการเชื่อมต่อซ้ำ ๆ",
-   "App": "แอป"
+   "App": "แอป",
+   "Instrument cluster not connected": "หน้าปัดไม่ได้เชื่อมต่อ"
   }
  },
  {
@@ -4984,7 +5011,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "İki ekranda aynı Apple Maps görünümü",
    "(from next connection)": "(sonraki bağlantıda)",
    "Turned off: CarPlay kept disconnecting": "Kapatıldı: CarPlay sürekli bağlantıyı kesti",
-   "App": "Uygulama"
+   "App": "Uygulama",
+   "Instrument cluster not connected": "Gösterge paneli bağlı değil"
   }
  },
  {
@@ -5162,7 +5190,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps однаково на обох екранах",
    "(from next connection)": "(з нового підключення)",
    "Turned off: CarPlay kept disconnecting": "Вимкнено: CarPlay постійно відключався",
-   "App": "Дод."
+   "App": "Дод.",
+   "Instrument cluster not connected": "Панель приладів не підключена"
   }
  },
  {
@@ -5340,7 +5369,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "Apple Maps giống nhau trên hai màn hình",
    "(from next connection)": "(từ lần kết nối sau)",
    "Turned off: CarPlay kept disconnecting": "Đã tắt: CarPlay liên tục ngắt kết nối",
-   "App": "Ứng dụng"
+   "App": "Ứng dụng",
+   "Instrument cluster not connected": "Bảng đồng hồ chưa kết nối"
   }
  },
  {
@@ -5520,7 +5550,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "两块屏幕显示相同 Apple Maps 视图",
    "(from next connection)": "（下次连接起）",
    "Turned off: CarPlay kept disconnecting": "已关闭：CarPlay 反复断开连接",
-   "App": "应用"
+   "App": "应用",
+   "Instrument cluster not connected": "仪表盘未连接"
   }
  },
  {
@@ -5700,7 +5731,8 @@ module.exports = [
    "Same Apple Maps view on both screens": "兩個螢幕顯示相同 Apple Maps 檢視",
    "(from next connection)": "（下次連線起）",
    "Turned off: CarPlay kept disconnecting": "已關閉：CarPlay 反覆中斷連線",
-   "App": "App"
+   "App": "App",
+   "Instrument cluster not connected": "儀表板未連接"
   }
  }
 ];

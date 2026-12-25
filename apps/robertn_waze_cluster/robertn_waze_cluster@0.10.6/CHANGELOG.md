@@ -2,9 +2,18 @@
 
 ## 0.10.6
 
-- Fullscreen map: **M logo** (Display page, Cluster; off unless switched on) shows the M logo on the map, top middle, under
-  the driver camera, where the map covers the car's own. During a route it makes room for the turn card, unless **Turn
+- Fullscreen map: **Logo** (Display page, Cluster; off unless one is picked) shows a logo on the map, top middle, under the
+  driver camera, where the map covers the car's own. The list on the right has M, M2 to M8 with their CS, X3 M to X6 M and
+  the M Performance models (M340i, X5's M50i and others). During a route it makes room for the turn card, unless **Turn
   card** is Bottom or None. Idea and place: SzymonStach19's M Logo.
+- Fullscreen map: a song title too long for its place moves to its end and back in place of being cut, after
+  Hyperionism's Cockpit+. The renderer moves it by itself, without work for the app.
+- Album pictures in more PNG formats (grey, with a palette) show, and one still being written is read again in place of
+  showing half.
+- Maps page: **Instrument cluster not connected** in place of Starting… when the cluster offers no display for 20
+  seconds.
+- Needs Maps on cluster 0.21.3, which asks CarPlay for the map again when its first picture does not come: updating this
+  app brings it along.
 
 ## 0.10.5
 

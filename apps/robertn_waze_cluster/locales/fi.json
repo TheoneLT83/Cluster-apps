@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Apple Maps samana molemmilla näytöillä",
     "(from next connection)": "(seuraavasta yhteydestä)",
     "Turned off: CarPlay kept disconnecting": "Poistettu käytöstä: CarPlay katkesi jatkuvasti",
-    "App": "Sovellus"
+    "App": "Sovellus",
+    "Instrument cluster not connected": "Mittaristo ei ole yhteydessä"
   }
 }

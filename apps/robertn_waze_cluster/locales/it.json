@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Apple Maps uguale sui due schermi",
     "(from next connection)": "(dalla prossima connessione)",
     "Turned off: CarPlay kept disconnecting": "Disattivato: CarPlay continuava a disconnettersi",
-    "App": "App"
+    "App": "App",
+    "Instrument cluster not connected": "Quadro strumenti non collegato"
   }
 }

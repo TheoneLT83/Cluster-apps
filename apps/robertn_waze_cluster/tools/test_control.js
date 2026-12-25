@@ -743,6 +743,11 @@ test('Starting map while the render is mapping', async (render, patch) => {
     patch.announce('patched', 'high', null);
     render.announce('starting', null);
     await until('starting', () => c.mapText() === 'Cluster map: Starting…');
+    c.awayMs = 50;
+    render.announce('starting', 'target unavailable: display service not available');
+    await until('no display for a while', () => c.mapText() === 'Cluster map: Instrument cluster not connected');
+    render.announce('starting', null);
+    await until('starting again', () => c.mapText() === 'Cluster map: Starting…');
     c.close();
 });
 

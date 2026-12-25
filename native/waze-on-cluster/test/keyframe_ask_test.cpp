@@ -58,6 +58,48 @@ int main()
     {
         KeyframeAsk k;
         std::string line;
+        ok("no request without a connected alternate screen",
+           k.sample(0, false, false, -1, &line, true) == KeyframeAsk::None);
+        ok("a connected display has 15 seconds for its first frame",
+           k.sample(1000, false, true, -1, &line, true) == KeyframeAsk::None &&
+               k.sample(15999, false, true, -1, &line, true) == KeyframeAsk::None);
+        ok("no first frame: request the cluster stream with ShowUI",
+           k.sample(16000, false, true, -1, &line, true) == KeyframeAsk::ShowUi &&
+               line.find("still waiting for the first CarPlay map frame") != std::string::npos);
+        ok("startup retry waits 60 seconds; two attempts per connection",
+           k.sample(75999, false, true, -1, &line, true) == KeyframeAsk::None &&
+               k.sample(76000, false, true, -1, &line, true) == KeyframeAsk::ShowUi &&
+               k.sample(200000, false, true, -1, &line, true) == KeyframeAsk::None);
+        ok("the first frame ends startup recovery, even when it stays static",
+           k.sample(201000, false, true, 200950, &line, true) == KeyframeAsk::None &&
+               line.find("first CarPlay map frame received") != std::string::npos &&
+               k.sample(300000, false, true, 200950, &line, true) == KeyframeAsk::None);
+        k.sample(301000, false, false, 200950, &line, true);
+        k.sample(302000, false, true, 200950, &line, true);
+        ok("a stale frame from the previous session does not block a retry",
+           k.sample(317000, false, true, 200950, &line, true) == KeyframeAsk::ShowUi);
+        ok("the first frame after one attempt cancels the second attempt",
+           k.sample(318000, false, true, 317500, &line, true) == KeyframeAsk::None &&
+               k.sample(377000, false, true, 317500, &line, true) == KeyframeAsk::None);
+    }
+    {
+        KeyframeAsk k;
+        std::string line;
+        k.sample(0, false, true, -1, &line);
+        ok("no startup request when neither display wants the map",
+           k.sample(60000, false, true, -1, &line) == KeyframeAsk::None);
+        ok("lost-frame recovery takes precedence over the startup retry",
+           k.sample(60001, true, true, -1, &line, true) == KeyframeAsk::Keyframe);
+
+        KeyframeAsk early;
+        early.sample(970, false, false, 950, &line, true);
+        early.sample(1000, false, true, 950, &line, true);
+        ok("a frame received before the socket poll counts as the first frame",
+           early.sample(17000, false, true, 950, &line, true) == KeyframeAsk::None);
+    }
+    {
+        KeyframeAsk k;
+        std::string line;
         ok("a picture decoding: nothing", run(&k, 0, 60000, false, true).empty() && k.asks() == 0);
         ok("lost, not CarPlay's stream: nothing", run(&k, 0, 60000, true, false).empty() && k.asks() == 0);
     }

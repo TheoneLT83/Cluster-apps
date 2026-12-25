@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Ίδια προβολή Apple Maps στις δύο οθόνες",
     "(from next connection)": "(στην επόμενη σύνδεση)",
     "Turned off: CarPlay kept disconnecting": "Απενεργοποιήθηκε: το CarPlay αποσυνδεόταν συνεχώς",
-    "App": "Εφαρμογή"
+    "App": "Εφαρμογή",
+    "Instrument cluster not connected": "Ο πίνακας οργάνων δεν είναι συνδεδεμένος"
   }
 }

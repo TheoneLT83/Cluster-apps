@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Один вид Apple Maps на обоих экранах",
     "(from next connection)": "(с нового подключения)",
     "Turned off: CarPlay kept disconnecting": "Отключено: CarPlay постоянно отключался",
-    "App": "Прил."
+    "App": "Прил.",
+    "Instrument cluster not connected": "Приборная панель не подключена"
   }
 }

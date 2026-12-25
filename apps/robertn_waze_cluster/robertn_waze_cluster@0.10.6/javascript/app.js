@@ -57,6 +57,7 @@ const { NowPlaying } = require('./now_playing.js');
 const { Parts } = require('./parts.js');
 const { RoadPage } = require('./road_page.js');
 const { FullMap, WIDGETS, MAP_FEATURES } = require('./full_map.js');
+const mLogo = require('./m_logo.js');
 const { MapEditor, edgeOf, sketchShown } = require('./map_editor.js');
 const { CoverArt } = require('./cover_art.js');
 const { FuelUse } = require('./fuel_use.js');
@@ -546,7 +547,7 @@ async function background(bg) {
     };
     // the pages the BC button goes through, the map alone ('none') always last
     // the M logo on the fullscreen map (setting fullLogo): a route's turn card at the top takes its place
-    const mLogoShows = () => settings.get('fullLogo') === true && (['none', 'bottom'].indexOf(ctl.turnCard()) >= 0 || !dest.now(false));
+    const mLogoShows = () => mLogo.isLogo(settings.get('fullLogo')) && (['none', 'bottom'].indexOf(ctl.turnCard()) >= 0 || !dest.now(false)) ? settings.get('fullLogo') : null;
     const fullPages = () => FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).map(([p]) => p).concat(['none']);
     // every page on, once (mark _fullAll), whatever was switched off before
     if (!settings.get('_fullAll')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullAll', 1); }
@@ -1359,6 +1360,7 @@ mgu.run({
         // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
         const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
         let dispSlot = -1;                       // the place picked in the readings' row (-1: none)
+        let logoPick = false;                    // the logos to pick from on the right, in place of the readings
         let dispHl = null;                       // the switch the controller is on ('sw-<key>'): its explanation on the right
         const dScroll = { left: 0, right: 0 }, dMax = { left: 0, right: 0 }, dRoom = { left: 0, right: 0 };
         // each row's list and place in it (rowAt[key]: [side, index]), for scrolling to the row the controller is on
@@ -1367,6 +1369,7 @@ mgu.run({
         if (ctx.onScroll) ctx.onScroll((dy, at) => {
             if (pagesNow()[page] !== 'Display') return false;
             const side = at && at.x < DRX ? 'left' : 'right', was = dScroll[side];
+            if (side === 'right' && logoPick) return false;
             if (side === 'right' && dispHl) { dispHl = null; changed(); return true; }    // the panel back first
             dScroll[side] = Math.max(0, Math.min(dMax[side], was + dy));
             if (dScroll[side] !== was) changed();
@@ -1375,6 +1378,7 @@ mgu.run({
         // the controller on a row out of sight: its list scrolled to show it
         if (ctx.onFocusTarget) ctx.onFocusTarget((key) => {
             const hl = key && /^sw-/.test(key) && pagesNow()[page] === 'Display' ? key : null;
+            if (hl && hl !== 'sw-fullLogo') logoPick = false;    // another switch: its explanation
             if (hl !== dispHl) { dispHl = hl; changed(); }
             const at = rowAt[key];
             if (!at || pagesNow()[page] !== 'Display') return;
@@ -1437,7 +1441,7 @@ mgu.run({
                 cv.text(fit(cv, name, 22, cw - 90, 'bold'), x + 78, cy0 + 34, 22, th.text, { font: 'bold' });
                 cv.text(fit(cv, note, 16, cw - 90, 'label'), x + 78, cy0 + 58, 16, th.dim, { font: 'label' });
                 // both cards targets (the one picked too), so the controller keeps its place on a press
-                if (cv.own) cv.target(x, cy0, cw, DCARD, () => { if (on) return; dispTab = id; dispSlot = -1; dScroll.left = dScroll.right = 0; changed(); }, 'card-' + id, 14);
+                if (cv.own) cv.target(x, cy0, cw, DCARD, () => { if (on) return; dispTab = id; dispSlot = -1; logoPick = false; dScroll.left = dScroll.right = 0; changed(); }, 'card-' + id, 14);
             });
 
             // the picked display's switches
@@ -1485,17 +1489,25 @@ mgu.run({
                     // the speed: the row goes Off, Km/h, Mph in turn
                     ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
                     ['fullSigns', t('Speed limit and eDRIVE cut-outs'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false],
-                    ['fullLogo', t('M logo'), settings.get('fullLogo') === true, flip('fullLogo'), false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
+                    // its logos on the right (logoGrid)
+                    ['fullLogo', t('Logo'), logoNow(), () => { logoPick = !logoPick; changed(); }, false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');
                 // the green light alert's camera codes: a tap on the row's note side picks the car's other set
-                dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : run, 'sw-' + key,
+                dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : key === 'fullLogo' ? run : () => { logoPick = false; run(); }, 'sw-' + key,
                     key === 'fullSpeed' ? (rx, cy) => choices(cv, th, rx - 150, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), fullSpeedNow())
                         : key === 'turnCard' ? (rx, cy) => choices(cv, th, rx - cardList.length * 60 - 10, cy, cardList.map((c) => [c, t(CARD_WORDS[c])]), ctl.turnCard(), cardList.length * 60)
                         : key === 'mapColours' ? (rx, cy) => choices(cv, th, rx - 190, cy, COLOUR_CHOICES.map((c) => [c, t(COLOUR_WORDS[c])]), ctl.mapColours(), 180)
+                        : key === 'fullLogo' ? (rx, cy) => {
+                            cv.text(mLogo.WORDS[on], rx - 34, cy + 7, 18, logoPick ? S : on === 'off' ? th.dim : th.text, { font: 'bold', align: 'right' });
+                            cv.polyline([[rx - 20, cy - 7], [rx - 12, cy], [rx - 20, cy + 7]], 2.5, logoPick ? S : th.dim);
+                        }
                         : (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off, true), clip(i));
             }));
+
+            if (logoPick && sw.some(([key]) => key === 'fullLogo')) { logoGrid(cv, th); return; }
+            logoPick = false;
 
             // the readings: their switch, what shows now, the places, Auto, then the readings to put there
             const RW = DPW, on = cl ? settings.get('clusterPanel') !== false : settings.get('hudReadings') !== false;
@@ -1561,6 +1573,24 @@ mgu.run({
             cv.scroll = { y: ay + 50, bar, knob: false };
         }
 
+        const logoNow = () => (mLogo.isLogo(settings.get('fullLogo')) ? settings.get('fullLogo') : 'off');
+        /* The fullscreen map's logos over the right panel, the one chosen ringed. */
+        const logoGrid = (cv, th) => {
+            const S = th.sel || th.accent, now = logoNow(), cols = 4, gap = 8, x0 = DRX + 20, y0 = DTOP + 60;
+            const w = (DPW - 40 - (cols - 1) * gap) / cols, h = (DBOT - 14 - y0 + gap) / Math.ceil(mLogo.LOGOS.length / cols) - gap;
+            icons.draw(cv, ICON.fullLogo, DRX + 30, DTOP + 32, th.text);
+            cv.text(t('Logo'), DRX + 58, DTOP + 40, 24, th.text, { font: 'bold' });
+            mLogo.LOGOS.forEach(([id], i) => {
+                const x = x0 + (i % cols) * (w + gap), y = y0 + Math.floor(i / cols) * (h + gap), on = id === now;
+                // the map at night behind each: the letters are silver
+                cv.roundRect(x, y, w, h, 10, '#1b1e24');
+                cv.strokeRoundRect(x, y, w, h, 10, on ? 3 : 1, on ? S : withAlpha('#ffffff', 0.12));
+                if (id === 'off') cv.text(t('Off'), x + w / 2, y + h / 2 + 7, 20, '#ffffff', { font: 'bold', align: 'center' });
+                else mLogo.drawShapes(cv, id, x + w / 2, y + h / 2, 22);
+                if (cv.own) cv.target(x, y, w, h, () => settings.set('fullLogo', id), 'logo-' + id, 10);
+            });
+        };
+
         /* A highlighted switch's explanation, in English like the Display page's notes: per setting, or per its value. */
         const EXPLAIN = {
             map: 'The phone\'s map (CarPlay or Android Auto) in the middle of the cluster, in place of BMW\'s. Off: BMW\'s own content.',
@@ -1576,7 +1606,8 @@ mgu.run({
             sameView: 'Apple Maps shows the same view on the cluster as on the centre screen. Taken at the iPhone\'s next connection; it turns itself off if CarPlay keeps disconnecting.',
             greenLightCluster: 'While you wait at a red light, the cluster tells you when it turns green. Uses the front camera.',
             sideView: 'The side camera\'s picture on the cluster while you signal.',
-            clusterFull: 'The map over the whole cluster, with BMW\'s own dials around it. Set Instrument cluster › Central display area to Map view in the car.'
+            clusterFull: 'The map over the whole cluster, with BMW\'s own dials around it. Set Instrument cluster › Central display area to Map view in the car.',
+            fullLogo: 'A logo on the fullscreen map, top middle. Press to pick one from the list. A turn card at the top takes its place during a route.'
         };
         const EXPLAIN_VALUE = { turnCard: CARD_WORDS, mapColours: COLOUR_WORDS };
         /* Words wrapped to lines of at most w px. */
@@ -1637,7 +1668,7 @@ mgu.run({
             cv.strokeRoundRect(x, y, w, h, 18, 1, withAlpha('#ffffff', 0.08));
             cv.text(fit(cv, words, 26, w - 56, 'bold'), x + 28, y + 44, 26, th.text, { font: 'bold' });
             const value = EXPLAIN_VALUE[key] ? on : null;
-            const valueWords = value !== null ? (value && EXPLAIN_VALUE[key][value] ? t(EXPLAIN_VALUE[key][value]) : '') : on ? t('On') : t('Off');
+            const valueWords = key === 'fullLogo' ? mLogo.WORDS[on] : value !== null ? (value && EXPLAIN_VALUE[key][value] ? t(EXPLAIN_VALUE[key][value]) : '') : on ? t('On') : t('Off');
             cv.text(valueWords, x + 28, y + 76, 20, S, { font: 'label' });
             const text = t(EXPLAIN[key + ':' + value] || EXPLAIN[key] || SWITCH_NOTE[key] || '');
             const pic = key === 'turnCard' || key === 'mapColours' || key === 'guide';

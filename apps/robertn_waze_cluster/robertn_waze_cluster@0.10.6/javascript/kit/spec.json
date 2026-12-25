@@ -348,9 +348,9 @@
   },
   {
    "key": "fullLogo",
-   "label": "M logo",
-   "type": "bool",
-   "default": false,
+   "label": "Logo",
+   "type": "string",
+   "default": "off",
    "hidden": true
   },
   {

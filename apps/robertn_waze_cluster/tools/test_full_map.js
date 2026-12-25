@@ -25,9 +25,10 @@ const REPO = path.join(HERE, '..', '..');
 // the app's modules as the package has them: javascript/ with kit/ beside them
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-full-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['full_map.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
+['full_map.js', 'm_logo.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 const F = require(path.join(STAGE, 'full_map.js'));
+const logos = require(path.join(STAGE, 'm_logo.js'));
 const { ClusterRender } = require(path.join(STAGE, 'cluster_render_client.js'));
 const { FuelUse, learnedK } = require(path.join(STAGE, 'fuel_use.js'));
 const { decode, SIZE, CoverArt } = require(path.join(STAGE, 'cover_art.js'));
@@ -335,25 +336,48 @@ async function main() {
         ok(clear && badge, 'black over the badge, its sides in lower down, clear of the dials\' 260 and 80');
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90 }));
         ok(!L.logo, 'the logo shown: its black dropped');
-        // the M logo: over the map, top middle, drawn once; gone while a camera shows
-        const at = Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, mLogo: true });
+        // the logo (m_logo.js): over the map, top middle, drawn once; gone while a camera shows
+        const at = Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, mLogo: 'm5cs' });
         fm.update(at);
         const ml = L.mlogo;
-        ok(ml && made[ml.ref].target === 'panel' && !made[ml.ref].under_host && drawn[ml.ref] === 1, 'the M logo: over the map');
+        ok(ml && made[ml.ref].target === 'panel' && !made[ml.ref].under_host && drawn[ml.ref] === 1, 'the logo: over the map');
         ok([F.SPEED_RECT, F.WIDGET_RECT, F.DEST_RECT, F.ASSIST_UP].every((r) => !overlap(F.MLOGO_RECT, r)) && F.MLOGO_RECT.x + F.MLOGO_RECT.w / 2 === F.W / 2 &&
             F.mapFade(F.W / 2, F.MLOGO_RECT.y + F.MLOGO_RECT.h / 2) === 1, 'in the middle, on the map, clear of the rest');
         fm.update(Object.assign({}, at, { oil: 96 }));
         ok(L.mlogo === ml && drawn[ml.ref] === 1, 'its picture sent once');
         const mc = new (require(path.join(STAGE, 'kit', 'canvas')).Canvas)(F.MLOGO_RECT.w, F.MLOGO_RECT.h);
-        F.drawMLogo(mc);
+        logos.draw(mc, 'm', 40);
         const mp = (x, y) => Array.from(mc.d.slice((y * mc.w + x) * 4, (y * mc.w + x) * 4 + 4));
-        eq([mp(30, 32), mp(100, 48).slice(3), mp(0, 0)], [[51, 160, 209, 255], [255], [0, 0, 0, 0]], 'its blue stripe, its M, nothing at the corner');
+        let ink = 0;
+        for (let x = 0; x < mc.w; x++) if (mp(x, 32)[3] === 255) ink++;
+        ok(ink > 20 && mp(0, 0)[3] === 0, 'M in the middle of its picture, nothing at the corner');
+        eq(logos.LOGOS.map(([id]) => id).filter((id) => id !== 'off' && !(logos.picture(id, 40).w <= F.MLOGO_RECT.w - 18)), [], 'every logo fits its place');
+        fm.update(Object.assign({}, at, { mLogo: 'x3m' }));
+        ok(L.mlogo && drawn[L.mlogo.ref] === 2 || L.mlogo.ref !== ml.ref, 'another logo: drawn again');
+        fm.update(Object.assign({}, at, { mLogo: 'nonsense' }));
+        ok(!L.mlogo, 'one it does not know: none');
+        fm.update(at);
         fm.update(Object.assign({}, at, { cam: true }));
         ok(!L.mlogo, 'a camera in the map\'s place: no logo');
         fm.update(at);
         ok(L.mlogo, 'and back after it');
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90 }));
         ok(!L.mlogo, 'switched off: gone');
+        // a long title moves in a layer of its own; a short one is the page's
+        const song = (title) => Object.assign({}, media, { widgetKey: 't' + title, widget: { media: { title, artist: 'Artist' } } });
+        fm.update(song('A song with a very long title that does not fit its place at all'));
+        ok(L.title && fm.titleRef !== null, 'a long title: its own layer');
+        const titled = L.title;
+        fm.update(Object.assign(song('A song with a very long title that does not fit its place at all'), { song: { elapsed: 31, total: 200 } }));
+        ok(L.title === titled, 'made once');
+        fm.update(Object.assign(song('A song with a very long title that does not fit its place at all'), { cam: true }));
+        ok(!L.title, 'a camera: gone');
+        fm.update(song('A song with a very long title that does not fit its place at all'));
+        ok(L.title, 'back after it');
+        fm.update(song('Short'));
+        ok(!L.title && fm.titleRef === null, 'a short title: no layer, its picture dropped');
+        const keys = F.titleKeys(300);
+        ok(keys[0][1] === 0 && keys[2][1] === 300 && keys[4][1] === 0 && keys.every((k, i) => !i || k[0] > keys[i - 1][0]), 'to its end and back');
         // an alert: over the page at once, the page back when it is dismissed
         const w2 = drawn[L.widget.ref];
         fm.update(Object.assign({}, media, { page: 'trip', alert: { kind: 'tyres', severity: 'amber', title: 'Low tyre pressure' } }));

@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Stejný pohled Apple Maps na obou displejích",
     "(from next connection)": "(od dalšího připojení)",
     "Turned off: CarPlay kept disconnecting": "Vypnuto: CarPlay se stále odpojoval",
-    "App": "Aplikace"
+    "App": "Aplikace",
+    "Instrument cluster not connected": "Přístrojový štít není připojen"
   }
 }

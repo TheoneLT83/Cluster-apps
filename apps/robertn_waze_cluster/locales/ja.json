@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "両方の画面で同じApple Maps表示",
     "(from next connection)": "（次回接続から）",
     "Turned off: CarPlay kept disconnecting": "オフ：CarPlayの切断が続きました",
-    "App": "アプリ"
+    "App": "アプリ",
+    "Instrument cluster not connected": "メーターが接続されていません"
   }
 }

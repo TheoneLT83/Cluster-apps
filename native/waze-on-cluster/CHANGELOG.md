@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.21.3
+
+- CarPlay's cluster map that never starts after connecting is asked for again: with the stream connected and no picture
+  for 15 seconds, the cluster display's ShowUI is sent once more, and again a minute later. Until now only a map that had
+  been running was asked for again. From atlanteg's FULLMAP.
+
 ## 0.21.2
 
 robertnisipeanu/idrive-apps' waze-on-cluster 0.20.4 to 0.21.1 (their numbering):

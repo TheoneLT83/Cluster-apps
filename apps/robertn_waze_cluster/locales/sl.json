@@ -172,6 +172,7 @@
     "Same Apple Maps view on both screens": "Enak prikaz Apple Maps na obeh zaslonih",
     "(from next connection)": "(od naslednje povezave)",
     "Turned off: CarPlay kept disconnecting": "Izklopljeno: CarPlay se je vedno znova prekinjal",
-    "App": "Aplikacija"
+    "App": "Aplikacija",
+    "Instrument cluster not connected": "Armatura ni povezana"
   }
 }
