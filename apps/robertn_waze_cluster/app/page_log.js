@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+/**
+ * page_log.js - the Log page: the saved logs for a phone on the car's hotspot (a QR code), saving them, the CPU
+ * report, the audio trace; the app's own lines one tap further.
+ *
+ * logPage(o): o { b (main.js background()), look, changed, version } -> { draw(cv, th), close() (the page left) }
+ */
+const G = require('./kit/gauges');
+const { t } = require('./i18n.js');
+const qrcodegen = require('./qrcodegen.js');
+
+const LX = 24, LW = 952, RX = 1000, RW = 576, TOP = 40, ROW0 = 98, ROW = 76, GAP = 8.5;
+/* The lines are drawn again at most this often: a new line each second would otherwise draw and send the whole page
+ * again each second. */
+const LINES_MS = 5000;
+
+module.exports = function logPage(o) {
+    const { b, look: L, changed, version } = o, { logs, cpu, ctl, lines } = b;
+    let open = false, shown = null, shownAt = 0;
+    let qr = null;                       // { url, code }
+
+    /* The address as a QR code, s px across, as a layer. */
+    const code = (cv, url, s) => {
+        if (!qr || qr.url !== url) qr = { url, code: qrcodegen.QrCode.encodeText(url, qrcodegen.QrCode.Ecc.LOW) };
+        const n = qr.code.size, k = Math.floor((s - 24) / n), at = Math.floor((s - k * n) / 2);
+        return G.layer('qr|' + url + '|' + s, s, s, (c) => {
+            c.roundRect(0, 0, s, s, 22, '#ffffff');
+            for (let y = 0; y < n; y++) {
+                for (let x = 0; x < n; x++) {
+                    let w = 0;
+                    while (x + w < n && qr.code.getModule(x + w, y)) w++;
+                    if (w) c.fillRect(at + k * x, at + k * y, k * w, k, '#000000');
+                    x += w;
+                }
+            }
+        }, cv.textScale);
+    };
+    const row = (cv, th, i, icon, name, note, key, run, right, off) => L.row(cv, th, RX, ROW0 + i * (ROW + GAP), RW, ROW, { icon, name, note: note ? { text: note } : null, key, run, right, off }, i);
+
+    return {
+        draw(cv, th) {
+            const B = G.pageBottom(cv);
+            L.enter(open ? 'log-lines' : 'log');
+            if (open) {
+                L.title(cv, th, LX, TOP, 1552, 52, t('Log'), null, () => { open = false; changed(); });
+                L.panel(cv, LX, ROW0, 1552, B - ROW0, 24);
+                const now = Date.now();
+                if (!shown || now - shownAt >= LINES_MS) { shown = lines.slice(-60); shownAt = now; }
+                const n = Math.floor((B - ROW0 - 26) / 28), list = shown.slice(-n);
+                if (!list.length) cv.text(t('Nothing logged yet'), LX + 24, ROW0 + 44, 22, th.dim, { font: 'label' });
+                list.forEach((s, i) => cv.text(L.fit(cv, s, 20, 1504, { font: 'label' }), LX + 24, ROW0 + 34 + i * 28, 20, /WARN|ERROR/.test(s) ? th.warn : th.dim, { font: 'label' }));
+                return;
+            }
+            shown = null;
+            // the phone's way to the saved logs
+            const url = logs.url(), h = B - ROW0, s = Math.min(330, h - 48);
+            L.title(cv, th, LX, TOP, LW, 52, t('Saved logs'));
+            L.panel(cv, LX, ROW0, LW, h, 26);
+            const x = LX + 24, y = ROW0 + (h - s) / 2, tx = x + s + 36, tw = LX + LW - 24 - tx;
+            if (url) cv.blit(code(cv, url, s), x, Math.round(y));
+            else {
+                cv.roundRect(x, y, s, s, 22, '#ffffff0e');
+                L.icon(cv, 'phone', x + s / 2, y + s / 2, 96, '#ffffff50');
+            }
+            let ty = y + 34;
+            L.wrap(cv, url ? t('Scan on a phone on the hotspot') : logs.urlText(), 27, tw, { font: 'bold' }).slice(0, 3).forEach((l) => { cv.text(l, tx, ty, 27, th.text, { font: 'bold' }); ty += 36; });
+            if (url) { L.words(cv, url, tx, ty + 2, 20, tw, (th.sel || th.accent), null, 14); ty += 34; }
+            ty = Math.max(ty + 18, y + 170);
+            L.words(cv, logs.statusText(), tx, ty, 21, tw, th.text);
+            logs.rows().filter(Boolean).slice(0, 3).forEach((r, i) => L.words(cv, r, tx, ty + 34 + i * 30, 18, tw, th.dim, null, 13));
+
+            L.title(cv, th, RX, TOP, RW, 52, t('Log'));
+            cv.text(version, RX + RW - 8, TOP + 34, 19, th.dim, { font: 'label', align: 'right' });
+            L.button(cv, th, RX, ROW0, RW, ROW, t('Save logs'), () => logs.save(), { red: true, busy: !logs.canSave(), key: 'save', icon: 'save' });
+            const next = (xr, cy) => { L.next(cv, xr - 4, cy, th.dim); return 16; };
+            row(cv, th, 1, 'chip', t('CPU report'), cpu.statusText().replace(/^[^:：]*[:：]\s*/, ''), 'cpu', () => cpu.start(), next, cpu.busy());
+            row(cv, th, 2, 'list', t('Log'), lines.length ? lines[lines.length - 1] : null, 'lines', () => { open = true; changed(); }, next);
+            const trace = ctl.audioTrace();
+            if (trace !== null) row(cv, th, 3, 'sound', t('Audio trace'), null, 'audio-trace', () => ctl.toggleAudioTrace(), (xr, cy) => { L.toggle(cv, th, xr, cy, trace, 'audio-trace'); return 72; });
+        },
+        close() { open = false; shown = null; }
+    };
+};

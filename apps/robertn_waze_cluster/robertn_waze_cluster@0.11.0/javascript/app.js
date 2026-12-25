@@ -7,15 +7,12 @@
  * background(bg): what runs from the platform's start (the app starts by itself, "mguAppStartType":
  * "autostart"), with its screen closed too: the waze-on-cluster clients, the gear, the turn signals, the HUD
  * overlay, the HMI's display language. start(ctx): the screen, its pages (the header's tabs):
- *   Maps      where the map shows (Cluster, HUD, both), its state, BMW's logo on the cluster; CarPlay or Android
- *             Auto: its patch (Patch, Reinstall patch over another tool's, Remove patch), Android Auto's zoom and turn
- *             card, CarPlay's Wi-Fi, Restart head unit while a change waits for it or after a patch; the HUD map's
- *             size, brightness and place, with a picture of the HUD
- *   Display   what the HUD shows under the map: the turn signals and the gear on or off, and between the
- *             turn signals none, the electric range with the eDrive power, oil and coolant, boost, power and torque
- *             (torque x rpm, in M Vitals' units where it has them), or engine speed; with a picture of it
- *   Log       the app's log, and the saved logs for a phone on the car's hotspot
- *   (A car without a head-up display, found by hud_found.js or setting HUD installed No: no HUD map panel, HUD tab or HUD choices.)
+ *   Maps      where the map shows (Cluster, HUD, both), its state; this driver's own settings; the cluster's restart;
+ *             CarPlay's and Android Auto's patch, zoom and turn card (page_maps.js)
+ *   Display   the cluster and the HUD drawn live, with a big button per part of each and its choices: the map, the turn
+ *             card, the info bar, the fullscreen map, the alerts; the HUD map's size, brightness and place (page_display.js)
+ *   Log       the saved logs for a phone on the car's hotspot, the CPU report, the app's log (page_log.js)
+ *   (A car without a head-up display, found by hud_found.js or setting HUD installed No: no HUD on the Maps and Display pages.)
  *   Settings  the kit's settings sheet: Displays on HUD (off: nothing of this app on the HUD), Real speed on HUD (left of BMW's own speed), the colours, the
  *             layout
  * Every word is in the HMI's display language (i18n.js), English where a language has none, with the glyphs of
@@ -27,15 +24,14 @@ const G = require('./kit/gauges');
 const Car = require('./kit/car');
 const Engine = require('./kit/engine');
 const revs = require('./revs.js');
-const { withAlpha } = require('./kit/canvas');
 const fonts = require('./kit/fonts');
 const carFont = require('./car_font.js');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, HUD_SIZE_STEPS, ZOOM_STEP } = require('./waze_cluster_control.js');
+const { WazeClusterControl } = require('./waze_cluster_control.js');
 const { LogsControl } = require('./logs_control.js');
 const path = require('path');
 const fs = require('fs');
-const { PANEL_BAR, HudOverlay, mapRect, gearRect, arrowRect, dataRect, drawArrow, drawData, drawGear, HUD_W, HUD_H, ARROW, GREEN, SPEED_RECT, ROW_H: HUD_ROW_H } = require('./hud_overlay.js');
+const { PANEL_BAR, HudOverlay, mapRect } = require('./hud_overlay.js');
 const { HvData } = require('./hv_data.js');
 const { MoreData } = require('./more_data.js');
 const { Diag } = require('./kit/diag');
@@ -62,23 +58,20 @@ const { RoadPage } = require('./road_page.js');
 const { FullMap, WIDGETS, MAP_FEATURES } = require('./full_map.js');
 const mLogo = require('./m_logo.js');
 const { MapEditor, edgeOf, sketchShown } = require('./map_editor.js');
+const look = require('./look.js');
+const displayPage = require('./page_display.js');
+const mapsPage = require('./page_maps.js');
+const logPage = require('./page_log.js');
 const { CoverArt } = require('./cover_art.js');
 const { FuelUse } = require('./fuel_use.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
-const qrcodegen = require('./qrcodegen.js');
-const icons = require('./icons.js');
 
 const { t } = i18n;
 const W = 1600, H = 520;
 const PAGES = ['Maps', 'Display', 'Turn View', 'Road', 'Log'];
-/* The Display page's switches, its HUD tab's and its Cluster tab's: the setting, its words. */
+/* The HUD's switches on the Display page: the setting, its words. */
 const HUD_ITEMS = [['hudOn', 'Displays on HUD'], ['hudTurn', 'Turn signals'], ['hudGear', 'Gear'], ['realSpeed', 'Real speed on HUD'],
     ['greenLightHud', 'Green light alert'], ['hudNight', 'Dimmer at night'], ['hudWarn', 'Warnings take over'], ['hudSong', 'Song name']];
-const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPanel', 'Info bar'], ['sideView', 'Side view']];
-/* The icon in front of each switch (icons.js), by its setting. */
-const ICON = { turnCard: 'turn', mapColours: 'night', sameView: 'layers', hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
-    map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
-    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed', fullLogo: 'layers' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
 const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
     ['power', 'fullPower', 'Power and torque']];
@@ -102,8 +95,6 @@ const ROAD_FPS = 15, ROAD_MIN_FPS = 8, ROAD_SHARE = 3;
 /* The app's screen drawn again for the car's samples at most this often, and only on the page that shows them (Display):
  * each sample (speed and engine speed come tens of times a second) drew the open page again, 8 to 56 ms of JS a time. */
 const SAMPLE_DRAW_MS = 250;
-/* The Log page's lines are drawn again at most this often. */
-const LOG_LINES_MS = 5000;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
 const SIDE_HOLD_MS = 1500;
@@ -169,6 +160,38 @@ const offers = (k, hv, settings, kind) => (k !== 'power' && k !== 'soc' || hv.in
     && fits(k, kind, k === 'power' || k === 'soc');
 /* The HUD's readings this car has: the battery's with eDrive (the HUD's power is the engine's and the battery's). */
 const offersHud = (k, hv, kind) => ((k !== 'kw' && k !== 'ev' && k !== 'soc') || hv.installed()) && fits(k, kind, k === 'kw' || k === 'ev' || k === 'soc');
+// the switches' notes, by setting
+const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', turnCard: 'During a route: the next turn and arrival', greenLightCluster: 'Tells you when the light turns green',
+    sideView: 'Side camera while you signal', hudOn: 'Everything of ours on the HUD', hudTurn: 'Arrows beside the map', hudGear: 'Under the speed',
+    realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
+    hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
+    clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
+    fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullCorner: 'Bottom left corner',
+    fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers them', fullLogo: 'On the map, under the driver camera' };
+/* A highlighted switch's explanation, in English like the notes: per setting, or per its value. */
+const EXPLAIN = {
+    map: 'The phone\'s map (CarPlay or Android Auto) in the middle of the cluster, in place of BMW\'s. Off: BMW\'s own content.',
+    guide: 'Hides BMW\'s roundel logo that shows over the map while no route guides. BMW\'s turn box follows Turn card.',
+    'turnCard:none': 'No turn card: neither ours nor BMW\'s turn box shows during a route.',
+    'turnCard:off': 'BMW\'s own turn box, as from the factory.',
+    'turnCard:top': 'Our card at the top of the cluster map: the next turn, arrival time and time left. BMW\'s turn box is hidden.',
+    'turnCard:bottom': 'Our card at the bottom of the cluster map, under the phone\'s arrow: the next turn, arrival time and time left. BMW\'s turn box is hidden.',
+    'turnCard:phone': 'The map app draws its own directions on a wider map. Neither our card nor BMW\'s turn box shows. Each app decides what to show; Waze may show none.',
+    'mapColours:auto': 'The cluster map is light by day and dark at night, following the car. The centre screen keeps its own colours.',
+    'mapColours:day': 'The cluster map stays light. The centre screen keeps its own colours.',
+    'mapColours:night': 'The cluster map stays dark, as BMW has it. The centre screen keeps its own colours.',
+    sameView: 'Apple Maps shows the same view on the cluster as on the centre screen. Taken at the iPhone\'s next connection; it turns itself off if CarPlay keeps disconnecting.',
+    greenLightCluster: 'While you wait at a red light, the cluster tells you when it turns green. Uses the front camera.',
+    sideView: 'The side camera\'s picture on the cluster while you signal.',
+    clusterFull: 'The map over the whole cluster, with BMW\'s own dials around it. Set Instrument cluster › Central display area to Map view in the car.',
+    hudMap: 'The phone\'s map on the windscreen. Its size, brightness and place are under Position.',
+    clusterPanel: 'A bar of up to four readings at the bottom of the cluster map.',
+    hudReadings: 'Up to four readings under the HUD map.',
+    clusterAuto: 'Shows revs while you rev, oil and coolant while the engine is cold and the electric range on the battery, in the places of the last ones picked.',
+    hudAuto: 'Shows revs while you rev, oil and coolant while the engine is cold and the electric range on the battery, in the places of the last ones picked.',
+    pages: 'What the right dial shows on the fullscreen map; the BC button on the stalk goes to the next one.',
+    fullLogo: 'A logo on the fullscreen map, top middle. Press to pick one from the list. A turn card at the top takes its place during a route.'
+};
 /* What each reading is, under its name on the Display page (cluster and HUD alike, by the reading). */
 const READING_NOTE = { power: 'Hybrid battery, in and out, kW', kw: 'Hybrid battery, in and out, kW', soc: 'Hybrid battery, % charged',
     ev: 'Distance left on the battery', oil: 'Engine oil temperature, °C', coolant: 'Engine coolant temperature, °C', boost: 'Turbo pressure',
@@ -202,13 +225,6 @@ function gearText(d) {
     if (d.stage) return d.stage;
     if (!G.isNum(d.gear)) return p;
     return d.gear < 0 ? 'R' : d.gear === 0 ? p || 'N' : ahead(d.gear);
-}
-
-function fit(cv, s, size, w, font) {
-    s = String(s);
-    if (cv.textWidth(s, size, { font }) <= w) return s;
-    while (s.length > 1 && cv.textWidth(s + '...', size, { font }) > w) s = s.slice(0, -1);
-    return s + '...';
 }
 
 /* The settings' labels and choices in the display language: the English ones kept, the schema's translated. HUD installed's
@@ -805,8 +821,8 @@ async function background(bg) {
     // the gear on the HUD and the info bar: the car's own, never demo data
     const gearNow = () => { const d = car.data(); return d && !d.demo ? gearText(Object.assign({}, d, { program })) : null; };
     /* The data under the map (hud_overlay.js drawData), the car's own only; preview: every chosen one, '--' for
-     * a value not known. */
-    const dataNow = (preview) => {
+     * a value not known; list: these instead of the chosen. */
+    const dataNow = (preview, list) => {
         const warn = preview || settings.get('hudWarn') === false ? [] : warningNow();
         // a low tyre's message alone (it takes the row), else the warnings side by side
         if (warn.length) { const tyre = warn.find((w) => w.key === 'tyres'); return tyre ? [tyre] : warn.slice(0, HUD_DATA_MAX); }
@@ -818,7 +834,7 @@ async function background(bg) {
         const value = (label, v, unit, cold) => { if (G.isNum(v) || preview) out.push({ kind: 'value', label, text: G.isNum(v) ? Math.round(v) + unit : '--', cold: !!cold && G.isNum(v) && v < PANEL.COLD_C }); };
         // a slider's place in 1 % steps of its range: drawn again only when it moves that far
         const slider = (v, min, max, text, green, color) => { if (G.isNum(v) || preview) out.push({ kind: 'slider', value: G.isNum(v) ? min + Math.round((v - min) / (max - min) * 100) / 100 * (max - min) : null, min, max, text, green, color }); };
-        dataChoices().forEach((c) => {
+        (list || dataChoices()).forEach((c) => {
             if (c === 'kw') {
                 // eased between eDrive's readings; blue out, green recuperating, amber from 60 kW (as the cluster's bar): zero a
                 // quarter along, each side up to the battery's limit
@@ -1110,8 +1126,8 @@ mgu.run({
     async start(ctx) {
         const { ui, settings } = ctx;
         const b = ctx.background || await background(ctx);
-        const { restartCluster, cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, blocked, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
-        let page = 0, version = 0, drawn = -1, blink = true, phone = 'carplay';
+        const { tv, logs, turns, profiles, log, hudOk, road } = b;
+        let page = 0, version = 0, drawn = -1, blink = true;
         // the kit's header and Settings tab in the display language too
         const changed = () => {
             version++;
@@ -1137,579 +1153,21 @@ mgu.run({
         setInterval(changed, 1000);
         changed();
 
-        /* ---- drawing helpers ---- */
-        const label = (cv, th, s, x, y) => cv.text(G.nameCase(String(s)), x, y, 18, th.dim, { font: 'bold', spacing: 0.3 });
-        const small = (cv, th, s, x, y, w, color) => { if (s) cv.text(fit(cv, s, 21, w, 'label'), x, y, 21, color || th.text, { font: 'label' }); };
-        const line = (cv, th, s, x, y, w, color) => { if (s) cv.text(fit(cv, s, 24, w, 'label'), x, y, 24, color || th.text, { font: 'label' }); };
-        // a switch slides between off and on in SLIDE_MS (slid: key -> { on, at }), the page drawn again meanwhile
-        const SLIDE_MS = 160, slid = new Map();
-        const slide = (key, on) => {
-            const s = slid.get(key), now = Date.now();
-            if (!s) { slid.set(key, { on, at: 0 }); return on ? 1 : 0; }
-            if (s.on !== on) { s.on = on; s.at = now; for (let i = 1; i <= 5; i++) setTimeout(changed, i * SLIDE_MS / 4); }
-            const f = Math.min(1, (now - s.at) / SLIDE_MS), e = 1 - Math.pow(1 - f, 3);
-            return on ? e : 1 - e;
-        };
-        const toggle = (cv, th, x, y, on, run, key, off, rowRuns) => {
-            const S = th.sel || th.accent, p = slide(key, !!on);
-            cv.roundRect(x, y, 56, 30, 15, withAlpha('#ffffff', off ? 0.08 : 0.2));
-            if (p > 0) cv.roundRect(x, y, 56, 30, 15, withAlpha(S, (off ? 0.4 : 1) * p));
-            cv.circle(x + 15 + 26 * p, y + 15, 11, off ? withAlpha('#ffffff', 0.4) : p > 0.5 ? G.onColour(S) : '#d6d7da');
-            // in a row that runs it itself (rowRuns): no target of its own, one stop for the controller
-            if (!off && cv.own && !rowRuns) cv.target(x - 8, y - 10, 72, 50, run, key, 19);
-        };
-        /* Choices side by side from x, 140 wide, their middle at cy: [value, words], the one picked lit (its row picks). */
-        const choices = (cv, th, x, cy, list, picked, width) => {
-            const W = width || 140, S = th.sel || th.accent, w = W / list.length;
-            cv.roundRect(x, cy - 15, W, 30, 15, withAlpha('#ffffff', 0.12));
-            list.forEach(([v, words], i) => {
-                if (v === picked) cv.roundRect(x + i * w, cy - 15, w, 30, 15, S);
-                cv.text(words, x + i * w + w / 2, cy + 5, 15, v === picked ? G.onColour(S) : th.text, { font: 'label', align: 'center' });
-            });
-        };
-        const fullSpeedNow = () => (SPEED_CHOICES.indexOf(settings.get('fullSpeed')) >= 0 ? settings.get('fullSpeed') : 'kmh');
-        /* A switch's row, w wide from x, h high from y: its icon, its words (a smaller second line under them: note
-         * { text, color }), the switch on the right and a thin line under the row. */
-        const switchRow = (cv, th, x, y, w, h, icon, text, on, run, key, off, note) => {
-            icons.draw(cv, icon, x + 14, y + h / 2, off ? withAlpha(th.dim, 0.6) : th.dim);
-            const tx = x + 42, tw = w - 42 - 72;
-            if (note) {
-                cv.text(fit(cv, text, 22, tw, 'label'), tx, y + h / 2 - 2, 22, off ? th.dim : th.text, { font: 'label' });
-                cv.text(fit(cv, note.text, 15, tw, 'label'), tx, y + h / 2 + 17, 15, note.color, { font: 'label' });
-                if (note.run && cv.own) cv.target(tx, y + h / 2 + 2, tw, 22, note.run, key + '-note', 19);
-            } else cv.text(fit(cv, text, 22, tw, 'label'), tx, y + h / 2 + 8, 22, off ? th.dim : th.text, { font: 'label' });
-            toggle(cv, th, x + w - 56, y + (h - 30) / 2, on, run, key, off);
-            cv.fillRect(x, y + h - 1, w, 1, withAlpha('#ffffff', 0.08));
-        };
-        /* A section's heading; returns the x after it. */
-        const heading = (cv, th, s, x, y) => {
-            const s2 = G.nameCase(String(s)), opt = { font: 'bold', spacing: 0.3 };
-            cv.roundRect(x, y - 14, 4, 16, 2, th.sel || th.accent);
-            cv.text(s2, x + 12, y, 17, th.dim, opt);
-            return x + 12 + cv.textWidth(s2, 17, opt);
-        };
-        /* The pictures' map, in x, y, w, h: dark ground, grey roads, the route in the theme's second colour and the car's arrow;
-         * a(alpha) dims it (the HUD's brightness). */
-        const drawMap = (cv, th, x, y, w, h, a) => {
-            cv.roundRect(x, y, w, h, 8, withAlpha('#0d1014', a(1)));
-            const road = (x0, y0, x1, y1, lw, c) => cv.line(x + x0 * w, y + y0 * h, x + x1 * w, y + y1 * h, lw, withAlpha(c, a(1)));
-            const s = Math.max(1, Math.min(w, h) / 60);
-            [[0, 0.2, 1, 0.33, 3], [0, 0.74, 1, 0.6, 3], [0.23, 0, 0.32, 1, 3], [0.77, 0, 0.63, 1, 3]].forEach(([x0, y0, x1, y1, lw]) => road(x0, y0, x1, y1, lw * s, '#2b2f36'));
-            road(0, 0.48, 1, 0.52, 5 * s, '#3a3f47');
-            road(0.5, 0, 0.47, 1, 5 * s, '#3a3f47');
-            cv.polyline([[x + 0.48 * w, y + h * 0.98], [x + 0.49 * w, y + h * 0.5], [x + 0.72 * w, y + h * 0.33]], 4 * s, withAlpha(th.accent2 || '#81c4ff', a(1)));
-            cv.quad([[x + 0.48 * w, y + h * 0.8], [x + 0.48 * w - 4 * s, y + h * 0.8 + 9 * s], [x + 0.48 * w + 4 * s, y + h * 0.8 + 9 * s], [x + 0.48 * w, y + h * 0.8]], withAlpha('#ffffff', a(1)));
-        };
-        /* A picture's screen: dark, a little lighter at the top, with a soft edge. */
-        const screen = (cv, x, y, w, h, sel) => {
-            cv.card(x, y, w, h, 12, [[0, '#14171d'], [0.55, '#07090c'], [1, '#040506']]);
-            cv.strokeRoundRect(x, y, w, h, 12, 1, withAlpha('#ffffff', 0.06));
-        };
-        // drawArrow at an offset: hud_overlay draws from 0,0
-        const drawArrowAt = (cv, x, y, w, h, dir, c) => drawArrow({
-            quad: (pts, col) => cv.quad(pts.map(([px, py]) => [x + px, y + py]), col),
-            fillRect: (rx, ry, rw, rh, col) => cv.fillRect(x + rx, y + ry, rw, rh, col),
-        }, w, h, dir, c);
-
-        /* A picture of the HUD (HUD_W x HUD_H scaled into w): the map where waze-on-cluster puts it, the arrows
-         * and the gear where the overlay draws them; lit as they are now. */
-        const hudPicture = (cv, th, x, y, w) => {
-            const k = w / HUD_W, h = HUD_H * k;
-            screen(cv, x, y, w, h);
-            const m = mapNow(), mx = x + m.x * k, my = y + m.y * k, mw = m.w * k, mh = m.h * k;
-            const on = ctl.hudOn() === true, br = (ctl.hudBrightness() || 100) / 100;
-            const a = (v) => (on ? v * (0.25 + 0.75 * br) : v * 0.25);
-            drawMap(cv, th, mx, my, mw, mh, a);
-            const st = turns.state();
-            const ours = settings.get('hudOn') !== false;      // Displays on HUD: our parts at all
-            if (ours && settings.get('hudTurn')) {
-                const [aw, ah] = ARROW.medium;
-                ['left', 'right'].forEach((side) => {
-                    const r = arrowRect(m, side, aw, ah);
-                    drawArrowAt(cv, x + r.x * k, y + r.y * k, r.w * k, r.h * k, side === 'left' ? -1 : 1,
-                        st[side] && blink ? GREEN : withAlpha(GREEN, 0.18));
-                });
-            }
-            if (ours && settings.get('hudGear')) {
-                const g = gearRect();
-                drawGear(cv, gearText(car.data()) || 'D', { k, x: x + g.x * k, y: y + g.y * k, alpha: gearNow() ? undefined : 0.35 });
-            }
-            if (ours && settings.get('realSpeed')) {
-                const sp = car.data() && !car.data().demo && G.isNum(car.data().speed) ? Math.round(car.data().speed / (settings.get('fullSpeed') === 'mph' ? 1.609344 : 1)) : null;
-                cv.text(sp === null ? '--' : String(sp), x + (SPEED_RECT.x + SPEED_RECT.w) * k, y + (SPEED_RECT.y + SPEED_RECT.h - 8) * k, 40 * k,
-                    sp === null ? withAlpha('#f2f5f8', 0.35) : '#f2f5f8', { font: 'bold', align: 'right' });
-            }
-            const dr = ours && dataChoices().length ? dataRect(m) : null;
-            if (dr) drawData(cv, x + dr.x * k, y + dr.y * k, dr.w * k, dataNow(true), k);
-            return h;
-        };
-
         /* ---- the pages ---- */
         const pagesNow = () => (settings.get('fullEditor') === true ? PAGES.slice(0, -1).concat('Map editor', PAGES[PAGES.length - 1]) : PAGES);
+        /* The app's own look (look.js) and its pages; their words are main.js's lists. */
+        const L = look();
+        const small = (cv, th, s, x, y, w, color) => { if (s) L.words(cv, s, x, y, 21, w, color || th.text, null, 15); };
+        L.onArmed(changed);
+        const display = displayPage({ ctx, b, look: L, changed, blink: () => blink, words: { SWITCH_NOTE, READING_NOTE, SPEED_CHOICES, SPEED_WORDS, CARD_CHOICES, CARD_WORDS, COLOUR_CHOICES, COLOUR_WORDS,
+            HUD_ITEMS, FULL_ITEMS, EXPLAIN, gearText, fullItemOn } });
+        const maps = mapsPage({ b, look: L, place: () => { display.open('hud', 'place'); page = pagesNow().indexOf('Display'); changed(); } });
+        const logs2 = logPage({ b, look: L, changed, version: t('Cluster functions') + ' ' + ctx.spec.version });
+        // a finger dragged on the Display page's readings scrolls them; the controller goes through them
+        if (ctx.onScroll) ctx.onScroll((dy, at) => (pagesNow()[page] === 'Display' ? display.scroll(dy, at) : false));
+        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => display.focus(pagesNow()[page] === 'Display' ? key : null));
+
         const editor = new MapEditor({ settings, changed, small, log: ctx.log });
-        let dispTab = 'cluster';       // the Display page's tab: 'hud' or 'cluster' (the HUD's only with one)
-        function drawMaps(cv, th) {
-            const ex = G.pageBottom(cv) - G.BOTTOM, S = th.sel || th.accent;
-            G.panel(cv, th, 24, 44, 760, 468, t('Map'));
-            // the cluster stuck without its map: restarted, only parked (why not, or how it goes, beside it)
-            const rs = restartCluster.state(), may = restartCluster.can();
-            const rt = t('Restart instrument cluster'), rw = Math.min(400, cv.textWidth(rt, 17, { font: 'bold', spacing: 0.5 }) + 40);
-            G.button(cv, th, 760 - rw, 60, rw, 40, fit(cv, rt, 17, rw - 24, 'bold'), () => restartCluster.run(), { confirm: true, busy: !may, key: 'restart-cluster' });
-            const rn = rs === 'going' ? t('In progress') : rs === 'failed' ? t('Failed') : restartCluster.parked() ? '' : t('Only when parked');
-            if (rn) cv.text(rn, 760 - rw - 14, 86, 18, rs === 'failed' ? th.warn : th.dim, { font: 'label', align: 'right' });
-            heading(cv, th, t('Show on'), 48, 120);
-            const on = ctl.shownOn(), can = ctl.canChooseShownOn();
-            G.segment(cv, th, 48, 132, 712, 48, [['cluster', 'Cluster'], ['hud', 'HUD'], ['both', 'Cluster + HUD']].filter(([v]) => v === 'cluster' || hudOk())
-                .map(([v, text]) => ({ label: t(text), run: () => ctl.showOn(v), on: on === v, busy: !can, key: 'show-' + v })));
-            // each pill at most half the row (its words cut with an ellipsis), inside the panel
-            const statusPill = (s, x, col) => {
-                const opt = { font: 'bold', spacing: 0.3 }, room = (712 - 10) / 2 - 34;
-                let s2 = String(s);
-                if (cv.textWidth(s2, 15, opt) > room) {
-                    while (s2.length > 1 && cv.textWidth(s2 + '…', 15, opt) > room) s2 = s2.slice(0, -1);
-                    s2 = s2.replace(/\s+$/, '') + '…';
-                }
-                const w = cv.textWidth(s2, 15, opt) + 34;
-                cv.roundRect(x, 190, w, 26, 6, withAlpha(col, 0.16));
-                cv.circle(x + 13, 203, 4, col);
-                cv.text(s2, x + 24, 208, 15, col, opt);
-                return x + w + 10;
-            };
-            const shows = (st) => st !== t('Off') && st !== t('Unavailable');
-            // a tool it needs missing or too old (parts.js): said in place of the states and the driver switch, in English,
-            // with what to do in the Store; nothing while all is well
-            const bad = parts.check(), held = blocked();
-            if (held) {
-                // cluster-render keeps it off the display: said in place of the states, until the next ignition cycle
-                small(cv, th, 'The cluster renderer stopped Cluster functions until the car is switched off and on', 48, 206, 712, th.warn);
-                small(cv, th, 'Its layers kept restarting the cluster. Save logs on the Log page and report it', 48, 234, 712, th.dim);
-            } else if (bad.length) {
-                // a line each, at most two; under them what to do
-                const lines2 = bad.map((b) => (b.have ? b.title + ' ' + b.have + ' is too old (needs ' + b.need + ')' : b.title + ' is not installed'));
-                if (lines2.length > 2) lines2.splice(1, lines2.length - 1, 'and ' + (bad.length - 1) + ' more tools are missing or too old');
-                lines2.forEach((l, i) => small(cv, th, l, 48, 206 + i * 28, 712, th.warn));
-                small(cv, th, bad.some((b) => b.have) ? 'In the Store: update it, or remove the other source\'s and install Cluster functions again'
-                    : 'In the Store: install Cluster functions again, which installs it', 48, 206 + lines2.length * 28 + 4, 712, th.dim);
-            } else {
-                const px2 = statusPill(ctl.mapText(), 48, shows(ctl._mapState()) ? '#25e05a' : th.dim);
-                if (hudOk()) statusPill(ctl.hudText(), px2, ctl.hudDisabled() ? th.warn : shows(ctl._hudState()) ? '#25e05a' : th.dim);
-                // the map settings of this driver profile, its own or the shared ones (greyed while no profile is known)
-                // (BMW's logo on the cluster: the Display page, Cluster)
-                const po = profiles.canChooseOwn();
-                switchRow(cv, th, 48, 224, 712, 46, ICON.own, t('Own settings for this driver'), profiles.ownShown(), () => profiles.setOwn(!profiles.ownShown()), 'profile-own', !po);
-            }
-
-            // the phones: a row each with its patch's state (a tap picks it), under them the picked one's details and buttons
-            const py = 300 + ex / 4;
-            heading(cv, th, t('Phone maps'), 48, py);
-            const ps = ctl.patchStatus, aa = ctl.aa();
-            [['carplay', 'CarPlay', ctl._carplayState(), ps && ps.state, ctl.pending()], ['aa', 'Android Auto', ctl._aaState(), aa && aa.state, aa && aa.pending]]
-                .forEach(([v, name, state, st, pending], i) => {
-                    const ry = py + 12 + i * 44, picked = phone === v;
-                    if (picked) G.picked(cv, th, 48, ry + 2, 712, 40, 8);
-                    const dot = pending ? th.warn : st === 'patched' ? '#25e05a' : withAlpha('#ffffff', 0.3);
-                    cv.circle(72, ry + 22, 5, dot);
-                    cv.text(name, 90, ry + 30, 22, th.text, { font: 'label' });
-                    const sopt = { font: 'bold', spacing: 0.3 }, stxt = fit(cv, String(state), 15, 440, 'bold'), sw = cv.textWidth(stxt, 15, sopt) + 20;
-                    cv.roundRect(752 - sw, ry + 10, sw, 24, 6, withAlpha('#ffffff', 0.08));
-                    cv.text(stxt, 752 - sw / 2, ry + 28, 15, th.text, { font: 'bold', spacing: 0.3, align: 'center' });
-                    if (i === 0) cv.fillRect(48, ry + 43, 712, 1, withAlpha('#ffffff', 0.08));
-                    if (cv.own) cv.target(48, ry, 712, 44, () => { phone = v; changed(); }, 'phone-' + v);
-                });
-            const cp = phone === 'carplay';
-            // why the patch cannot be applied (patchd's own words), else the Wi-Fi band or the zoom, and the restart's
-            const why = ctl.conflictDetail(!cp).replace(/^not supported on this car \((.*)\)$/, '$1');
-            const dy = py + 126;
-            small(cv, th, [why || (cp ? ctl.cpZoomText() : ctl.zoomText()), ctl.restartText()].filter(Boolean).join('  ·  '), 48, dy, 230, why ? th.warn : th.dim);
-            // zoom: - shows more map (CarPlay: a larger size; Android Auto: a lower density)
-            if (cp) {
-                G.button(cv, th, 286, dy - 26, 44, 36, '-', () => ctl.zoomCp(-1), { busy: !ctl.canZoomCp(-1), key: 'cp-zoom-', glyph: 'minus', round: true });
-                G.button(cv, th, 338, dy - 26, 44, 36, '+', () => ctl.zoomCp(1), { busy: !ctl.canZoomCp(1), key: 'cp-zoom+', glyph: 'plus', round: true });
-                small(cv, th, ctl.wifiText(), 400, dy, 360, th.dim);
-            } else {
-                G.button(cv, th, 286, dy - 26, 44, 36, '-', () => ctl.zoom(-ZOOM_STEP), { busy: !ctl.canZoom(-ZOOM_STEP), key: 'zoom-', glyph: 'minus', round: true });
-                G.button(cv, th, 338, dy - 26, 44, 36, '+', () => ctl.zoom(ZOOM_STEP), { busy: !ctl.canZoom(ZOOM_STEP), key: 'zoom+', glyph: 'plus', round: true });
-                cv.text(fit(cv, ctl.cardText(), 19, 290, 'label'), 400, dy, 19, ctl.canToggleCard() ? th.text : th.dim, { font: 'label' });
-                toggle(cv, th, 704, dy - 22, ctl.cardHidden(), () => ctl.toggleCard(), 'card', !ctl.canToggleCard());
-            }
-            let bx = 48;
-            const by = dy + 20;
-            const btn = (text, run, opts) => { bx += G.button(cv, th, bx, by, 0, 44, text, run, opts) + 10; };
-            if (ctl.restartNeeded() || ctl.restartOffered()) {
-                btn(t('Restart head unit'), () => ctl.requestRestart(), { confirm: true, primary: ctl.canRestart(), busy: !ctl.canRestart(), key: 'restart' });
-            }
-            if (cp) {
-                if (ctl.reinstallWanted()) btn(t('Reinstall patch'), () => ctl.reinstallMap(), { primary: true, busy: !ctl.canReinstall(), key: 'cp-reinstall' });
-                else btn(t('Patch'), () => ctl.enableMap(), { primary: ctl.canEnable(), busy: !ctl.canEnable(), key: 'cp-patch' });
-                btn(t('Remove patch'), () => ctl.disableMap(), { confirm: true, busy: !ctl.canDisable(), key: 'cp-unpatch' });
-            } else {
-                btn(t('Patch'), () => ctl.enableAa(), { primary: ctl.canEnableAa(), busy: !ctl.canEnableAa(), key: 'aa-patch' });
-                btn(t('Remove patch'), () => ctl.disableAa(), { confirm: true, busy: !ctl.canDisableAa(), key: 'aa-unpatch' });
-            }
-
-            if (!hudOk()) return;          // no head-up display: no HUD map panel
-            G.panel(cv, th, 804, 44, 772, 468, t('HUD map'));
-            const ph = hudPicture(cv, th, 828, 116, 400);
-            line(cv, th, ctl.hudBrightnessText(), 828, 116 + ph + 40, 400);
-            line(cv, th, ctl.hudPositionText(), 828, 116 + ph + 76, 400, th.dim);
-            const can2 = ctl.canChangeHudSize(), step = ctl.hudSizeStep();
-            const row = (y, title, value, minus, plus, canMinus, canPlus, key) => {
-                label(cv, th, title, 1256, y);
-                cv.text(value, 1256, y + 40, 28, th.text, { font: 'bold' });
-                G.button(cv, th, 1408, y + 6, 60, 48, '-', minus, { busy: !canMinus, key: key + '-', glyph: 'minus', round: true });
-                G.button(cv, th, 1480, y + 6, 60, 48, '+', plus, { busy: !canPlus, key: key + '+', glyph: 'plus', round: true });
-            };
-            const w = ctl.hudWidth();
-            row(128, t('Size'), w == null ? '--' : w === 0 ? t('Standard') : t('{0} %', w), () => ctl.setHudSizeStep(step - 1),
-                () => ctl.setHudSizeStep(step + 1), can2 && step > 0, can2 && step !== null && step < HUD_SIZE_STEPS, 'size');
-            const br = ctl.hudBrightness();
-            row(218, t('Brightness'), br == null ? '--' : t('{0} %', br), () => ctl.stepHudBrightness(-1), () => ctl.stepHudBrightness(1),
-                ctl.canChangeHudBrightness(-1), ctl.canChangeHudBrightness(1), 'bright');
-            label(cv, th, t('Position'), 1256, 308);
-            [['up', 1376, 320, '^'], ['left', 1304, 376, '<'], ['right', 1448, 376, '>'], ['down', 1376, 432, 'v']].forEach(([dir, px, py, glyph]) =>
-                G.button(cv, th, px, py, 60, 48, glyph, () => ctl.moveHud(dir), { busy: !ctl.canMoveHud(dir), key: 'move-' + dir, glyph: dir, round: true }));
-            G.button(cv, th, 1376, 376, 60, 48, 'o', () => ctl.centreHud(), { busy: !ctl.canCentreHud(), key: 'centre', glyph: 'centre', round: true });
-        }
-
-        /* The Display page: on the left a card for each display (the cluster, the HUD; the one picked lit) over its switches,
-         * on the right its readings - their switch, what shows now, its DSLOTS places, Auto, and the readings to put there.
-         * Both lists scroll (a finger on them; the controller the readings). */
-        const DLX = 24, DRX = 808, DPW = 768, DTOP = 44, DBOT = 512, DCARD = 76, DROW = 52, DPAD = 12;
-        // the switches' notes, by setting
-        const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', turnCard: 'During a route: the next turn and arrival', greenLightCluster: 'Tells you when the light turns green',
-            sideView: 'Side camera while you signal', hudOn: 'Everything of ours on the HUD', hudTurn: 'Arrows beside the map', hudGear: 'Under the speed',
-            realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
-            hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
-            clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
-            fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullCorner: 'Bottom left corner',
-            fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers them', fullLogo: 'On the map, under the driver camera' };
-        const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',
-            rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer', gear: 'gear' };
-        // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
-        const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
-        let dispSlot = -1;                       // the place picked in the readings' row (-1: none)
-        let logoPick = false;                    // the logos to pick from on the right, in place of the readings
-        let logoTab = null;                      // their tab looked at; null: the chosen logo's
-        let dispHl = null;                       // the switch the controller is on ('sw-<key>'): its explanation on the right
-        const dScroll = { left: 0, right: 0 }, dMax = { left: 0, right: 0 }, dRoom = { left: 0, right: 0 };
-        // each row's list and place in it (rowAt[key]: [side, index]), for scrolling to the row the controller is on
-        let rowAt = {};
-        // a finger dragged on a list scrolls it; the controller, the readings
-        if (ctx.onScroll) ctx.onScroll((dy, at) => {
-            if (pagesNow()[page] !== 'Display') return false;
-            const side = at && at.x < DRX ? 'left' : 'right', was = dScroll[side];
-            if (side === 'right' && logoPick) return false;
-            if (side === 'right' && dispHl) { dispHl = null; changed(); return true; }    // the panel back first
-            dScroll[side] = Math.max(0, Math.min(dMax[side], was + dy));
-            if (dScroll[side] !== was) changed();
-            return dScroll[side] !== was;
-        });
-        // the controller on a row out of sight: its list scrolled to show it
-        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => {
-            const hl = key && /^sw-/.test(key) && pagesNow()[page] === 'Display' ? key : null;
-            if (hl && hl !== 'sw-fullLogo') logoPick = false;    // another switch: its explanation
-            if (hl !== dispHl) { dispHl = hl; changed(); }
-            const at = rowAt[key];
-            if (!at || pagesNow()[page] !== 'Display') return;
-            const [side, i] = at, was = dScroll[side];
-            if (i * DROW < was) dScroll[side] = i * DROW;
-            else if ((i + 1) * DROW > was + dRoom[side]) dScroll[side] = Math.min(dMax[side], (i + 1) * DROW - dRoom[side]);
-            if (dScroll[side] !== was) changed();
-        });
-        /* A list's row, w wide from x: its icon, its name and after it its note (dim), right(rx, cy) on the right; a tap on
-         * it runs run. Drawn only inside the list's room (clip: { y0, y1, side, i }); a target always, for the controller
-         * (out of sight: no height, so no tap lands on it). */
-        const dRow = (cv, th, x, y, w, icon, name, note, off, run, key, right, clip) => {
-            if (run && cv.own) {
-                const t0 = Math.min(Math.max(y, clip.y0), clip.y1), t1 = Math.max(Math.min(y + DROW, clip.y1), t0);
-                cv.target(x, t0, w, t1 - t0, run, key, 8);
-                rowAt[key] = [clip.side, clip.i];
-            }
-            if (y + DROW <= clip.y0 || y >= clip.y1) return;
-            const cy = y + DROW / 2, tw = w - 150, nameW = Math.min(cv.textWidth(name, 21, { font: 'label' }), tw);
-            icons.draw(cv, icon, x + 20, cy, off ? withAlpha(th.dim, 0.5) : th.dim);
-            cv.text(fit(cv, name, 21, tw, 'label'), x + 50, cy + 7, 21, off ? withAlpha(th.text, 0.4) : th.text, { font: 'label' });
-            if (note && tw - nameW > 60) cv.text(fit(cv, '–  ' + note, 16, tw - nameW - 14, 'label'), x + 50 + nameW + 14, cy + 6, 16, off ? withAlpha(th.dim, 0.5) : th.dim, { font: 'label' });
-            right(x + w, cy);
-            cv.fillRect(x + 50, y + DROW - 1, w - 50, 1, withAlpha('#ffffff', 0.07));
-        };
-        /* A list from y down to y1, its rows' tops given by draw(top) after the scroll; its scroll bar on the right. */
-        const dList = (cv, side, x, y, w, y1, rows, draw) => {
-            const room = y1 - y, total = rows * DROW;
-            dMax[side] = Math.max(0, total - room);
-            dScroll[side] = Math.min(dScroll[side], dMax[side]);
-            dRoom[side] = room;
-            if (cv.clip) cv.clip(Math.round(x), Math.round(y), Math.round(w), Math.round(room));
-            draw(y - dScroll[side], (i) => ({ y0: y, y1, side, i }));
-            if (cv.noclip) cv.noclip();
-            if (total > room) {
-                cv.roundRect(x + w - 6, y + 4, 4, room - 8, 2, withAlpha('#ffffff', 0.08));
-                const bh = Math.max(30, (room - 8) * room / total);
-                cv.roundRect(x + w - 6, y + 4 + (room - 8 - bh) * dScroll[side] / dMax[side], 4, bh, 2, withAlpha('#ffffff', 0.35));
-            }
-            return { x: x + w - 8, y, w: 8, h: room };
-        };
-        function drawDisplay(cv, th) {
-            const hasHud = hudOk(), S = th.sel || th.accent;
-            if (!hasHud) dispTab = 'cluster';
-            const which = dispTab, cl = which === 'cluster', clusterNow = ctl.clusterOn() === true;
-
-            // the displays' cards: icon, name, what shows there now
-            // the two panels, as wide as each other
-            [DLX, DRX].forEach((x) => cv.roundRect(x, DTOP, DPW, DBOT - DTOP, 16, withAlpha('#ffffff', 0.035)));
-            const readings = (w) => { const n = orderOf(w).length; return n === 1 ? t('1 reading') : t('{0} readings', n); };
-            const cards = [['cluster', 'cluster', t('Cluster'), (clusterNow ? t('Map on') : t('Map off')) + '  ·  ' + readings('cluster')]]
-                .concat(hasHud ? [['hud', 'hud', t('Head-up display'), (settings.get('hudOn') !== false ? t('On') : t('Off')) + '  ·  ' + readings('hud')]] : []);
-            const cw = (DPW - 2 * DPAD - (cards.length - 1) * DPAD) / cards.length, cy0 = DTOP + DPAD;
-            cards.forEach(([id, icon, name, note], i) => {
-                const x = DLX + DPAD + i * (cw + DPAD), on = id === which;
-                cv.roundRect(x, cy0, cw, DCARD, 14, on ? withAlpha(S, 0.18) : withAlpha('#ffffff', 0.05));
-                cv.strokeRoundRect(x, cy0, cw, DCARD, 14, on ? 2 : 1, on ? S : withAlpha('#ffffff', 0.1));
-                cv.circle(x + 40, cy0 + DCARD / 2, 24, on ? withAlpha(S, 0.35) : withAlpha('#ffffff', 0.07));
-                icons.draw(cv, icon, x + 40, cy0 + DCARD / 2, th.text);
-                cv.text(fit(cv, name, 22, cw - 90, 'bold'), x + 78, cy0 + 34, 22, th.text, { font: 'bold' });
-                cv.text(fit(cv, note, 16, cw - 90, 'label'), x + 78, cy0 + 58, 16, th.dim, { font: 'label' });
-                // both cards targets (the one picked too), so the controller keeps its place on a press
-                if (cv.own) cv.target(x, cy0, cw, DCARD, () => { if (on) return; dispTab = id; dispSlot = -1; logoPick = false; dScroll.left = dScroll.right = 0; changed(); }, 'card-' + id, 14);
-            });
-
-            // the picked display's switches
-            const LY = cy0 + DCARD + 8;
-            const hudOnNow = settings.get('hudOn') !== false;
-            const camera = (key) => {
-                const f = /^greenLight/.test(key) ? green.found() : null;
-                if (f === false) return t('Traffic-light camera not found');
-                if (!f) return null;
-                const pick = greenCodes(), seenCodes = green.seen(), l = green.codesLearned();
-                const words = pick === 'b' ? t('Camera codes: green 2, red 0') : pick === 'a' ? t('Camera codes: green 3')
-                    : l.green === null ? t('Camera codes: learning') : t('Camera codes learned: green') + ' ' + l.green + (l.red.length ? ', ' + t('red') + ' ' + l.red.join(' ') : '');
-                return words + (seenCodes.length ? '  ·  ' + seenCodes.join(' ') : '');
-            };
-            const flip = (key) => () => settings.set(key, settings.get(key) === false ? true : !settings.get(key));
-            // [setting, words, on, run, off, note]
-            // the map app's own card (CarPlay) where the render offers it
-            const cardList = ctl.hasPhoneCard() ? CARD_CHOICES.concat(['phone']) : CARD_CHOICES;
-            const sw = cl ? [
-                ['map', t('Map'), clusterNow, () => ctl.showOn(clusterNow ? 'hud' : ctl.hudOn() === true ? 'both' : 'cluster'),
-                    !ctl.canChooseShownOn() || (clusterNow && ctl.hudOn() !== true)],
-                ['guide', t('Hide logo on the cluster'), !!ctl.hideGuidance(), () => ctl.toggleGuidance(),
-                    ctl.guidanceUnavailable() || ctl.hideGuidance() === null],
-                // ours over the cluster map: the row goes Off, Top, Bottom in turn
-                ['turnCard', t('Turn card'), ctl.turnCard(), () => ctl.setTurnCard(cardList[(cardList.indexOf(ctl.turnCard()) + 1) % cardList.length]),
-                    ctl.turnCard() === null, ctl.renderStatus && ctl.turnCard() === null ? t('Update Waze on cluster') : ctl.turnCardHint() || null],
-            ].concat(ctl.mapColours() !== null ? [
-                ['mapColours', t('Cluster map colours'), ctl.mapColours(), () => ctl.setMapColours(COLOUR_CHOICES[(COLOUR_CHOICES.indexOf(ctl.mapColours()) + 1) % COLOUR_CHOICES.length]), false],
-            ] : []).concat(ctl.sameView() !== null ? [
-                ['sameView', ctl.sameViewText(), ctl.sameView(), () => ctl.toggleSameView(), false, ctl.sameViewDroppedText() || null],
-            ] : []).concat([
-                ['greenLightCluster', t('Green light alert'), settings.get('greenLightCluster') !== false, flip('greenLightCluster'), false],
-                ['sideView', t('Side view'), settings.get('sideView') === true && !tv.enabled(),
-                    () => { settings.set('sideViewNone', false); flip('sideView')(); }, tv.enabled() || !ctl.sideReady(),
-                    !ctl.sideReady() ? t('Update Waze on cluster') : tv.enabled() ? t('Off while Turn View is on')
-                        : settings.get('sideViewNone') === true ? t('No side camera given') : null],
-                // the fullscreen map's first time on: every page on (once, mark _fullInit)
-                ['clusterFull', t('Fullscreen map'), settings.get('clusterFull') === true, () => {
-                    const on = settings.get('clusterFull') !== true;
-                    settings.set('clusterFull', on);
-                    if (on && !settings.get('_fullInit')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullInit', 1); }
-                }, false],
-            ].concat(settings.get('clusterFull') === true ? FULL_ITEMS.map(([, key, text]) => [key, t(text), fullItemOn(settings, key), flip(key), false])
-                .concat([['fullCorner', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), false],
-                    // the speed: the row goes Off, Km/h, Mph in turn
-                    ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
-                    ['fullSigns', t('Speed limit and eDRIVE cut-outs'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false],
-                    // its logos on the right (logoGrid)
-                    ['fullLogo', t('Logo'), logoNow(), () => { logoPick = !logoPick; logoTab = null; changed(); }, false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
-                .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
-            dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
-                const n = note || camera(key) || t(SWITCH_NOTE[key] || '');
-                // the green light alert's camera codes: a tap on the row's note side picks the car's other set
-                dRow(cv, th, DLX + 16, top + i * DROW, DPW - 40, ICON[key], text, n, off, off ? null : key === 'fullLogo' ? run : () => { logoPick = false; run(); }, 'sw-' + key,
-                    key === 'fullSpeed' ? (rx, cy) => choices(cv, th, rx - 150, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), fullSpeedNow())
-                        : key === 'turnCard' ? (rx, cy) => choices(cv, th, rx - cardList.length * 60 - 10, cy, cardList.map((c) => [c, t(CARD_WORDS[c])]), ctl.turnCard(), cardList.length * 60)
-                        : key === 'mapColours' ? (rx, cy) => choices(cv, th, rx - 190, cy, COLOUR_CHOICES.map((c) => [c, t(COLOUR_WORDS[c])]), ctl.mapColours(), 180)
-                        : key === 'fullLogo' ? (rx, cy) => {
-                            cv.text(mLogo.WORDS[on], rx - 34, cy + 7, 18, logoPick ? S : on === 'off' ? th.dim : th.text, { font: 'bold', align: 'right' });
-                            cv.polyline([[rx - 20, cy - 7], [rx - 12, cy], [rx - 20, cy + 7]], 2.5, logoPick ? S : th.dim);
-                        }
-                        : (rx, cy) => toggle(cv, th, rx - 70, cy - 15, on, run, 'disp-' + key, off, true), clip(i));
-            }));
-
-            if (logoPick && sw.some(([key]) => key === 'fullLogo')) { logoGrid(cv, th); return; }
-            logoPick = false;
-
-            // the readings: their switch, what shows now, the places, Auto, then the readings to put there
-            const RW = DPW, on = cl ? settings.get('clusterPanel') !== false : settings.get('hudReadings') !== false;
-            // under a switch's explanation (dispHl) a tap on the panel only brings it back: nothing hidden is changed
-            const shown = (run) => () => { if (dispHl) { dispHl = null; changed(); return; } run(); };
-            icons.draw(cv, cl ? 'bar' : 'hud', DRX + 30, DTOP + 32, th.text);
-            cv.text(cl ? t('Info bar') : t('HUD readings'), DRX + 58, DTOP + 40, 24, th.text, { font: 'bold' });
-            toggle(cv, th, DRX + RW - 82, DTOP + 17, on, shown(() => settings.set(cl ? 'clusterPanel' : 'hudReadings', !on)), 'readings-on', !cl && !hudOnNow);
-            // what shows now, as on the display: the cluster's bar, the HUD's row on the glass's black
-            const py = DTOP + 64, ph = 68;
-            cv.roundRect(DRX + 20, py, RW - 40, ph, 14, '#05070a');
-            const order = orderOf(which), most = MOST[which];
-            if (cl) {
-                const items = panelItems(panelKinds()), ps = PANEL.panelSize(items), k = Math.min((RW - 80) / ps.w, 52 / ps.h);
-                const px = DRX + (RW - ps.w * k) / 2, pyy = py + (ph - ps.h * k) / 2;
-                PANEL.drawPanel(PANEL.scaled(cv, px, pyy, k), 0, 0, items);
-            } else {
-                const items = dataNow(true), dw = Math.min(RW - 80, 420);
-                if (items.length) drawData(cv, DRX + (RW - dw) / 2, py + (ph - HUD_ROW_H) / 2, dw, items, 1);
-            }
-            // the places: a tap picks one (lit), a tap on a reading then puts it there
-            const sy = py + ph + 10, sh = 46, gap = 10, sw2 = (RW - 40 - (most - 1) * gap) / most;
-            const names = {};
-            READINGS[which]().forEach(([k, , text]) => { names[k] = asName(t(text)); });
-            for (let i = 0; i < most; i++) {
-                const x = DRX + 20 + i * (sw2 + gap), k = order[i], picked = i === dispSlot;
-                cv.roundRect(x, sy, sw2, sh, 12, picked ? withAlpha(S, 0.3) : withAlpha('#ffffff', k ? 0.07 : 0.03));
-                cv.strokeRoundRect(x, sy, sw2, sh, 12, picked ? 2 : 1, picked ? S : withAlpha('#ffffff', k ? 0.14 : 0.1));
-                cv.text(String(i + 1), x + 18, sy + 30, 17, picked ? th.text : th.dim, { font: 'bold', align: 'center' });
-                cv.text(k ? fit(cv, names[k] || k, 17, sw2 - 44, 'label') : t('+ Add'), x + 34, sy + 30, 17, k ? th.text : th.dim, { font: 'label' });
-                if (cv.own && on) cv.target(x, sy, sw2, sh, shown(() => { dispSlot = picked ? -1 : i; changed(); }), 'place-' + i, 12);
-            }
-            // Auto: the readings for what the car is doing in the places of the last chosen
-            const ay = sy + sh + 8, auto = settings.get(cl ? 'clusterAuto' : 'hudAuto') === true;
-            cv.text(t('Auto'), DRX + 28, ay + 28, 20, on ? th.text : th.dim, { font: 'bold' });
-            cv.text(fit(cv, dispSlot >= 0 ? t('Pick a reading for place {0}', dispSlot + 1) : t('Revs, a cold engine, eDrive: their readings'), 16, RW - 200, 'label'),
-                DRX + 92, ay + 27, 16, dispSlot >= 0 ? S : th.dim, { font: 'label' });
-            toggle(cv, th, DRX + RW - 82, ay + 6, auto, shown(() => settings.set(cl ? 'clusterAuto' : 'hudAuto', !auto)), 'readings-auto', !on);
-            cv.fillRect(DRX + 20, ay + 46, RW - 40, 1, withAlpha('#ffffff', 0.1));
-            // the readings: a tap puts one in the place picked, or else switches it on (at the end) or off
-            const list = READINGS[which]();
-            const bar = dList(cv, 'right', DRX + 8, ay + 50, RW - 16, DBOT - 6, list.length, (top, clip) => list.forEach(([k, , text], i) => {
-                const data = hasData(which, k), n = order.indexOf(k) + 1, full = !n && order.length >= most && dispSlot < 0;
-                const note = data === false ? t('Not sent by this car') : t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '');
-                dRow(cv, th, DRX + 16, top + i * DROW, RW - 40, READING_ICON[k] || 'speed', asName(t(text)), note, data === false || !on || full,
-                    on && !full ? shown(() => {
-                        // a reading put in a place: the next empty place lit for the next one
-                        const was = dispSlot;
-                        place(which, was, k);
-                        const n2 = orderOf(which).length;
-                        dispSlot = was >= 0 && n2 < most && orderOf(which).indexOf(k) >= 0 ? n2 : -1;
-                        changed();
-                    }) : null, 'reading-' + k, (rx, cy) => {
-                        if (n) { cv.circle(rx - 30, cy, 14, on ? S : withAlpha(S, 0.4)); cv.text(String(n), rx - 30, cy + 6, 16, G.onColour(S), { font: 'bold', align: 'center' }); }
-                        else cv.arc(rx - 30, cy, 12.5, 14, 0, 360, withAlpha('#ffffff', full || !on || data === false ? 0.12 : 0.3));
-                    }, clip(i));
-            }));
-            // the switch the controller is on: what it does over the right panel (its targets stay, so the controller
-            // still moves right onto them and the panel comes back; a tap there only brings it back: shown)
-            const hlRow = dispHl && sw.find(([key]) => 'sw-' + key === dispHl);
-            if (hlRow) explain(cv, th, DRX, DTOP, RW, DBOT - DTOP, hlRow);
-            // a finger drags the lists; the controller goes through their rows (onFocusTarget scrolls to them)
-            cv.scroll = { y: ay + 50, bar, knob: false };
-        }
-
-        const logoNow = () => (mLogo.isLogo(settings.get('fullLogo')) ? settings.get('fullLogo') : 'off');
-        /* The fullscreen map's logos over the right panel, a tab of them at a time (Off in each), the one chosen ringed. */
-        const LOGO_ROWS = Math.ceil((Math.max(...mLogo.GROUPS.map((g) => g[1].length)) + 1) / 4);
-        const logoGrid = (cv, th) => {
-            const S = th.sel || th.accent, now = logoNow(), cols = 4, gap = 8, x0 = DRX + 20, y0 = DTOP + 68;
-            const w = (DPW - 40 - (cols - 1) * gap) / cols, h = (DBOT - 14 - y0 + gap) / LOGO_ROWS - gap;
-            const tab = logoTab !== null ? logoTab : Math.max(0, mLogo.GROUPS.findIndex((g) => g[1].some(([id]) => id === now)));
-            icons.draw(cv, ICON.fullLogo, DRX + 30, DTOP + 32, th.text);
-            cv.text(fit(cv, t('Logo'), 24, 130, 'bold'), DRX + 58, DTOP + 40, 24, th.text, { font: 'bold' });
-            G.segment(cv, th, DRX + 196, DTOP + 12, DPW - 216, 44, mLogo.GROUPS.map(([name], i) =>
-                ({ label: name, on: i === tab, key: 'logos-' + i, run: () => { logoTab = i; changed(); } })));
-            [['off']].concat(mLogo.GROUPS[tab][1]).forEach(([id], i) => {
-                const x = x0 + (i % cols) * (w + gap), y = y0 + Math.floor(i / cols) * (h + gap), on = id === now;
-                // the map at night behind each: the letters are silver
-                cv.roundRect(x, y, w, h, 10, '#1b1e24');
-                cv.strokeRoundRect(x, y, w, h, 10, on ? 3 : 1, on ? S : withAlpha('#ffffff', 0.12));
-                if (id === 'off') cv.text(t('Off'), x + w / 2, y + h / 2 + 7, 20, '#ffffff', { font: 'bold', align: 'center' });
-                else mLogo.drawShapes(cv, id, x + w / 2, y + h / 2, 22);
-                if (cv.own) cv.target(x, y, w, h, () => settings.set('fullLogo', id), 'logo-' + id, 10);
-            });
-        };
-
-        /* A highlighted switch's explanation, in English like the Display page's notes: per setting, or per its value. */
-        const EXPLAIN = {
-            map: 'The phone\'s map (CarPlay or Android Auto) in the middle of the cluster, in place of BMW\'s. Off: BMW\'s own content.',
-            guide: 'Hides BMW\'s roundel logo that shows over the map while no route guides. BMW\'s turn box follows Turn card.',
-            'turnCard:none': 'No turn card: neither ours nor BMW\'s turn box shows during a route.',
-            'turnCard:off': 'BMW\'s own turn box, as from the factory.',
-            'turnCard:top': 'Our card at the top of the cluster map: the next turn, arrival time and time left. BMW\'s turn box is hidden.',
-            'turnCard:bottom': 'Our card at the bottom of the cluster map, under the phone\'s arrow: the next turn, arrival time and time left. BMW\'s turn box is hidden.',
-            'turnCard:phone': 'The map app draws its own directions on a wider map. Neither our card nor BMW\'s turn box shows. Each app decides what to show; Waze may show none.',
-            'mapColours:auto': 'The cluster map is light by day and dark at night, following the car. The centre screen keeps its own colours.',
-            'mapColours:day': 'The cluster map stays light. The centre screen keeps its own colours.',
-            'mapColours:night': 'The cluster map stays dark, as BMW has it. The centre screen keeps its own colours.',
-            sameView: 'Apple Maps shows the same view on the cluster as on the centre screen. Taken at the iPhone\'s next connection; it turns itself off if CarPlay keeps disconnecting.',
-            greenLightCluster: 'While you wait at a red light, the cluster tells you when it turns green. Uses the front camera.',
-            sideView: 'The side camera\'s picture on the cluster while you signal.',
-            clusterFull: 'The map over the whole cluster, with BMW\'s own dials around it. Set Instrument cluster › Central display area to Map view in the car.',
-            fullLogo: 'A logo on the fullscreen map, top middle. Press to pick one from the list. A turn card at the top takes its place during a route.'
-        };
-        const EXPLAIN_VALUE = { turnCard: CARD_WORDS, mapColours: COLOUR_WORDS };
-        /* Words wrapped to lines of at most w px. */
-        const wrap = (cv, str, size, w) => {
-            const out = [];
-            let line = '';
-            str.split(' ').forEach((word) => {
-                const next = line ? line + ' ' + word : word;
-                if (line && cv.textWidth(next, size, { font: 'label' }) > w) { out.push(line); line = word; } else line = next;
-            });
-            if (line) out.push(line);
-            return out;
-        };
-        /* A small cluster map: the route, the car's arrow, and per setting its turn card, colours or logo. */
-        const clusterPicture = (cv, th, x, y, w, h, key, value) => {
-            const S = th.sel || th.accent, light = key === 'mapColours' && value === 'day';
-            const ground = light ? '#e6e3da' : '#15171b', road = light ? '#b9b5aa' : '#3a3d44';
-            cv.roundRect(x - 2, y - 2, w + 4, h + 4, 18, withAlpha('#ffffff', 0.25));
-            if (key === 'mapColours' && value === 'auto') {
-                // day on the left half, night on the right
-                cv.roundRect(x, y, w, h, 16, '#15171b');
-                cv.roundRect(x, y, w / 2, h, 16, '#e6e3da');
-                cv.fillRect(x + w / 2 - 16, y, 16, h, '#e6e3da');
-            } else cv.roundRect(x, y, w, h, 16, ground);
-            [[0.05, 0.3, 0.95, 0.38], [0.05, 0.8, 0.95, 0.7], [0.3, 0.02, 0.36, 0.98], [0.72, 0.02, 0.66, 0.98]]
-                .forEach(([a, b, c, d]) => cv.line(x + a * w, y + b * h, x + c * w, y + d * h, 3, key === 'mapColours' && value === 'auto' ? '#80828a' : road));
-            const ax = x + w / 2, ay = y + h * 0.66;
-            cv.line(ax, y + h - 6, ax, ay, 6, S);
-            cv.polyline([[ax, ay], [ax, y + h * 0.4], [ax + w * 0.12, y + h * 0.32], [ax + w * 0.12, y + 6]], 6, S);
-            cv.quad([[ax, ay - 30], [ax + 20, ay + 14], [ax, ay + 4], [ax - 20, ay + 14]], S);
-            const card = (cx, cy, cw, ch, fill, edge) => {
-                cv.roundRect(cx, cy, cw, ch, 10, fill);
-                if (edge) cv.strokeRoundRect(cx, cy, cw, ch, 10, 3, edge);
-                cv.polyline([[cx + 18, cy + ch / 2 + 8], [cx + 18, cy + ch / 2 - 6], [cx + 34, cy + ch / 2 - 6]], 4, '#ffffff');
-                cv.quad([[cx + 34, cy + ch / 2 - 14], [cx + 44, cy + ch / 2 - 6], [cx + 34, cy + ch / 2 + 2], [cx + 34, cy + ch / 2 + 2]], '#ffffff');
-                cv.fillRect(cx + 56, cy + ch / 2 - 10, cw * 0.45, 5, '#ffffff');
-                cv.fillRect(cx + 56, cy + ch / 2 + 6, cw * 0.6, 4, withAlpha('#ffffff', 0.5));
-            };
-            if (key === 'turnCard') {
-                if (value === 'top') card(x + w * 0.18, y + 14, w * 0.64, 58, '#101216', S);
-                else if (value === 'bottom') card(x + w * 0.18, y + h - 72, w * 0.64, 58, '#101216', S);
-                else if (value === 'off') card(x + w - 170, y + 14, 156, 58, '#2a2d33', null);
-                else if (value === 'phone') card(x + 14, y + 14, w * 0.42, 70, '#1e5bd8', null);
-            }
-            if (key === 'guide') {
-                // the roundel, struck through: hidden
-                const gx = x + w * 0.22, gy = y + h * 0.5;
-                cv.arc(gx, gy, 22, 28, 0, 360, '#d8d8d8');
-                cv.line(gx - 30, gy + 30, gx + 30, gy - 30, 4, S);
-            }
-        };
-        /* The explanation panel over the right one: the setting, its value now, a picture where one helps, then the
-         * words. row: the Display page's [setting, words, on, ...]. */
-        const explain = (cv, th, x, y, w, h, [key, words, on]) => {
-            const S = th.sel || th.accent;
-            cv.roundRect(x, y, w, h, 18, th.bg || '#0b0c0f');
-            cv.roundRect(x, y, w, h, 18, withAlpha('#ffffff', 0.035));
-            cv.strokeRoundRect(x, y, w, h, 18, 1, withAlpha('#ffffff', 0.08));
-            cv.text(fit(cv, words, 26, w - 56, 'bold'), x + 28, y + 44, 26, th.text, { font: 'bold' });
-            const value = EXPLAIN_VALUE[key] ? on : null;
-            const valueWords = key === 'fullLogo' ? mLogo.WORDS[on] : value !== null ? (value && EXPLAIN_VALUE[key][value] ? t(EXPLAIN_VALUE[key][value]) : '') : on ? t('On') : t('Off');
-            cv.text(valueWords, x + 28, y + 76, 20, S, { font: 'label' });
-            const text = t(EXPLAIN[key + ':' + value] || EXPLAIN[key] || SWITCH_NOTE[key] || '');
-            const pic = key === 'turnCard' || key === 'mapColours' || key === 'guide';
-            const pw = pic ? 400 : 0, tx = x + 28 + (pic ? pw + 28 : 0), tw = x + w - 28 - tx;
-            if (pic) clusterPicture(cv, th, x + 28, y + 104, pw, h - 136, key, value);
-            wrap(cv, text, 20, tw).forEach((line, i) => cv.text(line, tx, y + 124 + i * 30, 20, th.text, { font: 'label' }));
-        };
-
         /* Turn View (IterioDev's): on / off and what the tool says on the left, its calibration on the right. Words in
          * English in every language. */
         const TV_CAMERA = { decoding: ['Front camera', 'ok'], waiting: ['Waiting for the camera', ''], idle: ['Waiting for Map view', ''],
@@ -1719,13 +1177,14 @@ mgu.run({
         function drawTurnView(cv, th) {
             const st = tv.state, s = st && st.status, on = tv.enabled();
             const col = (k) => (k === 'ok' ? th.ok || th.text : k === 'warn' ? th.warn : k === 'crit' ? th.crit || th.warn : th.text);
-            G.panel(cv, th, 24, 44, 900, 468, 'Turn View');
+            L.enter('turn-view');
+            const panel = (x, w, title) => { L.panel(cv, x, 40, w, G.pageBottom(cv) - 40, 26); L.words(cv, title, x + 24, 78, 26, w - 48, th.text, { font: 'bold' }); };
+            panel(24, 900, 'Turn View');
             // the switch: one button, lit while Turn View is on
-            G.button(cv, th, 48, 106, 296, 52, on ? 'Turn View: On' : 'Turn View: Off', () => tv.enable(!on),
-                { primary: on, key: 'tv-on', busy: !st });
+            L.button(cv, th, 48, 106, 296, 52, on ? 'Turn View: On' : 'Turn View: Off', () => tv.enable(!on),
+                { red: on, key: 'tv-on', busy: !st });
             // when it shows in Map view
-            G.segment(cv, th, 364, 108, 340, 48, [['near', 'Near a turn'], ['always', 'Always']]
-                .map(([v, text]) => ({ label: text, run: () => tv.setShow(v), on: tv.show() === v, busy: !st, key: 'tv-show-' + v })));
+            L.sides(cv, th, 364, 108, 360, 48, [['near', 'Near a turn'], ['always', 'Always']], tv.show(), (v) => { if (st) tv.setShow(v); }, 'tv-show');
             if (!st) {
                 small(cv, th, 'The Turn View tool is not running: install Turn View in the Store (Head-unit tools), then restart the head unit.', 48, 190, 850, th.warn);
             } else {
@@ -1746,10 +1205,10 @@ mgu.run({
             }
             small(cv, th, 'Turn View by IterioDev', 48, 492, 400, th.dim);
 
-            G.panel(cv, th, 944, 44, 632, 468, 'Calibrate');
+            panel(944, 632, 'Calibrate');
             if (!tv.calibrating) {
                 small(cv, th, 'Marks at 5, 10 and 20 m show on the camera: move them onto the road.', 968, 128, 590, th.dim);
-                G.button(cv, th, 968, 160, 260, 48, 'Calibrate', () => tv.calib(true), { primary: true, key: 'tv-calib', busy: !st });
+                L.button(cv, th, 968, 160, 260, 48, 'Calibrate', () => tv.calib(true), { red: true, key: 'tv-calib', busy: !st });
                 return;
             }
             const d = tv.draft || {};
@@ -1757,55 +1216,19 @@ mgu.run({
                 const c = TV_CAL[k], y = 104 + i * 62, v = typeof d[k] === 'number' ? d[k].toFixed(c.decimals) + c.unit : '--';
                 small(cv, th, c.label, 968, y + 30, 260, th.text);
                 small(cv, th, v, 1236, y + 30, 120, th.text);
-                G.button(cv, th, 1380, y, 80, 44, '-', () => tv.nudge(k, -1), { key: 'tv-' + k + '-', glyph: 'minus', round: true });
-                G.button(cv, th, 1472, y, 80, 44, '+', () => tv.nudge(k, 1), { key: 'tv-' + k + '+', glyph: 'plus', round: true });
+                L.button(cv, th, 1380, y, 80, 44, '-', () => tv.nudge(k, -1), { key: 'tv-' + k + '-', glyph: 'minus' });
+                L.button(cv, th, 1472, y, 80, 44, '+', () => tv.nudge(k, 1), { key: 'tv-' + k + '+', glyph: 'plus' });
             });
-            G.button(cv, th, 968, 424, 170, 48, tv.saved ? 'Saved' : 'Save', () => tv.save(), { primary: !tv.saved, key: 'tv-save' });
-            G.button(cv, th, 1150, 424, 170, 48, 'Reset', () => tv.reset(), { key: 'tv-reset', confirm: true });
-            G.button(cv, th, 1332, 424, 220, 48, 'Done', () => tv.calib(false), { key: 'tv-done' });
+            L.button(cv, th, 968, 424, 170, 48, tv.saved ? 'Saved' : 'Save', () => tv.save(), { red: !tv.saved, key: 'tv-save' });
+            L.button(cv, th, 1150, 424, 170, 48, 'Reset', () => tv.reset(), { key: 'tv-reset', confirm: true });
+            L.button(cv, th, 1332, 424, 220, 48, 'Done', () => tv.calib(false), { key: 'tv-done' });
         }
 
-        function drawLog(cv, th) {
-            const ex = G.pageBottom(cv) - G.BOTTOM;
-            G.panel(cv, th, 24, 44, 1000, 468, t('Log'));
-            // the lines as they were up to LOG_LINES_MS ago: a new line each second would otherwise draw and send the
-            // whole page again each second (the most CPU this app takes)
-            const now = Date.now();
-            if (!logShown || now - logShownAt >= LOG_LINES_MS) { logShown = lines.slice(-60); logShownAt = now; }
-            const n = 13 + Math.floor(ex / 28), shown = logShown.slice(-n);
-            if (!shown.length) line(cv, th, t('Nothing logged yet'), 48, 130, 952, th.dim);
-            shown.forEach((s, i) => cv.text(fit(cv, s, 20, 952, 'label'), 48, 128 + i * 28, 20, /WARN|ERROR/.test(s) ? th.warn : th.dim, { font: 'label' }));
-
-            G.panel(cv, th, 1044, 44, 532, 468, t('Saved logs'));
-            line(cv, th, logs.statusText(), 1068, 130, 484);
-            logs.rows().filter(Boolean).slice(0, 2).forEach((r, i) => line(cv, th, r, 1068, 166 + i * 32, 484, th.dim));
-            line(cv, th, logs.urlText(), 1068, 250, 484, th.dim);
-            G.button(cv, th, 1068, 440, 0, 50, t('Save logs'), () => logs.save(), { primary: true, busy: !logs.canSave(), key: 'save' });
-            const url = logs.url();
-            let textW = 484;   // the lines left of the QR code, while it shows
-            if (url) {
-                const q = qrcodegen.QrCode.encodeText(url, qrcodegen.QrCode.Ecc.LOW), n2 = q.size, k = Math.floor(150 / (n2 + 2));
-                const qx = 1552 - k * (n2 + 2), qy = 276;
-                textW = qx - 1088;
-                cv.fillRect(qx, qy, k * (n2 + 2), k * (n2 + 2), '#ffffff');
-                for (let yy = 0; yy < n2; yy++) for (let xx = 0; xx < n2; xx++) if (q.getModule(xx, yy)) cv.fillRect(qx + k * (xx + 1), qy + k * (yy + 1), k, k, '#000000');
-                line(cv, th, t('Scan on a phone on the hotspot'), 1068, 310, qx - 1088, th.dim);
-            }
-            if (ctl.audioTrace() !== null) {
-                line(cv, th, t('Audio trace'), 1068, 346, textW - 70);
-                toggle(cv, th, 1068 + textW - 56, 324, ctl.audioTrace(), () => ctl.toggleAudioTrace(), 'audio-trace');
-            }
-            line(cv, th, cpu.statusText(), 1068, 380, textW, th.dim);
-            G.button(cv, th, 1310, 440, 0, 50, t('CPU report'), () => cpu.start(), { busy: cpu.busy(), key: 'cpu' });
-            line(cv, th, t('Cluster functions') + ' ' + ctx.spec.version, 1068, 416, 300, th.dim);
-        }
-
-        let logsOpen = false, shown = false, logShown = null, logShownAt = 0;
+        let logsOpen = false, shown = false;
         let roadAt = 0, roadMs = 0;   // the last Road frame's start; the time a Road frame takes, averaged
         async function render(force) {
             if (!force && drawn === version) return;
             drawn = version;
-            rowAt = {};
             const pages = pagesNow();
             if (page >= pages.length) page = 0;
             // the car's signals read for the screen only while a page that shows them is open (they come tens of times a second)
@@ -1814,10 +1237,11 @@ mgu.run({
             if (pages[page] !== 'Turn View' && tv.calibrating) tv.calib(false);
             if ((pages[page] === 'Road') !== road.isOpen) { if (road.isOpen) road.close(); else road.open(); }
             const want = pages[page] === 'Log';
-            if (want !== logsOpen) { logsOpen = want; logShown = null; if (want) logs.open(); else logs.close(); }
+            if (want !== logsOpen) { logsOpen = want; if (want) logs.open(); else { logs.close(); logs2.close(); } }
             const th = ctx.theme();
             const cv = ctx.canvas(W, H).clear(th.bg);
-            ({ Maps: drawMaps, Display: drawDisplay, 'Turn View': drawTurnView, Road: (c) => road.draw(c, Date.now()), 'Map editor': (c, th) => editor.draw(c, th), Log: drawLog })[pages[page]](cv, th);
+            L.begin(cv);
+            ({ Maps: maps.draw, Display: display.draw, 'Turn View': drawTurnView, Road: (c) => road.draw(c, Date.now()), 'Map editor': (c, th) => editor.draw(c, th), Log: logs2.draw })[pages[page]](cv, th);
             G.frame(cv, th, pages.map((p) => t(p)), page, []);
             await ui.image('MAIN_GFX', cv);
         }
@@ -1846,7 +1270,8 @@ mgu.run({
             const onRoad = pagesNow()[page] === 'Road', now = Date.now();
             const gap = Math.min(1000 / ROAD_MIN_FPS, Math.max(1000 / ROAD_FPS, ROAD_SHARE * roadMs));
             if (onRoad && now - roadAt < gap - 4) return render(false);
-            if (!onRoad) return render(false);
+            // something slides: drawn at each refresh until it stands
+            if (!onRoad) return render(L.moving());
             roadAt = now;
             return render(true).then(() => { const ms = Date.now() - now; roadMs = roadMs ? roadMs * 0.8 + ms * 0.2 : ms; });
         });

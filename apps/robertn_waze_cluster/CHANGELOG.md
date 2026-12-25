@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.0
+
+- **New look for the Display, Maps and Log pages**, with everything they could do kept: big buttons and rows, switches and
+  choices that slide, filled icons, and rows that come in one after the other. Nothing moves, and nothing extra is drawn,
+  once a page stands still.
+- **Display** shows the cluster or the windscreen itself, live, with your settings in it: the dials with the car's speed and
+  gear, the map, the turn card, the info bar, the logo. Under it a big button for each part (**Map, Turn card, Info bar,
+  Fullscreen, Alerts**), on the right only that part's choices.
+- **The HUD map's size, brightness and place** have their own button, **Position**, on the Display page under Head-up display;
+  the map moves on the drawn windscreen as it does on the real one. The Maps page's **HUD map** opens it.
+- **Turn card** is picked from pictures; the **readings** are tiles with their value now, numbered in the order you tap them.
+  A fifth one takes the last one's place. **Pick for me** is the former Auto.
+- **Maps**: a picture for each place the map can show, and a card each for CarPlay and Android Auto.
+- **Log**: a large QR code for the phone, Save logs in one tap; the app's lines one tap further.
+
 ## 0.10.7
 
 - **The turn arrows on the HUD blink with the car's own lamps**, not at a pace of their own. The app hears each flash

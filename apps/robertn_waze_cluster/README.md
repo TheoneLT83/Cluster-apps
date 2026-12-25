@@ -24,9 +24,9 @@ To remove, remove the app in the Store, then the Waze tool, which reverts the pa
 
 | Tab | |
 |---|---|
-| **Maps** | **Show on**: Cluster, HUD or Cluster + HUD; the cluster map's and the HUD map's state; **Restart instrument cluster** (only parked, confirmed with a second tap; the cluster goes dark for a moment, `app/cluster_restart.js`), for a cluster that lost BMW's map or the app's displays; **Hide logo on the cluster** (BMW's logo while no route guides); **Turn card** during a route: **Off** (no turn card), **OEM** (BMW's turn box), **Top** or **Bottom** (ours, BMW's hidden), and on CarPlay setups that support it **App** (the map app draws its own directions on a wider map; neither card shows); **Cluster map colours** (CarPlay): **Auto**, **Light** or **Dark**, the centre screen's unchanged; **Same Apple Maps view on both screens** (CarPlay), taken at the iPhone's next connection, turned off by itself if CarPlay keeps disconnecting with it. **CarPlay** or **Android Auto**: its patch's state, **Patch** (**Reinstall patch** while another tool's or an older app's patch is on carplay: Remove patch where Patch is not taken, then Patch) and **Remove patch** (a confirm step), CarPlay's Wi-Fi band, Android Auto's zoom (- / +) and **Hide phone's turn card**, and **Restart head unit** (a confirm step) while a change waits for it or after a patch applied without one. **HUD map**: a picture of the HUD with the map, the turn arrows and the gear where they show; **Size** (5 % a step, 30-85 %, 65 % by default), **Brightness** (10 % a step, 10-100 %, 50 % by default: the map alone dims, BMW's own HUD content keeps its brightness), **Position** (10 px a press, 20 px right and 30 px up by default, the middle button centres it). The HUD map's settings are greyed while the map is not on the HUD or the cluster renderer keeps the HUD off after errors |
-| **Display** | **On the HUD**: **Turn signals** and **Gear** on or off, and **Between the turn signals** one reading: **None**, **Electric range**, **Oil and coolant**, **Boost**, **Power and torque** or **Engine speed**; a picture of the HUD with them. The HUD overlay's state, where the gear comes from and whether the turn signals are subscribed are in the log. With the controller on a switch, the right panel explains it (with a picture of the cluster for Turn card, Cluster map colours and Hide logo) in place of the Info bar |
-| **Log** | the app's log (its lines refresh every 5 s), **Audio trace** (keeps the car's audio-glitch lines for Save logs during wireless CarPlay and Android Auto; off, it costs no CPU), and the saved logs: **Save logs**, the archives, and the address and QR code a phone opens them with, on the car's hotspot or on the phone's hotspot the car joined |
+| **Maps** | **Show on**: a picture each for Cluster, HUD and Cluster + HUD, with the cluster map's and the HUD map's state; **Own settings for this driver**; **HUD map** (opens its **Position** on the Display page); **Restart instrument cluster** (only parked, confirmed with a second tap; the cluster goes dark for a moment, `app/cluster_restart.js`), for a cluster that lost BMW's map or the app's displays. A card each for **CarPlay** and **Android Auto**: its patch's state, **Patch** (**Reinstall patch** while another tool's or an older app's patch is on carplay: Remove patch where Patch is not taken, then Patch) and **Remove patch** (a confirm step), the zoom (- / +), CarPlay's Wi-Fi band and Android Auto's **Hide phone's turn card**. **Restart head unit** (a confirm step) at the top while a change waits for it or after a patch applied without one |
+| **Display** | The display itself drawn live, a big button under it for each of its parts, the part's choices on the right; on a car with a HUD, **Cluster** and **Head-up display** over it. **Cluster**: **Map** (on or off, **Cluster map colours** with CarPlay: **Auto**, **Light** or **Dark**, the centre screen's unchanged; **Hide logo on the cluster**, BMW's logo while no route guides; **Same Apple Maps view on both screens**, taken at the iPhone's next connection, turned off by itself if CarPlay keeps disconnecting with it), **Turn card** during a route (**BMW**: its own turn box, **Top** or **Bottom**: ours, BMW's hidden, **App** on CarPlay setups that support it: the map app draws its own directions on a wider map, **Off**), **Info bar** (up to four readings, numbered in their order by the order they are tapped; one more takes the last one's place; **Pick for me**: Auto), **Fullscreen** (the fullscreen map, its pages, speed, corner readings, logo and cut-outs) and **Alerts** (the green light, the side camera). **Head-up display**: **Map**, **Position** (**Size**, 5 % a step, 30-85 %, 65 % by default; **Brightness**, 10 % a step, 10-100 %, 50 % by default: the map alone dims, BMW's own HUD content keeps its brightness; the arrows move the map 10 px a press, 20 px right and 30 px up by default, the middle button centres it; greyed while the map is not on the HUD or the cluster renderer keeps the HUD off after errors), **Driving** (**Displays on HUD**, **Turn signals**, **Gear**, **Real speed on HUD**), **Readings** and **Alerts**. With the controller on a choice, the picture's lower edge says what it does |
+| **Log** | the saved logs: the QR code and address a phone opens them with, on the car's hotspot or on the phone's hotspot the car joined, and the archives; **Save logs**; the **CPU report**; **Log**: the app's own lines (refreshed every 5 s); **Audio trace** (keeps the car's audio-glitch lines for Save logs during wireless CarPlay and Android Auto; off, it costs no CPU) |
 | **Settings** | the kit's settings sheet: **HUD installed** (**Auto**: found by itself from the instrument cluster's display slots, `app/hud_found.js`, after two minutes of driving; **Yes** or **No** by hand; without a HUD none of its choices show), **Displays on HUD** (off: nothing of this app on the HUD, which goes back to BMW's own layout), **Real speed on HUD** (for a car with a mileage blocker, which stops BMW's own speed: the car's own speed left of it), **Power unit**, **Torque unit** and **Boost unit** (Auto: M Vitals', Dyno's or Live Data's where one is installed and its settings can be read, else kW, Nm, bar), the colour theme, the screen layout, demo data |
 
 Every word is in the HMI's display language, read at the start and on each change, English where a language has
@@ -55,16 +55,16 @@ HUD has no room under it, within its sides), following the map's size and place:
   slider centred on 0 with its kW, green while the battery takes power), **Oil and coolant**, **Boost** (FES
   `statusSwitchDriveDynamicSport2` as M Vitals reads it, a slider up to its boost limit, else 2 bar), **Power and
   torque** (FES `statusActualValueTorque2` and torque x rpm) or **Engine speed** (a slider to 8000 rpm petrol, 6000 diesel: white, yellow, then red from 700 rpm under the redline, the red lower while the oil is cold, from 4500 rpm petrol and 3000 diesel at 20 °C to the warm point at 90 °C; the gear turns red with it, and both flash from 300 rpm under the redline);
-- **Auto** (the info bar's last button) picks the reading for what the car is doing, the first that holds: revving
+- **Pick for me** (under the readings) picks the reading for what the car is doing, the first that holds: revving
   into the yellow zone, **Engine speed** (and **Boost** where the car gives it); oil or coolant under 70 °C, **Oil
   and coolant**; driving on the battery, **Electric range**; else the readings chosen by hand (none chosen: nothing). One
   higher in that list takes over at once, a lower one after 8 s;
-  the cluster's info bar (Display page, Cluster) has its own **Auto** for the same situations: **Engine speed** (and
+  the cluster's info bar (Display page, Cluster) has its own **Pick for me** for the same situations: **Engine speed** (and
   **Boost**), **OIL** and **COOLANT**, **Battery kW usage** and **Battery charge**, else its items chosen by hand;
 - the cluster's info bar shows over Waze's map on the cluster; with the map on the HUD only it shows alone in place of
   BMW's map (which steps aside for the car's driving-assistance screen and pop-ups as Waze's map does), and with
   **Info bar** off BMW's map is back;
-- a warning takes the info bar over for 20 s when it starts, in red, with Auto or without: a low tyre, oil from
+- a warning takes the info bar over for 20 s when it starts, in red, with Pick for me or without: a low tyre, oil from
   130 °C, coolant from 115 °C, gearbox oil from 120 °C; it shows again if it clears and comes back (**Warnings take
   over**, on unless switched off);
 - with **Real speed on HUD**, the car's own speed (`Vehicle2` `statusCarSpeed2`, which a mileage blocker leaves
@@ -100,7 +100,7 @@ clock and bottom strip, with ours where BMW's own sit in that view (`app/full_ma
 an app draws there.
 
 - **Speed limit and eDRIVE cut-outs** off has the map over BMW's speed limit signs, bottom left, and its eDRIVE, on the
-  rev dial; the Maps page's **Turn card** at
+  rev dial; **Turn card** at
   Top or Bottom shows waze-on-cluster's turn card over this map too, the Bottom one under the info bar;
 - Developer options' **Map edge** and **Map corner** move the map's edges and round its top corners, and **Map editor
   page** adds a page to move them and the cut-outs (1 to 6: chosen by number or a tap, moved by a tap, sized, removed,
@@ -206,7 +206,9 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | Path | |
 |---|---|
 | `app/app.json` | the kit's description of the app: its screen, settings and signals |
-| `app/main.js` | the pages |
+| `app/main.js` | the background, the screen, the Turn View page |
+| `app/look.js` | the look of the pages: buttons, rows, switches that slide, icons, the drawn map |
+| `app/page_display.js`, `app/page_maps.js`, `app/page_log.js` | the Display, Maps and Log pages |
 | `app/hud_overlay.js`, `app/turn_signals.js` | the HUD's turn arrows and gear; which turn signal is on |
 | `app/blink_clock.js` | the turn arrows' blink, in step with the car's lamps |
 | `app/cluster_restart.js` | the Maps page's instrument cluster restart |

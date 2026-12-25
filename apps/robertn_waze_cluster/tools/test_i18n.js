@@ -4,7 +4,7 @@
 /**
  * Offline check of the languages of the waze-on-cluster clients (src/i18n.js, locales/*.json and
  * what tools/gen_locales.js writes from them): every word they show (the t() literals of
- * src/waze_cluster_control.js and src/logs_control.js, the words of the lists t() is given an
+ * src/waze_cluster_control.js, src/logs_control.js and the app's pages, the words of the lists t() is given an
  * element of) is a key, and every t() call is one of those; every locale is one of the Store's
  * languages with the oap-sdk's text file names, and has a translation of every key with the same
  * {n} placeholders and no other; src/locales.js is as the tool writes it; every HMI display
@@ -38,8 +38,9 @@ const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report',
     // the fullscreen map's speed
     'Speed', 'Off', 'Km/h', 'Mph', 'In place of BMW\'s, left',
     // the Display page's
-    '1 reading', '{0} readings', 'Map on', 'Map off', 'Head-up display', 'HUD readings', '+ Add',
-    'Pick a reading for place {0}', 'Revs, a cold engine, eDrive: their readings', 'Not sent by this car',
+    'Fullscreen', 'Alerts', 'Driving', 'Readings', 'Pages', 'Pick for me',
+    'Head-up display', 'HUD readings', 
+    'Revs, a cold engine, eDrive: their readings', 'Not sent by this car',
     'CarPlay or Android Auto map', 'The roundel over the map', 'During a route: the next turn and arrival', 'Tells you when the light turns green',
     'Side camera while you signal', 'Everything of ours on the HUD', 'Arrows beside the map', 'Under the speed',
     'Without the speedometer\'s margin', 'The map darker at night', 'Low tyres and hot oil in place of the readings',
@@ -64,11 +65,12 @@ const DYNAMIC = {
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     'map_editor.js': ['t(label)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
-    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', "t(found ? 'Yes' : 'No')", 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(CARD_WORDS[c])', 't(COLOUR_WORDS[c])', 't(text)',
-        "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(EXPLAIN_VALUE[key][value])',
-        "t(EXPLAIN[key + ':' + value] || EXPLAIN[key] || SWITCH_NOTE[key] || '')", 't(p)']
+    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', "t(found ? 'Yes' : 'No')", 't(p)'],
+    'page_display.js': ['t(COLOUR_WORDS[c])', 't(CARD_WORDS[v])', 't(CARD_WORDS.none)', 't(text)', 't(SPEED_WORDS[c])', 't(text)', 't(text)',
+        "t(READING_NOTE[which === 'hud' && k === 'power' ? 'hudPower' : k] || '')", "t(EXPLAIN['turnCard:' + hl.slice(5)", "t(EXPLAIN[key + ':' + v] || EXPLAIN[key] || SWITCH_NOTE[key] || '')", 't(text)'],
+    'page_maps.js': ['t(text)']
 };
-const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js', 'app/map_editor.js'];
+const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js', 'app/page_display.js', 'app/page_maps.js', 'app/page_log.js', 'app/map_editor.js'];
 MODULES.forEach((m) => {
     const name = path.basename(m);
     const s = fs.readFileSync(path.join(HERE, m), 'utf8');
@@ -95,7 +97,10 @@ list('PAGES').forEach((w) => used.add(w));
 // the info bar's items: [item, setting, words]
 Function(`return ${/const PANEL_ITEMS = (\[[\s\S]*?\]\]);/.exec(MAIN)[1]};`)().forEach((it) => used.add(it[2]));
 ['HUD_ITEMS', 'HUD_DATA', 'FULL_ITEMS'].forEach((n) => Function(`return ${new RegExp(`const ${n} = (\\[[\\s\\S]*?\\]\\]);`).exec(MAIN)[1]};`)().forEach((it) => used.add(it[it.length - 1])));
-['Cluster', 'HUD', 'Cluster + HUD'].forEach((w) => { ok(MAIN.indexOf(`'${w}']`) >= 0, `app/main.js: ${w}`); used.add(w); });
+// the Maps page's places, the Display page's parts
+const pageSource = (f) => fs.readFileSync(path.join(HERE, 'app', f), 'utf8');
+['Cluster', 'HUD', 'Cluster + HUD'].forEach((w) => { ok(pageSource('page_maps.js').indexOf(`'${w}']`) >= 0, `app/page_maps.js: ${w}`); used.add(w); });
+Object.values(Function(`return ${/const TABS = (\{[\s\S]*?\n\});/.exec(pageSource('page_display.js'))[1]};`)()).forEach((l) => l.forEach((it) => used.add(it[2])));
 // the Road page's words, drawn on the canvas (which translates them)
 const ROAD = fs.readFileSync(path.join(HERE, 'app', 'road_page.js'), 'utf8');
 ['Wrong way'].forEach((w) => { ok(ROAD.indexOf(`cv.text('${w}'`) >= 0, `app/road_page.js: ${w}`); used.add(w); });
