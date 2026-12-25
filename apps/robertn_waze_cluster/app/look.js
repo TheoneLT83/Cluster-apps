@@ -318,7 +318,10 @@ module.exports = function look() {
             L.words(cv, o.name, tx, cy - 2, 21, tw, fg);
             L.words(cv, o.note.text, tx, cy + 19, 15, tw, o.note.color || th.dim, null, 13);
         } else if (cv.textWidth(o.name, 17.5, { font: 'label' }) > tw) {
-            L.wrap(cv, o.name, 18, tw).slice(0, 2).forEach((s, n) => cv.text(L.fit(cv, s, 18, tw, { font: 'label' }), tx, cy - 5 + n * 22, 18, fg, { font: 'label' }));
+            // two lines, a longer name three smaller ones; what is left over stands on the last, cut with dots
+            const two = [18, 16].find((z) => L.wrap(cv, o.name, z, tw).length <= 2), z = two || 15, max = two ? 2 : 3, step = z * 1.22;
+            const all = L.wrap(cv, o.name, z, tw), lines = all.slice(0, max - 1).concat(all.slice(max - 1).join(' ')).filter(Boolean);
+            lines.forEach((s, n) => cv.text(L.fit(cv, s, z, tw, { font: 'label' }), tx, cy + z * 0.35 + (n - (lines.length - 1) / 2) * step, z, fg, { font: 'label' }));
         } else L.words(cv, o.name, tx, cy + 8, 22, tw, fg, null, 17.5);
         L.target(cv, x, y, w, h, off && !o.always ? null : o.run, o.key, 22);
     });
