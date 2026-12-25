@@ -173,6 +173,8 @@
     "(from next connection)": "(з нового підключення)",
     "Turned off: CarPlay kept disconnecting": "Вимкнено: CarPlay постійно відключався",
     "App": "Дод.",
-    "Instrument cluster not connected": "Панель приладів не підключена"
+    "Instrument cluster not connected": "Панель приладів не підключена",
+    "Restart instrument cluster": "Перезапустити панель приладів",
+    "Only when parked": "Лише на стоянці"
   }
 }

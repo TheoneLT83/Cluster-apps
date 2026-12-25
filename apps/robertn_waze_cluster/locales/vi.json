@@ -173,6 +173,8 @@
     "(from next connection)": "(từ lần kết nối sau)",
     "Turned off: CarPlay kept disconnecting": "Đã tắt: CarPlay liên tục ngắt kết nối",
     "App": "Ứng dụng",
-    "Instrument cluster not connected": "Bảng đồng hồ chưa kết nối"
+    "Instrument cluster not connected": "Bảng đồng hồ chưa kết nối",
+    "Restart instrument cluster": "Khởi động lại bảng đồng hồ",
+    "Only when parked": "Chỉ khi đỗ xe"
   }
 }

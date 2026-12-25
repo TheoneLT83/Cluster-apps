@@ -175,6 +175,8 @@
     "(from next connection)": "（下次連線起）",
     "Turned off: CarPlay kept disconnecting": "已關閉：CarPlay 反覆中斷連線",
     "App": "App",
-    "Instrument cluster not connected": "儀表板未連接"
+    "Instrument cluster not connected": "儀表板未連接",
+    "Restart instrument cluster": "重新啟動儀表板",
+    "Only when parked": "僅限駐車時"
   }
 }

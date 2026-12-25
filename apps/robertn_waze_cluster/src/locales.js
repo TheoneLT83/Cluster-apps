@@ -177,7 +177,9 @@ module.exports = [
    "(from next connection)": "(من الاتصال التالي)",
    "Turned off: CarPlay kept disconnecting": "أُوقف: انقطع اتصال CarPlay مرارًا",
    "App": "التطبيق",
-   "Instrument cluster not connected": "لوحة العدادات غير متصلة"
+   "Instrument cluster not connected": "لوحة العدادات غير متصلة",
+   "Restart instrument cluster": "إعادة تشغيل لوحة العدادات",
+   "Only when parked": "فقط أثناء الوقوف"
   }
  },
  {
@@ -356,7 +358,9 @@ module.exports = [
    "(from next connection)": "(od dalšího připojení)",
    "Turned off: CarPlay kept disconnecting": "Vypnuto: CarPlay se stále odpojoval",
    "App": "Aplikace",
-   "Instrument cluster not connected": "Přístrojový štít není připojen"
+   "Instrument cluster not connected": "Přístrojový štít není připojen",
+   "Restart instrument cluster": "Restartovat přístrojový štít",
+   "Only when parked": "Jen při zaparkování"
   }
  },
  {
@@ -535,7 +539,9 @@ module.exports = [
    "(from next connection)": "(ved ny forbindelse)",
    "Turned off: CarPlay kept disconnecting": "Slået fra: CarPlay blev ved med at afbryde",
    "App": "App",
-   "Instrument cluster not connected": "Instrumentpanelet er ikke tilsluttet"
+   "Instrument cluster not connected": "Instrumentpanelet er ikke tilsluttet",
+   "Restart instrument cluster": "Genstart instrumentpanelet",
+   "Only when parked": "Kun når bilen er parkeret"
   }
  },
  {
@@ -714,7 +720,9 @@ module.exports = [
    "(from next connection)": "(ab nächster Verbindung)",
    "Turned off: CarPlay kept disconnecting": "Ausgeschaltet: CarPlay trennte sich immer wieder",
    "App": "App",
-   "Instrument cluster not connected": "Kombiinstrument nicht verbunden"
+   "Instrument cluster not connected": "Kombiinstrument nicht verbunden",
+   "Restart instrument cluster": "Kombiinstrument neu starten",
+   "Only when parked": "Nur im Parkzustand"
   }
  },
  {
@@ -893,7 +901,9 @@ module.exports = [
    "(from next connection)": "(στην επόμενη σύνδεση)",
    "Turned off: CarPlay kept disconnecting": "Απενεργοποιήθηκε: το CarPlay αποσυνδεόταν συνεχώς",
    "App": "Εφαρμογή",
-   "Instrument cluster not connected": "Ο πίνακας οργάνων δεν είναι συνδεδεμένος"
+   "Instrument cluster not connected": "Ο πίνακας οργάνων δεν είναι συνδεδεμένος",
+   "Restart instrument cluster": "Επανεκκίνηση πίνακα οργάνων",
+   "Only when parked": "Μόνο σε στάθμευση"
   }
  },
  {
@@ -1072,7 +1082,9 @@ module.exports = [
    "(from next connection)": "(desde la próxima conexión)",
    "Turned off: CarPlay kept disconnecting": "Desactivado: CarPlay se desconectaba una y otra vez",
    "App": "App",
-   "Instrument cluster not connected": "Tablero no conectado"
+   "Instrument cluster not connected": "Tablero no conectado",
+   "Restart instrument cluster": "Reiniciar tablero",
+   "Only when parked": "Solo estacionado"
   }
  },
  {
@@ -1251,7 +1263,9 @@ module.exports = [
    "(from next connection)": "(desde la próxima conexión)",
    "Turned off: CarPlay kept disconnecting": "Desactivado: CarPlay se desconectaba una y otra vez",
    "App": "App",
-   "Instrument cluster not connected": "Cuadro de instrumentos no conectado"
+   "Instrument cluster not connected": "Cuadro de instrumentos no conectado",
+   "Restart instrument cluster": "Reiniciar cuadro de instrumentos",
+   "Only when parked": "Solo aparcado"
   }
  },
  {
@@ -1430,7 +1444,9 @@ module.exports = [
    "(from next connection)": "(seuraavasta yhteydestä)",
    "Turned off: CarPlay kept disconnecting": "Poistettu käytöstä: CarPlay katkesi jatkuvasti",
    "App": "Sovellus",
-   "Instrument cluster not connected": "Mittaristo ei ole yhteydessä"
+   "Instrument cluster not connected": "Mittaristo ei ole yhteydessä",
+   "Restart instrument cluster": "Käynnistä mittaristo uudelleen",
+   "Only when parked": "Vain pysäköitynä"
   }
  },
  {
@@ -1609,7 +1625,9 @@ module.exports = [
    "(from next connection)": "(à la prochaine connexion)",
    "Turned off: CarPlay kept disconnecting": "Désactivé : CarPlay se déconnectait sans cesse",
    "App": "Appli",
-   "Instrument cluster not connected": "Combiné d’instruments non connecté"
+   "Instrument cluster not connected": "Combiné d’instruments non connecté",
+   "Restart instrument cluster": "Redémarrer le combiné d’instruments",
+   "Only when parked": "Seulement stationné"
   }
  },
  {
@@ -1788,7 +1806,9 @@ module.exports = [
    "(from next connection)": "(à la prochaine connexion)",
    "Turned off: CarPlay kept disconnecting": "Désactivé : CarPlay se déconnectait sans cesse",
    "App": "Appli",
-   "Instrument cluster not connected": "Combiné d’instruments non connecté"
+   "Instrument cluster not connected": "Combiné d’instruments non connecté",
+   "Restart instrument cluster": "Redémarrer le combiné d’instruments",
+   "Only when parked": "Uniquement en stationnement"
   }
  },
  {
@@ -1967,7 +1987,9 @@ module.exports = [
    "(from next connection)": "(מהחיבור הבא)",
    "Turned off: CarPlay kept disconnecting": "כובה: CarPlay התנתק שוב ושוב",
    "App": "אפליקציה",
-   "Instrument cluster not connected": "לוח המחוונים אינו מחובר"
+   "Instrument cluster not connected": "לוח המחוונים אינו מחובר",
+   "Restart instrument cluster": "הפעלה מחדש של לוח המחוונים",
+   "Only when parked": "רק בחניה"
   }
  },
  {
@@ -2146,7 +2168,9 @@ module.exports = [
    "(from next connection)": "(következő csatlakozáskor)",
    "Turned off: CarPlay kept disconnecting": "Kikapcsolva: a CarPlay folyamatosan bontotta a kapcsolatot",
    "App": "App",
-   "Instrument cluster not connected": "A műszerfal nincs csatlakoztatva"
+   "Instrument cluster not connected": "A műszerfal nincs csatlakoztatva",
+   "Restart instrument cluster": "Műszerfal újraindítása",
+   "Only when parked": "Csak parkolva"
   }
  },
  {
@@ -2325,7 +2349,9 @@ module.exports = [
    "(from next connection)": "(mulai koneksi baru)",
    "Turned off: CarPlay kept disconnecting": "Dimatikan: CarPlay terus terputus",
    "App": "Aplikasi",
-   "Instrument cluster not connected": "Panel instrumen tidak terhubung"
+   "Instrument cluster not connected": "Panel instrumen tidak terhubung",
+   "Restart instrument cluster": "Mulai ulang panel instrumen",
+   "Only when parked": "Hanya saat parkir"
   }
  },
  {
@@ -2504,7 +2530,9 @@ module.exports = [
    "(from next connection)": "(dalla prossima connessione)",
    "Turned off: CarPlay kept disconnecting": "Disattivato: CarPlay continuava a disconnettersi",
    "App": "App",
-   "Instrument cluster not connected": "Quadro strumenti non collegato"
+   "Instrument cluster not connected": "Quadro strumenti non collegato",
+   "Restart instrument cluster": "Riavvia quadro strumenti",
+   "Only when parked": "Solo da parcheggiati"
   }
  },
  {
@@ -2683,7 +2711,9 @@ module.exports = [
    "(from next connection)": "（次回接続から）",
    "Turned off: CarPlay kept disconnecting": "オフ：CarPlayの切断が続きました",
    "App": "アプリ",
-   "Instrument cluster not connected": "メーターが接続されていません"
+   "Instrument cluster not connected": "メーターが接続されていません",
+   "Restart instrument cluster": "メーターを再起動",
+   "Only when parked": "駐車中のみ"
   }
  },
  {
@@ -2862,7 +2892,9 @@ module.exports = [
    "(from next connection)": "(다음 연결부터)",
    "Turned off: CarPlay kept disconnecting": "꺼짐: CarPlay 연결이 계속 끊김",
    "App": "앱",
-   "Instrument cluster not connected": "계기판 연결 안 됨"
+   "Instrument cluster not connected": "계기판 연결 안 됨",
+   "Restart instrument cluster": "계기판 재시작",
+   "Only when parked": "주차 중에만"
   }
  },
  {
@@ -3041,7 +3073,9 @@ module.exports = [
    "(from next connection)": "(ved ny tilkobling)",
    "Turned off: CarPlay kept disconnecting": "Slått av: CarPlay koblet fra gang på gang",
    "App": "App",
-   "Instrument cluster not connected": "Instrumentpanelet er ikke tilkoblet"
+   "Instrument cluster not connected": "Instrumentpanelet er ikke tilkoblet",
+   "Restart instrument cluster": "Start instrumentpanelet på nytt",
+   "Only when parked": "Bare når bilen er parkert"
   }
  },
  {
@@ -3222,7 +3256,9 @@ module.exports = [
    "(from next connection)": "(vanaf volgende verbinding)",
    "Turned off: CarPlay kept disconnecting": "Uitgeschakeld: CarPlay bleef de verbinding verbreken",
    "App": "App",
-   "Instrument cluster not connected": "Instrumentenpaneel niet verbonden"
+   "Instrument cluster not connected": "Instrumentenpaneel niet verbonden",
+   "Restart instrument cluster": "Instrumentenpaneel herstarten",
+   "Only when parked": "Alleen geparkeerd"
   }
  },
  {
@@ -3401,7 +3437,9 @@ module.exports = [
    "(from next connection)": "(od nowego połączenia)",
    "Turned off: CarPlay kept disconnecting": "Wyłączono: CarPlay ciągle się rozłączał",
    "App": "Aplikacja",
-   "Instrument cluster not connected": "Zegary nie są połączone"
+   "Instrument cluster not connected": "Zegary nie są połączone",
+   "Restart instrument cluster": "Uruchom ponownie zegary",
+   "Only when parked": "Tylko na postoju"
   }
  },
  {
@@ -3580,7 +3618,9 @@ module.exports = [
    "(from next connection)": "(a partir da próxima conexão)",
    "Turned off: CarPlay kept disconnecting": "Desativado: o CarPlay desconectava sem parar",
    "App": "App",
-   "Instrument cluster not connected": "Painel de instrumentos não conectado"
+   "Instrument cluster not connected": "Painel de instrumentos não conectado",
+   "Restart instrument cluster": "Reiniciar painel de instrumentos",
+   "Only when parked": "Somente estacionado"
   }
  },
  {
@@ -3759,7 +3799,9 @@ module.exports = [
    "(from next connection)": "(a partir da próxima ligação)",
    "Turned off: CarPlay kept disconnecting": "Desativado: o CarPlay desligava-se continuamente",
    "App": "App",
-   "Instrument cluster not connected": "Painel de instrumentos não ligado"
+   "Instrument cluster not connected": "Painel de instrumentos não ligado",
+   "Restart instrument cluster": "Reiniciar painel de instrumentos",
+   "Only when parked": "Apenas estacionado"
   }
  },
  {
@@ -3938,7 +3980,9 @@ module.exports = [
    "(from next connection)": "(de la următoarea conectare)",
    "Turned off: CarPlay kept disconnecting": "Dezactivat: CarPlay se deconecta continuu",
    "App": "Aplicație",
-   "Instrument cluster not connected": "Bordul nu este conectat"
+   "Instrument cluster not connected": "Bordul nu este conectat",
+   "Restart instrument cluster": "Repornire bord",
+   "Only when parked": "Doar în parcare"
   }
  },
  {
@@ -4117,7 +4161,9 @@ module.exports = [
    "(from next connection)": "(с нового подключения)",
    "Turned off: CarPlay kept disconnecting": "Отключено: CarPlay постоянно отключался",
    "App": "Прил.",
-   "Instrument cluster not connected": "Приборная панель не подключена"
+   "Instrument cluster not connected": "Приборная панель не подключена",
+   "Restart instrument cluster": "Перезапустить приборную панель",
+   "Only when parked": "Только на парковке"
   }
  },
  {
@@ -4296,7 +4342,9 @@ module.exports = [
    "(from next connection)": "(od ďalšieho pripojenia)",
    "Turned off: CarPlay kept disconnecting": "Vypnuté: CarPlay sa stále odpájal",
    "App": "Aplikácia",
-   "Instrument cluster not connected": "Prístrojovka nie je pripojená"
+   "Instrument cluster not connected": "Prístrojovka nie je pripojená",
+   "Restart instrument cluster": "Reštartovať prístrojovku",
+   "Only when parked": "Len pri zaparkovaní"
   }
  },
  {
@@ -4475,7 +4523,9 @@ module.exports = [
    "(from next connection)": "(od naslednje povezave)",
    "Turned off: CarPlay kept disconnecting": "Izklopljeno: CarPlay se je vedno znova prekinjal",
    "App": "Aplikacija",
-   "Instrument cluster not connected": "Armatura ni povezana"
+   "Instrument cluster not connected": "Armatura ni povezana",
+   "Restart instrument cluster": "Znova zaženi armaturo",
+   "Only when parked": "Samo ko je parkirano"
   }
  },
  {
@@ -4654,7 +4704,9 @@ module.exports = [
    "(from next connection)": "(från nästa anslutning)",
    "Turned off: CarPlay kept disconnecting": "Avstängd: CarPlay kopplades från gång på gång",
    "App": "App",
-   "Instrument cluster not connected": "Kombiinstrumentet är inte anslutet"
+   "Instrument cluster not connected": "Kombiinstrumentet är inte anslutet",
+   "Restart instrument cluster": "Starta om kombiinstrumentet",
+   "Only when parked": "Endast parkerad"
   }
  },
  {
@@ -4833,7 +4885,9 @@ module.exports = [
    "(from next connection)": "(ตั้งแต่การเชื่อมต่อครั้งถัดไป)",
    "Turned off: CarPlay kept disconnecting": "ปิดแล้ว: CarPlay ตัดการเชื่อมต่อซ้ำ ๆ",
    "App": "แอป",
-   "Instrument cluster not connected": "หน้าปัดไม่ได้เชื่อมต่อ"
+   "Instrument cluster not connected": "หน้าปัดไม่ได้เชื่อมต่อ",
+   "Restart instrument cluster": "รีสตาร์ทหน้าปัด",
+   "Only when parked": "เฉพาะขณะจอด"
   }
  },
  {
@@ -5012,7 +5066,9 @@ module.exports = [
    "(from next connection)": "(sonraki bağlantıda)",
    "Turned off: CarPlay kept disconnecting": "Kapatıldı: CarPlay sürekli bağlantıyı kesti",
    "App": "Uygulama",
-   "Instrument cluster not connected": "Gösterge paneli bağlı değil"
+   "Instrument cluster not connected": "Gösterge paneli bağlı değil",
+   "Restart instrument cluster": "Gösterge panelini yeniden başlat",
+   "Only when parked": "Yalnızca park halinde"
   }
  },
  {
@@ -5191,7 +5247,9 @@ module.exports = [
    "(from next connection)": "(з нового підключення)",
    "Turned off: CarPlay kept disconnecting": "Вимкнено: CarPlay постійно відключався",
    "App": "Дод.",
-   "Instrument cluster not connected": "Панель приладів не підключена"
+   "Instrument cluster not connected": "Панель приладів не підключена",
+   "Restart instrument cluster": "Перезапустити панель приладів",
+   "Only when parked": "Лише на стоянці"
   }
  },
  {
@@ -5370,7 +5428,9 @@ module.exports = [
    "(from next connection)": "(từ lần kết nối sau)",
    "Turned off: CarPlay kept disconnecting": "Đã tắt: CarPlay liên tục ngắt kết nối",
    "App": "Ứng dụng",
-   "Instrument cluster not connected": "Bảng đồng hồ chưa kết nối"
+   "Instrument cluster not connected": "Bảng đồng hồ chưa kết nối",
+   "Restart instrument cluster": "Khởi động lại bảng đồng hồ",
+   "Only when parked": "Chỉ khi đỗ xe"
   }
  },
  {
@@ -5551,7 +5611,9 @@ module.exports = [
    "(from next connection)": "（下次连接起）",
    "Turned off: CarPlay kept disconnecting": "已关闭：CarPlay 反复断开连接",
    "App": "应用",
-   "Instrument cluster not connected": "仪表盘未连接"
+   "Instrument cluster not connected": "仪表盘未连接",
+   "Restart instrument cluster": "重启仪表盘",
+   "Only when parked": "仅限驻车时"
   }
  },
  {
@@ -5732,7 +5794,9 @@ module.exports = [
    "(from next connection)": "（下次連線起）",
    "Turned off: CarPlay kept disconnecting": "已關閉：CarPlay 反覆中斷連線",
    "App": "App",
-   "Instrument cluster not connected": "儀表板未連接"
+   "Instrument cluster not connected": "儀表板未連接",
+   "Restart instrument cluster": "重新啟動儀表板",
+   "Only when parked": "僅限駐車時"
   }
  }
 ];

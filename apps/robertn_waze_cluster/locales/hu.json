@@ -173,6 +173,8 @@
     "(from next connection)": "(következő csatlakozáskor)",
     "Turned off: CarPlay kept disconnecting": "Kikapcsolva: a CarPlay folyamatosan bontotta a kapcsolatot",
     "App": "App",
-    "Instrument cluster not connected": "A műszerfal nincs csatlakoztatva"
+    "Instrument cluster not connected": "A műszerfal nincs csatlakoztatva",
+    "Restart instrument cluster": "Műszerfal újraindítása",
+    "Only when parked": "Csak parkolva"
   }
 }

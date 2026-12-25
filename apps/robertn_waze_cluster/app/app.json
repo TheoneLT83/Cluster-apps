@@ -2,7 +2,7 @@
   "id": "robertn_waze_cluster",
   "title": "Cluster functions",
   "description": "The phone's map on the instrument cluster and the HUD (CarPlay and Android Auto), with the HUD map's size, place and brightness; turn signals, the gear, the real speed and readings on the HUD and the cluster: electric range, oil and coolant, boost, power and torque, engine speed, tyre pressures, gearbox oil, fuel range, the clock and the drive time",
-  "version": "0.10.6",
+  "version": "0.10.7",
   "vendor": "Robert Nisipeanu",
   "loggingId": "WOCA",
   "memoryKB": 196608,
@@ -54,6 +54,7 @@
     "de.bmw.body.Light": {
       "_instances": "1",
       "StatusFunctionsIndicators": "s",
+      "StatusFunctionsIndicators2": "s",
       "IndicatorSteeringColumn": "s",
       "_optional": "the turn signals on the HUD; the BC button (on the indicator stalk)"
     },
@@ -100,7 +101,7 @@
       "VehicleCondition": "s"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
-      "_optional": "gearbox oil from the gearbox unit (read only) when the car does not send it",
+      "_optional": "gearbox oil from the gearbox unit (read only) when the car does not send it; Restart instrument cluster",
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": [
         "sendTasuRequest"
@@ -280,8 +281,9 @@
       ]
     },
     "de.bmw.infotainment.vehicle.CDS2": {
-      "_optional": "the fuel used now on the fullscreen map (with Live Data's figure)",
-      "statusInjectionVolume": "rs"
+      "_optional": "the fuel used now on the fullscreen map (with Live Data's figure); the turn signals' beat",
+      "statusInjectionVolume": "rs",
+      "statusIndicate": "s"
     },
     "de.bmw.infotainment.navigation.positioning.Positioning": {
       "_instances": "Main_Instance",

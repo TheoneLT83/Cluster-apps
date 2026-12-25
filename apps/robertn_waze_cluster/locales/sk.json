@@ -173,6 +173,8 @@
     "(from next connection)": "(od ďalšieho pripojenia)",
     "Turned off: CarPlay kept disconnecting": "Vypnuté: CarPlay sa stále odpájal",
     "App": "Aplikácia",
-    "Instrument cluster not connected": "Prístrojovka nie je pripojená"
+    "Instrument cluster not connected": "Prístrojovka nie je pripojená",
+    "Restart instrument cluster": "Reštartovať prístrojovku",
+    "Only when parked": "Len pri zaparkovaní"
   }
 }

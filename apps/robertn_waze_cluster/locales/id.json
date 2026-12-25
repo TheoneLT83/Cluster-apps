@@ -173,6 +173,8 @@
     "(from next connection)": "(mulai koneksi baru)",
     "Turned off: CarPlay kept disconnecting": "Dimatikan: CarPlay terus terputus",
     "App": "Aplikasi",
-    "Instrument cluster not connected": "Panel instrumen tidak terhubung"
+    "Instrument cluster not connected": "Panel instrumen tidak terhubung",
+    "Restart instrument cluster": "Mulai ulang panel instrumen",
+    "Only when parked": "Hanya saat parkir"
   }
 }

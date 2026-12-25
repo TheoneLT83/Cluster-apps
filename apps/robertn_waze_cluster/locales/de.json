@@ -173,6 +173,8 @@
     "(from next connection)": "(ab nächster Verbindung)",
     "Turned off: CarPlay kept disconnecting": "Ausgeschaltet: CarPlay trennte sich immer wieder",
     "App": "App",
-    "Instrument cluster not connected": "Kombiinstrument nicht verbunden"
+    "Instrument cluster not connected": "Kombiinstrument nicht verbunden",
+    "Restart instrument cluster": "Kombiinstrument neu starten",
+    "Only when parked": "Nur im Parkzustand"
   }
 }

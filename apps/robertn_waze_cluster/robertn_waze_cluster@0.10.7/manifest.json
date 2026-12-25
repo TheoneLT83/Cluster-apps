@@ -183,6 +183,7 @@
       "instances": "1",
       "attributes": {
         "StatusFunctionsIndicators": "s",
+        "StatusFunctionsIndicators2": "s",
         "IndicatorSteeringColumn": "s"
       }
     },
@@ -410,7 +411,8 @@
     "de.bmw.infotainment.vehicle.CDS2": {
       "instances": "1",
       "attributes": {
-        "statusInjectionVolume": "rs"
+        "statusInjectionVolume": "rs",
+        "statusIndicate": "s"
       }
     },
     "de.bmw.infotainment.navigation.positioning.Positioning": {

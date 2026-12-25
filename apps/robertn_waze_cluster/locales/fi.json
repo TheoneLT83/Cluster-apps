@@ -173,6 +173,8 @@
     "(from next connection)": "(seuraavasta yhteydestä)",
     "Turned off: CarPlay kept disconnecting": "Poistettu käytöstä: CarPlay katkesi jatkuvasti",
     "App": "Sovellus",
-    "Instrument cluster not connected": "Mittaristo ei ole yhteydessä"
+    "Instrument cluster not connected": "Mittaristo ei ole yhteydessä",
+    "Restart instrument cluster": "Käynnistä mittaristo uudelleen",
+    "Only when parked": "Vain pysäköitynä"
   }
 }

@@ -4,8 +4,8 @@
  * hud_overlay - the turn signals and the gear on the HUD, as image layers of the cluster renderer
  * (cluster_render_client.js, target `hud`, 800 x 480), over BMW's own HUD content and the map:
  *
- *   left arrow           left of BMW's speed-limit sign, at the HUD's left edge (LEFT_ARROW), blinking (BLINK_MS on,
- *                        BLINK_MS off, lit first) while that turn signal is on
+ *   left arrow           left of BMW's speed-limit sign, at the HUD's left edge (LEFT_ARROW), blinking with the car's lamps
+ *                        (blink_clock.js) while that turn signal is on
  *   real speed           left of BMW's own speed reading, in its row (SPEED_RECT, where the HUD has room for its
  *                        digits): the car's own speed, for a car whose mileage blocker stops BMW's
  *   gear                 under BMW's km/h (GEAR_RECT), as small as it: P, R, N, D or D1 ... D9
@@ -19,7 +19,7 @@
  * A layer stays visible once made and an arrow that is off is sent as blank pixels, so the HUD's slot is not
  * asked for and given back on every blink. Nothing is made while the overlay has nothing to show.
  *
- *   const hud = new HudOverlay({ log });
+ *   const hud = new HudOverlay({ log, clock });
  *   hud.update({ turn: { left, right }, gear: 'D3', map: { x, y, w, h }, arrowSize: 'medium', showTurn: true, showGear: true,
  *                data: [{ kind: 'slider', value, min, max, text }, { kind: 'value', label: 'OIL', text: '92°' }, ...], speed: 87 });
  *   hud.go(light, onHud, onCluster)   the traffic light green_light.js shows ({ colour, go }) at the top of the map's place
@@ -35,10 +35,9 @@ const { ClusterRender } = require('./cluster_render_client.js');
 const PANEL = require('./cluster_panel.js');
 const { Canvas, withAlpha } = require('./kit/canvas');
 const { count } = require('./cpu_report.js');
+const { BlinkClock } = require('./blink_clock.js');
 
 const HUD_W = 800, HUD_H = 480;
-/* BMW's own indicator's pace: about 1.5 flashes a second */
-const BLINK_MS = 330;
 /* The arrow, one size, its tail short: the space it leaves goes to the data */
 const ARROW = { medium: [34, 26] };
 const ROW_H = 46;
@@ -320,7 +319,7 @@ class HudOverlay {
         this.layers = {};          // name -> { ref, w, h, key }
         this.want = null;
         this.target = { state: 'off', disabled: 0 };
-        this.blinkOn = true;
+        this.clock = o.clock || new BlinkClock({ log: this.log });
         this.cr.on('target', (name, state, holder, reason, guideDisabled, disabled) => {
             if (name !== 'hud') return;
             this.target = { state, reason, disabled };
@@ -332,24 +331,20 @@ class HudOverlay {
         this.panelItems = null;
         this.opacity = 1;
         this.timer = null;
-        this._blink();
     }
 
-    /* The blink, lit from now: (re)started as a turn signal comes on, so its first flash is a whole one. */
+    _turning() { return !!this.want && !!this.want.showTurn && !!(this.want.turn.left || this.want.turn.right); }
+
+    /* Drawn again each time the clock's blink changes; no timer while no arrow blinks. */
     _blink() {
-        clearInterval(this.timer);
-        this.blinkOn = true;
-        this.timer = setInterval(() => {
-            this.blinkOn = !this.blinkOn;
-            if (this.want && (this.want.turn.left || this.want.turn.right)) this._draw();
-        }, BLINK_MS);
+        clearTimeout(this.timer);
+        this.timer = this._turning() ? setTimeout(() => { this._draw(); this._blink(); }, this.clock.next()) : null;
     }
 
     /* What the HUD should show now (see the top of this file). */
     update(w) {
-        const was = this.want && (this.want.turn.left || this.want.turn.right);
         this.want = Object.assign({ turn: {}, map: mapRect(0) }, w);
-        if (!was && (this.want.turn.left || this.want.turn.right)) this._blink();
+        if (this._turning() !== !!this.timer) this._blink();
         const any = (this.want.showTurn && (this.want.turn.left || this.want.turn.right)) || (this.want.showGear && this.want.gear) ||
             (this.want.data && this.want.data.length) || typeof this.want.speed === 'number';
         if (any && !this.connected) { this.connected = true; this.cr.connect(); }
@@ -445,11 +440,12 @@ class HudOverlay {
             this._layer('go-hud', rect, light(LIGHT_HUD), key, { target: 'hud', klass: 'alert', z: 20 });
         } else this._drop('go-hud');
         if (!w) return;
+        const blink = this.clock.lit();
         const [aw, ah] = ARROW[w.arrowSize] || ARROW.medium;
         ['left', 'right'].forEach((side) => {
             const name = 'arrow-' + side;
             if (!w.showTurn) { this._drop(name); return; }
-            const lit = !!w.turn[side] && this.blinkOn;
+            const lit = !!w.turn[side] && blink;
             // made the first time its side is on; kept (blank) after, so a blink asks the HUD for nothing new
             if (!w.turn[side] && !this.layers[name]) return;
             const rect = arrowRect(w.map, side, aw, ah);
@@ -474,7 +470,7 @@ class HudOverlay {
     }
 
     close() {
-        clearInterval(this.timer);
+        clearTimeout(this.timer);
         Object.keys(this.layers).forEach((n) => this._drop(n));
         if (this.connected) this.cr.close();
         this.connected = false;

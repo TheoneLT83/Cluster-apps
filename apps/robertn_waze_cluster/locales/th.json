@@ -173,6 +173,8 @@
     "(from next connection)": "(ตั้งแต่การเชื่อมต่อครั้งถัดไป)",
     "Turned off: CarPlay kept disconnecting": "ปิดแล้ว: CarPlay ตัดการเชื่อมต่อซ้ำ ๆ",
     "App": "แอป",
-    "Instrument cluster not connected": "หน้าปัดไม่ได้เชื่อมต่อ"
+    "Instrument cluster not connected": "หน้าปัดไม่ได้เชื่อมต่อ",
+    "Restart instrument cluster": "รีสตาร์ทหน้าปัด",
+    "Only when parked": "เฉพาะขณะจอด"
   }
 }

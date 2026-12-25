@@ -173,6 +173,8 @@
     "(from next connection)": "(od nowego połączenia)",
     "Turned off: CarPlay kept disconnecting": "Wyłączono: CarPlay ciągle się rozłączał",
     "App": "Aplikacja",
-    "Instrument cluster not connected": "Zegary nie są połączone"
+    "Instrument cluster not connected": "Zegary nie są połączone",
+    "Restart instrument cluster": "Uruchom ponownie zegary",
+    "Only when parked": "Tylko na postoju"
   }
 }

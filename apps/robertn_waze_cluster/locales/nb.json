@@ -173,6 +173,8 @@
     "(from next connection)": "(ved ny tilkobling)",
     "Turned off: CarPlay kept disconnecting": "Slått av: CarPlay koblet fra gang på gang",
     "App": "App",
-    "Instrument cluster not connected": "Instrumentpanelet er ikke tilkoblet"
+    "Instrument cluster not connected": "Instrumentpanelet er ikke tilkoblet",
+    "Restart instrument cluster": "Start instrumentpanelet på nytt",
+    "Only when parked": "Bare når bilen er parkert"
   }
 }

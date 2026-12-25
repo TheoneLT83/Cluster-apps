@@ -173,6 +173,8 @@
     "(from next connection)": "(с нового подключения)",
     "Turned off: CarPlay kept disconnecting": "Отключено: CarPlay постоянно отключался",
     "App": "Прил.",
-    "Instrument cluster not connected": "Приборная панель не подключена"
+    "Instrument cluster not connected": "Приборная панель не подключена",
+    "Restart instrument cluster": "Перезапустить приборную панель",
+    "Only when parked": "Только на парковке"
   }
 }

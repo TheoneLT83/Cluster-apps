@@ -49,6 +49,8 @@ const { LightMap } = require('./light_map.js');
 const { Store } = require('./road_mapstore.js');
 const { Units } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
+const { BlinkClock } = require('./blink_clock.js');
+const { ClusterRestart } = require('./cluster_restart.js');
 const { AssistState } = require('./assist_state.js');
 const { CallState } = require('./call_state.js');
 const { DestInfo } = require('./dest_info.js');
@@ -244,7 +246,8 @@ async function background(bg) {
     const logs = new LogsControl({ log });
     // the Log page's CPU report (cpu_report.js): 60 s measured, written to this log
     const cpu = new CpuReport({ log, onChange: () => changed() });
-    const turns = new TurnSignals({ signals: bg.signals, log });
+    const blinkClock = new BlinkClock({ dataDir: bg.dataDir, log });
+    const turns = new TurnSignals({ signals: bg.signals, log, clock: blinkClock });
     // the map settings per driver profile (the head unit's user account), page shown or not
     let readProfile = null;
     try { readProfile = sessionReader(require('oap-sdk').someipBuilders, log); } catch (e) { log.warn('driver profiles unavailable: ' + e.message); }
@@ -252,7 +255,7 @@ async function background(bg) {
     // the tools it needs: one missing or too old named in the log and on the Maps page
     const parts = new Parts();
     parts.check().forEach((b) => log.warn('parts: ' + b.id + ' ' + (b.have || 'not installed') + ', needs ' + b.need));
-    const hud = new HudOverlay({ log });
+    const hud = new HudOverlay({ log, clock: blinkClock });
     // cluster-render keeping this app's layers off the display until the next ignition cycle (its loss guard: they kept
     // restarting the cluster or the HUD); said on the Maps page
     const blocked = () => (hud.cr && hud.cr.quarantine) || (full && full.map && full.map.cr.quarantine) || '';
@@ -267,6 +270,8 @@ async function background(bg) {
     const hudOk = () => { const v = settings.get('hudInstalled'); return v === 'yes' || (v !== 'no' && hudFound.found() !== false); };
     // the app's Display page shown: every signal read (carWanted), its previews and its "Not sent by this car"
     let screenShown = false;
+    // its Maps page shown: the speed and the gear read, for Restart instrument cluster
+    let mapsShown = false;
     // another app holding the HUD (Redline turned on, until the car is switched off; kit/hud_claim.js): ours gives way
     let givenTo = [];
     const given = () => givenTo.length > 0;
@@ -322,6 +327,9 @@ async function background(bg) {
     diag.quiet = true; diag.busyLog = false;
     diag.init().catch((e) => log.warn('diagnostic link: ' + (e && e.message || e)));
     const more = new MoreData({ signals: bg.signals, log, diag }).start();
+    // standing, and in P on a car that says its gear
+    const restartCluster = new ClusterRestart({ diag, log, onChange: () => changed(),
+        parked: () => { const d = car.data(); return !d.demo && G.isNum(d.speed) && d.speed < 1 && (!d.stage || d.stage === 'P'); } });
     // an earlier version's one reading (hudData) becomes its switch, once
     { const was = settings.get('hudData'), it = HUD_DATA.find(([v]) => v === was), key = was === 'temps' ? 'hudTemps' : it && it[1]; if (key) { settings.set(key, true); settings.set('hudData', 'off'); } }
     // an earlier version's two-value HUD readings become their two readings, once
@@ -988,9 +996,9 @@ async function background(bg) {
             rpm: screenShown || has('rpm') || power || guess || auto,
             temps: screenShown || has('oil', 'coolant') || warn || auto || (!!full.map && settings.get('fullCorner') !== false) || fullPage('trip'),
             torque: screenShown || has('torque') || power,
-            speed: screenShown || hudFound.asking() || has('speed') || guess || fullSpeed || fullPage('trip') || (hudOn && !!settings.get('realSpeed')) ||
+            speed: screenShown || mapsShown || hudFound.asking() || has('speed') || guess || fullSpeed || fullPage('trip') || (hudOn && !!settings.get('realSpeed')) ||
                 settings.get('greenLightHud') !== false || settings.get('greenLightCluster') !== false,
-            gear: screenShown || gear,
+            gear: screenShown || mapsShown || gear,
             statusSwitchDriveDynamicSport2: screenShown || has('boost') || auto,
             statusVehicleDynamicEngine: screenShown || power,
             dataDisplayGearbox: screenShown || gear,
@@ -1090,7 +1098,10 @@ async function background(bg) {
     const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps(),
         busy: () => !!full.map });
     return { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, blocked, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn), onSample: (fn) => sampleListeners.push(fn),
-        screen: (on) => { if (screenShown !== on) { screenShown = on; carWanted(); } } };
+        restartCluster, screen: (name) => {
+            const disp = name === 'Display', maps = name === 'Maps';
+            if (screenShown !== disp || mapsShown !== maps) { screenShown = disp; mapsShown = maps; carWanted(); }
+        } };
 }
 
 mgu.run({
@@ -1099,7 +1110,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings } = ctx;
         const b = ctx.background || await background(ctx);
-        const { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, blocked, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
+        const { restartCluster, cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, blocked, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST } = b;
         let page = 0, version = 0, drawn = -1, blink = true, phone = 'carplay';
         // the kit's header and Settings tab in the display language too
         const changed = () => {
@@ -1240,6 +1251,12 @@ mgu.run({
         function drawMaps(cv, th) {
             const ex = G.pageBottom(cv) - G.BOTTOM, S = th.sel || th.accent;
             G.panel(cv, th, 24, 44, 760, 468, t('Map'));
+            // the cluster stuck without its map: restarted, only parked (why not, or how it goes, beside it)
+            const rs = restartCluster.state(), may = restartCluster.can();
+            const rt = t('Restart instrument cluster'), rw = Math.min(400, cv.textWidth(rt, 17, { font: 'bold', spacing: 0.5 }) + 40);
+            G.button(cv, th, 760 - rw, 60, rw, 40, fit(cv, rt, 17, rw - 24, 'bold'), () => restartCluster.run(), { confirm: true, busy: !may, key: 'restart-cluster' });
+            const rn = rs === 'going' ? t('In progress') : rs === 'failed' ? t('Failed') : restartCluster.parked() ? '' : t('Only when parked');
+            if (rn) cv.text(rn, 760 - rw - 14, 86, 18, rs === 'failed' ? th.warn : th.dim, { font: 'label', align: 'right' });
             heading(cv, th, t('Show on'), 48, 120);
             const on = ctl.shownOn(), can = ctl.canChooseShownOn();
             G.segment(cv, th, 48, 132, 712, 48, [['cluster', 'Cluster'], ['hud', 'HUD'], ['both', 'Cluster + HUD']].filter(([v]) => v === 'cluster' || hudOk())
@@ -1786,8 +1803,8 @@ mgu.run({
             rowAt = {};
             const pages = pagesNow();
             if (page >= pages.length) page = 0;
-            // the car's signals read for the screen only while its Display page shows (they come tens of times a second)
-            b.screen(shown && pages[page] === 'Display');
+            // the car's signals read for the screen only while a page that shows them is open (they come tens of times a second)
+            b.screen(shown ? pages[page] : null);
             // the calibration marks only while its page is open; the Road page's services only while it is open
             if (pages[page] !== 'Turn View' && tv.calibrating) tv.calib(false);
             if ((pages[page] === 'Road') !== road.isOpen) { if (road.isOpen) road.close(); else road.open(); }
@@ -1830,7 +1847,7 @@ mgu.run({
         });
         const redraw = () => { changed(); setTimeout(changed, 600); };
         ui.onVisible((name, on) => {
-            if (name === 'MAIN') { shown = !!on; b.screen(shown && pagesNow()[page] === 'Display'); }
+            if (name === 'MAIN') { shown = !!on; b.screen(shown ? pagesNow()[page] : null); }
             if (name === 'MAIN' && on) { profiles.refresh(); redraw(); }
             if (name === 'MAIN' && !on && logsOpen) { logsOpen = false; logs.close(); }
             if (name === 'MAIN' && !on) road.close();

@@ -173,6 +173,8 @@
     "(from next connection)": "(sonraki bağlantıda)",
     "Turned off: CarPlay kept disconnecting": "Kapatıldı: CarPlay sürekli bağlantıyı kesti",
     "App": "Uygulama",
-    "Instrument cluster not connected": "Gösterge paneli bağlı değil"
+    "Instrument cluster not connected": "Gösterge paneli bağlı değil",
+    "Restart instrument cluster": "Gösterge panelini yeniden başlat",
+    "Only when parked": "Yalnızca park halinde"
   }
 }

@@ -173,6 +173,8 @@
     "(from next connection)": "（次回接続から）",
     "Turned off: CarPlay kept disconnecting": "オフ：CarPlayの切断が続きました",
     "App": "アプリ",
-    "Instrument cluster not connected": "メーターが接続されていません"
+    "Instrument cluster not connected": "メーターが接続されていません",
+    "Restart instrument cluster": "メーターを再起動",
+    "Only when parked": "駐車中のみ"
   }
 }

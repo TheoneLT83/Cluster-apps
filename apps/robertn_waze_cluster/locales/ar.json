@@ -173,6 +173,8 @@
     "(from next connection)": "(من الاتصال التالي)",
     "Turned off: CarPlay kept disconnecting": "أُوقف: انقطع اتصال CarPlay مرارًا",
     "App": "التطبيق",
-    "Instrument cluster not connected": "لوحة العدادات غير متصلة"
+    "Instrument cluster not connected": "لوحة العدادات غير متصلة",
+    "Restart instrument cluster": "إعادة تشغيل لوحة العدادات",
+    "Only when parked": "فقط أثناء الوقوف"
   }
 }

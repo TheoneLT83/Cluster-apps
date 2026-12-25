@@ -173,6 +173,8 @@
     "(from next connection)": "(från nästa anslutning)",
     "Turned off: CarPlay kept disconnecting": "Avstängd: CarPlay kopplades från gång på gång",
     "App": "App",
-    "Instrument cluster not connected": "Kombiinstrumentet är inte anslutet"
+    "Instrument cluster not connected": "Kombiinstrumentet är inte anslutet",
+    "Restart instrument cluster": "Starta om kombiinstrumentet",
+    "Only when parked": "Endast parkerad"
   }
 }

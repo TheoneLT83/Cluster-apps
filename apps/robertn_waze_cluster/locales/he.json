@@ -173,6 +173,8 @@
     "(from next connection)": "(מהחיבור הבא)",
     "Turned off: CarPlay kept disconnecting": "כובה: CarPlay התנתק שוב ושוב",
     "App": "אפליקציה",
-    "Instrument cluster not connected": "לוח המחוונים אינו מחובר"
+    "Instrument cluster not connected": "לוח המחוונים אינו מחובר",
+    "Restart instrument cluster": "הפעלה מחדש של לוח המחוונים",
+    "Only when parked": "רק בחניה"
   }
 }

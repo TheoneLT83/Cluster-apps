@@ -173,6 +173,8 @@
     "(from next connection)": "(de la următoarea conectare)",
     "Turned off: CarPlay kept disconnecting": "Dezactivat: CarPlay se deconecta continuu",
     "App": "Aplicație",
-    "Instrument cluster not connected": "Bordul nu este conectat"
+    "Instrument cluster not connected": "Bordul nu este conectat",
+    "Restart instrument cluster": "Repornire bord",
+    "Only when parked": "Doar în parcare"
   }
 }

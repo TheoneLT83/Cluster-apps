@@ -173,6 +173,8 @@
     "(from next connection)": "(desde la próxima conexión)",
     "Turned off: CarPlay kept disconnecting": "Desactivado: CarPlay se desconectaba una y otra vez",
     "App": "App",
-    "Instrument cluster not connected": "Cuadro de instrumentos no conectado"
+    "Instrument cluster not connected": "Cuadro de instrumentos no conectado",
+    "Restart instrument cluster": "Reiniciar cuadro de instrumentos",
+    "Only when parked": "Solo aparcado"
   }
 }

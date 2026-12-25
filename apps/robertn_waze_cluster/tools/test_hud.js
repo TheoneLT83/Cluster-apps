@@ -23,11 +23,12 @@ const REPO = path.join(HERE, '..', '..');
 // the app's modules as the package has them: javascript/ with kit/ beside them
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-hud-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['hud_overlay.js', 'cpu_report.js', 'turn_signals.js', 'cluster_panel.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
+['hud_overlay.js', 'cpu_report.js', 'turn_signals.js', 'blink_clock.js', 'cluster_panel.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 const { HudOverlay, mapRect, anchorRect, rowRect, gearRect, arrowRect, dataRect, ARROW, GEAR_W, GEAR_H, ROW_H, SPEED_RECT, GEAR_RECT, LEFT_ARROW_X, RIGHT_END, DATA_X } = require(path.join(STAGE, 'hud_overlay.js'));
 const { ClusterRender } = require(path.join(STAGE, 'cluster_render_client.js'));
 const { sideOf, TurnSignals } = require(path.join(STAGE, 'turn_signals.js'));
+const { BlinkClock } = require(path.join(STAGE, 'blink_clock.js'));
 
 let checks = 0;
 const ok = (cond, msg) => { checks++; assert(cond, msg); };
@@ -101,7 +102,8 @@ async function main() {
     cr.pixels = (ref, rects, px) => { sent.push({ ref, lit: px.some((v, i) => i % 4 === 3 && v > 0) }); return pixels(ref, rects, px); };
     const layer = {};
     cr.on('layer', (ref, state) => { layer[ref] = state; });
-    const hud = new HudOverlay({ client: cr });
+    const clock = new BlinkClock();
+    const hud = new HudOverlay({ client: cr, clock });
     const base = { turn: {}, gear: null, map: m, showTurn: true, showGear: true };
     try {
         hud.update(base);
@@ -119,6 +121,7 @@ async function main() {
         hud.update(Object.assign({}, base, { gear: 'D3', map: up }));
         eq(sent.length, n, 'the same gear: nothing sent again');
 
+        clock.start();
         hud.update(Object.assign({}, base, { gear: 'D3', turn: { left: true } }));
         const left = hud.layers['arrow-left'];
         ok(sent.filter((s) => s.ref === (left && left.ref)).map((s) => s.lit)[0] === true, 'a turn signal coming on: its first flash lit');

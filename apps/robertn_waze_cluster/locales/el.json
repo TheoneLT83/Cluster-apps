@@ -173,6 +173,8 @@
     "(from next connection)": "(στην επόμενη σύνδεση)",
     "Turned off: CarPlay kept disconnecting": "Απενεργοποιήθηκε: το CarPlay αποσυνδεόταν συνεχώς",
     "App": "Εφαρμογή",
-    "Instrument cluster not connected": "Ο πίνακας οργάνων δεν είναι συνδεδεμένος"
+    "Instrument cluster not connected": "Ο πίνακας οργάνων δεν είναι συνδεδεμένος",
+    "Restart instrument cluster": "Επανεκκίνηση πίνακα οργάνων",
+    "Only when parked": "Μόνο σε στάθμευση"
   }
 }

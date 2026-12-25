@@ -175,6 +175,8 @@
     "(from next connection)": "(vanaf volgende verbinding)",
     "Turned off: CarPlay kept disconnecting": "Uitgeschakeld: CarPlay bleef de verbinding verbreken",
     "App": "App",
-    "Instrument cluster not connected": "Instrumentenpaneel niet verbonden"
+    "Instrument cluster not connected": "Instrumentenpaneel niet verbonden",
+    "Restart instrument cluster": "Instrumentenpaneel herstarten",
+    "Only when parked": "Alleen geparkeerd"
   }
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.7
+
+- **The turn arrows on the HUD blink with the car's own lamps**, not at a pace of their own. The app hears each flash
+  from the car, measures the pace and keeps it for the next drive; a broken lamp's fast blink too. The arrows are drawn
+  a tenth of a second ahead, the time a picture takes to the windscreen. Idea: metil31's HUD Apps and Redline.
+- Maps page: **Restart instrument cluster**, for a cluster that lost BMW's map and ours and shows its gauges alone. Only
+  while parked, after Confirm, at most once a minute; the cluster and the HUD are dark for a moment. Found by
+  james10424's Custom Cluster.
+
 ## 0.10.6
 
 - **HUD installed: Auto / Yes / No** in Settings, Auto by default. Auto goes by the instrument cluster, which enables the
