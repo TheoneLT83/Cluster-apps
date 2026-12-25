@@ -15,6 +15,8 @@
 - **Fullscreen**: what the right dial shows is picked under **Widgets**, the former pages.
 - **Maps**: a picture for each place the map can show, and a card each for CarPlay and Android Auto.
 - **Log**: a large QR code for the phone, Save logs in one tap; the app's lines one tap further.
+- **iDrive controller**: a list opened with it goes on in the list, and closed, back on its row; a button that can't be
+  pressed for now keeps the controller on it; turning goes from - to +, and over the HUD map's arrows as they stand.
 
 ## 0.10.7
 

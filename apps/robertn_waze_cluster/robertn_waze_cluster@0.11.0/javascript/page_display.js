@@ -282,7 +282,7 @@ module.exports = function displayPage(o) {
             // a fifth takes the last one's place
             const run = off ? null : () => { place(which, !n && order.length >= most ? most - 1 : -1, k); changed(); };
             if (y + TILE_H > ROW0 - 6 && y < y1 + 6) {
-                L.tile(cv, th, x, y, w, TILE_H, { key: 'reading-' + k, on: !!n, n, off: off || (none && !n), run: null, draw: (tx, ty) => {
+                L.tile(cv, th, x, y, w, TILE_H, { key: 'reading-' + k, on: !!n, n, off: off || (none && !n), own: true, draw: (tx, ty) => {
                     const v = none ? '--' : valueOf(k);
                     L.icon(cv, READING_ICON[k] || 'drive', tx + 24, ty + 25, 22, withAlpha('#ffffff', 0.75));
                     L.words(cv, v, tx + 44, ty + 33, 22, w - 44 - (n ? 40 : 12), v === '--' ? th.dim : '#ffffff', { font: 'bold', literal: true }, 14);
@@ -311,14 +311,14 @@ module.exports = function displayPage(o) {
             if (!on && !settings.get('_fullInit')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullInit', 1); }
         } });
         const n = FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).length, speed = fullSpeedNow(), logo = logoNow();
-        nextRow(cv, th, 0, 'pages', 'list', t('Widgets'), n + ' / ' + FULL_ITEMS.length, () => { sub = 'pages'; changed(); }, off);
+        nextRow(cv, th, 0, 'pages', 'list', t('Widgets'), n + ' / ' + FULL_ITEMS.length, () => { sub = 'pages'; L.lead('sw-' + FULL_ITEMS[0][1]); changed(); }, off);
         L.row(cv, th, RX, rowY(1), RW, ROW, { icon: 'drive', name: t('Speed'), off, key: 'sw-fullSpeed', run: cycle(SPEED_CHOICES, speed, (v) => settings.set('fullSpeed', v)),
             right: (xr, cy) => L.choice(cv, th, xr, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), speed, 'fullSpeed', off) }, 1);
         sw(cv, th, 2, 'fullCorner', 'temp', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), off);
-        nextRow(cv, th, 3, 'fullLogo', 'logo', t('Logo'), mLogo.WORDS[logo], () => { sub = 'logo'; logoTab = null; changed(); }, off);
+        nextRow(cv, th, 3, 'fullLogo', 'logo', t('Logo'), mLogo.WORDS[logo], () => { sub = 'logo'; logoTab = null; L.lead('logo-' + logo); changed(); }, off);
         sw(cv, th, 4, 'fullSigns', 'size', t('Speed limit and eDRIVE cut-outs'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), off);
     };
-    const back = () => { sub = null; changed(); };
+    const back = () => { L.lead(sub === 'logo' ? 'sw-fullLogo' : 'sw-pages'); sub = null; changed(); };
     const fullPages = (cv, th) => {
         title(cv, th, t('Widgets'), null, back);
         FULL_ITEMS.forEach(([, key, text], i) => sw(cv, th, i, key, FULL_ICON[key], t(text), fullItemOn(settings, key), flip(key), false));
@@ -367,9 +367,12 @@ module.exports = function displayPage(o) {
         L.come(cv, 2, (dy) => {
             const y = rowY(2) + dy, h = B - rowY(2), bw = 92, bh = (h - 44) / 3, cx = RX + RW - 24 - bw * 1.5 - 10, y0 = y + 12;
             L.panel(cv, RX, y, RW, h, 22);
-            [['up', 0, 0], ['left', -1, 1], ['right', 1, 1], ['down', 0, 2]].forEach(([dir, c, r]) =>
-                L.button(cv, th, cx - bw / 2 + c * (bw + 10), y0 + r * (bh + 10), bw, bh, dir, () => ctl.moveHud(dir), { glyph: dir, busy: !ctl.canMoveHud(dir), key: 'move-' + dir }));
+            const move = (dir, c, r) => L.button(cv, th, cx - bw / 2 + c * (bw + 10), y0 + r * (bh + 10), bw, bh, dir, () => ctl.moveHud(dir), { glyph: dir, busy: !ctl.canMoveHud(dir), key: 'move-' + dir });
+            move('up', 0, 0);
+            move('left', -1, 1);
             L.button(cv, th, cx - bw / 2, y0 + bh + 10, bw, bh, 'o', () => ctl.centreHud(), { glyph: 'centre', busy: !ctl.canCentreHud(), key: 'centre' });
+            move('right', 1, 1);
+            move('down', 0, 2);
             cv.roundRect(RX + 14, y + h / 2 - 58, 48, 48, 15, '#ffffff18');
             L.icon(cv, 'place', RX + 38, y + h / 2 - 34, 26, '#ffffff');
             L.wrap(cv, ctl.hudPositionText().replace(/^[^:：]*[:：]\s*/, ''), 19, 190).slice(0, 3).forEach((s, i) => cv.text(s, RX + 16, y + h / 2 + 22 + i * 26, 19, th.dim, { font: 'label' }));

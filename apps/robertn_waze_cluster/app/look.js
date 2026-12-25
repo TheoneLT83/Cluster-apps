@@ -275,7 +275,16 @@ module.exports = function look() {
         cv.card(x, y, w, h, r || 26, [[0, '#ffffff13'], [1, '#ffffff08']]);
         cv.strokeRoundRect(x, y, w, h, r || 26, 1, '#ffffff14');
     };
-    L.target = (cv, x, y, w, h, run, key, r) => { if (cv.own && run) cv.target(x, y, w, h, run, key, r); };
+    /* The place the controller is on (its key, or null: main.js), kept while its button can't be pressed, so the controller
+     * stays where it is; and the one it goes to once the view asked for with a press is drawn (L.lead, main.js). */
+    L.on = null;
+    L.want = null;
+    L.lead = (key) => { L.want = { key, until: Date.now() + 1000 }; };
+    const nothing = () => null;
+    L.target = (cv, x, y, w, h, run, key, r) => {
+        const act = run || (key && key === L.on ? nothing : null);
+        if (cv.own && act) cv.target(x, y, w, h, act, key, r);
+    };
 
     /* A switch, 72 x 40, its right edge at xr. */
     L.toggle = (cv, th, xr, cy, on, key, off) => {
@@ -369,7 +378,7 @@ module.exports = function look() {
             L.target(cv, x + 4 + j * bw, y, bw, h, run || (() => pick(id)), key + '-' + id, h / 2);
         });
     };
-    /* A tile to pick, its number (n) in the corner while picked. */
+    /* A tile to pick, its number (n) in the corner while picked; own: the caller makes its target. */
     L.tile = (cv, th, x, y, w, h, o, i) => L.come(cv, i || 0, (dy) => {
         const C = L.colour(th), Y = y + dy, on = L.glide('tile-' + o.key, o.on ? 1 : 0, 180);
         if (on > 0) L.at(cv, on * (o.off ? 0.45 : 1), () => G.halo(cv, x, Y, w, h, 20, C.S, 0.3, 12));
@@ -386,7 +395,7 @@ module.exports = function look() {
                 }
             });
         }
-        L.target(cv, x, y, w, h, o.off ? null : o.run, o.key, 20);
+        if (!o.own) L.target(cv, x, y, w, h, o.off ? null : o.run, o.key, 20);
     });
     /* A button: words, or a sign (glyph: minus, plus, up, down, left, right, centre); opts: { icon, red, busy, key,
      * note (a smaller line under the words), confirm
@@ -419,8 +428,7 @@ module.exports = function look() {
             cv.text(txt, x0 + iw, cy + z * 0.36 - (o.note ? 9 : 0), z, c, opt);
             if (o.note) L.words(cv, o.note, x + w / 2, cy + 22, 14, w - 28, o.noteColor || th.dim, { align: 'center' }, 11);
         }
-        if (o.busy) return;
-        L.target(cv, x, y, w, h, !o.confirm ? run : () => {
+        L.target(cv, x, y, w, h, o.busy ? null : !o.confirm ? run : () => {
             if (armed.has(key) && now() - armed.get(key) < 5000) { armed.delete(key); if (onArmed) onArmed(); return run(); }
             armed.set(key, now());
             if (onArmed) { onArmed(); setTimeout(onArmed, 5050); }
@@ -430,9 +438,9 @@ module.exports = function look() {
     /* - value + : the three together end at xr; the width is returned. minus / plus: null while it can't. */
     L.stepper = (cv, th, xr, cy, value, minus, plus, key, vw) => {
         const b = 56, h = 48, V = vw || 86;
-        L.button(cv, th, xr - b, cy - h / 2, b, h, '+', plus, { glyph: 'plus', busy: !plus, key: key + '+' });
-        L.words(cv, value, xr - b - V / 2, cy + 7, 20, V - 8, minus || plus ? th.text : th.dim, { font: 'bold', align: 'center' }, 13);
         L.button(cv, th, xr - 2 * b - V, cy - h / 2, b, h, '-', minus, { glyph: 'minus', busy: !minus, key: key + '-' });
+        L.words(cv, value, xr - b - V / 2, cy + 7, 20, V - 8, minus || plus ? th.text : th.dim, { font: 'bold', align: 'center' }, 13);
+        L.button(cv, th, xr - b, cy - h / 2, b, h, '+', plus, { glyph: 'plus', busy: !plus, key: key + '+' });
         return 2 * b + V;
     };
     return L;

@@ -1161,11 +1161,11 @@ mgu.run({
         L.onArmed(changed);
         const display = displayPage({ ctx, b, look: L, changed, blink: () => blink, words: { SWITCH_NOTE, READING_NOTE, SPEED_CHOICES, SPEED_WORDS, CARD_CHOICES, CARD_WORDS, COLOUR_CHOICES, COLOUR_WORDS,
             HUD_ITEMS, FULL_ITEMS, EXPLAIN, gearText, fullItemOn } });
-        const maps = mapsPage({ b, look: L, place: () => { display.open('hud', 'place'); page = pagesNow().indexOf('Display'); changed(); } });
+        const maps = mapsPage({ b, look: L, place: () => { display.open('hud', 'place'); L.lead('dock-place'); page = pagesNow().indexOf('Display'); changed(); } });
         const logs2 = logPage({ b, look: L, changed, version: t('Cluster functions') + ' ' + ctx.spec.version });
         // a finger dragged on the Display page's readings scrolls them; the controller goes through them
         if (ctx.onScroll) ctx.onScroll((dy, at) => (pagesNow()[page] === 'Display' ? display.scroll(dy, at) : false));
-        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => display.focus(pagesNow()[page] === 'Display' ? key : null));
+        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => { L.on = key; display.focus(pagesNow()[page] === 'Display' ? key : null); });
 
         const editor = new MapEditor({ settings, changed, small, log: ctx.log });
         /* Turn View (IterioDev's): on / off and what the tool says on the left, its calibration on the right. Words in
@@ -1208,7 +1208,7 @@ mgu.run({
             panel(944, 632, 'Calibrate');
             if (!tv.calibrating) {
                 small(cv, th, 'Marks at 5, 10 and 20 m show on the camera: move them onto the road.', 968, 128, 590, th.dim);
-                L.button(cv, th, 968, 160, 260, 48, 'Calibrate', () => tv.calib(true), { red: true, key: 'tv-calib', busy: !st });
+                L.button(cv, th, 968, 160, 260, 48, 'Calibrate', () => { L.lead('tv-h-'); tv.calib(true); }, { red: true, key: 'tv-calib', busy: !st });
                 return;
             }
             const d = tv.draft || {};
@@ -1221,7 +1221,7 @@ mgu.run({
             });
             L.button(cv, th, 968, 424, 170, 48, tv.saved ? 'Saved' : 'Save', () => tv.save(), { red: !tv.saved, key: 'tv-save' });
             L.button(cv, th, 1150, 424, 170, 48, 'Reset', () => tv.reset(), { key: 'tv-reset', confirm: true });
-            L.button(cv, th, 1332, 424, 220, 48, 'Done', () => tv.calib(false), { key: 'tv-done' });
+            L.button(cv, th, 1332, 424, 220, 48, 'Done', () => { L.lead('tv-calib'); tv.calib(false); }, { key: 'tv-done' });
         }
 
         let logsOpen = false, shown = false;
@@ -1244,6 +1244,16 @@ mgu.run({
             ({ Maps: maps.draw, Display: display.draw, 'Turn View': drawTurnView, Road: (c) => road.draw(c, Date.now()), 'Map editor': (c, th) => editor.draw(c, th), Log: logs2.draw })[pages[page]](cv, th);
             G.frame(cv, th, pages.map((p) => t(p)), page, []);
             await ui.image('MAIN_GFX', cv);
+            follow();
+        }
+        /* A press opened or closed a list: the controller goes on in it, where it was used (its place was on the page). */
+        function follow() {
+            const d = ctx.display, want = L.want;
+            if (!want) return;
+            const tgt = d && !d.sheet && /^tgt:/.test(d.focusKey || '') ? (d.pageTargets || []).find((q) => q.key === want.key) : null;
+            // its row may still be coming in
+            if (tgt || Date.now() > want.until) L.want = null;
+            if (tgt) { d._focus({ k: 'tgt:' + want.key, tgt }); d._repaint(); }
         }
 
         ui.onClick('BTN_PAGE', () => { page = (page + 1) % pagesNow().length; changed(); });

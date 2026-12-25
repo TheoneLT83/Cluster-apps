@@ -43,7 +43,7 @@ module.exports = function logPage(o) {
             const B = G.pageBottom(cv);
             L.enter(open ? 'log-lines' : 'log');
             if (open) {
-                L.title(cv, th, LX, TOP, 1552, 52, t('Log'), null, () => { open = false; changed(); });
+                L.title(cv, th, LX, TOP, 1552, 52, t('Log'), null, () => { open = false; L.lead('lines'); changed(); });
                 L.panel(cv, LX, ROW0, 1552, B - ROW0, 24);
                 const now = Date.now();
                 if (!shown || now - shownAt >= LINES_MS) { shown = lines.slice(-60); shownAt = now; }
@@ -75,7 +75,7 @@ module.exports = function logPage(o) {
             L.button(cv, th, RX, ROW0, RW, ROW, t('Save logs'), () => logs.save(), { red: true, busy: !logs.canSave(), key: 'save', icon: 'save' });
             const next = (xr, cy) => { L.next(cv, xr - 4, cy, th.dim); return 16; };
             row(cv, th, 1, 'chip', t('CPU report'), cpu.statusText().replace(/^[^:：]*[:：]\s*/, ''), 'cpu', () => cpu.start(), next, cpu.busy());
-            row(cv, th, 2, 'list', t('Log'), lines.length ? lines[lines.length - 1] : null, 'lines', () => { open = true; changed(); }, next);
+            row(cv, th, 2, 'list', t('Log'), lines.length ? lines[lines.length - 1] : null, 'lines', () => { open = true; L.lead('back'); changed(); }, next);
             const trace = ctl.audioTrace();
             if (trace !== null) row(cv, th, 3, 'sound', t('Audio trace'), null, 'audio-trace', () => ctl.toggleAudioTrace(), (xr, cy) => { L.toggle(cv, th, xr, cy, trace, 'audio-trace'); return 72; });
         },
