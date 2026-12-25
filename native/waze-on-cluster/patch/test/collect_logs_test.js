@@ -342,7 +342,17 @@ assert.strictEqual(get('store-updater.log').indexOf('abcdef123456'), -1);
 assert(/login failed/.test(get('store-updater.log')), get('store-updater.log'));
 assert.strictEqual(get('software.txt'), 'oap-mainapp 8.3.2\n');
 var sum = get('0-summary.txt');
-assert(sum.indexOf('CAR\n  saved: ') === 0 && /\n  software: S18A-23-07-550\n  MainApp: oap-mainapp 8\.3\.2\n  cluster: kombi high_4_1\n/.test(sum), sum);
+assert(sum.indexOf('CAR\n  saved: ') === 0 && /\n  software: S18A-23-07-550\n  MainApp: oap-mainapp 8\.3\.2\n  cluster: kombi high_4_1\n  HUD: not known\n/.test(sum), sum);
+[['slot 0x100 status 2: 0x1000300 class 0 map 3\nslot 0x323 status 1: 0x0 class 0 map 0\n', '', 'yes'],
+    ['slot 0x100 status 2: 0x1000300 class 0 map 3\nslot 0x323 status 0: 0x0 class 0 map 0\n', '', 'no (its slot is off)'],
+    ['slot 0x100 status 2: 0x1000300 class 0 map 3\nslot 0x323 status 0: 0x0 class 0 map 0\n', '2026-12-09 14:44:43.960 I dcsm: slot 0x323 status 1 content 0x0 class 0 map 0\n', 'yes'],
+    ['slot 0x100 status 0: 0x0 class 0 map 0\nslot 0x323 status 0: 0x0 class 0 map 0\n', '', 'not known']].forEach(function (c) {
+    var d = tmp.dir();
+    fs.writeFileSync(path.join(d, 'run-cluster-render-status.txt'), c[0]);
+    fs.writeFileSync(path.join(d, 'cluster-render.log'), c[1]);
+    cp.execFileSync(process.execPath, [path.join(__dirname, '../logs_extra.js'), 'summary', d]);
+    assert(fs.readFileSync(path.join(d, '0-summary.txt'), 'utf8').indexOf('\n  HUD: ' + c[2] + '\n') > 0, c[2]);
+});
 assert(/\n  service cluster-render: active, restarted 2 x\n/.test(sum) && /\n  waze-on-cluster 0\.9\.8 FAILED: did not start \(back to 0\.9\.7\)\n/.test(sum) &&
     /\n  pending restart: waze-on-cluster - new units\n/.test(sum), sum);
 assert(/\n  app-edrive\.log: 1\n    2026-11-16T19:22:00\.000Z WARN soc failed for <VIN>\n/.test(sum) && /\n  store-updater\.log: 1\n/.test(sum), sum);

@@ -9,7 +9,7 @@
   been running was asked for again. From atlanteg's FULLMAP.
 
 - Save logs: one file with everything. It now holds the Store's own log too, and starts with `0-summary.txt`: the car's
-  software and MainApp version, what the map shows, the problems found (map losses, failed updates, services that
+  software and MainApp version, whether it has a HUD, what the map shows, the problems found (map losses, failed updates, services that
   restarted), the last warnings of each app and every version installed.
 - Save logs: `system.txt` lists the services' state again; it was empty, as only root is answered.
 

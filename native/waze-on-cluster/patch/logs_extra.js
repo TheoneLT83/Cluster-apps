@@ -758,6 +758,11 @@ function summaryText(dir, now) {
     if (fw) car.push('software: ' + fw);
     if (mainapp) car.push('MainApp: ' + mainapp.replace(/\n/g, ', '));
     if (kombi) car.push('cluster: ' + kombi);
+    // the cluster enables a HUD's slot (0x323; the F Series' 0x373) only on a car with one
+    var slots = text('run-cluster-render-status.txt');
+    var hud = /slot 0x3[27]3:? (?:0x[0-9a-f]+ class \d+ map \d+ )?status [12]\b/.test(slots + text('cluster-render.log') + text('cluster-render.log.1')) ? 'yes'
+        : /^slot 0x(?:100|200) status [12]:/m.test(slots) && /^slot 0x3[27]3 status 0:/m.test(slots) ? 'no (its slot is off)' : 'not known';
+    car.push('HUD: ' + hud);
     if (room) car.push('free space: ' + (room[2] / 1048576).toFixed(1) + ' of ' + (room[1] / 1048576).toFixed(1) + ' GB');
     part('CAR', car);
 

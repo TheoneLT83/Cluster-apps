@@ -209,13 +209,16 @@ function fit(cv, s, size, w, font) {
     return s + '...';
 }
 
-/* The settings' labels and choices in the display language: the English ones kept, the schema's translated. */
+/* The settings' labels and choices in the display language: the English ones kept, the schema's translated. HUD installed's
+ * Auto says what was found (hud_found.js): Auto (Yes), Auto (No); Auto alone while not known. */
 function translateSettings(settings) {
     (settings.schema || []).forEach((s) => {
         s._en = s._en || { label: s.label, group: s.group, options: (s.options || []).map((o) => o[1]) };
         s.label = t(s._en.label);
         if (s._en.group) s.group = t(s._en.group);
         (s.options || []).forEach((o, i) => { o[1] = t(s._en.options[i]); });
+        const found = s.key === 'hudInstalled' && settings.hudFound ? settings.hudFound.found() : null;
+        if (found !== null) s.options[0][1] += ' (' + t(found ? 'Yes' : 'No') + ')';
     });
 }
 
@@ -260,7 +263,7 @@ async function background(bg) {
     // an earlier version saved its default Yes: Auto now, once; a No stays
     if (settings.get('hudAsked') !== true) { if (settings.get('hudInstalled') === 'yes') settings.set('hudInstalled', 'auto'); settings.set('hudAsked', true); }
     let hudChanged = () => {};
-    const hudFound = new HudFound({ log, dataDir: bg.dataDir, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; }, onChange: () => hudChanged() });
+    const hudFound = settings.hudFound = new HudFound({ log, dataDir: bg.dataDir, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; }, onChange: () => hudChanged() });
     const hudOk = () => { const v = settings.get('hudInstalled'); return v === 'yes' || (v !== 'no' && hudFound.found() !== false); };
     // the app's Display page shown: every signal read (carWanted), its previews and its "Not sent by this car"
     let screenShown = false;
@@ -1080,7 +1083,7 @@ async function background(bg) {
     };
     ctl.on('change', toCluster);
     settings.onChange((key) => { if (key === 'hudInstalled') toCluster(); });
-    hudChanged = () => { toCluster(); toHud(); changed(); };
+    hudChanged = () => { translateSettings(settings); toCluster(); toHud(); changed(); };
     hudFound.start();
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)

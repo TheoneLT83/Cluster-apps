@@ -64,7 +64,7 @@ const DYNAMIC = {
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     'map_editor.js': ['t(label)'],
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
-    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(CARD_WORDS[c])', 't(COLOUR_WORDS[c])', 't(text)',
+    'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', "t(found ? 'Yes' : 'No')", 't(text)', 't(text)', 't(text)', "t(SWITCH_NOTE[key] || '')", 't(SPEED_WORDS[c])', 't(CARD_WORDS[c])', 't(COLOUR_WORDS[c])', 't(text)',
         "t(READING_NOTE[!cl && k === 'power' ? 'hudPower' : k] || '')", 't(text)', 't(EXPLAIN_VALUE[key][value])',
         "t(EXPLAIN[key + ':' + value] || EXPLAIN[key] || SWITCH_NOTE[key] || '')", 't(p)']
 };
