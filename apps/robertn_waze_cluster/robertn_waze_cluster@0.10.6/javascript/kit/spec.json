@@ -24,8 +24,12 @@
    "key": "hudInstalled",
    "label": "HUD installed",
    "type": "choice",
-   "default": "yes",
+   "default": "auto",
    "options": [
+    [
+     "auto",
+     "Auto"
+    ],
     [
      "yes",
      "Yes"

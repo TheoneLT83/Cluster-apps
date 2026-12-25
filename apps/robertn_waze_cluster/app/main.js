@@ -15,7 +15,7 @@
  *             turn signals none, the electric range with the eDrive power, oil and coolant, boost, power and torque
  *             (torque x rpm, in M Vitals' units where it has them), or engine speed; with a picture of it
  *   Log       the app's log, and the saved logs for a phone on the car's hotspot
- *   (A car without a head-up display, setting HUD installed No: no HUD map panel, HUD tab or HUD choices.)
+ *   (A car without a head-up display, found by hud_found.js or setting HUD installed No: no HUD map panel, HUD tab or HUD choices.)
  *   Settings  the kit's settings sheet: Displays on HUD (off: nothing of this app on the HUD), Real speed on HUD (left of BMW's own speed), the colours, the
  *             layout
  * Every word is in the HMI's display language (i18n.js), English where a language has none, with the glyphs of
@@ -53,6 +53,7 @@ const { AssistState } = require('./assist_state.js');
 const { CallState } = require('./call_state.js');
 const { DestInfo } = require('./dest_info.js');
 const { VehicleKind, fits } = require('./vehicle_kind.js');
+const { HudFound } = require('./hud_found.js');
 const { NowPlaying } = require('./now_playing.js');
 const { Parts } = require('./parts.js');
 const { RoadPage } = require('./road_page.js');
@@ -254,8 +255,13 @@ async function background(bg) {
     const blocked = () => (hud.cr && hud.cr.quarantine) || (full && full.map && full.map.cr.quarantine) || '';
     const onQuarantine = (who) => (why) => log.warn('cluster renderer: ' + who + (why ? ' kept off the display until the next ignition cycle (' + why + ')' : ' back'));
     if (hud.cr) hud.cr.on('quarantine', onQuarantine('the HUD overlay and info bar'));
-    // a car without a head-up display (setting hudInstalled No): nothing of ours on it, and none of its settings or pages
-    const hudOk = () => settings.get('hudInstalled') !== 'no';
+    // a car without a head-up display: nothing of ours on it, and none of its settings or pages. hudInstalled: Auto (what
+    // hud_found.js found; not known yet: as with one), Yes, No
+    // an earlier version saved its default Yes: Auto now, once; a No stays
+    if (settings.get('hudAsked') !== true) { if (settings.get('hudInstalled') === 'yes') settings.set('hudInstalled', 'auto'); settings.set('hudAsked', true); }
+    let hudChanged = () => {};
+    const hudFound = new HudFound({ log, dataDir: bg.dataDir, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; }, onChange: () => hudChanged() });
+    const hudOk = () => { const v = settings.get('hudInstalled'); return v === 'yes' || (v !== 'no' && hudFound.found() !== false); };
     // the app's Display page shown: every signal read (carWanted), its previews and its "Not sent by this car"
     let screenShown = false;
     // another app holding the HUD (Redline turned on, until the car is switched off; kit/hud_claim.js): ours gives way
@@ -979,7 +985,7 @@ async function background(bg) {
             rpm: screenShown || has('rpm') || power || guess || auto,
             temps: screenShown || has('oil', 'coolant') || warn || auto || (!!full.map && settings.get('fullCorner') !== false) || fullPage('trip'),
             torque: screenShown || has('torque') || power,
-            speed: screenShown || has('speed') || guess || fullSpeed || fullPage('trip') || (hudOn && !!settings.get('realSpeed')) ||
+            speed: screenShown || hudFound.asking() || has('speed') || guess || fullSpeed || fullPage('trip') || (hudOn && !!settings.get('realSpeed')) ||
                 settings.get('greenLightHud') !== false || settings.get('greenLightCluster') !== false,
             gear: screenShown || gear,
             statusSwitchDriveDynamicSport2: screenShown || has('boost') || auto,
@@ -1074,6 +1080,8 @@ async function background(bg) {
     };
     ctl.on('change', toCluster);
     settings.onChange((key) => { if (key === 'hudInstalled') toCluster(); });
+    hudChanged = () => { toCluster(); toHud(); changed(); };
+    hudFound.start();
     log.info('Cluster functions ' + bg.spec.version + ' started (' + (bg.app && bg.app.startReason) + ')');
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
     const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps(),

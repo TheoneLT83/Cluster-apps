@@ -2,6 +2,10 @@
 
 ## 0.10.6
 
+- **HUD installed: Auto / Yes / No** in Settings, Auto by default. Auto goes by the instrument cluster, which enables the
+  HUD's display slot only on a car that has one; nothing is asked over diagnostics. After two minutes of driving
+  without it, every HUD choice goes: Show on, the HUD map panel and the HUD on the Display page. A HUD seen once is
+  kept, also while it is switched off in the car's own menu. A saved No stays No; Yes becomes Auto once.
 - Fullscreen map: **Logo** (Display page, Cluster; off unless one is picked) shows a logo on the map, top middle, under the
   driver camera, where the map covers the car's own. The list on the right has M, M2 to M8 with their CS, X3 M to X6 M and
   the M Performance models (M340i, X5's M50i and others). During a route it makes room for the turn card, unless **Turn
