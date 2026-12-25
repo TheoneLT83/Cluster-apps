@@ -352,6 +352,10 @@ async function main() {
         for (let x = 0; x < mc.w; x++) if (mp(x, 32)[3] === 255) ink++;
         ok(ink > 20 && mp(0, 0)[3] === 0, 'M in the middle of its picture, nothing at the corner');
         eq(logos.LOGOS.map(([id]) => id).filter((id) => id !== 'off' && !(logos.picture(id, 40).w <= F.MLOGO_RECT.w - 18)), [], 'every logo fits its place');
+        const ids = logos.LOGOS.map(([id]) => id);
+        eq(ids.length, new Set(ids).size, 'each logo once');
+        eq('m m2 m2cs m3 m3cs m4 m4cs m4csl m5 m5cs m6 m8 x3m x4m x5m x6m m135i m235i m240i m340i m340d m440i m440d m550i m550d m760i m850i m40i m40d m50i m50d'
+            .split(' ').filter((id) => !logos.isLogo(id)), [], 'one chosen in an earlier version is still there');
         fm.update(Object.assign({}, at, { mLogo: 'x3m' }));
         ok(L.mlogo && drawn[L.mlogo.ref] === 2 || L.mlogo.ref !== ml.ref, 'another logo: drawn again');
         fm.update(Object.assign({}, at, { mLogo: 'nonsense' }));

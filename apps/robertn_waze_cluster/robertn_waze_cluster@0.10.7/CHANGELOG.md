@@ -8,6 +8,9 @@
 - Maps page: **Restart instrument cluster**, for a cluster that lost BMW's map and ours and shows its gauges alone. Only
   while parked, after Confirm, at most once a minute; the cluster and the HUD are dark for a moment. Found by
   james10424's Custom Cluster.
+- Fullscreen map: 62 more to pick from for **Logo**, 93 in all, in four tabs: **M** (M4 GTS, 1M and XM new), **M
+  Perf.** (M35i, M60i, M140i, i4 M50, i5 M60, i7 M70 and iX M60 new), and the other models, **1 - 4** (118i to 440i)
+  and **5 - 8, X, Z4** (520i to 840d, X1 to X7, Z4).
 
 ## 0.10.6
 

@@ -134,7 +134,7 @@ there too; the map round it is made black (a soft-edged patch, `drawLogoCover`) 
 top edge. A layer is drawn again only when what
 it shows changed: the speed at most 8 times a second, the page's values twice, the song's time once a second and its bar
 every 2 seconds (layers of their own). A page's data is read only while it shows (the BC button only with two pages or more). With the fullscreen
-map off, none of these show. **Logo** opens a list on the right (M, M2 to M8, their CS, X3 M to X6 M, M Performance models) and draws the one
+map off, none of these show. **Logo** opens a list on the right (tabs: M, M Perf., 1 - 4 and 5 - 8, X, Z4: 118i to 840d, X1 to X7) and draws the one
 picked over the map, top middle, under the driver camera's window (`app/m_logo.js`, one picture sent once); it goes while a camera shows, and during a route unless the turn card is Bottom or None.
 
 ## Started with the car

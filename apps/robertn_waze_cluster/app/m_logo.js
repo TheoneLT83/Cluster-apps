@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * The car's model logos (M, M5, M5 CS, X3 M, M340i ...): the M's three stripes and the M, the model's letters and
- * numbers beside it. For the fullscreen map (full_map.js mlogo) and the Display page's list of them.
+ * The car's model logos (M, M5 CS, X3 M, M340i, 320d, X5 ...): the M's three stripes and the M where the model has one,
+ * its letters and numbers. For the fullscreen map (full_map.js mlogo) and the Display page's list of them.
  *
- *   LOGOS            the list, in its order: [id, words]; 'off' first
+ *   GROUPS           the list in its tabs: [name, [[id, words] ...]]
+ *   LOGOS            the whole list: [id, words]; 'off' first
  *   isLogo(id)       one of them, not 'off'
  *   picture(id, h)   -> { w, h, d }: the logo h px high, RGBA (not multiplied by its alpha), nothing round it
  *   draw(cv, id, h)  the logo in the middle of cv over its soft shadow (cv a cleared Canvas)
  */
-const LOGOS = [['off', 'Off'], ['m', 'M'], ['m2', 'M2'], ['m2cs', 'M2 CS'], ['m3', 'M3'], ['m3cs', 'M3 CS'], ['m4', 'M4'], ['m4cs', 'M4 CS'], ['m4csl', 'M4 CSL'],
-    ['m5', 'M5'], ['m5cs', 'M5 CS'], ['m6', 'M6'], ['m8', 'M8'], ['x3m', 'X3 M'], ['x4m', 'X4 M'], ['x5m', 'X5 M'], ['x6m', 'X6 M'], ['m135i', 'M135i'], ['m235i', 'M235i'], ['m240i', 'M240i'],
-    ['m340i', 'M340i'], ['m340d', 'M340d'], ['m440i', 'M440i'], ['m440d', 'M440d'], ['m550i', 'M550i'], ['m550d', 'M550d'], ['m760i', 'M760i'], ['m850i', 'M850i'],
-    ['m40i', 'M40i'], ['m40d', 'M40d'], ['m50i', 'M50i'], ['m50d', 'M50d']];
+/* The Display page's tabs: [name, its logos' words]. */
+const GROUPS = [
+    ['M', 'M,1M,M2,M2 CS,M3,M3 CS,M4,M4 CS,M4 CSL,M4 GTS,M5,M5 CS,M6,M8,X3 M,X4 M,X5 M,X6 M,XM'],
+    ['M Perf.', 'M35i,M40i,M40d,M50i,M50d,M60i,M135i,M140i,M235i,M240i,M340i,M340d,M440i,M440d,M550i,M550d,M760i,M850i,i4 M50,i5 M60,i7 M70,iX M60'],
+    ['1 - 4', '118i,118d,120i,120d,128ti,218i,218d,220i,220d,230i,318i,318d,320i,320d,320e,330i,330d,330e,340i,420i,420d,430i,430d,440i'],
+    ['5 - 8, X, Z4', '520i,520d,530i,530d,530e,540i,540d,545e,620d,630i,630d,640i,640d,730d,740i,740d,745e,750i,840i,840d,X1,X2,X3,X4,X5,X6,X7,Z4']
+].map(([name, words]) => [name, words.split(',').map((w) => [w.toLowerCase().replace(/ /g, ''), w])]);
+const LOGOS = GROUPS.reduce((all, g) => all.concat(g[1]), [['off', 'Off']]);
 const WORDS = {};
 LOGOS.forEach(([id, words]) => { WORDS[id] = words; });
 
@@ -39,7 +44,12 @@ const GLYPHS = {
     L: [78, [26, 80, 78, 80, 78, 100, 0, 100, 0, 0, 26, 0]],
     X: [97, [68, 0, 96, 0, 64, 50, 97, 100, 69, 100, 49, 69, 29, 100, 0, 100, 33, 50, 1, 0, 29, 0, 49, 31]],
     i: [36, [36, 27, 36, 100, 11, 100, 11, 46, 0, 46, 0, 27], [11, -1, 36, -1, 36, 19, 11, 19]],
-    d: [77, [55, 100, 54, 93, 49, 96, 44, 98, 40, 99, 35, 101, 31, 101, 28, 101, 21, 101, 15, 101, 10, 99, 6, 96, 3, 91, 1, 86, 0, 80, 0, 47, 1, 41, 3, 35, 6, 30, 11, 27, 16, 25, 23, 24, 52, 24, 52, 0, 77, 0, 77, 100], [35, 81, 40, 80, 46, 79, 52, 78, 52, 44, 31, 44, 28, 44, 26, 46, 25, 49, 25, 76, 25, 77, 26, 78, 26, 79, 27, 80, 29, 81, 30, 81]]
+    d: [77, [55, 100, 54, 93, 49, 96, 44, 98, 40, 99, 35, 101, 31, 101, 28, 101, 21, 101, 15, 101, 10, 99, 6, 96, 3, 91, 1, 86, 0, 80, 0, 47, 1, 41, 3, 35, 6, 30, 11, 27, 16, 25, 23, 24, 52, 24, 52, 0, 77, 0, 77, 100], [35, 81, 40, 80, 46, 79, 52, 78, 52, 44, 31, 44, 28, 44, 26, 46, 25, 49, 25, 76, 25, 77, 26, 78, 26, 79, 27, 80, 29, 81, 30, 81]],
+    Z: [81, [81, 20, 31, 80, 81, 80, 81, 100, 0, 100, 0, 80, 50, 20, 0, 20, 0, 0, 81, 0]],
+    G: [89, [89, 98, 72, 99, 56, 101, 41, 101, 27, 101, 21, 101, 15, 100, 10, 98, 7, 95, 4, 91, 2, 86, 0, 81, 0, 74, 0, 29, 0, 22, 2, 16, 4, 11, 7, 7, 11, 4, 16, 2, 22, 0, 29, 0, 80, 0, 80, 20, 34, 20, 31, 21, 28, 22, 26, 25, 26, 29, 26, 74, 26, 76, 26, 77, 27, 78, 28, 80, 29, 80, 30, 81, 31, 81, 33, 81, 41, 81, 49, 81, 56, 81, 63, 81, 63, 60, 44, 60, 44, 43, 89, 43]],
+    T: [86, [56, 100, 30, 100, 30, 20, 0, 20, 0, 0, 86, 0, 86, 20, 56, 20]],
+    t: [57, [57, 100, 50, 101, 43, 101, 37, 101, 30, 101, 25, 101, 21, 100, 18, 98, 14, 96, 12, 92, 10, 89, 9, 85, 9, 80, 9, 44, 0, 44, 0, 24, 9, 24, 11, 7, 34, 7, 34, 24, 51, 24, 51, 44, 34, 44, 34, 76, 34, 77, 34, 78, 34, 79, 35, 80, 36, 81, 37, 81, 38, 81, 39, 81, 57, 81]],
+    e: [74, [31, 41, 28, 41, 26, 42, 25, 44, 25, 46, 25, 54, 49, 54, 49, 46, 49, 44, 48, 42, 46, 41, 44, 41], [71, 99, 58, 100, 45, 101, 33, 101, 21, 101, 17, 101, 13, 100, 9, 98, 6, 96, 3, 92, 1, 89, 0, 85, 0, 80, 0, 46, 0, 41, 2, 36, 3, 32, 6, 29, 9, 26, 13, 24, 18, 23, 23, 23, 51, 23, 56, 23, 61, 24, 65, 26, 68, 29, 71, 32, 73, 36, 74, 41, 74, 46, 74, 72, 25, 72, 25, 78, 25, 79, 25, 80, 26, 81, 27, 82, 28, 82, 29, 83, 30, 83, 38, 83, 47, 82, 59, 82, 71, 81]]
 
 };
 const SLANT = 0.12, GAP = 0.1, SPACE = 0.34;
@@ -58,6 +68,7 @@ function parts(id) {
         if (n) x += word === 'M' ? 0.12 : SPACE;
         Array.from(word).forEach((ch, i) => {
             if (ch === 'M') {
+                if (i) x += GAP;
                 MARK.forEach(([outlines, col]) => put(outlines.map((o) => o.map(([px, py]) => [px + x, py])), col));
                 x += MARK_W; afterM = true;
                 return;
@@ -68,7 +79,7 @@ function parts(id) {
                 const pts = [];
                 for (let k = 0; k < o.length; k += 2) pts.push([x + o[k] / 100 + SLANT * (1 - o[k + 1] / 100), o[k + 1] / 100]);
                 return pts;
-            }), /^CS/.test(word) ? special : SILVER);
+            }), /^(CS|GTS)/.test(word) ? special : SILVER);
             x += w / 100;
         });
     });
@@ -162,4 +173,4 @@ function draw(cv, id, h) {
     }
 }
 
-module.exports = { LOGOS, WORDS, isLogo, picture, draw, drawShapes };
+module.exports = { GROUPS, LOGOS, WORDS, isLogo, picture, draw, drawShapes };

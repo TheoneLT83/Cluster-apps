@@ -1389,6 +1389,7 @@ mgu.run({
         const asName = (s) => (s === s.toLocaleUpperCase() && s !== s.toLocaleLowerCase() ? s.charAt(0) + s.slice(1).toLocaleLowerCase() : s);
         let dispSlot = -1;                       // the place picked in the readings' row (-1: none)
         let logoPick = false;                    // the logos to pick from on the right, in place of the readings
+        let logoTab = null;                      // their tab looked at; null: the chosen logo's
         let dispHl = null;                       // the switch the controller is on ('sw-<key>'): its explanation on the right
         const dScroll = { left: 0, right: 0 }, dMax = { left: 0, right: 0 }, dRoom = { left: 0, right: 0 };
         // each row's list and place in it (rowAt[key]: [side, index]), for scrolling to the row the controller is on
@@ -1518,7 +1519,7 @@ mgu.run({
                     ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
                     ['fullSigns', t('Speed limit and eDRIVE cut-outs'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false],
                     // its logos on the right (logoGrid)
-                    ['fullLogo', t('Logo'), logoNow(), () => { logoPick = !logoPick; changed(); }, false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
+                    ['fullLogo', t('Logo'), logoNow(), () => { logoPick = !logoPick; logoTab = null; changed(); }, false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');
@@ -1602,13 +1603,17 @@ mgu.run({
         }
 
         const logoNow = () => (mLogo.isLogo(settings.get('fullLogo')) ? settings.get('fullLogo') : 'off');
-        /* The fullscreen map's logos over the right panel, the one chosen ringed. */
+        /* The fullscreen map's logos over the right panel, a tab of them at a time (Off in each), the one chosen ringed. */
+        const LOGO_ROWS = Math.ceil((Math.max(...mLogo.GROUPS.map((g) => g[1].length)) + 1) / 4);
         const logoGrid = (cv, th) => {
-            const S = th.sel || th.accent, now = logoNow(), cols = 4, gap = 8, x0 = DRX + 20, y0 = DTOP + 60;
-            const w = (DPW - 40 - (cols - 1) * gap) / cols, h = (DBOT - 14 - y0 + gap) / Math.ceil(mLogo.LOGOS.length / cols) - gap;
+            const S = th.sel || th.accent, now = logoNow(), cols = 4, gap = 8, x0 = DRX + 20, y0 = DTOP + 68;
+            const w = (DPW - 40 - (cols - 1) * gap) / cols, h = (DBOT - 14 - y0 + gap) / LOGO_ROWS - gap;
+            const tab = logoTab !== null ? logoTab : Math.max(0, mLogo.GROUPS.findIndex((g) => g[1].some(([id]) => id === now)));
             icons.draw(cv, ICON.fullLogo, DRX + 30, DTOP + 32, th.text);
-            cv.text(t('Logo'), DRX + 58, DTOP + 40, 24, th.text, { font: 'bold' });
-            mLogo.LOGOS.forEach(([id], i) => {
+            cv.text(fit(cv, t('Logo'), 24, 130, 'bold'), DRX + 58, DTOP + 40, 24, th.text, { font: 'bold' });
+            G.segment(cv, th, DRX + 196, DTOP + 12, DPW - 216, 44, mLogo.GROUPS.map(([name], i) =>
+                ({ label: name, on: i === tab, key: 'logos-' + i, run: () => { logoTab = i; changed(); } })));
+            [['off']].concat(mLogo.GROUPS[tab][1]).forEach(([id], i) => {
                 const x = x0 + (i % cols) * (w + gap), y = y0 + Math.floor(i / cols) * (h + gap), on = id === now;
                 // the map at night behind each: the letters are silver
                 cv.roundRect(x, y, w, h, 10, '#1b1e24');
