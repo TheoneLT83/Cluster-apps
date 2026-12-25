@@ -25,7 +25,7 @@ To remove, remove the app in the Store, then the Waze tool, which reverts the pa
 | Tab | |
 |---|---|
 | **Maps** | **Show on**: a picture each for Cluster, HUD and Cluster + HUD, with the cluster map's and the HUD map's state; **Own settings for this driver**; **HUD map** (opens its **Position** on the Display page); **Restart instrument cluster** (only parked, confirmed with a second tap; the cluster goes dark for a moment, `app/cluster_restart.js`), for a cluster that lost BMW's map or the app's displays. A card each for **CarPlay** and **Android Auto**: its patch's state, **Patch** (**Reinstall patch** while another tool's or an older app's patch is on carplay: Remove patch where Patch is not taken, then Patch) and **Remove patch** (a confirm step), the zoom (- / +), CarPlay's Wi-Fi band and Android Auto's **Hide phone's turn card**. **Restart head unit** (a confirm step) at the top while a change waits for it or after a patch applied without one |
-| **Display** | The display itself drawn live, a big button under it for each of its parts, the part's choices on the right; on a car with a HUD, **Cluster** and **Head-up display** over it. **Cluster**: **Map** (on or off, **Cluster map colours** with CarPlay: **Auto**, **Light** or **Dark**, the centre screen's unchanged; **Hide logo on the cluster**, BMW's logo while no route guides; **Same Apple Maps view on both screens**, taken at the iPhone's next connection, turned off by itself if CarPlay keeps disconnecting with it), **Turn card** during a route (**BMW**: its own turn box, **Top** or **Bottom**: ours, BMW's hidden, **App** on CarPlay setups that support it: the map app draws its own directions on a wider map, **Off**), **Info bar** (up to four readings, numbered in their order by the order they are tapped; one more takes the last one's place; **Pick for me**: Auto), **Fullscreen** (the fullscreen map, its pages, speed, corner readings, logo and cut-outs) and **Alerts** (the green light, the side camera). **Head-up display**: **Map**, **Position** (**Size**, 5 % a step, 30-85 %, 65 % by default; **Brightness**, 10 % a step, 10-100 %, 50 % by default: the map alone dims, BMW's own HUD content keeps its brightness; the arrows move the map 10 px a press, 20 px right and 30 px up by default, the middle button centres it; greyed while the map is not on the HUD or the cluster renderer keeps the HUD off after errors), **Driving** (**Displays on HUD**, **Turn signals**, **Gear**, **Real speed on HUD**), **Readings** and **Alerts**. With the controller on a choice, the picture's lower edge says what it does |
+| **Display** | The display itself drawn live, a big button under it for each of its parts, the part's choices on the right; on a car with a HUD, **Cluster** and **Head-up display** over it. **Cluster**: **Map** (on or off, **Cluster map colours** with CarPlay: **Auto**, **Light** or **Dark**, the centre screen's unchanged; **Hide logo on the cluster**, BMW's logo while no route guides; **Same Apple Maps view on both screens**, taken at the iPhone's next connection, turned off by itself if CarPlay keeps disconnecting with it), **Turn card** during a route (**BMW**: its own turn box, **Top** or **Bottom**: ours, BMW's hidden, **App** on CarPlay setups that support it: the map app draws its own directions on a wider map, **Off**), **Info bar** (up to four readings, numbered in their order by the order they are tapped; one more takes the last one's place; **Pick for me**: Auto), **Fullscreen** (the fullscreen map, its **Widgets**, speed, corner readings, logo and cut-outs) and **Alerts** (the green light, the side camera). **Head-up display**: **Map**, **Position** (**Size**, 5 % a step, 30-85 %, 65 % by default; **Brightness**, 10 % a step, 10-100 %, 50 % by default: the map alone dims, BMW's own HUD content keeps its brightness; the arrows move the map 10 px a press, 20 px right and 30 px up by default, the middle button centres it; greyed while the map is not on the HUD or the cluster renderer keeps the HUD off after errors), **Driving** (**Displays on HUD**, **Turn signals**, **Gear**, **Real speed on HUD**), **Readings** and **Alerts**. With the controller on a choice, the picture's lower edge says what it does |
 | **Log** | the saved logs: the QR code and address a phone opens them with, on the car's hotspot or on the phone's hotspot the car joined, and the archives; **Save logs**; the **CPU report**; **Log**: the app's own lines (refreshed every 5 s); **Audio trace** (keeps the car's audio-glitch lines for Save logs during wireless CarPlay and Android Auto; off, it costs no CPU) |
 | **Settings** | the kit's settings sheet: **HUD installed** (**Auto**: found by itself from the instrument cluster's display slots, `app/hud_found.js`, after two minutes of driving; **Yes** or **No** by hand; without a HUD none of its choices show), **Displays on HUD** (off: nothing of this app on the HUD, which goes back to BMW's own layout), **Real speed on HUD** (for a car with a mileage blocker, which stops BMW's own speed: the car's own speed left of it), **Power unit**, **Torque unit** and **Boost unit** (Auto: M Vitals', Dyno's or Live Data's where one is installed and its settings can be read, else kW, Nm, bar), the colour theme, the screen layout, demo data |
 
@@ -95,7 +95,7 @@ drawn 100 ms ahead, the time a picture takes to reach the windscreen.
 **Fullscreen map** (Display page, Cluster; off unless switched on) is for the cluster's Map view (the car's display
 settings: Instrument cluster, Map view): the Waze map in BMW's map, between BMW's own dials, turn signals, range,
 clock and bottom strip, with ours where BMW's own sit in that view (`app/full_map.js`, image layers on target
-`panel`). The right-side pages, the corner readings and their places follow
+`panel`). The widgets on the right, the corner readings and their places follow
 [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0); the cluster hides its own right-side widget while
 an app draws there.
 
@@ -111,7 +111,7 @@ an app draws there.
   in place of BMW's number;
 - next to BMW's D, the gear engaged; bottom left, the engine oil and coolant temperatures (switch **Oil and coolant**);
   in the bottom right corner, a hybrid's charge;
-- on the right, inside the engine speed's dial, one of the pages switched on under it, the steering wheel's BC button
+- on the right, inside the engine speed's dial, one of the **Widgets** switched on, the steering wheel's BC button
   going to the next (`KombiIF` `statusKombiSelection`: its first value is where it stands, then each change a press):
   **Now playing** (the album art over a blurred backdrop of it, the title and the artist: CarPlay's `COVER_FILE`, a
   JPEG or PNG read and decoded once a song, `app/cover_art.js`, read again until CarPlay has written it; under it the
@@ -123,17 +123,17 @@ an app draws there.
   range, the gearbox oil, the drive time and a hybrid's electric range) and **Power and torque** (two curved bands along
   the rev dial's inner edge in its colours, power outside and torque inside with a space between them, filling
   upwards to the most this drive, at least 150 kW and 300 Nm, a white mark at the most so far; each value right of
-  its band at the fill's top, POWER kW and TORQUE Nm under the bands); every page on by default, and after the pages
+  its band at the fill's top, POWER kW and TORQUE Nm under the bands); every widget on by default, and after them
   the map alone (always).
 
 A tyre under its target (red at 0.5 bar under it or under 1.5 bar) or the gearbox oil at 120 °C shows its alert in
-place of the page until the BC button dismisses it; a new one shows again.
+place of the widget until the BC button dismisses it; a new one shows again.
 
 The info bar stays where it is. **Hide logo on the cluster** covers the car's badge (top middle) with a black box
 there too; the map round it is made black (a soft-edged patch, `drawLogoCover`) so the box shows as part of the map's
 top edge. A layer is drawn again only when what
-it shows changed: the speed at most 8 times a second, the page's values twice, the song's time once a second and its bar
-every 2 seconds (layers of their own). A page's data is read only while it shows (the BC button only with two pages or more). With the fullscreen
+it shows changed: the speed at most 8 times a second, the widget's values twice, the song's time once a second and its bar
+every 2 seconds (layers of their own). A widget's data is read only while it shows (the BC button only with two widgets or more). With the fullscreen
 map off, none of these show. **Logo** opens a list on the right (tabs: M, M Perf., 1 - 4 and 5 - 8, X, Z4: 118i to 840d, X1 to X7) and draws the one
 picked over the map, top middle, under the driver camera's window (`app/m_logo.js`, one picture sent once); it goes while a camera shows, and during a route unless the turn card is Bottom or None.
 
@@ -220,7 +220,7 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | `src/qrcodegen.js` | Project Nayuki's QR code generator (MIT, `LICENSE-qrcodegen.txt`) |
 | `app/road_*.js` (but `road_page.js`) | Raslin777's Road Sight 0.9.8 (MIT, `LICENSE-road-sight.txt`): the Road page's scene, the car's own position and the downloaded map (OpenStreetMap squares fetched while the page is open, setting **Allow map downloads for Road page**; the app's only use of the internet) |
 | `app/car_font.js` | the car's own BMW font for the app's text; its TrueType reading and rasterizer follow skillZeeZ's [livecockpit](https://github.com/skillZeeZ/livecockpit) `bmw_font.js` (GPL-3.0, as this app) |
-| `app/full_map.js` | the fullscreen map's pages and corner readings, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0, as this app) |
+| `app/full_map.js` | the fullscreen map's widgets and corner readings, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0, as this app) |
 | `app/m_logo.js` | the fullscreen map's logos; the letters beside the M are outlines from Russo One (SIL Open Font License, `LICENSE-russo-one.txt`) |
 | `app/vehicle_kind.js`, the gear window in `app/full_map.js` (`KEEP_OUT`) | ideas from Hyperionism's [idrive7-cockpit-plus](https://github.com/Hyperionism/idrive7-cockpit-plus) (GPL-3.0, as this app): telling petrol/diesel, plug-in hybrid and electric cars apart, and keeping every layer off BMW's gear window (x 1380-1460, y 656-720) |
 | `tools/` | stage, build, fakes, tests, icon |

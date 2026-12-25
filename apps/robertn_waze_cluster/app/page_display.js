@@ -100,7 +100,7 @@ module.exports = function displayPage(o) {
             L.dial(cv, X(330), Y(296), 205 * k, showSpeed ? Math.min(1, (kmh || 0) / (mph ? 160 : 260)) : 0, S, false, !showSpeed ? '' : kmh === null ? '--' : String(Math.round(kmh)), !showSpeed ? '' : mph ? 'mph' : 'km/h');
             L.dial(cv, X(CW - 330), Y(296), 205 * k, G.isNum(d.rpm) ? Math.min(1, d.rpm / 7000) : 0, S, true, g || '--', G.isNum(d.rpm) ? Math.round(d.rpm / 10) * 10 + ' rpm' : 'rpm');
         });
-        // the fullscreen map's own: its pages on the right, oil and coolant, the logo
+        // the fullscreen map's own: its widgets on the right, oil and coolant, the logo
         if (full > 0) {
             L.at(cv, full * lit('full'), () => {
                 const pages = FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key));
@@ -305,13 +305,13 @@ module.exports = function displayPage(o) {
 
     const full = (cv, th) => {
         const on = fullOn(), off = !on;
-        // its first time on: every page on (once, mark _fullInit)
+        // its first time on: every widget on (once, mark _fullInit)
         title(cv, th, t('Fullscreen map'), { on, key: 'sw-clusterFull', run: () => {
             settings.set('clusterFull', !on);
             if (!on && !settings.get('_fullInit')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullInit', 1); }
         } });
         const n = FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).length, speed = fullSpeedNow(), logo = logoNow();
-        nextRow(cv, th, 0, 'pages', 'list', t('Pages'), n + ' / ' + FULL_ITEMS.length, () => { sub = 'pages'; changed(); }, off);
+        nextRow(cv, th, 0, 'pages', 'list', t('Widgets'), n + ' / ' + FULL_ITEMS.length, () => { sub = 'pages'; changed(); }, off);
         L.row(cv, th, RX, rowY(1), RW, ROW, { icon: 'drive', name: t('Speed'), off, key: 'sw-fullSpeed', run: cycle(SPEED_CHOICES, speed, (v) => settings.set('fullSpeed', v)),
             right: (xr, cy) => L.choice(cv, th, xr, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), speed, 'fullSpeed', off) }, 1);
         sw(cv, th, 2, 'fullCorner', 'temp', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), off);
@@ -320,7 +320,7 @@ module.exports = function displayPage(o) {
     };
     const back = () => { sub = null; changed(); };
     const fullPages = (cv, th) => {
-        title(cv, th, t('Pages'), null, back);
+        title(cv, th, t('Widgets'), null, back);
         FULL_ITEMS.forEach(([, key, text], i) => sw(cv, th, i, key, FULL_ICON[key], t(text), fullItemOn(settings, key), flip(key), false));
     };
     const logos = (cv, th, B) => {

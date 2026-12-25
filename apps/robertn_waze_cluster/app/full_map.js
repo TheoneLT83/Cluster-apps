@@ -801,7 +801,7 @@ function drawMedia(cv, m) {
     }
     if (!playing) {
         clean(cv, 'No media playing', MID, 338, 30, '#cbd2dc', { font: 'bold', align: 'center' });
-        clean(cv, 'Press BC for the next page', MID, 376, 21, COL.grey, { font: 'label', align: 'center' });
+        clean(cv, 'Press BC for the next widget', MID, 376, 21, COL.grey, { font: 'label', align: 'center' });
         return;
     }
     const t = titleLine(cv, m);

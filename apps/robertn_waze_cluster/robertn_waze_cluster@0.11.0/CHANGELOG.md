@@ -12,6 +12,7 @@
   the map moves on the drawn windscreen as it does on the real one. The Maps page's **HUD map** opens it.
 - **Turn card** is picked from pictures; the **readings** are tiles with their value now, numbered in the order you tap them.
   A fifth one takes the last one's place. **Pick for me** is the former Auto.
+- **Fullscreen**: what the right dial shows is picked under **Widgets**, the former pages.
 - **Maps**: a picture for each place the map can show, and a card each for CarPlay and Android Auto.
 - **Log**: a large QR code for the phone, Save logs in one tap; the app's lines one tap further.
 

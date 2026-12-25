@@ -38,7 +38,7 @@ const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report',
     // the fullscreen map's speed
     'Speed', 'Off', 'Km/h', 'Mph', 'In place of BMW\'s, left',
     // the Display page's
-    'Fullscreen', 'Alerts', 'Driving', 'Readings', 'Pages', 'Pick for me',
+    'Fullscreen', 'Alerts', 'Driving', 'Readings', 'Widgets', 'Pick for me',
     'Head-up display', 'HUD readings', 
     'Revs, a cold engine, eDrive: their readings', 'Not sent by this car',
     'CarPlay or Android Auto map', 'The roundel over the map', 'During a route: the next turn and arrival', 'Tells you when the light turns green',
