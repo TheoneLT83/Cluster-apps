@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.6
+
+- Fullscreen map: **M logo** (Display page, Cluster; off unless switched on) shows the M logo on the map, top middle, under
+  the driver camera, where the map covers the car's own. During a route it makes room for the turn card, unless **Turn
+  card** is Bottom or None. Idea and place: SzymonStach19's M Logo.
+
 ## 0.10.5
 
 - Installs on head units without the `extendedLaneGuiding` signal (F40, G31 and others), also from Stores that refuse an

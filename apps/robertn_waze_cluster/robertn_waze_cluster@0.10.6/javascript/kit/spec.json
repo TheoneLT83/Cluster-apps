@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.10.5",
+ "version": "0.10.6",
  "screens": [
   {
    "name": "MAIN",
@@ -344,6 +344,13 @@
    "label": "Speed limit and eDRIVE cut-outs",
    "type": "bool",
    "default": true,
+   "hidden": true
+  },
+  {
+   "key": "fullLogo",
+   "label": "M logo",
+   "type": "bool",
+   "default": false,
    "hidden": true
   },
   {

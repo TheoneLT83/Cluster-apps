@@ -74,7 +74,7 @@ const CLUSTER_ITEMS = [['greenLightCluster', 'Green light alert'], ['clusterPane
 /* The icon in front of each switch (icons.js), by its setting. */
 const ICON = { turnCard: 'turn', mapColours: 'night', sameView: 'layers', hudOn: 'hud', hudTurn: 'turn', hudGear: 'gear', realSpeed: 'speed', greenLightHud: 'light', hudNight: 'night', hudWarn: 'warn', hudSong: 'music', hudKeep: 'layers',
     map: 'map', guide: 'guide', greenLightCluster: 'light', clusterPanel: 'bar', sideView: 'camera', own: 'person', clusterFull: 'cluster',
-    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed' };
+    fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt', fullCorner: 'temp', fullSpeed: 'speed', fullSigns: 'speed', fullLogo: 'layers' };
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
 const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
     ['power', 'fullPower', 'Power and torque']];
@@ -545,6 +545,8 @@ async function background(bg) {
         }
     };
     // the pages the BC button goes through, the map alone ('none') always last
+    // the M logo on the fullscreen map (setting fullLogo): a route's turn card at the top takes its place
+    const mLogoShows = () => settings.get('fullLogo') === true && (['none', 'bottom'].indexOf(ctl.turnCard()) >= 0 || !dest.now(false));
     const fullPages = () => FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).map(([p]) => p).concat(['none']);
     // every page on, once (mark _fullAll), whatever was switched off before
     if (!settings.get('_fullAll')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullAll', 1); }
@@ -747,7 +749,7 @@ async function background(bg) {
         // the speed on the left (setting fullSpeed): km/h, mph, or none
         const sp = settings.get('fullSpeed'), mph = sp === 'mph', speedOn = sp !== 'off';
         full.map.update(Object.assign({ speed: speedOn && G.isNum(real.speed) ? (mph ? real.speed / 1.609344 : real.speed) : null, unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
-            hideLogo: ctl.hideGuidance() === true, checkControl: more.checkControl(),
+            hideLogo: ctl.hideGuidance() === true, mLogo: mLogoShows(), checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), dest: speedOn ? dest.now(mph) : null, // the developer grid (Settings, Developer options)
             grid: settings.get('fullGrid') === true, signs: settings.get('fullSigns'),
@@ -1351,7 +1353,7 @@ mgu.run({
             hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
             clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
             fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullCorner: 'Bottom left corner',
-            fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers them' };
+            fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers them', fullLogo: 'On the map, under the driver camera' };
         const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'battery', ev: 'battery', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'speed',
             rpm: 'speed', torque: 'speed', speed: 'speed', tyres: 'tyre', fuel: 'fuel', clock: 'clock', drive: 'timer', gear: 'gear' };
         // a word the info bar shows in capitals (OIL, TORQUE) is a name here: Oil, Torque
@@ -1482,7 +1484,8 @@ mgu.run({
                 .concat([['fullCorner', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), false],
                     // the speed: the row goes Off, Km/h, Mph in turn
                     ['fullSpeed', t('Speed'), settings.get('fullSpeed'), () => settings.set('fullSpeed', SPEED_CHOICES[(SPEED_CHOICES.indexOf(fullSpeedNow()) + 1) % SPEED_CHOICES.length]), false],
-                    ['fullSigns', t('Speed limit and eDRIVE cut-outs'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
+                    ['fullSigns', t('Speed limit and eDRIVE cut-outs'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), false],
+                    ['fullLogo', t('M logo'), settings.get('fullLogo') === true, flip('fullLogo'), false]]) : [])) : HUD_ITEMS.map(([key, text]) => [key, t(text), settings.get(key) !== false && !!settings.get(key), flip(key), key !== 'hudOn' && !hudOnNow])
                 .concat([['hudKeep', t("Keep HUD map over BMW's pop-ups"), ctl.hudKeepShown() === true, () => ctl.toggleHudKeep(), !hudOnNow || !ctl.canKeepHud()]]);
             dList(cv, 'left', DLX + 8, LY, DPW - 16, DBOT - 6, sw.length, (top, clip) => sw.forEach(([key, text, on, run, off, note], i) => {
                 const n = note || camera(key) || t(SWITCH_NOTE[key] || '');

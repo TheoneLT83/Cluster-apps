@@ -335,6 +335,25 @@ async function main() {
         ok(clear && badge, 'black over the badge, its sides in lower down, clear of the dials\' 260 and 80');
         fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90 }));
         ok(!L.logo, 'the logo shown: its black dropped');
+        // the M logo: over the map, top middle, drawn once; gone while a camera shows
+        const at = Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90, mLogo: true });
+        fm.update(at);
+        const ml = L.mlogo;
+        ok(ml && made[ml.ref].target === 'panel' && !made[ml.ref].under_host && drawn[ml.ref] === 1, 'the M logo: over the map');
+        ok([F.SPEED_RECT, F.WIDGET_RECT, F.DEST_RECT, F.ASSIST_UP].every((r) => !overlap(F.MLOGO_RECT, r)) && F.MLOGO_RECT.x + F.MLOGO_RECT.w / 2 === F.W / 2 &&
+            F.mapFade(F.W / 2, F.MLOGO_RECT.y + F.MLOGO_RECT.h / 2) === 1, 'in the middle, on the map, clear of the rest');
+        fm.update(Object.assign({}, at, { oil: 96 }));
+        ok(L.mlogo === ml && drawn[ml.ref] === 1, 'its picture sent once');
+        const mc = new (require(path.join(STAGE, 'kit', 'canvas')).Canvas)(F.MLOGO_RECT.w, F.MLOGO_RECT.h);
+        F.drawMLogo(mc);
+        const mp = (x, y) => Array.from(mc.d.slice((y * mc.w + x) * 4, (y * mc.w + x) * 4 + 4));
+        eq([mp(30, 32), mp(100, 48).slice(3), mp(0, 0)], [[51, 160, 209, 255], [255], [0, 0, 0, 0]], 'its blue stripe, its M, nothing at the corner');
+        fm.update(Object.assign({}, at, { cam: true }));
+        ok(!L.mlogo, 'a camera in the map\'s place: no logo');
+        fm.update(at);
+        ok(L.mlogo, 'and back after it');
+        fm.update(Object.assign({}, media, { page: 'trip', oil: 95, coolant: 90 }));
+        ok(!L.mlogo, 'switched off: gone');
         // an alert: over the page at once, the page back when it is dismissed
         const w2 = drawn[L.widget.ref];
         fm.update(Object.assign({}, media, { page: 'trip', alert: { kind: 'tyres', severity: 'amber', title: 'Low tyre pressure' } }));

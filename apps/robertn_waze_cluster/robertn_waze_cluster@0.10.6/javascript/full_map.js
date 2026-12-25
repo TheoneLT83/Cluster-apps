@@ -14,6 +14,7 @@
  *   logo       with Hide logo on the cluster, black round BMW's badge (top middle): the cover cluster-render holds over
  *              the badge is black, and this is black round it and the eDrive badge under it, under the map, so it shows
  *              only where the map's edge fades out
+ *   mlogo      the M logo over the map, top middle, under the driver camera's window (MLOGO_RECT)
  *   widget     in the engine speed's dial on the right, one of the pages chosen (WIDGETS), the BC button going to the
  *              next: Now Playing (the album art, the title, the artist; its timeline a layer of
  *              its own), Tyre pressure & alerts (the four tyres against their targets; while a tyre is low or the
@@ -24,7 +25,7 @@
  * the page's values WIDGET_HZ (another page at once), the song's time once a second and its bar each BAR_S.
  *
  *   const fm = new FullMap({ log });
- *   fm.update({ speed, unit, oil, coolant, soc, hideLogo, page, pages, alert, widget: { ... }, widgetKey, song });
+ *   fm.update({ speed, unit, oil, coolant, soc, hideLogo, mLogo, page, pages, alert, widget: { ... }, widgetKey, song });
  *   fm.close();
  */
 const { ClusterRender } = require('./cluster_render_client.js');
@@ -71,6 +72,19 @@ const NUM_SIZE = 93, UNIT_SIZE = 32, UNIT_DX = 17, UNIT_UP = 48;
 // its sides come in LOGO_SLANT px from top to bottom, as the badge's do, clear of the dials' 260 and 80
 const LOGO_RECT = { x: 700, y: 0, w: 520, h: 136 }, LOGO_CORE = { x: 16, y: 0, w: 488, h: 120, r: 24 }, LOGO_FADE = 16;
 const LOGO_SLANT = 72;
+/* The M logo over the map: MLOGO_H px high in MLOGO_RECT, where the car's own logo sits on clusters with the driver
+ * camera (under its window, about y 150 to 190; SzymonStach19/m-logo-overlay, measured on an X5 xDrive45e), a soft shadow
+ * round it. MLOGO: its outlines, 1 the logo's height. */
+const MLOGO_H = 40, MLOGO_W = 2.858 * MLOGO_H, MLOGO_RECT = { x: 890, y: 138, w: 140, h: 64 }, MLOGO_SHADOW = { r: 9, a: 0.6 };
+const MLOGO = (() => {
+    // the stripes lean as the M's left side does
+    const LEAN = 0.553, stripe = (x, w) => [[x + LEAN, 0], [x + w + LEAN, 0], [x + w, 1], [x, 1]];
+    return [
+        [stripe(0, 0.373), [51, 160, 209]], [stripe(0.373, 0.404), [55, 52, 133]], [stripe(0.777, 0.404), [197, 43, 48]],
+        [[[1.856, 0], [2.236, 0], [2.25, 0.439], [2.494, 0], [2.827, 0], [2.858, 1], [2.504, 1], [2.504, 0.552], [2.271, 1],
+            [1.938, 1], [1.942, 0.561], [1.708, 1], [1.302, 1]], [230, 230, 231]]
+    ];
+})();
 /* The smallest box holding every pixel that differs between RGBA images a and b (w x h), or null: the same. */
 function changedBox(a, b, w, h) {
     const A = new Uint32Array(a.buffer, a.byteOffset, w * h), B = new Uint32Array(b.buffer, b.byteOffset, w * h);
@@ -711,6 +725,51 @@ function drawSketch(cv, lines) {
         cv.polyline(p, 3, [255, 230, 0, 255]);
     });
 }
+/* The M logo (MLOGO) in the middle of MLOGO_RECT over its shadow: 4 x 4 samples a pixel. */
+function drawMLogo(cv) {
+    const N = 4, d = cv.d, x0 = (cv.w - MLOGO_W) / 2, y0 = (cv.h - MLOGO_H) / 2;
+    const inside = (p, x, y) => {
+        let on = false;
+        for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+            if (p[i][1] > y !== p[j][1] > y && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) on = !on;
+        }
+        return on;
+    };
+    const cover = new Float32Array(cv.w * cv.h), rgb = new Float32Array(cv.w * cv.h * 3);
+    for (let y = 0; y < cv.h; y++) {
+        for (let x = 0; x < cv.w; x++) {
+            const i = y * cv.w + x;
+            for (let s = 0; s < N * N; s++) {
+                const u = (x + (s % N + 0.5) / N - x0) / MLOGO_H, v = (y + (Math.floor(s / N) + 0.5) / N - y0) / MLOGO_H;
+                const part = v >= 0 && v < 1 && MLOGO.find(([p]) => inside(p, u, v));
+                if (!part) continue;
+                cover[i] += 1 / (N * N);
+                for (let k = 0; k < 3; k++) rgb[i * 3 + k] += part[1][k] / (N * N);
+            }
+        }
+    }
+    // the shadow: the logo's pixels spread over MLOGO_SHADOW.r px, darkest beside them
+    const R = MLOGO_SHADOW.r, dark = new Float32Array(cover.length);
+    for (let y = 0; y < cv.h; y++) {
+        for (let x = 0; x < cv.w; x++) {
+            let m = 0;
+            for (let j = Math.max(0, y - R); j <= Math.min(cv.h - 1, y + R); j++) {
+                for (let i = Math.max(0, x - R); i <= Math.min(cv.w - 1, x + R); i++) {
+                    const c = cover[j * cv.w + i];
+                    if (c) m = Math.max(m, c * (1 - Math.hypot(i - x, j - y) / (R + 1)));
+                }
+            }
+            dark[y * cv.w + x] = MLOGO_SHADOW.a * m * m * (3 - 2 * m);
+        }
+    }
+    for (let i = 0; i < cover.length; i++) {
+        const c = Math.min(1, cover[i]), a = c + dark[i] * (1 - c);
+        if (a <= 0) continue;
+        for (let k = 0; k < 3; k++) d[i * 4 + k] = Math.round(rgb[i * 3 + k] / a);
+        d[i * 4 + 3] = Math.round(a * 255);
+    }
+}
+
 /* Black inside LOGO_CORE, its sides in by LOGO_SLANT px at its bottom, fading out round it over LOGO_FADE px. */
 function drawLogoCover(cv) {
     const c = LOGO_CORE, d = cv.d;
@@ -1194,6 +1253,8 @@ class FullMap {
         // under the map (cluster-render's under_host): black where the map fades out, never over it
         if (w.hideLogo) this._layer('logo', LOGO_RECT, '1', drawLogoCover, 8, true);
         else this._drop('logo');
+        if (w.mLogo && !cam) this._layer('mlogo', MLOGO_RECT, '1', drawMLogo, 11);
+        else this._drop('mlogo');
         const r = (v) => (isNum(v) ? Math.round(v) : null);
         if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));
         else this._drop('corner');
@@ -1259,4 +1320,4 @@ class FullMap {
 }
 
 module.exports = { shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, SIGN_BITES, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
-    drawCorner, drawLogoCover, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
+    drawCorner, drawLogoCover, drawMLogo, MLOGO_RECT, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

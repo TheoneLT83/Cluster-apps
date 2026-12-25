@@ -53,7 +53,7 @@ const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report',
     'Fullscreen map', 'Now playing', 'Tyre pressure and alerts', 'Trip and powertrain', 'Power and torque',
     'BMW\'s own dials around the map: Map view in the car', 'Album art with CarPlay; the BC button shows the next',
     'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure', 'Bottom left corner',
-    'Turn card', 'Speed limit and eDRIVE cut-outs', 'Map editor page', 'Map editor', 'Cut-out', 'Map edge', 'Edge', 'Reset all', 'All', 'Left', 'Right', 'Top', 'Bottom', 'Corner left', 'Corner right', 'Not used', 'Add', 'Width', 'Height', 'Corner', 'Remove', 'Draw', 'Draw on the cluster with a finger', 'Lines', 'Show on cluster', 'Shown on cluster', 'Undo', 'Clear', 'Map edge: all', 'Map edge: left', 'Map edge: right', 'Map edge: top', 'Map edge: bottom', 'Map corner: left', 'Map corner: right', 'Off: the map covers them']);
+    'Turn card', 'Speed limit and eDRIVE cut-outs', 'M logo', 'On the map, under the driver camera', 'Map editor page', 'Map editor', 'Cut-out', 'Map edge', 'Edge', 'Reset all', 'All', 'Left', 'Right', 'Top', 'Bottom', 'Corner left', 'Corner right', 'Not used', 'Add', 'Width', 'Height', 'Corner', 'Remove', 'Draw', 'Draw on the cluster with a finger', 'Lines', 'Show on cluster', 'Shown on cluster', 'Undo', 'Clear', 'Map edge: all', 'Map edge: left', 'Map edge: right', 'Map edge: top', 'Map edge: bottom', 'Map corner: left', 'Map corner: right', 'Off: the map covers them']);
 
 /* ---- the words the app shows ---- */
 const used = new Set();
