@@ -105,7 +105,7 @@ an app draws there.
   numbers with a cut-out for the speed limit, the real speed over a line at BMW's place, orange and red in place of blue
   in the widgets and the info bar, the widgets as large as BMW's own, the info bar lower, the gear as an info bar
   and HUD reading (HUD content has it nowhere else), and **M setup**, a switch among the widgets: engine, chassis and
-  steering as the car reports them, small over the speed;
+  steering as the car reports them, small under the speed;
 - **Turn card** at
   Top or Bottom shows waze-on-cluster's turn card over this map too, the Bottom one under the info bar;
 - Developer options' **Map edge** and **Map corner** move the map's edges and round its top corners, and **Map editor

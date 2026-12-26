@@ -449,6 +449,7 @@ async function main() {
         eq(Math.abs(g.src.src_w * k - g.host.w) <= 4 && Math.abs(g.src.src_h * k - g.host.h) <= 4, true, 'M: the map\'s scale kept');
         [ML.SPEED_RECT, ML.DEST_RECT, ML.ASSIST_RECT, ML.SETUP_RECT, ML.SHADE_RECT].forEach((r) => eq(F.keepOutOf(r), null, 'M: no layer over the gear'));
         eq(ML.DEST_RECT.x + ML.DEST_RECT.w < ML.SPEED_RECT.x + ML.NUM_RIGHT - 3 * 46, true, 'M: the route\'s end left of three digits');
+        eq(ML.ASSIST_RECT.x + ML.ASSIST_RECT.w <= ML.SETUP_RECT.x && ML.SPEED_RECT.y + ML.LINE.y < Math.min(ML.ASSIST_RECT.y, ML.SETUP_RECT.y), true, 'M: under the line the assistance left, the M setup right');
         const M = (e, c, s) => ({ controlDisplayEngineMode: e, controlDisplayElectronicDamperControlMode: c, controlDisplayEPASMode: s });
         eq(ML.setupOf(M('SPORT_PLUS', 'SPORT', 'KOMFORT')), { engine: 3, chassis: 2, steering: 1 }, 'the M setup by name');
         eq(ML.setupOf(M({ name: 'KOMFORT', value: 1 }, 3, 'SIGNAL_UNGUELTIG')), { engine: 1, chassis: 3, steering: null }, 'wrapped, by number, not sent');

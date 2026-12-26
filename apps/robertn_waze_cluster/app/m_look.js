@@ -6,8 +6,8 @@
  *
  *   speed      the number standing on BMW's M line, the unit small and grey after it on the same baseline; the line
  *              starts in a striped pointer by the dial (SPEED_RECT, LINE); the route's end on the line left of the
- *              number (DEST_RECT); the assistance's symbols under the line (ASSIST_RECT)
- *   setup      the M setup left over the speed: engine, chassis and steering in a row, each its symbol over its
+ *              number (DEST_RECT); the assistance's symbols under the line, on the left (ASSIST_RECT)
+ *   setup      the M setup under the line, on the right: engine, chassis and steering in a row, each its symbol over its
  *              level as three short bars (SETUP_RECT)
  *   widgets    as large as BMW's own there (MEDIA, SMALL)
  *   tyres      BMW's tyre widget, every car's: a cross with the car in its middle, each tyre's pressure over its temperature
@@ -35,9 +35,9 @@ const LINE = { y: 114, h: 3, from: 76, end: 446 };
 const POINTER = { x: 6, h: 9, w: 70 };
 /* The route's end: on the line, from the pointer to where a number of three digits starts. */
 const DEST_RECT = { x: 280, y: 364, w: 190, h: 70 };
-const ASSIST_RECT = { x: 360, y: 452, w: 340, h: 64 };
+const ASSIST_RECT = { x: 318, y: 452, w: 212, h: 64 };
 const SHADE_RECT = { x: 200, y: 120, w: 600, h: 472 };
-const SETUP_RECT = { x: 540, y: 298, w: 164, h: 46 };
+const SETUP_RECT = { x: 552, y: 460, w: 164, h: 46 };
 const SETUP_STEP = { x: 54, y: 0 }, SETUP_K = 0.76; // from one to the next; K: the symbols' size
 /* What is dark under the speed, the route's end (end) and the M setup (the panel's px): the number from its first digit (numX; 0, none)
  * to the unit's end, the line under it. */

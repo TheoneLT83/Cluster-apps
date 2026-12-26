@@ -641,10 +641,8 @@ function drawSpeed(cv, s) {
 /* The assistance's symbols as BMW's cluster draws them above the speed (photos of the owner's cluster, 2026-12-04):
  * green while it acts, grey on standby or while the accelerator overrides it, red for a warning. */
 const ASSIST_COL = { green: [118, 214, 38, 255], grey: [150, 156, 162, 255], red: [239, 68, 68, 255], road: [60, 66, 74, 200], slot: [96, 104, 112, 120] };
-/* BMW's cruise control symbol: a speedometer's arc with its needle (cx, cy its centre), and for the cruise control
- * (wedge) the slanted bar before it. */
-function drawGauge(cv, cx, cy, col, wedge) {
-    if (wedge) cv.convex([[cx - 40, cy + 6], [cx - 31, cy - 6], [cx - 17, cy - 6], [cx - 22, cy + 6]], wedge);
+/* BMW's cruise control symbol: a speedometer's arc with its needle (cx, cy its centre). */
+function drawGauge(cv, cx, cy, col) {
     cv.arc(cx, cy, 11, 15, -110, 110, col, { round: true });
     cv.line(cx, cy, cx + 9, cy - 9, 3.5, col);
     cv.circle(cx, cy, 3, col);
@@ -669,15 +667,15 @@ function drawDistance(cv, x, y, w, h, n, col) {
         cv.convex(p, i < n ? col : ASSIST_COL.slot);
     }
 }
-/* What BMW shows of the assistance (assist_state.js state()), where BMW shows it: the cruise control's symbol, or the
+/* What BMW shows of the assistance (assist_state.js state()), where BMW shows it: the cruise control's speedometer, or the
  * limiter's with LIM; its set speed; the distance bars; the steering wheel. */
 function drawAssist(cv, a) {
     const cy = 36;
     let x = 4;
     if (a.cruise || a.limiter) {
         const lim = !a.cruise, on = lim ? a.limiter === 'active' : a.active, col = on ? ASSIST_COL.green : ASSIST_COL.grey;
-        drawGauge(cv, x + 58, cy + 4, col, lim ? null : col);
-        x += 78;
+        drawGauge(cv, x + 18, cy + 4, col);
+        x += 38;
         if (lim) { outlined(cv, 'LIM', x, cy + 12, 22, col, { font: 'bold' }); x += 50; }
         if (isNum(a.speed)) { outlined(cv, String(a.speed), x, cy + 12, 24, col, { font: 'bold' }); x += 14 * String(a.speed).length + 12; }
     }
@@ -688,7 +686,7 @@ function drawAssist(cv, a) {
     }
     if (a.wheel) {
         const col = a.wheel === 'green' ? ASSIST_COL.green : a.wheel === 'warning' ? ASSIST_COL.red : ASSIST_COL.grey;
-        drawWheel(cv, Math.min(x + 20, ASSIST_RECT.w - 22), cy, col, a.wheel === 'green');
+        drawWheel(cv, Math.min(x + 20, (M ? MLOOK.ASSIST_RECT : ASSIST_RECT).w - 22), cy, col, a.wheel === 'green');
     }
 }
 /* The route's end (dest_info.js now()) in a line from the speed's left: its arrival time, then the time and the distance left. */

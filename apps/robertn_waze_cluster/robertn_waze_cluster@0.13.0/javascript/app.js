@@ -170,7 +170,7 @@ const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel ov
     hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
     clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
     fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullCorner: 'Bottom left corner',
-    fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers it', fullEdrive: 'Off: the map covers it', mSetup: 'Engine, chassis and steering, over the speed',
+    fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers it', fullEdrive: 'Off: the map covers it', mSetup: 'Engine, chassis and steering, under the speed',
     fullLogo: 'On the map, under the driver camera' };
 /* A highlighted switch's explanation, in English like the notes: per setting, or per its value. */
 const EXPLAIN = {
