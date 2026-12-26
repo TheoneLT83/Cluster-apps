@@ -874,52 +874,15 @@ function drawTimeBar(cv, t, x = 0, y0 = 0) {
     for (let r = 0; r < h; r++) cv.fillRect(x, y + r, end - r, 1, col);
 }
 
-/* The four tyres round a car seen from above, each its pressure and its target (or none), its temperature by its
- * corner's name; the alert's tyres amber. */
-/* The car under the four tyres (tyreCorner's), drawn once a layout. */
-function tyreCar(cv, carY) {
-    const cx = 198 - 29, cw = 58, ch = 148;
-    cv.roundRect(cx, carY, cw, ch, 18, [16, 28, 46, 225]);
-    cv.strokeRoundRect(cx, carY, cw, ch, 18, 2, [92, 142, 198, 205]);
-    cv.roundRect(cx + 9, carY + 36, cw - 18, 72, 9, [9, 16, 28, 225]);
-    cv.strokeRoundRect(cx + 9, carY + 36, cw - 18, 72, 9, 1.5, [76, 122, 174, 160]);
-}
-const TYRE_CORNERS = { FL: [-13, 14, 42, 'front', 'left'], FR: [60, 14, 354, 'front', 'right'], RL: [-13, 102, 42, 'rear', 'left'],
-    RR: [60, 102, 354, 'rear', 'right'] };
-/* One tyre: its wheel by the car, its corner and temperature, pressure and target beside it. */
-function tyreCorner(cv, t, k, carY, frontY, rearY, hot) {
-    const [dx, dy, tx, row, align] = TYRE_CORNERS[k], wx = 169 + dx, wy = carY + dy, ty = row === 'front' ? frontY : rearY;
-    const unit = t.unit || { fmt: (v) => v.toFixed(1), name: 'bar' };
-    const p = (t.bar || {})[k], tg = (t.target || {})[k], low = (t.low || []).indexOf(k) >= 0;
-    const sev = low ? (hot ? 'red' : 'amber') : !isNum(p) ? 'none' : 'ok';
-    const wCol = sev === 'red' ? [239, 68, 68, 255] : sev === 'amber' ? [255, 179, 71, 255] : sev === 'ok' ? [56, 199, 255, 240] : [86, 104, 128, 185];
-    if (low) cv.roundRect(wx - 3, wy - 3, 17, 34, 5, sev === 'red' ? [239, 68, 68, 95] : [255, 179, 71, 95]);
-    cv.roundRect(wx, wy, 11, 28, 3, wCol);
-    const pCol = sev === 'red' ? COL.red : sev === 'amber' ? COL.amber : COL.white;
-    // the corner, then the tyre's temperature (when the car sends it)
-    const tc = (t.temp || {})[k], tag = isNum(tc) ? (align === 'left' ? k + '   ' + deg(tc) : deg(tc) + '   ' + k) : k;
-    outlined(cv, tag, tx, ty, 16, low ? pCol : COL.tag, { font: 'bold', align });
-    outlined(cv, isNum(p) ? unit.fmt(p) + ' ' + unit.name : '-- ' + unit.name, tx, ty + 31, 30, pCol, { font: 'num', align });
-    outlined(cv, isNum(tg) ? 'target ' + unit.fmt(tg) : '', tx, ty + 56, 20, COL.soft, { font: 'bold', align });
-}
-/* Where a tyre's part is (its half of the page, its row), for drawing it again on its own (widgetParts). */
-function tyreRect(k, carY, frontY, rearY) {
-    const [, dy, , row, align] = TYRE_CORNERS[k], top = Math.min((row === 'front' ? frontY : rearY) - 20, carY + dy - 4);
-    return { x: align === 'left' ? 0 : 198, y: top, w: 198, h: row === 'front' ? 92 : 100 };
-}
-function tyreBlock(cv, t, carY, frontY, rearY, hot) {
-    if (M) {
-        MLOOK.tyreBase(cv, t, 246, false, mTools);
-        Object.keys(TYRE_CORNERS).forEach((k) => { MLOOK.wheel(cv, t, k, 246, hot, mTools); MLOOK.tyre(cv, t, k, 246, hot, mTools); });
-        return;
-    }
-    tyreCar(cv, carY);
-    Object.keys(TYRE_CORNERS).forEach((k) => tyreCorner(cv, t, k, carY, frontY, rearY, hot));
+/* The four tyres round a car seen from above, as BMW's own tyre widget (m_look.js, every car's), the cross's middle at my. */
+function tyreBlock(cv, t, my, hot) {
+    MLOOK.tyreBase(cv, t, my, false, mTools);
+    Object.keys(MLOOK.CORNERS).forEach((k) => { MLOOK.wheel(cv, t, k, my, hot, mTools); MLOOK.tyre(cv, t, k, my, hot, mTools); });
 }
 /* Tyre pressure & alerts: the four tyres; with an alert (a low tyre, the gearbox hot) its banner, the detail and the
  * BC button to dismiss it. */
 function drawTyres(cv, t, alert) {
-    const mx = M ? MLOOK.MID.x : 198;
+    const mx = MLOOK.MID.x;
     if (!alert) {
         const w = widgetParts('tyres', { tyres: t });
         w.base(cv);
@@ -932,7 +895,7 @@ function drawTyres(cv, t, alert) {
     cv.strokeRoundRect(mx - 150, 92, 300, 40, 8, 2, red ? [239, 68, 68, 245] : [255, 179, 71, 245]);
     const b = fitLine(cv, '!  ' + String(alert.title).toUpperCase(), 280, [20, 18, 16], 'bold');
     outlined(cv, b.text, mx, 120, b.size, red ? '#ffd6d6' : '#fff0c7', { font: 'bold', align: 'center' });
-    if (alert.kind === 'tyres') tyreBlock(cv, t, 154, 156, 260, red);
+    if (alert.kind === 'tyres') tyreBlock(cv, t, 246, red);
     else {
         outlined(cv, alert.hero || '--', mx, 236, 72, col, { font: 'num', align: 'center' });
         outlined(cv, alert.advice || '', mx, 300, 20, COL.soft, { font: 'label', align: 'center' });
@@ -990,22 +953,14 @@ function widgetParts(page, data) {
         } };
     }
     if (page === 'tyres') {
-        const t = d.tyres || {}, mx = 198, carY = 166, frontY = 168, rearY = 276, none = !Object.keys(t.bar || {}).length;
+        const t = d.tyres || {}, none = !Object.keys(t.bar || {}).length, keys = Object.keys(MLOOK.CORNERS), { x: mx, y: my } = MLOOK.MID;
         const key = (k) => JSON.stringify([(t.bar || {})[k], (t.target || {})[k], (t.low || []).indexOf(k) >= 0, (t.temp || {})[k], t.unit ? t.unit.name : null]);
-        const keys = Object.keys(TYRE_CORNERS), my = MLOOK.MID.y;
-        const parts = M ? keys.map((k) => ({ id: k, rect: MLOOK.tyreRect(k, my), key: key(k), draw: (cv) => MLOOK.tyre(cv, t, k, my, false, mTools) }))
+        const parts = keys.map((k) => ({ id: k, rect: MLOOK.tyreRect(k, my), key: key(k), draw: (cv) => MLOOK.tyre(cv, t, k, my, false, mTools) }))
             .concat(keys.map((k) => ({ id: k + 'wheel', rect: MLOOK.wheelRect(k, my), draw: (cv) => MLOOK.wheel(cv, t, k, my, false, mTools),
-                key: isNum((t.bar || {})[k]) + '/' + ((t.low || []).indexOf(k) >= 0) })))
-            : keys.map((k) => ({ id: k, rect: tyreRect(k, carY, frontY, rearY), key: key(k), draw: (cv) => tyreCorner(cv, t, k, carY, frontY, rearY, false) }));
+                key: isNum((t.bar || {})[k]) + '/' + ((t.low || []).indexOf(k) >= 0) })));
         parts.push({ id: 'note', key: String(none), rect: { x: 0, y: 372, w: WIDGET_RECT.w, h: 36 },
-            draw: (cv) => { if (none) outlined(cv, 'Updates once rolling', M ? MLOOK.MID.x : mx, 396, 17, COL.grey, { font: 'label', align: 'center' }); } });
-        if (M) return { key: 'tyres/m/' + (t.unit ? t.unit.name : ''), parts, base: (cv) => { glowAt(cv, MLOOK.MID.x, my, 110, glowRgb(), 24); MLOOK.tyreBase(cv, t, my, true, mTools); } };
-        return { key: 'tyres', parts, base: (cv) => {
-            glowAt(cv, mx, 244, 156, [56, 178, 246], 24);
-            outlined(cv, 'TYRE PRESSURE', mx, 114, 18, COL.grey, { font: 'bold', align: 'center' });
-            rule(cv, 56, 128, 284);
-            tyreCar(cv, carY);
-        } };
+            draw: (cv) => { if (none) outlined(cv, 'Updates once rolling', mx, 396, 17, COL.grey, { font: 'label', align: 'center' }); } });
+        return { key: 'tyres/' + M + '/' + (t.unit ? t.unit.name : ''), parts, base: (cv) => { glowAt(cv, mx, my, 110, glowRgb(), 24); MLOOK.tyreBase(cv, t, my, true, mTools); } };
     }
     return null;
 }

@@ -7,10 +7,10 @@
  *   speed      the number standing on BMW's M line, the unit small and grey after it on the same baseline; the line
  *              starts in a striped pointer by the dial (SPEED_RECT, LINE); the route's end on the line left of the
  *              number (DEST_RECT); the assistance's symbols under the line (ASSIST_RECT)
- *   setup      the M setup left over the speed: engine, chassis and steering, each its symbol, its level in words and
- *              as three slanted bars (SETUP_RECT)
+ *   setup      the M setup left over the speed: engine, chassis and steering in a row, each its symbol over its
+ *              level as three short bars (SETUP_RECT)
  *   widgets    as large as BMW's own there (MEDIA, SMALL)
- *   tyres      BMW's tyre widget: a cross with the car in its middle, each tyre's pressure over its temperature
+ *   tyres      BMW's tyre widget, every car's: a cross with the car in its middle, each tyre's pressure over its temperature
  *   timeline   the song's bar red, slanted at both ends, the rest a thinner grey one
  *   map        its edge inside the M dials' numbers (HOST, SHAPE, BITES)
  *
@@ -37,14 +37,14 @@ const POINTER = { x: 6, h: 9, w: 70 };
 const DEST_RECT = { x: 280, y: 364, w: 190, h: 70 };
 const ASSIST_RECT = { x: 360, y: 452, w: 340, h: 64 };
 const SHADE_RECT = { x: 200, y: 120, w: 600, h: 472 };
-const SETUP_RECT = { x: 440, y: 212, w: 196, h: 124 };
-const SETUP_ROW = 40, SETUP_WORDS = 36, SETUP_K = 0.72; // K: its symbols' size
+const SETUP_RECT = { x: 540, y: 298, w: 164, h: 46 };
+const SETUP_STEP = { x: 54, y: 0 }, SETUP_K = 0.76; // from one to the next; K: the symbols' size
 /* What is dark under the speed, the route's end (end) and the M setup (the panel's px): the number from its first digit (numX; 0, none)
  * to the unit's end, the line under it. */
 function darks(numX, setup, end) {
     const out = !numX ? [] : [{ x: numX - 20, y: SPEED_RECT.y + 24, w: SPEED_RECT.x + LINE.end - numX + 20, h: 84 }, { x: SPEED_RECT.x + 20, y: SPEED_RECT.y + 100, w: LINE.end - 20, h: 16 }];
     if (end) out.push({ x: DEST_RECT.x + 4, y: DEST_RECT.y + 14, w: DEST_RECT.w - 40, h: DEST_RECT.h - 18 });
-    if (setup) out.push({ x: SETUP_RECT.x + 12, y: SETUP_RECT.y + 12, w: SETUP_RECT.w - 24, h: SETUP_RECT.h - 24 });
+    if (setup) out.push({ x: SETUP_RECT.x + 8, y: SETUP_RECT.y + 8, w: SETUP_RECT.w - 16, h: SETUP_RECT.h - 8 });
     return out;
 }
 
@@ -97,19 +97,17 @@ function icon(cv, what, x, y, col) {
         cv.circle(x, y, 4.5 * k, col);
     }
 }
-/* The rows of the M setup, and a level's words (the engine's first is Efficient). */
+/* s: { engine, chassis, steering }, each 1 to 3; one the car has not sent is left out. Each its symbol over its level: three
+ * short bars, as many of them red. */
 const SETUP = ['engine', 'chassis', 'steering'];
-const words = (what, n) => (n === 3 ? 'SPORT PLUS' : n === 2 ? 'SPORT' : what === 'engine' ? 'EFFICIENT' : 'COMFORT');
-/* s: { engine, chassis, steering }, each 1 to 3; one the car has not sent is left out. */
 function setup(cv, s, d) {
     SETUP.filter((k) => s[k]).forEach((k, i) => {
-        const y = 3 + i * SETUP_ROW, n = s[k];
-        icon(cv, k, 17, y + 18, [2, 6, 12, 120]);
-        icon(cv, k, 16, y + 17, [235, 236, 238, 255]);
-        d.outlined(cv, words(k, n), SETUP_WORDS + 3, y + 17, 18, d.COL.white, { font: 'bold' });
+        const x = 28 + i * SETUP_STEP.x, y = 16 + i * SETUP_STEP.y;
+        icon(cv, k, x + 1, y + 1, [2, 6, 12, 120]);
+        icon(cv, k, x, y, [235, 236, 238, 255]);
         for (let j = 0; j < 3; j++) {
-            slanted(cv, SETUP_WORDS + j * 49 - 1, y + 23, 46, 8, 5, d.COL.outline);
-            slanted(cv, SETUP_WORDS + j * 49, y + 24, 44, 6, 4, j < n ? RED : TRACK);
+            slanted(cv, x - 22 + j * 14, y + 18, 14, 8, 4, d.COL.outline);
+            slanted(cv, x - 21 + j * 14, y + 19, 11, 6, 3, j < s[k] ? RED : TRACK);
         }
     });
 }
@@ -190,4 +188,4 @@ function tyre(cv, t, k, my, hot, d) {
 }
 
 module.exports = { RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, SHADE_RECT, SETUP_RECT,
-    darks, slanted, speedBase, dest, setup, setupOf, words, timeBar, MEDIA, SMALL, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };
+    darks, slanted, speedBase, dest, setup, setupOf, SETUP_STEP, timeBar, MEDIA, SMALL, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };

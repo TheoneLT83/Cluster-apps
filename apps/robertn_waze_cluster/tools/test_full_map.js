@@ -462,7 +462,7 @@ async function main() {
             q.draw(cv);
             let out = 0;
             for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) if (cv.d[(y * cv.w + x) * 4 + 3] && (x < q.rect.x || y < q.rect.y || x >= q.rect.x + q.rect.w || y >= q.rect.y + q.rect.h)) out += 1;
-            eq(out, 0, 'M tyres: ' + q.id + ' inside its rect');
+            eq(out, 0, 'tyres: ' + q.id + ' inside its rect');
         });
         // Now Playing's title moves in the narrower M page; back to the other cars' after it
         eq(F.titlePicture('Song').w, ML.MEDIA.titleW, 'M: the title as wide as its page');

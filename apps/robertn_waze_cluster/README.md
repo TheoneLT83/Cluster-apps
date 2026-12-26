@@ -103,9 +103,9 @@ an app draws there.
   or off; off has the map over it;
 - **M car** (Map; off unless switched on) is for a car with the M cluster (`app/m_look.js`): the map between the M dials'
   numbers with a cut-out for the speed limit, the real speed over a line at BMW's place, orange and red in place of blue
-  in the widgets and the info bar, the widgets as large as BMW's own, the info bar lower, the tyres as BMW's M view draws them, the gear as an info bar
+  in the widgets and the info bar, the widgets as large as BMW's own, the info bar lower, the gear as an info bar
   and HUD reading (HUD content has it nowhere else), and **M setup**, a switch among the widgets: engine, chassis and
-  steering as the car reports them, on the left of the map;
+  steering as the car reports them, small over the speed;
 - **Turn card** at
   Top or Bottom shows waze-on-cluster's turn card over this map too, the Bottom one under the info bar;
 - Developer options' **Map edge** and **Map corner** move the map's edges and round its top corners, and **Map editor
@@ -122,8 +122,8 @@ an app draws there.
   **Now playing** (the album art over a blurred backdrop of it, the title and the artist: CarPlay's `COVER_FILE`, a
   JPEG or PNG read and decoded once a song, `app/cover_art.js`, read again until CarPlay has written it; under it the
   time left over a slanted bar, from `HmiMediaState` `trackProgress` or CarPlay's `currentItemTime` and
-  `playerState`, counted on while it plays), **Tyre pressure and alerts** (the four tyres round the car, each its
-  pressure and target, `TPMS` `statusTargetTyrePressure`), **Trip and powertrain** (`app/fuel_use.js`: the fuel used
+  `playerState`, counted on while it plays), **Tyre pressure and alerts** (as BMW's own widget: each tyre's
+  pressure over its temperature round the car, a low one's target, `TPMS` `statusTargetTyrePressure`), **Trip and powertrain** (`app/fuel_use.js`: the fuel used
   now from the engine's injection counter, `CDS2` `statusInjectionVolume`, times the litres a count Live Data learned,
   its `data/signals.json` `fuelK`; the board computer's average, `KombiIF` `statusBordcomputerAverage`; the fuel
   range, the gearbox oil, the drive time and a hybrid's electric range) and **Power and torque** (two curved bands along
