@@ -96,7 +96,7 @@ function prune(dir, keep, saving) {
             try {
                 if (PART.test(n)) fs.unlinkSync(path.join(dir, n));
                 if (LOCK.test(n)) fs.rmdirSync(path.join(dir, n));
-            } catch (e) { /* gone or still in use */ }
+            } catch (e) { /* gone or not empty */ }
         });
     } catch (e) { /* no folder */ }
 }
