@@ -538,6 +538,9 @@ test('the gate: a check with no result yet is waited for, a result or the end of
         const status = awaitCheck('waze-on-cluster', src, until, (sha, context) => {
             assert.deepStrictEqual([sha, context], [src, 'release-check/waze-on-cluster']);
             const state = answers.shift();
+            if (state instanceof Error) {
+                throw state;
+            }
             return state ? { state } : null;
         }, () => { pauses++; });
         return [status && status.state, pauses];
@@ -546,6 +549,8 @@ test('the gate: a check with no result yet is waited for, a result or the end of
     assert.deepStrictEqual(wait(['success'], later), ['success', 0]);
     assert.deepStrictEqual(wait([null, 'pending', 'success'], later), ['success', 2]);
     assert.deepStrictEqual(wait([null, 'failure'], later), ['failure', 1]);
+    assert.deepStrictEqual(wait([null, new Error('HTTP 502'), 'success'], later), ['success', 2], 'a failed read during the wait');
+    assert.throws(() => wait([new Error('HTTP 403')], later), /HTTP 403/, 'the first read fails');
     assert.deepStrictEqual(wait([null], 0), [null, 0]);
     assert.deepStrictEqual(wait(['pending'], 0), ['pending', 0]);
 });
