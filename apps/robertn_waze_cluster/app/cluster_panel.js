@@ -27,7 +27,7 @@ const TARGET = { w: 1088, h: 480 };
 const H = 96, PAD = 12, POWER_W = 200, GAUGE_W = 200, VALUE_W = 92, TYRES_W = 124;
 const HOT_CELL = [255, 60, 60, 70], PILL = [10, 12, 18, 190], EDGE = [255, 255, 255, 30], DIVIDER = [255, 255, 255, 34];
 const WHITE = '#f2f5f8', YELLOW = '#ffd21f', LABEL = '#8d96a8';
-const RED = '#ff4d4d', BLUE = '#2f86ff', PURPLE = '#b35cff', GREEN = '#2fd27a', AMBER = '#ffb020', COLD = '#5ab8ff', TRACK = '#22262e';
+const RED = '#ff4d4d', BLUE = '#2f86ff', PURPLE = '#b35cff', M_ORANGE = '#ff8a1f', M_RED = '#e0202a', GREEN = '#2fd27a', AMBER = '#ffb020', COLD = '#5ab8ff', TRACK = '#22262e';
 const AMBER_KW = 60, MAX_OUT_DEFAULT = 100, MAX_IN_DEFAULT = 60;
 const COLD_C = 70;
 /* The values thin (Inter Light), their labels small letter-spaced capitals (Inter SemiBold): fonts/woc-panel*.json. */
@@ -35,6 +35,11 @@ const NUM_FONT = { font: 'woc-panel', literal: true }, UNIT_FONT = NUM_FONT, CAP
 const VALUE_SIZE = 36, UNIT_K = 0.5, LABEL_SIZE = 12;
 /* Where it sits: centred, its bottom this far over the map's bottom edge. */
 const BOTTOM_GAP = 26;          // clear of the cluster's dimmed edge under the map (the owner's photos, 2026-12-01, 2026-12-04)
+/* An M car's look (setting mLook): lower, just over BMW's white lines, its bars orange then red. */
+const M_BOTTOM_GAP = 14;
+let M = false;
+const setM = (on) => { M = !!on; }, isM = () => M;
+const low = () => (M ? M_ORANGE : BLUE), high = () => (M ? M_RED : PURPLE);
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
@@ -60,7 +65,7 @@ function panelSize(items) {
 
 function panelRect(items) {
     const s = panelSize(items);
-    return { x: Math.round((TARGET.w - s.w) / 2), y: TARGET.h - s.h - BOTTOM_GAP, w: s.w, h: s.h };
+    return { x: Math.round((TARGET.w - s.w) / 2), y: TARGET.h - s.h - (M ? M_BOTTOM_GAP : BOTTOM_GAP), w: s.w, h: s.h };
 }
 
 /* The power's bar, from zero a quarter along: SEGS dashes, those from zero to the power lit, out to the right (blue,
@@ -75,7 +80,7 @@ function drawSegs(cv, x, y, w, h, colour) {
 }
 /* A gauge's dashes: lit to frac (0 to 1), amber from amberFrom, red from redFrom, else blue then purple past half. */
 function gaugeColour(f, it) {
-    return isNum(it.redFrom) && f > it.redFrom ? RED : isNum(it.amberFrom) && f > it.amberFrom ? AMBER : f > 0.5 && !isNum(it.amberFrom) ? PURPLE : BLUE;
+    return isNum(it.redFrom) && f > it.redFrom ? RED : isNum(it.amberFrom) && f > it.amberFrom ? AMBER : f > 0.5 && !isNum(it.amberFrom) ? high() : low();
 }
 function drawGaugeBar(cv, x, y, w, h, it) {
     const lit = isNum(it.frac) && it.frac > 0 ? Math.max(1, Math.round(Math.min(1, it.frac) * SEGS)) : 0;
@@ -88,7 +93,7 @@ function drawBar(cv, x, y, w, h, kw, lim) {
     const back = isNum(kw) && kw < 0 ? Math.max(1, Math.round(Math.min(1, -kw / MAX_IN) * zeroSeg)) : 0;
     drawSegs(cv, x, y, w, h, (i) => {
         const k = i - zeroSeg;
-        return k >= 0 && k < out ? ((k + 1) / (SEGS - zeroSeg) > 0.5 ? PURPLE : BLUE) : k < 0 && -k <= back ? GREEN : TRACK;
+        return k >= 0 && k < out ? ((k + 1) / (SEGS - zeroSeg) > 0.5 ? high() : low()) : k < 0 && -k <= back ? GREEN : TRACK;
     });
     const zero = Math.round(x + zeroSeg * (segW + SEG_GAP) - SEG_GAP / 2);
     cv.fillRect(zero - 1, y - 4, 2, h + 8, WHITE);
@@ -176,4 +181,4 @@ function drawPanel(cv, x, y, items) {
     return s;
 }
 
-module.exports = { scaled, GAUGE_W, RED, WHITE, YELLOW, warnParts, partsWidth, drawParts, drawPanel, panelSize, panelRect, drawBar, TARGET, COLD_C, AMBER_KW, MAX_OUT: MAX_OUT_DEFAULT, MAX_IN: MAX_IN_DEFAULT, BLUE, GREEN, AMBER, PURPLE, withAlpha };
+module.exports = { setM, isM, scaled, GAUGE_W, RED, WHITE, YELLOW, warnParts, partsWidth, drawParts, drawPanel, panelSize, panelRect, drawBar, TARGET, COLD_C, AMBER_KW, MAX_OUT: MAX_OUT_DEFAULT, MAX_IN: MAX_IN_DEFAULT, BLUE, GREEN, AMBER, PURPLE, withAlpha };

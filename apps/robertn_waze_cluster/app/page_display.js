@@ -28,6 +28,8 @@ const TABS = {
     hud: [['map', 'map', 'Map'], ['place', 'place', 'Position'], ['drive', 'drive', 'Driving'], ['bar', 'bar', 'Readings'], ['alerts', 'alert', 'Alerts']]
 };
 const FULL_ICON = { fullMedia: 'music', fullTyres: 'tyre', fullTrip: 'fuel', fullPower: 'bolt' };
+/* The cut-outs in the fullscreen map: [setting, icon, words]. */
+const CUTS = [['fullSigns', 'limit', 'Speed limit'], ['fullEdrive', 'bolt', 'eDRIVE / READY']];
 const LOGO_COLS = 4, TILE_COLS = 3, TILE_H = 74, TILE_GAP = 8;
 
 module.exports = function displayPage(o) {
@@ -36,7 +38,7 @@ module.exports = function displayPage(o) {
     const { SWITCH_NOTE, READING_NOTE, SPEED_CHOICES, SPEED_WORDS, CARD_CHOICES, CARD_WORDS, COLOUR_CHOICES, COLOUR_WORDS, HUD_ITEMS, FULL_ITEMS, EXPLAIN, gearText, fullItemOn } = words;
     let which = 'cluster';                         // the display shown
     const tab = { cluster: 'map', hud: 'map' };    // its part
-    let sub = null;                                // a list of its own over the right column: 'pages', 'logo'
+    let sub = null;                                // a list of its own over the right column: 'pages', 'logo', 'cuts'
     let logoTab = null;                            // the logos' group looked at; null: the chosen logo's
     let hl = null;                                 // the target the controller is on, 'sw-...' or 'reading-...'
     const scroll = { at: 0, max: 0, y0: 0, y1: 0, rowOf: {} };
@@ -47,6 +49,9 @@ module.exports = function displayPage(o) {
     const fullSpeedNow = () => (SPEED_CHOICES.indexOf(settings.get('fullSpeed')) >= 0 ? settings.get('fullSpeed') : 'kmh');
     const logoNow = () => (mLogo.isLogo(settings.get('fullLogo')) ? settings.get('fullLogo') : 'off');
     const fullOn = () => settings.get('clusterFull') === true;
+    const mLook = () => settings.get('mLook') === true;
+    // the fullscreen map's widgets, an M car's setup after them
+    const widgets = () => FULL_ITEMS.map(([, key, text]) => [key, FULL_ICON[key], text]).concat(mLook() ? [['mSetup', 'drive', 'M setup']] : []);
     const hudOnNow = () => settings.get('hudOn') !== false;
     const go = (id) => { tab[which] = id; sub = null; scroll.at = 0; changed(); };
     const show = (id) => { if (which === id) return; which = id; sub = null; scroll.at = 0; changed(); };
@@ -185,7 +190,7 @@ module.exports = function displayPage(o) {
                     });
                 }
                 const g = gearRect();
-                if (settings.get('hudGear')) drawGear(cv, gearNow() || gearText(car.data()) || 'D', { k, x: ox + g.x * k, y: oy + g.y * k });
+                if (settings.get('hudGear') && !mLook()) drawGear(cv, gearNow() || gearText(car.data()) || 'D', { k, x: ox + g.x * k, y: oy + g.y * k });
                 if (settings.get('realSpeed')) {
                     const v = real().speed, sp = G.isNum(v) ? Math.round(v / (settings.get('fullSpeed') === 'mph' ? 1.609344 : 1)) : null;
                     cv.text(sp === null ? '--' : String(sp), ox + (SPEED_RECT.x + SPEED_RECT.w) * k, oy + (SPEED_RECT.y + SPEED_RECT.h - 8) * k, 40 * k, '#f2f5f8', { font: 'bold', align: 'right', literal: true });
@@ -226,6 +231,7 @@ module.exports = function displayPage(o) {
         const guide = ctl.hideGuidance();
         sw(cv, th, i++, 'guide', 'roundel', t('Hide logo on the cluster'), guide, () => ctl.toggleGuidance(), ctl.guidanceUnavailable() || guide === null);
         if (ctl.sameView() !== null) sw(cv, th, i++, 'sameView', 'two', ctl.sameViewText(), ctl.sameView(), () => ctl.toggleSameView(), false, ctl.sameViewDroppedText() || null);
+        sw(cv, th, i, 'mLook', 'car', t('M car'), mLook(), () => settings.set('mLook', !mLook()), false);
     };
     const clusterCard = (cv, th, B) => {
         const now = ctl.turnCard(), off = now === null, list = cardList();
@@ -310,18 +316,24 @@ module.exports = function displayPage(o) {
             settings.set('clusterFull', !on);
             if (!on && !settings.get('_fullInit')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullInit', 1); }
         } });
-        const n = FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).length, speed = fullSpeedNow(), logo = logoNow();
-        nextRow(cv, th, 0, 'pages', 'list', t('Widgets'), n + ' / ' + FULL_ITEMS.length, () => { sub = 'pages'; L.lead('sw-' + FULL_ITEMS[0][1]); changed(); }, off);
+        const all = widgets(), n = all.filter(([key]) => fullItemOn(settings, key)).length, speed = fullSpeedNow(), logo = logoNow();
+        nextRow(cv, th, 0, 'pages', 'list', t('Widgets'), n + ' / ' + all.length, () => { sub = 'pages'; L.lead('sw-' + all[0][0]); changed(); }, off);
         L.row(cv, th, RX, rowY(1), RW, ROW, { icon: 'drive', name: t('Speed'), off, key: 'sw-fullSpeed', run: cycle(SPEED_CHOICES, speed, (v) => settings.set('fullSpeed', v)),
             right: (xr, cy) => L.choice(cv, th, xr, cy, SPEED_CHOICES.map((c) => [c, t(SPEED_WORDS[c])]), speed, 'fullSpeed', off) }, 1);
         sw(cv, th, 2, 'fullCorner', 'temp', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), off);
         nextRow(cv, th, 3, 'fullLogo', 'logo', t('Logo'), mLogo.WORDS[logo], () => { sub = 'logo'; logoTab = null; L.lead('logo-' + logo); changed(); }, off);
-        sw(cv, th, 4, 'fullSigns', 'size', t('Speed limit and eDRIVE cut-outs'), settings.get('fullSigns') !== false, () => settings.set('fullSigns', settings.get('fullSigns') === false), off);
+        // an M car's cluster has no eDRIVE: its speed limit's alone
+        if (mLook()) sw(cv, th, 4, 'fullSigns', 'size', t('Speed limit cut-out'), fullItemOn(settings, 'fullSigns'), flip('fullSigns'), off);
+        else nextRow(cv, th, 4, 'cuts', 'size', t('Cut-outs'), CUTS.filter(([key]) => fullItemOn(settings, key)).length + ' / ' + CUTS.length, () => { sub = 'cuts'; L.lead('sw-' + CUTS[0][0]); changed(); }, off);
     };
-    const back = () => { L.lead(sub === 'logo' ? 'sw-fullLogo' : 'sw-pages'); sub = null; changed(); };
+    const back = () => { L.lead(sub === 'logo' ? 'sw-fullLogo' : 'sw-' + sub); sub = null; changed(); };
     const fullPages = (cv, th) => {
         title(cv, th, t('Widgets'), null, back);
-        FULL_ITEMS.forEach(([, key, text], i) => sw(cv, th, i, key, FULL_ICON[key], t(text), fullItemOn(settings, key), flip(key), false));
+        widgets().forEach(([key, icon, text], i) => sw(cv, th, i, key, icon, t(text), fullItemOn(settings, key), flip(key), false));
+    };
+    const cutouts = (cv, th) => {
+        title(cv, th, t('Cut-outs'), null, back);
+        CUTS.forEach(([key, icon, text], i) => sw(cv, th, i, key, icon, t(text), fullItemOn(settings, key), flip(key), false));
     };
     const logos = (cv, th, B) => {
         const now = logoNow(), groups = mLogo.GROUPS, gap = 7, y0 = ROW0 + 60, S = th.sel || th.accent;
@@ -380,7 +392,7 @@ module.exports = function displayPage(o) {
     };
     const hudDrive = (cv, th) => {
         title(cv, th, t('Driving'));
-        [['hudOn', 'full'], ['hudTurn', 'turn'], ['hudGear', 'gear'], ['realSpeed', 'drive']].forEach(([key, icon], i) => hudSw(cv, th, i, key, icon));
+        [['hudOn', 'full'], ['hudTurn', 'turn'], ['hudGear', 'gear'], ['realSpeed', 'drive']].filter(([key]) => key !== 'hudGear' || !mLook()).forEach(([key, icon], i) => hudSw(cv, th, i, key, icon));
     };
     const hudAlerts = (cv, th) => {
         title(cv, th, t('Alerts'));
@@ -428,6 +440,7 @@ module.exports = function displayPage(o) {
             if (part !== 'bar') scroll.max = 0;
             if (sub === 'pages') fullPages(cv, th);
             else if (sub === 'logo') logos(cv, th, B);
+            else if (sub === 'cuts' && !mLook()) cutouts(cv, th);
             else PARTS[which][part](cv, th, B);
         },
         /* A finger dragged: the readings scroll. */

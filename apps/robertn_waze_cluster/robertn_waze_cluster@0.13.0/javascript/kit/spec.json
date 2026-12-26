@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.12.1",
+ "version": "0.13.0",
  "screens": [
   {
    "name": "MAIN",
@@ -345,9 +345,37 @@
   },
   {
    "key": "fullSigns",
-   "label": "Speed limit and eDRIVE cut-outs",
+   "label": "Speed limit",
    "type": "bool",
    "default": true,
+   "hidden": true
+  },
+  {
+   "key": "fullEdrive",
+   "label": "eDRIVE / READY",
+   "type": "bool",
+   "default": true,
+   "hidden": true
+  },
+  {
+   "key": "mLook",
+   "label": "M car",
+   "type": "bool",
+   "default": false,
+   "hidden": true
+  },
+  {
+   "key": "mSetup",
+   "label": "M setup",
+   "type": "bool",
+   "default": true,
+   "hidden": true
+  },
+  {
+   "key": "hudGearRead",
+   "label": "Gear",
+   "type": "bool",
+   "default": false,
    "hidden": true
   },
   {

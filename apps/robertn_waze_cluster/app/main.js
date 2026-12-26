@@ -57,8 +57,9 @@ const { Parts } = require('./parts.js');
 const { RoadPage } = require('./road_page.js');
 const { FullMap, WIDGETS, MAP_FEATURES } = require('./full_map.js');
 const mLogo = require('./m_logo.js');
-const { MapEditor, edgeOf, sketchShown } = require('./map_editor.js');
+const { MapEditor, shapeOf, sketchShown } = require('./map_editor.js');
 const look = require('./look.js');
+const M_LOOK = require('./m_look.js');
 const displayPage = require('./page_display.js');
 const mapsPage = require('./page_maps.js');
 const logPage = require('./page_log.js');
@@ -119,7 +120,8 @@ const AUTO_HOLD_MS = 8000, WARN_SHOW_MS = 20000, SONG_SHOW_MS = 10000, HOT = { o
 const HUD_DATA = [['kw', 'hudKw', 'Battery kW usage'], ['ev', 'hudEv', 'Electric range'], ['soc', 'hudSoc', 'Battery charge'],
     ['oil', 'hudOil', 'Oil'], ['coolant', 'hudCoolant', 'Coolant'], ['boost', 'hudBoost', 'Boost'], ['rpm', 'hudRpm', 'Engine speed'],
     ['power', 'hudPower', 'Power'], ['torque', 'hudTorque', 'Torque'], ['tyres', 'hudTyres', 'Tyre pressures'],
-    ['gearbox', 'hudGearbox', 'Gearbox oil'], ['fuel', 'hudFuel', 'Fuel range'], ['clock', 'hudClock', 'Clock'], ['drive', 'hudDrive', 'Drive time']];
+    ['gearbox', 'hudGearbox', 'Gearbox oil'], ['fuel', 'hudFuel', 'Fuel range'], ['clock', 'hudClock', 'Clock'], ['drive', 'hudDrive', 'Drive time'],
+    ['gear', 'hudGearRead', 'Gear']];
 /* An earlier version's HUD readings of two values each: the readings that take their place (once, mark hudSplit). */
 const HUD_SPLIT = { hudTemps: ['hudOil', 'hudCoolant'], hudPower: ['hudPower', 'hudTorque'], hudClock: ['hudClock', 'hudDrive'], hudEv: ['hudKw', 'hudEv'] };
 /* The cluster's info bar (cluster_panel.js): its items, each switched on the Display page (up to PANEL_MAX): the item,
@@ -158,8 +160,9 @@ function onBattery(hv, rpm) {
  * only what fits the car's kind (vehicle_kind.js: no battery on a petrol or diesel car, no engine on an electric one). */
 const offers = (k, hv, settings, kind) => (k !== 'power' && k !== 'soc' || hv.installed()) && (k !== 'speed' || !!settings.get('realSpeedCluster'))
     && fits(k, kind, k === 'power' || k === 'soc');
-/* The HUD's readings this car has: the battery's with eDrive (the HUD's power is the engine's and the battery's). */
-const offersHud = (k, hv, kind) => ((k !== 'kw' && k !== 'ev' && k !== 'soc') || hv.installed()) && fits(k, kind, k === 'kw' || k === 'ev' || k === 'soc');
+/* The HUD's readings this car has: the battery's with eDrive (the HUD's power is the engine's and the battery's); the gear
+ * with an M car's look (m), whose HUD has BMW's own where the gear under the speed would be. */
+const offersHud = (k, hv, kind, m) => (k !== 'gear' || !!m) && ((k !== 'kw' && k !== 'ev' && k !== 'soc') || hv.installed()) && fits(k, kind, k === 'kw' || k === 'ev' || k === 'soc');
 // the switches' notes, by setting
 const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel over the map', turnCard: 'During a route: the next turn and arrival', greenLightCluster: 'Tells you when the light turns green',
     sideView: 'Side camera while you signal', hudOn: 'Everything of ours on the HUD', hudTurn: 'Arrows beside the map', hudGear: 'Under the speed',
@@ -167,7 +170,8 @@ const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel ov
     hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
     clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
     fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullCorner: 'Bottom left corner',
-    fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers them', fullLogo: 'On the map, under the driver camera' };
+    fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers it', fullEdrive: 'Off: the map covers it', mSetup: 'Engine, chassis and steering, over the speed',
+    fullLogo: 'On the map, under the driver camera' };
 /* A highlighted switch's explanation, in English like the notes: per setting, or per its value. */
 const EXPLAIN = {
     map: 'The phone\'s map (CarPlay or Android Auto) in the middle of the cluster, in place of BMW\'s. Off: BMW\'s own content.',
@@ -189,6 +193,8 @@ const EXPLAIN = {
     hudReadings: 'Up to four readings under the HUD map.',
     clusterAuto: 'Shows revs while you rev, oil and coolant while the engine is cold and the electric range on the battery, in the places of the last ones picked.',
     hudAuto: 'Shows revs while you rev, oil and coolant while the engine is cold and the electric range on the battery, in the places of the last ones picked.',
+    mLook: 'For BMW M cars: the speed, tyres, music and map edge as on the M cluster, in red and orange, with the M setup on the left and the gear among the HUD readings.',
+    cuts: 'Room in the map for BMW\'s own signs. Off: the map covers them.',
     pages: 'What the right dial shows on the fullscreen map; the BC button on the stalk goes to the next one.',
     fullLogo: 'A logo on the fullscreen map, top middle. Press to pick one from the list. A turn card at the top takes its place during a route.'
 };
@@ -293,6 +299,9 @@ async function background(bg) {
     const given = () => givenTo.length > 0;
     // boost from the sport display (FES), as M Vitals reads it: bar, 0.01 a step, 255 no value; the power in % of the
     // car's maximum (255 no value), as the sport display shows it, with when it came
+    // the M setup (m_look.js setupOf), as an M car sends it
+    let mSetup = null, mSetupSeen = '';
+    const mLook = () => settings.get('mLook') === true, mSetupOn = () => mLook() && settings.get('mSetup') !== false;
     let boost = null, program = null, sportPct = null, sportAt = 0;
     const programSeen = [];
     // petrol or diesel (kit/engine.js): the engine speed's scale and zones (revs.js)
@@ -311,6 +320,11 @@ async function background(bg) {
                 const raw = v && v.displayProgramGearbox;
                 if (programSeen.length < 12 && programSeen.indexOf(String(raw)) < 0) { programSeen.push(String(raw)); log.info('gear programme: ' + JSON.stringify(raw)); }
                 program = PROGRAMS[raw] || null;
+            },
+            controlDisplayMSystems: (v) => {
+                mSetup = M_LOOK.setupOf(v);
+                const s = JSON.stringify(mSetup);
+                if (s !== mSetupSeen) { mSetupSeen = s; log.info('M setup: ' + s); }
             },
         },
     });
@@ -354,9 +368,11 @@ async function background(bg) {
         was.forEach((k) => HUD_SPLIT[k].forEach((k2) => settings.set(k2, true)));
         settings.set('hudSplit', true);
     }
+    // the speed limit's and eDRIVE's cut-outs were one switch (fullSigns): both as it was, once
+    if (!settings.get('_cutSplit')) { if (settings.get('fullSigns') === false) settings.set('fullEdrive', false); settings.set('_cutSplit', 1); }
     /* The readings of the cluster's info bar and of the HUD's row, by which ('cluster', 'hud'): [reading, setting, words],
      * those this car has; the most shown at once. */
-    const READINGS = { cluster: () => PANEL_ITEMS.filter(([k]) => offers(k, hv, settings, kind())), hud: () => HUD_DATA.filter(([k]) => offersHud(k, hv, kind())) };
+    const READINGS = { cluster: () => PANEL_ITEMS.filter(([k]) => offers(k, hv, settings, kind())), hud: () => HUD_DATA.filter(([k]) => offersHud(k, hv, kind(), mLook())) };
     const MOST = { cluster: PANEL_MAX, hud: HUD_DATA_MAX };
     const ORDER_KEY = { cluster: 'clusterOrder', hud: 'hudOrder' };
     /* The readings switched on, in their places from the left: the saved order (clusterOrder, hudOrder), then any switched
@@ -786,11 +802,19 @@ async function background(bg) {
             hideLogo: ctl.hideGuidance() === true, mLogo: mLogoShows(), checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), dest: speedOn ? dest.now(mph) : null, // the developer grid (Settings, Developer options)
-            grid: settings.get('fullGrid') === true, signs: settings.get('fullSigns'),
-            // the map's edge moved (Developer options, Map edge)
-            edge: edgeOf(settings), bites: settings.get('fullBites') }, sketchShown(settings)));
+            grid: settings.get('fullGrid') === true, setup: mSetupOn() ? mSetup : null },
+            // its cut-outs, its edge moved (Developer options, Map edge), an M car's look
+            shapeOf(settings), sketchShown(settings)));
         return true;
     }
+    // the gear in the HUD's readings the first time an M car's look is on, where there is room for it
+    const mGear = () => {
+        if (!mLook() || settings.get('_mGear')) return;
+        settings.set('_mGear', 1);
+        if (settings.get('hudGear') !== false && orderOf('hud').length < MOST.hud && orderOf('hud').indexOf('gear') < 0) place('hud', -1, 'gear');
+    };
+    PANEL.setM(mLook());
+    settings.onChange(() => { PANEL.setM(mLook()); mGear(); });
     const toPanel = () => {
         toFull();
         if (!panelOn()) return hud.panel(null);
@@ -874,17 +898,21 @@ async function background(bg) {
                 out.push({ kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) });
             } else if (c === 'drive') {
                 out.push({ kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) });
+            } else if (c === 'gear') {
+                out.push({ kind: 'value', label: t('GEAR'), text: gearNow() || '--' });
             }
         });
         return out;
     };
     // the car's own speed (a mileage blocker leaves it alone), with the setting realSpeed
     const speedNow = () => { const d = car.data(); return settings.get('realSpeed') && d && !d.demo && G.isNum(d.speed) ? Math.round(inUnit(d.speed)) : null; };
+    // the gear under BMW's speed; an M car has BMW's own there: among the readings instead
+    const hudGearBox = () => settings.get('hudGear') !== false && !mLook();
     // Displays on HUD off: nothing of ours on the HUD, which the renderer then gives back to BMW's own layout
     const toHud = () => (settings.get('hudOn') === false || !hudOk() || given() || more.left() ? hud.update({ turn: {}, gear: null, map: mapNow(), showTurn: false, showGear: false,
         data: [], speed: null }) : hud.update({
         turn: turns.state(), gear: gearNow(), map: mapNow(),
-        showTurn: !!settings.get('hudTurn'), showGear: !!settings.get('hudGear'), data: dataNow(false), speed: speedNow(),
+        showTurn: !!settings.get('hudTurn'), showGear: hudGearBox(), data: dataNow(false), speed: speedNow(),
     }));
     // the HUD is drawn on its HUD_MS tick below, not at every sample (the car sends engine speed and speed tens of
     // times a second: a layer drawn at each was most of this app's processor time)
@@ -965,7 +993,7 @@ async function background(bg) {
     // sent only when what it shows changed
     // fast: a reading that moves with the car, the gear or the speed shown (FAST, SLOW_TICK_MS)
     let hudAt = 0, panelAt = 0;
-    const hudFast = () => settings.get('hudGear') !== false || !!settings.get('realSpeed') || revStage() === 'flash' ||
+    const hudFast = () => hudGearBox() || !!settings.get('realSpeed') || revStage() === 'flash' ||
         dataChoices().some((c) => FAST.indexOf(c) >= 0);
     setInterval(() => {
         if (settings.get('hudOn') === false || !hudOk() || given()) return;
@@ -1001,7 +1029,7 @@ async function background(bg) {
         const has = (...ks) => ks.some((k) => shown.indexOf(k) >= 0);
         const auto = (hudOn && settings.get('hudAuto') === true && hudData.length > 0) || (panel.length > 0 && settings.get('clusterAuto') === true);
         const warn = (hudOn || panel.length > 0) && settings.get('hudWarn') !== false;
-        const gear = (hudOn && settings.get('hudGear') !== false) || has('gear');
+        const gear = (hudOn && hudGearBox()) || has('gear');
         // the fullscreen map's page on screen now (an alert over it: none), and its speed unless set Off
         const fullPage = (p) => !!full.map && !full.alert && full.page === p;
         const fullSpeed = !!full.map && settings.get('fullSpeed') !== 'off';
@@ -1018,12 +1046,14 @@ async function background(bg) {
             statusSwitchDriveDynamicSport2: screenShown || has('boost') || auto,
             statusVehicleDynamicEngine: screenShown || power,
             dataDisplayGearbox: screenShown || gear,
+            controlDisplayMSystems: !!full.map && mSetupOn(),
             statusVehiclePartType: true,
         };
         car.need(Object.keys(want).filter((k) => want[k]));
         if (!want.statusSwitchDriveDynamicSport2) boost = null;
         if (!want.statusVehicleDynamicEngine) sportPct = null;
         if (!want.dataDisplayGearbox) program = null;
+        if (!want.controlDisplayMSystems) mSetup = null;
     };
     hvWanted();
     carWanted();

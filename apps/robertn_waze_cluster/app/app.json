@@ -2,7 +2,7 @@
   "id": "robertn_waze_cluster",
   "title": "Cluster functions",
   "description": "The phone's map on the instrument cluster and the HUD (CarPlay and Android Auto), with the HUD map's size, place and brightness; turn signals, the gear, the real speed and readings on the HUD and the cluster: electric range, oil and coolant, boost, power and torque, engine speed, tyre pressures, gearbox oil, fuel range, the clock and the drive time",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "vendor": "Robert Nisipeanu",
   "loggingId": "WOCA",
   "memoryKB": 196608,
@@ -49,7 +49,8 @@
     },
     "de.bmw.infotainment.misc.MDrive": {
       "dataDisplayGearbox": "s",
-      "_optional": "S or M beside the gear on the HUD"
+      "controlDisplayMSystems": "rs",
+      "_optional": "S or M beside the gear on the HUD; an M car's setup on the fullscreen map"
     },
     "de.bmw.body.Light": {
       "_instances": "1",
@@ -686,9 +687,37 @@
     },
     {
       "key": "fullSigns",
-      "label": "Speed limit and eDRIVE cut-outs",
+      "label": "Speed limit",
       "type": "bool",
       "default": true,
+      "hidden": true
+    },
+    {
+      "key": "fullEdrive",
+      "label": "eDRIVE / READY",
+      "type": "bool",
+      "default": true,
+      "hidden": true
+    },
+    {
+      "key": "mLook",
+      "label": "M car",
+      "type": "bool",
+      "default": false,
+      "hidden": true
+    },
+    {
+      "key": "mSetup",
+      "label": "M setup",
+      "type": "bool",
+      "default": true,
+      "hidden": true
+    },
+    {
+      "key": "hudGearRead",
+      "label": "Gear",
+      "type": "bool",
+      "default": false,
       "hidden": true
     },
     {

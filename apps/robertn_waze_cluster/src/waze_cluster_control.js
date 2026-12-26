@@ -971,11 +971,14 @@ class WazeClusterControl extends EventEmitter {
         return !!this.renderStatus && this.renderStatus.turn_card_hosted !== undefined;
     }
     /* The turn card over the fullscreen map on or off, the Bottom card's top at belowY on the panel (under the map; none:
-     * inside the map): asked while the render's status says otherwise (off at each of its starts), at most once in 2 s. */
+     * inside the map): asked while the render's status says otherwise (off at each of its starts) or belowY moved, at most
+     * once in 2 s. */
     hostCard(on, belowY) {
-        if (!this.canHostCard() || !!this.renderStatus.turn_card_hosted === !!on) return;
-        if (this._askedCard === !!on && Date.now() - (this._askedCardAt || 0) < 2000) return;
+        const at = on && belowY > 0 ? belowY : 0, moved = !!on && this._cardBelow !== undefined && this._cardBelow !== at;
+        if (!this.canHostCard() || (!!this.renderStatus.turn_card_hosted === !!on && !moved)) return;
+        if (!moved && this._askedCard === !!on && Date.now() - (this._askedCardAt || 0) < 2000) return;
         this._askedCard = !!on;
+        if (on) this._cardBelow = at;
         this._askedCardAt = Date.now();
         this.render.send(Object.assign({ cmd: 'turn_card_hosted', on: on ? '1' : '0' }, belowY > 0 ? { below_y: String(belowY) } : {}));
     }

@@ -25,9 +25,11 @@ const REPO = path.join(HERE, '..', '..');
 // the app's modules as the package has them: javascript/ with kit/ beside them
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-full-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['full_map.js', 'm_logo.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
+['full_map.js', 'm_look.js', 'm_logo.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 const F = require(path.join(STAGE, 'full_map.js'));
+const ML = require(path.join(STAGE, 'm_look.js'));
+const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
 const logos = require(path.join(STAGE, 'm_logo.js'));
 const { ClusterRender } = require(path.join(STAGE, 'cluster_render_client.js'));
 const { FuelUse, learnedK } = require(path.join(STAGE, 'fuel_use.js'));
@@ -434,6 +436,38 @@ async function main() {
         eq([F.mapFade(560, 570, near), F.mapFade(560, 570, open)], [0, 1], 'the cut-out off: the map over BMW\'s speed limit signs');
         ok(F.mapFade(1700, 316, near) === 0 && F.mapFade(1700, 316, open) > 0.5, 'and over its eDRIVE');
         eq(F.mapFade(1490, 600, open), 0, 'cut-out 5 stays');
+        const limit = F.mapGeom({ limit: true, edrive: false }), edrive = F.mapGeom({ limit: false, edrive: true });
+        eq([F.mapFade(560, 570, limit), F.mapFade(1700, 316, limit) > 0.5], [0, true], 'eDRIVE\'s cut-out off alone: the speed limit\'s stays');
+        eq([F.mapFade(560, 570, edrive), F.mapFade(1700, 316, edrive)], [1, 0], 'the speed limit\'s off alone: eDRIVE\'s stays');
+        eq(new Set([near, open, limit, edrive].map((g) => g.key)).size, 4, 'each hosted again');
+    }
+    {
+        // an M car's look: the map clear of the M dials' numbers (their middles on the owner's F97), the source at the same scale
+        const g = F.mapGeom(true, null, null, true), k = F.MAP_HOST.w / F.MAP_SRC.src_w;
+        [[1500, 560], [560, 570], [440, 590]].forEach(([x, y]) => eq(F.mapFade(x, y, g), 0, 'M: clear of ' + x + ',' + y));
+        eq([g.host.w % 4, g.host.h % 4, F.mapFade(960, 366, g)], [0, 0, 1], 'M: packed, the map in the middle');
+        eq(Math.abs(g.src.src_w * k - g.host.w) <= 4 && Math.abs(g.src.src_h * k - g.host.h) <= 4, true, 'M: the map\'s scale kept');
+        [ML.SPEED_RECT, ML.DEST_RECT, ML.ASSIST_RECT, ML.SETUP_RECT, ML.SHADE_RECT].forEach((r) => eq(F.keepOutOf(r), null, 'M: no layer over the gear'));
+        eq(ML.DEST_RECT.x + ML.DEST_RECT.w < ML.SPEED_RECT.x + ML.NUM_RIGHT - 3 * 46, true, 'M: the route\'s end left of three digits');
+        const M = (e, c, s) => ({ controlDisplayEngineMode: e, controlDisplayElectronicDamperControlMode: c, controlDisplayEPASMode: s });
+        eq(ML.setupOf(M('SPORT_PLUS', 'SPORT', 'KOMFORT')), { engine: 3, chassis: 2, steering: 1 }, 'the M setup by name');
+        eq(ML.setupOf(M({ name: 'KOMFORT', value: 1 }, 3, 'SIGNAL_UNGUELTIG')), { engine: 1, chassis: 3, steering: null }, 'wrapped, by number, not sent');
+        eq([ML.setupOf(M(0, 4, 7)), ML.setupOf(null)], [null, null], 'none sent');
+        // the tyres drawn in parts are the page drawn whole, each part inside its rect
+        const t = { bar: { FL: 2.4, FR: 2.4, RL: 2.1, RR: 2.4 }, target: { RL: 2.8 }, temp: { FL: 14, FR: 11, RL: 13, RR: 11 }, low: ['RL'] };
+        F.setM(true);
+        const wp = F.widgetParts('tyres', { tyres: t });
+        wp.parts.forEach((q) => {
+            const cv = new Canvas(F.WIDGET_RECT.w, F.WIDGET_RECT.h).clear([0, 0, 0, 0]);
+            q.draw(cv);
+            let out = 0;
+            for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) if (cv.d[(y * cv.w + x) * 4 + 3] && (x < q.rect.x || y < q.rect.y || x >= q.rect.x + q.rect.w || y >= q.rect.y + q.rect.h)) out += 1;
+            eq(out, 0, 'M tyres: ' + q.id + ' inside its rect');
+        });
+        // Now Playing's title moves in the narrower M page; back to the other cars' after it
+        eq(F.titlePicture('Song').w, ML.MEDIA.titleW, 'M: the title as wide as its page');
+        F.setM(false);
+        eq(F.titlePicture('Song').w, F.TITLE_W, 'another car: its own width');
     }
     {
         // the map's edge moved (Developer options, Map edge): the default with nothing moved, and its code

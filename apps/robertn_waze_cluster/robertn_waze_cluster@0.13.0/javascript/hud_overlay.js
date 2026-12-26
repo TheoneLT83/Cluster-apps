@@ -82,7 +82,8 @@ function drawSpeed(cv, speed) {
 /* The info bar with the fullscreen map: on the panel target (1920 x 720), its middle and its bottom where it sits on the
  * map target in the Map view (from photos of the car's cluster, 2026-12-01). */
 // at the fullscreen map's bottom, clear above BMW's bottom strip and its notices (the owner's photo, 2026-12-04)
-const PANEL_BAR = { mid: 962, bottom: 590 };
+// with an M car's look lower, just over BMW's white lines (the owner's photo of an F97, 2026-12-26)
+const PANEL_BAR = { mid: 962, get bottom() { return PANEL.isM() ? 616 : 590; } };
 const GREEN = '#25e05a', WHITE = '#f2f5f8', AMBER = '#ffb020', DIM = '#8d98a3', HOT = '#ff1f3d';
 
 /* The map's place on the HUD as waze-on-cluster puts it (map_feed.cpp quad): its width as a share of the HUD's
@@ -419,7 +420,7 @@ class HudOverlay {
         if (this.panelItems) {
             const pr = PANEL.panelRect(this.panelItems), on = this.panelOnPanel;
             const rect = on ? { x: Math.round(PANEL_BAR.mid - pr.w / 2), y: PANEL_BAR.bottom - pr.h, w: pr.w, h: pr.h } : pr;
-            this._layer('panel', rect, (cv) => PANEL.drawPanel(cv, 0, 0, this.panelItems), JSON.stringify(this.panelItems),
+            this._layer('panel', rect, (cv) => PANEL.drawPanel(cv, 0, 0, this.panelItems), (PANEL.isM() ? 'M' : '') + JSON.stringify(this.panelItems),
                 { target: on ? 'panel' : 'map', klass: 'overlay', z: 12, contend: this.panelAlone });
         } else this._drop('panel');
         const g = this.goWant, key = g.light ? g.light.colour + (g.light.go ? '-go' : '') : '';

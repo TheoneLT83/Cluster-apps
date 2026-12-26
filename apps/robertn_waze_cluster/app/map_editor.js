@@ -8,7 +8,7 @@
  * (setting fullSketchShow), each written to the log to send in. */
 const G = require('./kit/gauges');
 const { t } = require('./i18n.js');
-const { mapGeom, SIGN_BITES, mapFade, cleanBites, roundLine, DEFAULT_BITES, BITES } = require('./full_map.js');
+const { mapGeom, offBites, defaultBites, mapFade, cleanBites, roundLine, BITES } = require('./full_map.js');
 
 /* The edge's rows: the setting, its words, its step (px). */
 const EDGE_ROWS = [['fullEdgeAll', 'All', 4], ['fullEdgeLeft', 'Left', 4], ['fullEdgeRight', 'Right', 4], ['fullEdgeTop', 'Top', 4],
@@ -16,6 +16,11 @@ const EDGE_ROWS = [['fullEdgeAll', 'All', 4], ['fullEdgeLeft', 'Left', 4], ['ful
 /* The map's edge moved (Developer options, Map edge; the Map editor page): full_map.js mapGeom's adj. */
 const edgeOf = (settings) => ({ all: settings.get('fullEdgeAll'), l: settings.get('fullEdgeLeft'), r: settings.get('fullEdgeRight'), t: settings.get('fullEdgeTop'),
     b: settings.get('fullEdgeBottom'), cl: settings.get('fullEdgeCornerLeft'), cr: settings.get('fullEdgeCornerRight') });
+/* The settings the map's shape follows: { cuts, edge, bites, m } (full_map.js mapGeom's); an M car's cut-outs have a
+ * setting of their own (fullBitesM), as they lie elsewhere. */
+const bitesKey = (settings) => (settings.get('mLook') === true ? 'fullBitesM' : 'fullBites');
+const shapeOf = (settings) => ({ cuts: { limit: settings.get('fullSigns') !== false, edrive: settings.get('fullEdrive') !== false }, edge: edgeOf(settings),
+    bites: settings.get(bitesKey(settings)), m: settings.get('mLook') === true });
 const EDIT_K = 0.5, EDIT_X = 44, EDIT_Y = 96, EDIT_STEPS = [2, 10, 40];
 /* Draw's place among the choices (after the cut-outs); a line's points at least DRAW_GAP panel px apart, at most
  * DRAW_POINTS of them, at most DRAW_LINES lines kept (the oldest go). */
@@ -38,8 +43,8 @@ function sketchShown(settings) {
 function MapEditor(opts) {
     const { settings, changed, small, log } = opts;
     const ed = { sel: 0, step: 10, line: null };
-    const bitesNow = () => cleanBites(settings.get('fullBites')) || DEFAULT_BITES.map((b) => b && Object.assign({}, b));
-    const setBites = (list) => { settings.set('fullBites', list); };
+    const bitesNow = () => cleanBites(settings.get(bitesKey(settings))) || defaultBites(settings.get('mLook') === true).map((b) => b && Object.assign({}, b));
+    const setBites = (list) => { settings.set(bitesKey(settings), list); };
     const edgeStep = (key, d) => {
         const s = settings.item(key), steps = (s && s.steps) || [0], v = typeof settings.get(key) === 'number' ? settings.get(key) : 0;
         settings.set(key, Math.max(steps[0], Math.min(steps[steps.length - 1], v + d)));
@@ -61,7 +66,7 @@ function MapEditor(opts) {
         return list;
     }
     function draw(cv, th) {
-        const S = th.sel || th.accent, g = mapGeom(settings.get('fullSigns'), edgeOf(settings), settings.get('fullBites')), k = EDIT_K;
+        const S = th.sel || th.accent, now = shapeOf(settings), g = mapGeom(now.cuts, now.edge, now.bites, now.m), hidden = offBites(now.cuts), k = EDIT_K;
         G.panel(cv, th, 24, 44, 1000, 468, t('Map editor'));
         // the cluster: the map where it shows (16 px cells), the dials' grid every 120 px, the map's rect, the cut-outs
         const X = (px) => EDIT_X + px * k, Y = (py) => EDIT_Y + py * k;
@@ -72,8 +77,8 @@ function MapEditor(opts) {
         cv.strokeRoundRect(X(g.host.x), Y(g.host.y), g.host.w * k, g.host.h * k, 2, ed.sel === 0 ? 3 : 1, ed.sel === 0 ? S : '#60ffff');
         g.cutouts.forEach((b, i) => {
             if (!b) return;
-            // drawn as far as the cluster's bottom; SIGN_BITES faint while the setting fullSigns is off
-            const on = ed.sel === i + 1, bh = Math.min(b.h, 720 - b.y), off = settings.get('fullSigns') === false && SIGN_BITES.indexOf(i) >= 0;
+            // drawn as far as the cluster's bottom; those switched off (fullSigns, fullEdrive) faint
+            const on = ed.sel === i + 1, bh = Math.min(b.h, 720 - b.y), off = hidden.indexOf(i) >= 0;
             if (on) cv.fillRect(X(b.x), Y(b.y), b.w * k, bh * k, G.withAlpha(S, 0.3));
             cv.strokeRoundRect(X(b.x), Y(b.y), b.w * k, bh * k, 2, on ? 3 : 1, on ? S : G.withAlpha('#ff8a00', off ? 0.4 : 1));
             cv.text(String(i + 1), X(b.x) + 6, Y(b.y) + 20, 18, on ? th.text : '#ff8a00', { font: 'label' });
@@ -100,7 +105,7 @@ function MapEditor(opts) {
         };
         const reset = () => G.button(cv, th, 1400, 460, 152, 40, t('Reset all'), () => {
             EDGE_ROWS.forEach(([key]) => settings.set(key, 0));
-            settings.set('fullBites', null);
+            settings.set(bitesKey(settings), null);
         }, { key: 'ed-reset', confirm: true });
         if (ed.sel === DRAW) {
             const lines = sketchOf(settings.get('fullSketch'));
@@ -124,8 +129,8 @@ function MapEditor(opts) {
         if (!b) {
             small(cv, th, t('Not used'), 1068, 186, 300, th.dim);
             G.button(cv, th, 1068, 206, 160, 44, t('Add'), () => {
-                const list = bitesNow();
-                list[ed.sel - 1] = DEFAULT_BITES[ed.sel - 1] ? Object.assign({}, DEFAULT_BITES[ed.sel - 1]) : { x: 900, y: 520, w: 120, h: 60, r: 10 };
+                const list = bitesNow(), own = defaultBites(settings.get('mLook') === true)[ed.sel - 1];
+                list[ed.sel - 1] = own ? Object.assign({}, own) : { x: 900, y: 520, w: 120, h: 60, r: 10 };
                 setBites(list);
             }, { primary: true, key: 'ed-add' });
             reset();
@@ -185,4 +190,4 @@ function MapEditor(opts) {
     return { draw, tap, drag, ed };
 }
 
-module.exports = { MapEditor, edgeOf, sketchOf, sketchShown, EDGE_ROWS, EDIT_K, EDIT_X, EDIT_Y, DRAW };
+module.exports = { shapeOf, MapEditor, edgeOf, sketchOf, sketchShown, EDGE_ROWS, EDIT_K, EDIT_X, EDIT_Y, DRAW };

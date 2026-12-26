@@ -176,7 +176,8 @@
     "de.bmw.infotainment.misc.MDrive": {
       "instances": "1",
       "attributes": {
-        "dataDisplayGearbox": "s"
+        "dataDisplayGearbox": "s",
+        "controlDisplayMSystems": "rs"
       }
     },
     "de.bmw.body.Light": {

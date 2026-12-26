@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.0
+
+- **M car** (Display, Map): the fullscreen map as an M car's cluster has it, in red and orange. The speed stands on the M
+  line with the unit small beside it, the route's arrival on the line's left and the driving assistance under it. The song's
+  bar is red and slanted, the tyres show pressure over temperature round the car, a low one with its target, and the
+  widgets are as small as BMW's own. The map keeps clear of the M dials' numbers and the info bar sits lower, just over
+  BMW's white lines.
+- **M setup** (with M car on, Widgets): engine, chassis and steering on the left over the speed, each with its level, as the
+  car sends them.
+- With M car on, **Gear** is one of the HUD readings; the gear under the speed, which BMW's own covers there, is not drawn.
+- Fullscreen map: the **cut-outs** for BMW's speed limit signs and for eDRIVE / READY are switched one by one.
+
 ## 0.12.1
 
 - Fullscreen map: gives the cluster to BMW's call card while the phone rings or dials, and comes back once the call is
