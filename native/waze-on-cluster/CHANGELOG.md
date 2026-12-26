@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Maintenance update for video playback and map positioning. Your map size and position stay the same.
+
 ## 0.21.1
 
 Android Auto's map shows on the cluster and the HUD again when the phone is
