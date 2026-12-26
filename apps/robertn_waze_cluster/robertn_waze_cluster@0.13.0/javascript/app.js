@@ -193,7 +193,7 @@ const EXPLAIN = {
     hudReadings: 'Up to four readings under the HUD map.',
     clusterAuto: 'Shows revs while you rev, oil and coolant while the engine is cold and the electric range on the battery, in the places of the last ones picked.',
     hudAuto: 'Shows revs while you rev, oil and coolant while the engine is cold and the electric range on the battery, in the places of the last ones picked.',
-    mLook: 'For BMW M cars: the speed, tyres, music and map edge as on the M cluster, in red and orange, with the M setup on the left and the gear among the HUD readings.',
+    mLook: 'For BMW M cars: the speed, tyres, music and map edge as on the M cluster, in red and orange, with the M setup under the speed and the gear among the HUD readings.',
     cuts: 'Room in the map for BMW\'s own signs. Off: the map covers them.',
     pages: 'What the right dial shows on the fullscreen map; the BC button on the stalk goes to the next one.',
     fullLogo: 'A logo on the fullscreen map, top middle. Press to pick one from the list. A turn card at the top takes its place during a route.'
@@ -626,7 +626,7 @@ async function background(bg) {
     const bcWatch = (on) => {
         if (on === !!full.bc) return;
         if (!on) {
-            [full.bc, full.stalk].forEach((p) => p && p.then((sub) => sub && sub.shutdown && sub.shutdown()));
+            [full.bc, full.stalk].forEach((p) => p && p.then((sub) => sub && sub.shutdown && sub.shutdown()).catch((e) => log.warn('BC button: ' + e.message)));
             full.bc = full.stalk = null;
             return;
         }
@@ -922,9 +922,10 @@ async function background(bg) {
     // a flash, and a warning's end, need the HUD drawn again between the car's samples
     let warnShown = false;
     setInterval(() => {
-        if (revStage() === 'flash' || Object.keys(warnSeen).length) toHud();
         const warn = Object.keys(warnSeen).some((k) => Date.now() - warnSeen[k] < WARN_SHOW_MS);
-        if (warn || warnShown) toPanel();   // and once more when it ends: the owner's items back
+        // (once more when it ends: the owner's items back; a condition that lasts longer than its warning draws nothing)
+        if (revStage() === 'flash' || warn || warnShown) toHud();
+        if (warn || warnShown) toPanel();
         warnShown = warn;
     }, revs.FLASH_MS);
     // a song's name shown, and gone again SONG_SHOW_MS later

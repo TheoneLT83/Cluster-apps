@@ -5,7 +5,7 @@ const fs=require('fs'),os=require('os'),path=require('path'),assert=require('ass
 const m=require(path.join(__dirname, '..', 'app', 'hv_data.js')); const HvData=m.HvData||m;
 const d=fs.mkdtempSync(path.join(os.tmpdir(),'hv-')), file=path.join(d,'s.json'), wanted=path.join(d,'w.json');
 let asked=true, writes=0;
-const hv=new HvData({file, wantedFile:wanted, asked:()=>asked, probes:[50,300], probeMs:120});
+const hv=new HvData({file, wantedFile:wanted, asked:()=>asked, probes:[50,1000], probeMs:480});
 const orig=fs.renameSync; fs.renameSync=function(a,b){ if(b===wanted) writes++; return orig.apply(this,arguments); };
 hv.probe();
 setTimeout(()=>{ assert(writes>=10&&writes<=14,'first probe writes '+writes); assert(JSON.parse(fs.readFileSync(wanted)).soc===true);
@@ -17,10 +17,10 @@ setTimeout(()=>{ assert(writes>=10&&writes<=14,'first probe writes '+writes); as
     setTimeout(()=>{ assert.strictEqual(writes,w2,'readings not chosen: no asks');
       // the car in use again (main.js: MoreData 'inUse'): probe() asks again while the file is not there
       fs.unlinkSync(file); const w3=writes; hv.probe();
-      setTimeout(()=>{ assert(writes>w3,'asked again after probe()'); inUse(); },200);
+      setTimeout(()=>{ assert(writes>w3,'asked again after probe()'); inUse(); },400);
     },150);
-  },350);
-},200);
+  },700);
+},800);
 
 // MoreData: 'inUse' once the car is in use again after it was locked and left, not for the first state or a repeat
 function inUse() {
@@ -33,6 +33,17 @@ function inUse() {
   gearbox();
 }
 
+// MoreData: 'change' only when a value is another (the car repeats them)
+{
+  const {MoreData}=require(path.join(__dirname, '..', 'app', 'more_data.js'));
+  const hs={}, signals={ watch:(iface,inst,h)=>{ Object.assign(hs,h); return Promise.resolve({}); } };
+  const md=new MoreData({signals}); let n=0; md.on('change',()=>n++); md.start();
+  const p=(v)=>({actualValuePressureTyreFLH:v,actualValuePressureTyreFRH:24,actualValuePressureTyreRLH:24,actualValuePressureTyreRRH:24});
+  hs.statusTyrePressure(p(24)); hs.statusTyrePressure(p(24)); hs.statusRangeTankStatus({range:300}); hs.statusRangeTankStatus({range:300});
+  hs.basicDataSet({valueTemperatureTransmissionOil:120}); hs.basicDataSet({valueTemperatureTransmissionOil:120});
+  assert(n===3,'three values, each told once: '+n);
+  hs.statusTyrePressure(p(23)); assert(n===4 && md.tyres().FL===2.3000000000000003,'another pressure told');
+}
 // MoreData gearbox(): a broadcast value that never moves asks the gearbox unit, whose answer wins; one that moves is
 // kept; EGS_TRIES rounds without an answer stop the asking
 function gearbox() {

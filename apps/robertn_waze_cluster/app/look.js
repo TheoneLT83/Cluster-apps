@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * look.js - the look of this app's pages: big rounded buttons and rows, switches and choices that slide, filled
+ * look.js - the look of this app's pages: big rounded buttons and rows, switches and choices that slide, line
  * icons, and the pictures (a map at night, the cluster's dials, the road through the windscreen). Everything is
  * drawn on the kit's recorder from shapes, so it is sharp at any size; what stands still is a cached layer the
  * renderer draws once.
@@ -21,59 +21,62 @@ const hex2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padSt
 /* Colour a towards b by f (0..1). */
 const mix = (a, b, f) => '#' + [1, 3, 5].map((i) => hex2(parseInt(a.substr(i, 2), 16) * (1 - f) + parseInt(b.substr(i, 2), 16) * f)).join('');
 
-/* ---- icons: two tones, on a 24 x 24 grid ---- */
+/* ---- icons: rounded lines over a faint fill, on a 24 x 24 grid ---- */
+const LINE_W = 1.9;
 const ICONS = {
-    map(p) { p.quad([[3, 6], [9, 3], [9, 18], [3, 21]]); p.quad([[15, 6], [21, 3], [21, 18], [15, 21]]); p.lo.quad([[9, 3], [15, 6], [15, 21], [9, 18]]); },
-    turn(p) { p.lo.box(4, 8.5, 5, 12.5, 1.5); p.lo.box(4, 5, 10, 5, 2.4); p.quad([[12, 1], [21, 7.5], [12, 14], [12, 7.5]]); },
-    bar(p) { p.lo.box(1.5, 4.5, 21, 15, 4); [5, 10.2, 15.4].forEach((x) => p.box(x, 8.5, 3.6, 7, 1.2)); },
-    full(p) { p.lo.box(6, 7, 12, 10, 1.5); [[2, 3, 1, 1], [22, 3, -1, 1], [2, 21, 1, -1], [22, 21, -1, -1]].forEach(([x, y, a, b]) => { p.box(Math.min(x, x + a * 7), Math.min(y, y + b * 2.8), 7, 2.8, 1); p.box(Math.min(x, x + a * 2.8), Math.min(y, y + b * 7), 2.8, 7, 1); }); },
-    alert(p) { p.lo.box(6.5, 0.5, 11, 23, 4.5); [5, 12, 19].forEach((y) => p.dot(12, y, 2.5)); },
-    place(p) { p.lo.box(8, 8, 8, 8, 2); [[12, 0.5, 0, 1], [12, 23.5, 0, -1], [0.5, 12, 1, 0], [23.5, 12, -1, 0]].forEach(([x, y, a, b]) => p.quad([[x, y], [x + a * 5 + b * 4, y + b * 5 + a * 4], [x + a * 5, y + b * 5], [x + a * 5 - b * 4, y + b * 5 - a * 4]])); },
-    drive(p) { p.lo.ring(12, 14, 0, 11, -110, 110); p.line(12, 14, 17, 7.5, 2.6); p.dot(12, 14, 2.6); },
-    sun(p) { p.lo.dot(12, 12, 10.5); p.ring(12, 12, 0, 10.5, 0, 180); },
-    eye(p) { p.lo.quad([[1, 12], [12, 4], [23, 12], [12, 20]]); p.lo.dot(12, 12, 7.5); p.dot(12, 12, 4); },
-    two(p) { p.lo.box(1.5, 3.5, 13, 10.5, 2.5); p.box(9.5, 10, 13, 10.5, 2.5); },
-    music(p) { p.lo.quad([[9, 4], [21, 2], [21, 6.5], [9, 8.5]]); p.box(7, 4, 2.4, 14, 0.8); p.box(19, 2, 2.4, 14, 0.8); p.dot(5.8, 18, 3.6); p.dot(17.8, 16, 3.6); },
-    camera(p) { p.lo.box(2, 6.5, 20, 14, 3.5); p.box(8, 3, 8, 4, 1.2); p.dot(12, 13.5, 4.3); },
-    temp(p) { p.lo.box(8.5, 1, 7, 16, 3.5); p.lo.dot(12, 18, 5.5); p.box(10.7, 7, 2.6, 11, 1.2); p.dot(12, 18, 3.4); },
-    logo(p) { p.lo.box(1.5, 4, 21, 16, 4); p.line(6.5, 16, 6.5, 8.5, 2.4); p.line(6.5, 8.5, 12, 14, 2.4); p.line(12, 14, 17.5, 8.5, 2.4); p.line(17.5, 8.5, 17.5, 16, 2.4); },
+    map(p) { p.lo.quad([[3, 5.5], [9, 3], [9, 18.5], [3, 21]]); p.lo.quad([[15, 5.5], [21, 3], [21, 18.5], [15, 21]]); p.path([[3, 5.5], [9, 3], [15, 5.5], [21, 3], [21, 18.5], [15, 21], [9, 18.5], [3, 21], [3, 5.5]]); p.path([[9, 3], [9, 18.5]]); p.path([[15, 5.5], [15, 21]]); },
+    turn(p) { p.lo.box(2, 2, 20, 20, 6); p.path([[7.5, 18], [7.5, 11.5], [9.5, 9.5], [17, 9.5]]); p.path([[13.5, 6], [17, 9.5], [13.5, 13]]); },
+    bar(p) { p.lo.box(2, 5.5, 20, 13, 4); p.frame(2, 5.5, 20, 13, 4); [6.5, 12, 17.5].forEach((x) => p.path([[x, 10], [x, 14]], 2.2)); },
+    full(p) { p.lo.box(7, 8, 10, 8, 2); [[2.5, 3.5, 1, 1], [21.5, 3.5, -1, 1], [2.5, 20.5, 1, -1], [21.5, 20.5, -1, -1]].forEach(([x, y, a, b]) => p.path([[x, y + b * 5], [x, y + b * 1.2], [x + a * 1.2, y], [x + a * 5, y]])); },
+    alert(p) { p.lo.box(6.5, 1, 11, 22, 5.5); p.frame(6.5, 1, 11, 22, 5.5); [6.4, 12, 17.6].forEach((y) => p.dot(12, y, 1.9)); },
+    place(p) { p.lo.dot(12, 12, 4); p.path([[12, 2], [12, 22]]); p.path([[2, 12], [22, 12]]); [[12, 2, 0, 1], [12, 22, 0, -1], [2, 12, 1, 0], [22, 12, -1, 0]].forEach(([x, y, a, b]) => p.path([[x + a * 3 + b * 3, y + b * 3 + a * 3], [x, y], [x + a * 3 - b * 3, y + b * 3 - a * 3]])); },
+    drive(p) { p.lo.dot(12, 13, 10); p.round(12, 13, 10, -125, 125); p.path([[12, 13], [16.2, 8.2]], 2.4); p.dot(12, 13, 2.2); },
+    sun(p) { p.lo.dot(12, 12, 4.6); p.round(12, 12, 5); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.cos(a), n = Math.sin(a); p.path([[12 + c * 8.4, 12 + n * 8.4], [12 + c * 10.6, 12 + n * 10.6]]); } },
+    eye(p) { p.lo.quad([[2, 12], [12, 5], [22, 12], [12, 19]]); p.path([[1.8, 12], [5, 8], [9, 5.9], [12, 5.4], [15, 5.9], [19, 8], [22.2, 12], [19, 16], [15, 18.1], [12, 18.6], [9, 18.1], [5, 16], [1.8, 12]]); p.round(12, 12, 3.4); },
+    two(p) { p.lo.box(9, 9.5, 13, 11, 3); p.frame(9, 9.5, 13, 11, 3); p.path([[6, 14.5], [4.5, 14.5], [3, 13], [3, 5.6], [4.6, 4], [13, 4], [14.6, 5.6], [14.6, 6.5]]); },
+    music(p) { p.lo.quad([[9, 5], [20, 3], [20, 7], [9, 9]]); p.path([[9, 17.8], [9, 5], [20, 3], [20, 15.8]]); p.round(6.2, 17.8, 2.8); p.round(17.2, 15.8, 2.8); },
+    camera(p) { p.lo.box(2, 6.5, 20, 14, 4); p.path([[8, 7.5], [9.6, 4], [14.4, 4], [16, 7.5]]); p.frame(2, 6.5, 20, 14, 4); p.round(12, 13.5, 3.7); },
+    temp(p) { p.lo.dot(12, 17.5, 4.6); p.path([[9, 14], [9, 5]]); p.path([[15, 14], [15, 5]]); p.round(12, 5, 3, -90, 90); p.round(12, 17.4, 4.6, 40, 320); p.path([[12, 9], [12, 16]], 2.2); p.dot(12, 17.4, 2.1); },
+    logo(p) { p.lo.box(1.5, 4, 21, 16, 5); p.frame(1.5, 4, 21, 16, 5); p.path([[7, 15.5], [7, 8.8], [12, 13.6], [17, 8.8], [17, 15.5]], 2.1); },
     star(p) {
-        const spark = (q, x, y, s) => { q.quad([[x, y - s], [x + s * 0.24, y - s * 0.24], [x, y + s], [x - s * 0.24, y - s * 0.24]]); q.quad([[x - s, y], [x, y - s * 0.24], [x + s, y], [x, y + s * 0.24]]); };
-        spark(p, 10, 13.5, 9.5); spark(p.lo, 19.5, 5, 4.5);
+        const spark = (q, x, y, r) => { q.quad([[x, y - r], [x + r * 0.26, y - r * 0.26], [x, y + r], [x - r * 0.26, y - r * 0.26]]); q.quad([[x - r, y], [x, y - r * 0.26], [x + r, y], [x, y + r * 0.26]]); };
+        spark(p, 10, 13.5, 9); spark(p, 19.2, 5.2, 4);
     },
-    clock(p) { p.lo.dot(12, 12, 10.8); p.line(12, 12, 12, 5.5, 2.6); p.line(12, 12, 16.5, 14.5, 2.6); },
-    phone(p) { p.lo.box(5.5, 0.5, 13, 23, 3.5); p.box(7.8, 4, 8.4, 14, 1); p.dot(12, 20.7, 1.2); },
-    gear(p) { p.lo.box(2.5, 2.5, 19, 19, 5); p.text('D', 12, 17.2, 14.5); },
-    save(p) { p.lo.box(3, 15, 18, 7, 2.5); p.box(10.6, 1.5, 2.8, 10, 1); p.quad([[5.5, 9.5], [18.5, 9.5], [12, 16.5], [12, 16.5]]); },
-    redo(p) { p.lo.ring(12, 12.5, 6.5, 9.8, 40, 360); p.quad([[11, -0.5], [19, 4.4], [11, 9.3], [11, 4.4]]); },
-    warn(p) { p.lo.quad([[12, 1.5], [23, 21.5], [12, 21.5], [1, 21.5]]); p.box(10.7, 8.5, 2.6, 7, 1.2); p.dot(12, 18.3, 1.6); },
-    moon(p) { p.lo.ring(12, 12, 0, 10.5, 180, 360); p.ring(12, 12, 6.5, 10.5, 100, 350); },
-    person(p) { p.lo.ring(12, 23, 0, 10.5, -90, 90); p.dot(12, 7, 5.2); },
-    roundel(p) { p.lo.dot(12, 12, 10.5); p.ring(12, 12, 0, 6.6, 0, 90); p.ring(12, 12, 0, 6.6, 180, 270); },
-    size(p) { p.lo.box(2, 5, 20, 14, 3); p.quad([[13, 7.5], [19.5, 7.5], [19.5, 14], [13, 7.5]]); p.quad([[4.5, 10], [11, 16.5], [4.5, 16.5], [4.5, 10]]); },
-    list(p) { [5, 12, 19].forEach((y) => { p.dot(4, y, 2); p.lo.box(8.5, y - 1.7, 13.5, 3.4, 1.5); }); },
-    chip(p) { [6, 12, 18].forEach((v) => { p.lo.box(v - 1, 0.5, 2, 23, 0.8); p.lo.box(0.5, v - 1, 23, 2, 0.8); }); p.box(4.5, 4.5, 15, 15, 3); },
-    sound(p) { p.lo.box(2, 8, 6, 8, 1.5); p.quad([[7, 9], [13, 3], [13, 21], [7, 15]]); p.ring(12, 12, 6.2, 8.4, 45, 135); },
-    tyre(p) { p.lo.ring(12, 12, 6, 11, 0, 360); p.dot(12, 12, 3.6); },
-    limit(p) { p.lo.dot(12, 12, 6.6); p.ring(12, 12, 7.6, 11, 0, 360); p.box(9, 9.5, 6, 5, 1); },
-    car(p) { p.lo.quad([[7, 4], [17, 4], [20, 11], [4, 11]]); p.box(2, 10, 20, 7.5, 2.5); p.box(3.5, 16, 4, 5, 1.2); p.box(16.5, 16, 4, 5, 1.2); },
-    bolt(p) { p.quad([[13.5, 1], [5, 13.5], [12, 13.5], [13.5, 1]]); p.lo.quad([[10.5, 23], [19, 10.5], [12, 10.5], [10.5, 23]]); },
-    fuel(p) { p.lo.box(3, 2, 12, 20, 2.5); p.box(5.5, 4.8, 7, 5.5, 1); p.line(15, 9, 20, 12, 2.2); p.line(20, 11.5, 20, 18.5, 2.2); },
+    clock(p) { p.lo.dot(12, 12, 10); p.round(12, 12, 10); p.path([[12, 6.5], [12, 12], [15.8, 14.2]]); },
+    phone(p) { p.lo.box(5.5, 1, 13, 22, 4); p.frame(5.5, 1, 13, 22, 4); p.path([[10.3, 19.2], [13.7, 19.2]]); },
+    gear(p) { p.lo.box(2.5, 2.5, 19, 19, 6); p.frame(2.5, 2.5, 19, 19, 6); p.text('D', 12, 16.7, 13); },
+    save(p) { p.lo.quad([[3, 15], [21, 15], [19.5, 21], [4.5, 21]]); p.path([[3, 15], [3, 18.8], [5.2, 21], [18.8, 21], [21, 18.8], [21, 15]]); p.path([[12, 3], [12, 14.6]]); p.path([[7.5, 10.2], [12, 14.7], [16.5, 10.2]]); },
+    redo(p) { p.lo.dot(12, 12.5, 6); p.round(12, 12.8, 8.6, 75, 360); p.path([[12.4, 0.8], [15.8, 4.2], [12.4, 7.6]]); },
+    warn(p) { p.lo.quad([[12, 3], [22, 20.5], [12, 20.5], [2, 20.5]]); p.path([[12, 3], [22, 20.5], [2, 20.5], [12, 3]]); p.path([[12, 9.6], [12, 14]]); p.dot(12, 17.3, 1.2); },
+    moon(p) { p.lo.dot(11.5, 12.5, 8.5); p.round(11.5, 12.5, 9, 95, 355); p.path([[20.4, 13.3], [16.8, 14.4], [13.2, 13.4], [10.7, 10.8], [9.7, 7.2], [10.8, 3.6]]); },
+    person(p) { p.lo.dot(12, 7.4, 4.4); p.round(12, 7.4, 4.4); p.path([[3.8, 21], [4.4, 18.4], [6.4, 16.2], [9.4, 15.1], [14.6, 15.1], [17.6, 16.2], [19.6, 18.4], [20.2, 21]]); },
+    roundel(p) { p.round(12, 12, 10.4); p.lo.ring(12, 12, 0, 6.4, 90, 180); p.lo.ring(12, 12, 0, 6.4, 270, 360); p.ring(12, 12, 0, 6.4, 0, 90); p.ring(12, 12, 0, 6.4, 180, 270); },
+    size(p) { p.lo.box(2, 3.5, 20, 17, 5); p.path([[14, 4.5], [20.5, 4.5], [20.5, 11]]); p.path([[10, 19.5], [3.5, 19.5], [3.5, 13]]); p.path([[20, 5], [14, 11]]); p.path([[4, 19], [10, 13]]); },
+    list(p) { [5.5, 12, 18.5].forEach((y) => { p.dot(3.8, y, 1.7); p.path([[9, y], [21, y]]); }); },
+    chip(p) { p.lo.box(5, 5, 14, 14, 3.5); p.frame(5, 5, 14, 14, 3.5); [9, 15].forEach((v) => { p.path([[v, 1.5], [v, 4]]); p.path([[v, 20], [v, 22.5]]); p.path([[1.5, v], [4, v]]); p.path([[20, v], [22.5, v]]); }); p.dot(12, 12, 2.4); },
+    sound(p) { p.lo.quad([[3, 9], [12, 4], [12, 20], [3, 15]]); p.path([[3, 9.2], [6.8, 9.2], [12, 4.6], [12, 19.4], [6.8, 14.8], [3, 14.8], [3, 9.2]]); p.round(12, 12, 4.4, 50, 130); p.round(12, 12, 8.6, 50, 130); },
+    tyre(p) { p.lo.dot(12, 12, 10); p.round(12, 12, 10); p.round(12, 12, 5.2); p.dot(12, 12, 1.6); for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 - Math.PI / 2, c = Math.cos(a), n = Math.sin(a); p.path([[12 + c * 7, 12 + n * 7], [12 + c * 8.4, 12 + n * 8.4]], 1.5); } },
+    limit(p) { p.lo.dot(12, 12, 7); p.ring(12, 12, 7.8, 10.8, 0, 360); p.text('50', 12, 15.6, 10); },
+    car(p) { p.lo.quad([[7, 4.5], [17, 4.5], [20, 11], [4, 11]]); p.path([[3.4, 11], [6.6, 4.6], [17.4, 4.6], [20.6, 11]]); p.frame(2.2, 10.2, 19.6, 7.6, 3); p.path([[5, 18], [5, 20]], 2.6); p.path([[19, 18], [19, 20]], 2.6); p.dot(6.4, 14, 1.2); p.dot(17.6, 14, 1.2); },
+    bolt(p) { p.lo.quad([[13.5, 2], [4.5, 13.8], [12, 13.8], [13.5, 2]]); p.lo.quad([[10.5, 22], [19.5, 10.2], [12, 10.2], [10.5, 22]]); p.path([[13.5, 2], [4.5, 13.8], [11.6, 13.8], [10.5, 22], [19.5, 10.2], [12.4, 10.2], [13.5, 2]]); },
+    fuel(p) { p.lo.box(3, 2.5, 11, 19, 3); p.frame(3, 2.5, 11, 19, 3); p.path([[6.4, 8.8], [10.6, 8.8]], 2.2); p.path([[14, 12], [16, 12], [17.4, 13.4], [17.4, 17], [19.2, 18.4], [21, 17], [21, 9.4], [17.6, 5.6]]); },
 };
-/* Icon `name` s px across, its middle at cx, cy, in colour c (its second tone fainter). */
+/* Icon `name` s px across, its middle at cx, cy, in colour c (its fill fainter). */
 function icon(cv, name, cx, cy, s, c) {
     const fn = ICONS[name];
     if (!fn) return;
-    const k = s / 24, X = (v) => cx + (v - 12) * k, Y = (v) => cy + (v - 12) * k;
+    const k = s / 24, X = (v) => cx + (v - 12) * k, Y = (v) => cy + (v - 12) * k, H = LINE_W / 2;
     const pen = (col) => ({
         box: (x, y, w, h, r) => cv.roundRect(X(x), Y(y), w * k, h * k, (r || 0) * k, col),
+        frame: (x, y, w, h, r) => cv.strokeRoundRect(X(x - H), Y(y - H), (w + LINE_W) * k, (h + LINE_W) * k, (r + H) * k, LINE_W * k, col),
         dot: (x, y, r) => cv.circle(X(x), Y(y), r * k, col),
         ring: (x, y, r0, r1, a0, a1) => cv.arc(X(x), Y(y), r0 * k, r1 * k, a0, a1, col),
-        line: (x0, y0, x1, y1, w) => cv.line(X(x0), Y(y0), X(x1), Y(y1), w * k, col),
+        round: (x, y, r, a0, a1) => cv.arc(X(x), Y(y), (r - H) * k, (r + H) * k, a0 || 0, a1 === undefined ? 360 : a1, col, { round: a1 !== undefined }),
+        path: (pts, w) => cv.polyline(pts.map(([x, y]) => [X(x), Y(y)]), (w || LINE_W) * k, col),
         quad: (pts) => cv.quad(pts.map(([x, y]) => [X(x), Y(y)]), col),
         text: (t, x, y, size) => cv.text(t, X(x), Y(y), size * k, col, { font: 'bold', align: 'center', literal: true }),
     });
-    fn(Object.assign(pen(c), { lo: pen(withAlpha(c, 0.42)) }));
+    fn(Object.assign(pen(c), { lo: pen(withAlpha(c, 0.22)) }));
 }
 
 /* ---- pictures ---- */

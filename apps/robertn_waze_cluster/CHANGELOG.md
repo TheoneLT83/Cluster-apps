@@ -6,12 +6,17 @@
   line with the unit small beside it, the route's arrival on the line's left and the driving assistance under it. The song's
   bar is red and slanted, and the widgets are as small as BMW's own. The map keeps clear of the M dials' numbers and the
   info bar sits lower, just over BMW's white lines.
-- **M setup** (with M car on, Widgets; on or off): engine, chassis and steering in a small row under the speed, on the right, each a
+- **M setup** (with M car on, Widgets; on or off): engine, chassis and steering in a row under the speed, beside the driving assistance, each a
   symbol with three short bars for its level, as the car sends them.
 - With M car on, **Gear** is one of the HUD readings; the gear under the speed, which BMW's own covers there, is not drawn.
 - **Tyre pressure** on every car as BMW's own widget: pressure over temperature round the car, a low tyre with its target.
 - Fullscreen map: the cruise control shows its speedometer and set speed, without the bar before them.
 - Fullscreen map: the **cut-outs** for BMW's speed limit signs and for eDRIVE / READY are switched one by one.
+- New icons: the app's tile, its pages' symbols and the fullscreen map's cruise control, distance, limiter and steering
+  wheel, drawn as clean modern line symbols.
+- Smoother and lighter: the dark shades behind the fullscreen map's speed and widgets are worked out once and kept, so the
+  speed going over 10 or 100 km/h no longer costs a heavy redraw; nothing is drawn for a value the car only repeats, or
+  for a warning that is no longer shown.
 
 ## 0.12.1
 

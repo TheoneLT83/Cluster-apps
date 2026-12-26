@@ -637,56 +637,54 @@ function drawSpeed(cv, s) {
     Array.from(txt).forEach((ch, i) => outlined(cv, ch, NUM_RIGHT - (txt.length - i - 0.5) * dw, BASE, NUM_SIZE, COL.white, { font: 'num', align: 'center' }));
     outlined(cv, s.unit || 'km/h', NUM_RIGHT + UNIT_DX, BASE - UNIT_UP, UNIT_SIZE, COL.white, { font: 'bold' });
 }
-/* The steering wheel symbol at x: a ring with its spokes, green while it steers. */
 /* The assistance's symbols as BMW's cluster draws them above the speed (photos of the owner's cluster, 2026-12-04):
  * green while it acts, grey on standby or while the accelerator overrides it, red for a warning. */
-const ASSIST_COL = { green: [118, 214, 38, 255], grey: [150, 156, 162, 255], red: [239, 68, 68, 255], road: [60, 66, 74, 200], slot: [96, 104, 112, 120] };
-/* BMW's cruise control symbol: a speedometer's arc with its needle (cx, cy its centre). */
-function drawGauge(cv, cx, cy, col) {
-    cv.arc(cx, cy, 11, 15, -110, 110, col, { round: true });
-    cv.line(cx, cy, cx + 9, cy - 9, 3.5, col);
-    cv.circle(cx, cy, 3, col);
+const ASSIST_COL = { green: [118, 214, 38, 255], grey: [150, 156, 162, 255], red: [239, 68, 68, 255], slot: [96, 104, 112, 120] };
+/* BMW's cruise control symbol: a speedometer's arc with its needle (cx, cy its centre, k its size). */
+function drawGauge(cv, cx, cy, col, k) {
+    cv.arc(cx, cy, 12.4 * k, 15.6 * k, -125, 125, col, { round: true });
+    cv.convex([[cx + 9.6 * k, cy - 9.6 * k], [cx + 1.9 * k, cy + 1.9 * k], [cx - 1.9 * k, cy + 1.9 * k], [cx - 1.9 * k, cy - 1.9 * k]], col);
+    cv.circle(cx, cy, 3.1 * k, col);
 }
 /* BMW's steering wheel: the rim, the spokes left, right and down, and the hub; filled in green while it steers. */
-function drawWheel(cv, cx, cy, col, active) {
-    if (active) cv.circle(cx, cy, 16, [col[0], col[1], col[2], 70]);
-    cv.arc(cx, cy, 13, 18, 0, 360, col);
-    cv.convex([[cx - 14, cy - 2], [cx + 14, cy - 2], [cx + 7, cy + 5], [cx - 7, cy + 5]], col);
-    cv.convex([[cx - 4, cy + 3], [cx + 4, cy + 3], [cx + 3, cy + 15], [cx - 3, cy + 15]], col);
-    cv.circle(cx, cy + 1, 5, col);
+function drawWheel(cv, cx, cy, col, active, k) {
+    if (active) cv.circle(cx, cy, 16 * k, [col[0], col[1], col[2], 50]);
+    cv.arc(cx, cy, 14.4 * k, 17.8 * k, 0, 360, col);
+    cv.convex([[cx - 15 * k, cy - 3 * k], [cx + 15 * k, cy - 3 * k], [cx + 5 * k, cy + 3.6 * k], [cx - 5 * k, cy + 3.6 * k]], col);
+    cv.convex([[cx - 3.6 * k, cy + 2 * k], [cx + 3.6 * k, cy + 2 * k], [cx + 2.6 * k, cy + 15.5 * k], [cx - 2.6 * k, cy + 15.5 * k]], col);
+    cv.circle(cx, cy, 5.2 * k, col);
 }
-/* The distance kept to the car in front (1-4), as BMW's bars: a road narrowing into the distance, its bars from the
- * nearest (bottom, widest) out, the ones not set as empty slots. x, y: the road's bottom left; w its bottom width. */
+/* The distance kept to the car in front (1-4): four bars narrowing into the distance, the nearest at the bottom and the
+ * widest, the ones not set faint. x, y: their bottom left; w the bottom one's width. */
 function drawDistance(cv, x, y, w, h, n, col) {
-    const top = w * 0.45, at = (f) => { const ww = w - (w - top) * f; return [x + (w - ww) / 2, ww]; };
-    const [tx, tw] = at(1);
-    cv.convex([[x, y], [x + w, y], [tx + tw, y - h], [tx, y - h]], ASSIST_COL.road);
+    const step = h / 4, t = step * 0.62, half = (d) => w / 2 * (1 - 0.6 * d / h), mid = x + w / 2;
     for (let i = 0; i < 4; i++) {
-        const f0 = 0.06 + i * 0.235, f1 = f0 + 0.16, [x0, w0] = at(f0), [x1, w1] = at(f1);
-        const p = [[x0 + 3, y - h * f0], [x0 + w0 - 3, y - h * f0], [x1 + w1 - 3, y - h * f1], [x1 + 3, y - h * f1]];
-        cv.convex(p, i < n ? col : ASSIST_COL.slot);
+        const lo = i * step, hi = lo + t, bar = (g, c) => cv.convex([[mid - half(lo) - g, y - lo + g], [mid + half(lo) + g, y - lo + g], [mid + half(hi) + g, y - hi - g], [mid - half(hi) - g, y - hi - g]], c);
+        bar(1, COL.outline);
+        bar(0, i < n ? col : ASSIST_COL.slot);
     }
 }
 /* What BMW shows of the assistance (assist_state.js state()), where BMW shows it: the cruise control's speedometer, or the
  * limiter's with LIM; its set speed; the distance bars; the steering wheel. */
 function drawAssist(cv, a) {
-    const cy = 36;
-    let x = 4;
+    const k = M ? MLOOK.ASSIST_K : 1, w = (M ? MLOOK.ASSIST_RECT : ASSIST_RECT).w, cy = M ? MLOOK.ASSIST_Y : 36, size = Math.round(25 * k);
+    let x = 3;
+    const words = (s, col) => { outlined(cv, s, x, cy + 9 * k, size, col, { font: 'bold' }); x += cv.textWidth(s, size, face(s, { font: 'bold', literal: true })) + 9 * k; };
     if (a.cruise || a.limiter) {
         const lim = !a.cruise, on = lim ? a.limiter === 'active' : a.active, col = on ? ASSIST_COL.green : ASSIST_COL.grey;
-        drawGauge(cv, x + 18, cy + 4, col);
-        x += 38;
-        if (lim) { outlined(cv, 'LIM', x, cy + 12, 22, col, { font: 'bold' }); x += 50; }
-        if (isNum(a.speed)) { outlined(cv, String(a.speed), x, cy + 12, 24, col, { font: 'bold' }); x += 14 * String(a.speed).length + 12; }
+        drawGauge(cv, x + 16 * k, cy + 2 * k, col, k);
+        x += 38 * k;
+        if (lim) words('LIM', col);
+        if (isNum(a.speed)) words(String(a.speed), col);
     }
     if (a.distance) {
         const col = a.distanceColour === 'green' ? ASSIST_COL.green : a.distanceColour === 'red' ? ASSIST_COL.red : ASSIST_COL.grey;
-        drawDistance(cv, x, 58, 50, 50, Math.min(4, a.distance), col);
-        x += 62;
+        drawDistance(cv, x + 2, cy + 17 * k, 44 * k, 38 * k, Math.min(4, a.distance), col);
+        x += 55 * k;
     }
     if (a.wheel) {
         const col = a.wheel === 'green' ? ASSIST_COL.green : a.wheel === 'warning' ? ASSIST_COL.red : ASSIST_COL.grey;
-        drawWheel(cv, Math.min(x + 20, (M ? MLOOK.ASSIST_RECT : ASSIST_RECT).w - 22), cy, col, a.wheel === 'green');
+        drawWheel(cv, Math.min(x + 19 * k, w - 19 * k), cy, col, a.wheel === 'green', k);
     }
 }
 /* The route's end (dest_info.js now()) in a line from the speed's left: its arrival time, then the time and the distance left. */
@@ -1043,6 +1041,8 @@ function drawWidget(cv, page, data, alert) {
     else if (page === 'power') drawPower(cv, d.power || {});
 }
 
+/* How many shades FullMap keeps drawn (_shade): the speed's for one to three digits, the widgets' */
+const SHADES = 7;
 class FullMap {
     constructor(o) {
         this.log = o.log;
@@ -1069,7 +1069,10 @@ class FullMap {
             this.wlast = this.glow = null;
         }
         this.m = !!w.m;
-        const g = mapGeom(w.cuts, w.edge, w.bites, w.m);
+        // worked out again only when what it follows changed (asked several times a second)
+        const gi = JSON.stringify([w.cuts, w.edge, w.bites, !!w.m]);
+        if (this.geomIn !== gi) { this.geomIn = gi; this.geomOf = mapGeom(w.cuts, w.edge, w.bites, w.m); }
+        const g = this.geomOf;
         if (!this.geom || this.geom.key !== g.key) {
             if (this.geom) {
                 Object.keys(this.layers).forEach((n) => { this.layers[n].key = null; });
@@ -1134,6 +1137,22 @@ class FullMap {
         return l;
     }
 
+    /* A shade (outlineShade, the costliest drawing here) worked out once: the last SHADES of them kept, for the speed
+     * going over 10 or 100 and back, and the widgets turned through. */
+    _shade(cv, key, draw) {
+        const k = (this.geom ? this.geom.key : '') + '/' + key, kept = this.shades = this.shades || new Map();
+        let a = kept.get(k);
+        // black all over: how dark each pixel is says it all
+        if (a) { for (let i = 0; i < a.length; i++) cv.d[i * 4 + 3] = a[i]; } else {
+            draw();
+            a = new Uint8Array(cv.w * cv.h);
+            for (let i = 0; i < a.length; i++) a[i] = cv.d[i * 4 + 3];
+        }
+        kept.delete(k);
+        kept.set(k, a);
+        if (kept.size > SHADES) kept.delete(kept.keys().next().value);
+    }
+
     /* A layer drawn at most hz a second: the last asked for when its turn comes; at once while it has none yet or its
      * part `now` of the key (the page) changed. */
     /* Whether rect keeps out of the keep-out zones (KEEP_OUT); a layer over one is logged once and not made. */
@@ -1190,7 +1209,7 @@ class FullMap {
         const rect = { target: 'panel', klass: 'overlay', x: at.x, y: at.y, w: NUM_RIGHT + SPEED_PAD, h: SPEED_RECT.h, max: 4, align: 'right' };
         [['speedout', this.speedFont.outline, COL.outline.map((v) => v / 255), 11], ['speednum', this.speedFont.fill, [0.949, 0.961, 0.98, 1], 12]].forEach(([name, font, color, z]) => {
             if (!this.layers[name] && this._clearOf(name, rect)) this.layers[name] = { ref: this.cr.text(Object.assign({ font, color, z, text: txt }, rect)), key: txt };
-            else if (this.layers[name].key !== txt) { this.layers[name].key = txt; this.cr.setText(this.layers[name].ref, txt); count('full.' + name, txt.length); }
+            else if (this.layers[name] && this.layers[name].key !== txt) { this.layers[name].key = txt; this.cr.setText(this.layers[name].ref, txt); count('full.' + name, txt.length); }
         });
     }
 
@@ -1242,7 +1261,9 @@ class FullMap {
         // as wide as the number: drawn again when its count of characters changes
         const n = w.unit === null ? 0 : isNum(w.speed) ? String(Math.round(w.speed)).length : 2, SR = M ? MLOOK.SHADE_RECT : SPEED_SHADE_RECT;
         const dark = () => (M ? MLOOK.darks(n && MLOOK.SPEED_RECT.x + MLOOK.NUM_RIGHT - n * digitW(new Canvas(1, 1)), setup, dest) : [speedDark(n)]);
-        this._layer('speedshade', SR, n || setup ? 'shade' + n + (setup ? 'setup' : '') + (M && dest ? 'dest' : '') : 'clear', (cv) => { if (n || setup) outlineShade(cv, rectCells(SR, dark()), undefined, SPEED_GLOW, SR); }, 9);
+        this._layer('speedshade', SR, n || setup ? 'shade' + n + (setup ? 'setup' : '') + (M && dest ? 'dest' : '') : 'clear', (cv) => {
+            if (n || setup) this._shade(cv, 'speed' + [n, !!setup, !!(M && dest)].join(), () => outlineShade(cv, rectCells(SR, dark()), undefined, SPEED_GLOW, SR));
+        }, 9);
         if (setup) this._layer('setup', MLOOK.SETUP_RECT, JSON.stringify(setup), (cv) => MLOOK.setup(cv, setup, mTools), 11);
         else this._drop('setup');
         if (!n) { this._drop('speed'); this._dropSpeedText(); } else {
@@ -1307,7 +1328,7 @@ class FullMap {
                 this.glow = { cv: this.drawn, sk, gk, g, key: cellsKey(g) };
             }
             const g = this.glow.g;
-            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, undefined, WIDGET_SHADE_RECT), 9);
+            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => this._shade(cv, 'w' + this.glow.key, () => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, undefined, WIDGET_SHADE_RECT)), 9);
         } else this._drop('wshade');
         // Power & torque's bars and values, between the page's draws
         const pw = page === 'power' && w.widget && w.widget.power;

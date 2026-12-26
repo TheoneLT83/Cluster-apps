@@ -454,6 +454,17 @@ async function main() {
         eq(ML.setupOf(M('SPORT_PLUS', 'SPORT', 'KOMFORT')), { engine: 3, chassis: 2, steering: 1 }, 'the M setup by name');
         eq(ML.setupOf(M({ name: 'KOMFORT', value: 1 }, 3, 'SIGNAL_UNGUELTIG')), { engine: 1, chassis: 3, steering: null }, 'wrapped, by number, not sent');
         eq([ML.setupOf(M(0, 4, 7)), ML.setupOf(null)], [null, null], 'none sent');
+        // the assistance (at its widest) and the M setup drawn clear of their layers' edges
+        F.setM(true);
+        [{ cruise: 'ACC', active: true, speed: 130, distance: 4, distanceColour: 'green', wheel: 'green' }, { limiter: 'active', active: true, speed: 130, wheel: 'warning' }].forEach((a) => {
+            const cv = new Canvas(ML.ASSIST_RECT.w, ML.ASSIST_RECT.h).clear([0, 0, 0, 0]);
+            F.drawAssist(cv, a);
+            let edge = 0;
+            for (let y = 0; y < cv.h; y++) for (const x of [0, cv.w - 1]) edge += cv.d[(y * cv.w + x) * 4 + 3];
+            for (let x = 0; x < cv.w; x++) for (const y of [0, cv.h - 1]) edge += cv.d[(y * cv.w + x) * 4 + 3];
+            eq(edge, 0, 'M: the assistance whole in its layer');
+        });
+        F.setM(false);
         // the tyres drawn in parts are the page drawn whole, each part inside its rect
         const t = { bar: { FL: 2.4, FR: 2.4, RL: 2.1, RR: 2.4 }, target: { RL: 2.8 }, temp: { FL: 14, FR: 11, RL: 13, RR: 11 }, low: ['RL'] };
         F.setM(true);

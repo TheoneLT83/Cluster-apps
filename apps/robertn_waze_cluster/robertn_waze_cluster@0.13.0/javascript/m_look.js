@@ -35,10 +35,11 @@ const LINE = { y: 114, h: 3, from: 76, end: 446 };
 const POINTER = { x: 6, h: 9, w: 70 };
 /* The route's end: on the line, from the pointer to where a number of three digits starts. */
 const DEST_RECT = { x: 280, y: 364, w: 190, h: 70 };
-const ASSIST_RECT = { x: 318, y: 452, w: 212, h: 64 };
+/* The assistance's symbols: the layer, their size, their middle's height in it. */
+const ASSIST_RECT = { x: 288, y: 446, w: 250, h: 58 }, ASSIST_K = 1.3, ASSIST_Y = 29;
 const SHADE_RECT = { x: 200, y: 120, w: 600, h: 472 };
-const SETUP_RECT = { x: 552, y: 460, w: 164, h: 46 };
-const SETUP_STEP = { x: 54, y: 0 }, SETUP_K = 0.76; // from one to the next; K: the symbols' size
+const SETUP_RECT = { x: 538, y: 446, w: 186, h: 58 };
+const SETUP_STEP = 60, SETUP_K = 1; // from one to the next; the symbols' size
 /* What is dark under the speed, the route's end (end) and the M setup (the panel's px): the number from its first digit (numX; 0, none)
  * to the unit's end, the line under it. */
 function darks(numX, setup, end) {
@@ -78,23 +79,25 @@ function dest(cv, v, d) {
     if (rest) { const f = d.fitLine(cv, rest, W, [21, 19, 17, 15], 'bold'); d.outlined(cv, f.text, 4, 58, f.size, v.arrival ? d.COL.soft : d.COL.white, { font: 'bold' }); }
 }
 
-/* The M setup's symbols from their middle: a gauge, a damper, a steering wheel. */
+/* The M setup's symbols from their middle: a gauge, a spring on its damper, a steering wheel. */
 function icon(cv, what, x, y, col) {
     const k = SETUP_K, X = (v) => x + v * k, Y = (v) => y + v * k, shape = (pts) => cv.convex(pts.map(([px, py]) => [X(px), Y(py)]), col);
     if (what === 'engine') {
-        cv.arc(x, y, 12.5 * k, 15.5 * k, -140, 140, col, { round: true });
-        cv.line(x, Y(1), X(6), Y(-6), 3.4 * k, col);
-        cv.circle(x, Y(1), 3.4 * k, col);
+        cv.arc(x, Y(1), 13 * k, 16 * k, -125, 125, col, { round: true });
+        shape([[9.5, -8.5], [2, 3], [-2, 3], [-2, -1]]);
+        cv.circle(x, Y(1), 3.1 * k, col);
     } else if (what === 'chassis') {
-        cv.arc(X(-13), Y(-11), 1.2 * k, 4 * k, 0, 360, col);
-        cv.arc(X(13), Y(11), 1.2 * k, 4 * k, 0, 360, col);
-        cv.line(X(-11), Y(-9), X(11), Y(9), 3 * k, col);
-        for (let i = -2; i <= 2; i++) cv.line(X(i * 4 + 4.5), Y(i * 3.3 - 6), X(i * 4 - 4.5), Y(i * 3.3 + 6), 2.2 * k, col);
+        // a coil spring round its damper, upright
+        cv.line(x, Y(-15), x, Y(-11), 3 * k, col);
+        cv.line(x, Y(11), x, Y(15), 3 * k, col);
+        cv.line(X(-9), Y(-11), X(9), Y(-11), 2.8 * k, col);
+        cv.line(X(-9), Y(11), X(9), Y(11), 2.8 * k, col);
+        [[8, -11], [-8, -6.6], [8, -2.2], [-8, 2.2], [8, 6.6], [-8, 11]].forEach(([px, py], i, all) => { if (i) cv.line(X(all[i - 1][0]), Y(all[i - 1][1]), X(px), Y(py), 2.5 * k, col); });
     } else {
-        cv.arc(x, y, 12 * k, 15 * k, 0, 360, col);
-        shape([[-13, -3], [13, -3], [6, 4], [-6, 4]]);
-        shape([[-3.5, 2], [3.5, 2], [2.5, 13], [-2.5, 13]]);
-        cv.circle(x, y, 4.5 * k, col);
+        cv.arc(x, y, 12.8 * k, 15.8 * k, 0, 360, col);
+        shape([[-13.5, -2.8], [13.5, -2.8], [4.6, 3.2], [-4.6, 3.2]]);
+        shape([[-3.2, 2], [3.2, 2], [2.3, 14], [-2.3, 14]]);
+        cv.circle(x, y, 4.6 * k, col);
     }
 }
 /* s: { engine, chassis, steering }, each 1 to 3; one the car has not sent is left out. Each its symbol over its level: three
@@ -102,12 +105,12 @@ function icon(cv, what, x, y, col) {
 const SETUP = ['engine', 'chassis', 'steering'];
 function setup(cv, s, d) {
     SETUP.filter((k) => s[k]).forEach((k, i) => {
-        const x = 28 + i * SETUP_STEP.x, y = 16 + i * SETUP_STEP.y;
+        const x = 33 + i * SETUP_STEP, y = 23;
         icon(cv, k, x + 1, y + 1, [2, 6, 12, 120]);
         icon(cv, k, x, y, [235, 236, 238, 255]);
         for (let j = 0; j < 3; j++) {
-            slanted(cv, x - 22 + j * 14, y + 18, 14, 8, 4, d.COL.outline);
-            slanted(cv, x - 21 + j * 14, y + 19, 11, 6, 3, j < s[k] ? RED : TRACK);
+            slanted(cv, x - 25 + j * 16, y + 21, 17, 10, 5, d.COL.outline);
+            slanted(cv, x - 24 + j * 16, y + 22, 13, 8, 4, j < s[k] ? RED : TRACK);
         }
     });
 }
@@ -187,5 +190,5 @@ function tyre(cv, t, k, my, hot, d) {
     else d.outlined(cv, num(tc) ? Math.round(tc) + '°' : '--', x, top + 31, 27, num(tc) ? '#dcdcde' : GREY, { font: 'label', align: 'center' });
 }
 
-module.exports = { RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, SHADE_RECT, SETUP_RECT,
-    darks, slanted, speedBase, dest, setup, setupOf, SETUP_STEP, timeBar, MEDIA, SMALL, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };
+module.exports = { RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
+    darks, slanted, speedBase, dest, setup, setupOf, timeBar, MEDIA, SMALL, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };

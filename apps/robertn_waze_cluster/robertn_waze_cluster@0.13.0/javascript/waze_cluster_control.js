@@ -245,8 +245,9 @@ class LineSocket extends EventEmitter {
             }
             const code = (err && err.code) || 'ERROR';
             this.link = code === 'ENOENT' ? 'absent' : code === 'ECONNREFUSED' ? 'refused' : 'failed';
+            // said once, not at each try while the tool is not there
+            if (this.linkCode !== code) this._log.warn(`${this.path}: ${code}`);
             this.linkCode = code;
-            this._log.warn(`${this.path}: ${code}`);
         });
         socket.on('close', () => {
             if (this._socket !== socket) {
