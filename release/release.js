@@ -30,7 +30,8 @@
  * step from a patch.
  *
  * A component in GATED publishes a new version to GitHub only when its
- * source commit has a successful commit status release-check/<id>.
+ * source commit has a successful commit status release-check/<id>, and
+ * waits for a check that has no result yet.
  */
 const fs = require('fs');
 const os = require('os');
@@ -43,6 +44,9 @@ const OUT = path.join(__dirname, 'out');
 const PACKER = path.join('release', 'tool_artifact.js');
 // published to GitHub only with a passing release-check/<id> status on its source (release/README.md)
 const GATED = ['waze-on-cluster'];
+// how long a publish waits for the release checks that have no result yet, and how often it looks
+const CHECK_WAIT_MINUTES = 60;
+const CHECK_POLL_MS = 20000;
 // what a tool's build takes from another folder (sources, headers, its build image and stub
 // tools): part of what it ships (sourceCommit). The cluster renderer's own component.json, notes
 // and tests are not.
@@ -50,6 +54,10 @@ const BUILT_IN = { 'waze-on-cluster': ['native/cluster-render', ':(exclude)nativ
     ':(exclude,glob)native/cluster-render/*.md', ':(exclude,glob)native/cluster-render/**/test/**'] };
 const publishTarget = require('./publish');
 const { compareVersions, textsOf, SEMVER, ID } = require('./catalog.js');
+
+function sleep(ms) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
 
 function readJson(file) {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -415,9 +423,26 @@ function gateProblem(c, status, source) {
         return `${where} is missing`;
     }
     if (status.state !== 'success') {
-        return `${where} is ${status.state}`;
+        return `${where} is ${status.state}${status.description ? `: ${status.description}` : ''}`;
     }
     return null;
+}
+
+/* The newest release-check/<id> status of a component's source commit,
+ * waited for until the time `until` (ms) while there is none or it is
+ * pending: the check takes minutes, and a release may start before it ends. */
+function awaitCheck(id, source, until, read = publishTarget.commitStatus, pause = sleep) {
+    const context = `release-check/${id}`;
+    for (let waiting = false; ; waiting = true) {
+        const status = read(source, context);
+        if ((status && status.state !== 'pending') || Date.now() >= until) {
+            return status;
+        }
+        if (!waiting) {
+            console.log(`waiting up to ${CHECK_WAIT_MINUTES} minutes for ${context} on ${source.slice(0, 12)}`);
+        }
+        pause(CHECK_POLL_MS);
+    }
 }
 
 /* A commit's tree (HEAD's), with each submodule's tree at the commit it
@@ -1143,6 +1168,7 @@ function cmdPublish(ids, dryRun, stamped) {
         const built = none ? [] : build(ids, staging, skipped);
         const again = built.length ? build(built.map((e) => e.id), (stagingB = fs.mkdtempSync(path.join(os.tmpdir(), 'mgu-publish-b-'))), skipped) : [];
         const uploads = [];
+        const checkUntil = Date.now() + CHECK_WAIT_MINUTES * 60000;
         built.forEach((e) => {
             const p = current.get(e.id);
             const c = all.find((x) => x.id === e.id);
@@ -1151,7 +1177,7 @@ function cmdPublish(ids, dryRun, stamped) {
             // the gate binds what reaches cars; a folder (a test stick) takes any build
             const checked = GATED.includes(c.id) && publishTarget.describe().startsWith('github:') && (!p || p.version !== e.version);
             const source = checked ? sourceCommit(c) : '';
-            const gate = checked && gateProblem(c, source ? publishTarget.commitStatus(source, `release-check/${c.id}`) : null, source);
+            const gate = checked && gateProblem(c, source ? awaitCheck(c.id, source, checkUntil) : null, source);
             if (!b || b.artifact.sha256 !== e.artifact.sha256) {
                 skipped.push(`${e.id}@${e.version} builds differently each time`);
             } else if (next.length) {
@@ -1250,4 +1276,4 @@ if (require.main === module) {
 }
 
 module.exports = { components, catalogTexts, retext, compareVersions, unmetRequires, catalogEntry, exportHead, bumpVersion, releaseChangelog,
-    unreleasedOf, plan, writePlan, prLabels, highWater, regression, setHighest, sourceCommit, gateProblem, GATED };
+    unreleasedOf, plan, writePlan, prLabels, highWater, regression, setHighest, sourceCommit, gateProblem, awaitCheck, GATED };

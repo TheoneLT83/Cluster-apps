@@ -11,7 +11,7 @@ const zlib = require('zlib');
 const cp = require('child_process');
 const { buildArtifact, writeCatalog } = require('../tool_artifact.js');
 const { components, catalogEntry, catalogTexts, retext, unmetRequires, exportHead, bumpVersion, releaseChangelog, plan, writePlan,
-    prLabels, highWater, regression, setHighest, sourceCommit, gateProblem } = require('../release.js');
+    prLabels, highWater, regression, setHighest, sourceCommit, gateProblem, awaitCheck } = require('../release.js');
 const catalog = require('../catalog.js');
 
 /* The members of a tgz the packer wrote (ustar), by name. */
@@ -526,9 +526,28 @@ test('the gate: waze-on-cluster needs a successful release-check/waze-on-cluster
     const status = (o) => Object.assign({ context: 'release-check/waze-on-cluster', state: 'success', description: 'c'.repeat(64) }, o);
     assert.strictEqual(gateProblem(c, status({}), src), null, 'a successful status');
     assert.strictEqual(gateProblem(c, null, src), 'waze-on-cluster@0.17.2: release-check/waze-on-cluster on aaaaaaaaaaaa is missing');
-    assert.match(gateProblem(c, status({ state: 'failure' }), src), /is failure$/);
-    assert.match(gateProblem(c, status({ state: 'pending' }), src), /is pending$/);
+    assert.match(gateProblem(c, status({ state: 'failure', description: 'CarPlay runs the patch' }), src), /is failure: CarPlay runs the patch$/);
+    assert.match(gateProblem(c, status({ state: 'pending', description: null }), src), /is pending$/);
     ['cluster-render', 'robertn_waze_cluster'].forEach((id) => assert.strictEqual(gateProblem({ id, version: '1.0.0' }, null, src), null, id));
+});
+
+test('the gate: a check with no result yet is waited for, a result or the end of the wait ends it', () => {
+    const src = 'a'.repeat(40);
+    const wait = (answers, until) => {
+        let pauses = 0;
+        const status = awaitCheck('waze-on-cluster', src, until, (sha, context) => {
+            assert.deepStrictEqual([sha, context], [src, 'release-check/waze-on-cluster']);
+            const state = answers.shift();
+            return state ? { state } : null;
+        }, () => { pauses++; });
+        return [status && status.state, pauses];
+    };
+    const later = Date.now() + 3600e3;
+    assert.deepStrictEqual(wait(['success'], later), ['success', 0]);
+    assert.deepStrictEqual(wait([null, 'pending', 'success'], later), ['success', 2]);
+    assert.deepStrictEqual(wait([null, 'failure'], later), ['failure', 1]);
+    assert.deepStrictEqual(wait([null], 0), [null, 0]);
+    assert.deepStrictEqual(wait(['pending'], 0), ['pending', 0]);
 });
 
 test('the gate: the source is the last commit that changed what a tool ships or its packer, not the release commit that stamped it', () => {
