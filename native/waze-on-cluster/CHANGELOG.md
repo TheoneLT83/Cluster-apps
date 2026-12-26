@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.21.5
+
+- The samples in Save logs include BMW's audio streaming service (avb_streamhandler), so drops in the music can be
+  traced.
+
 ## 0.21.4
 
 robertnisipeanu/idrive-apps' 0.21.2 (their numbering):

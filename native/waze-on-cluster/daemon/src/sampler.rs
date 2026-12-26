@@ -75,7 +75,7 @@ impl Roots {
 const WATCH: [(&str, &str, bool); 10] = [
     ("carplay", "carplay", false),
     ("aapd", "aapd", false),
-    ("avbstreamhandler", "avbstreamhandl", true),
+    ("avbstreamhandler", "avb_streamhandl", false),
     ("AlsaRoutingAdapter", "AlsaRoutingAda", true),
     ("waze-on-cluster", "waze-on-cluster", false),
     ("cluster-render", "cluster-render", true),
@@ -971,6 +971,8 @@ mod tests {
         t.put("proc/300/stat", &stat_line("300", "node", (1, 1), 0, 77, (0, 0)));
         t.put("proc/300/cmdline", "/usr/bin/node\0/var/opt/waze-on-cluster/current/patchd.js\0--dlt-capture\0");
         t.thread("300", "300", "node", (0, 0), (0, 0));
+        t.put("proc/361/stat", &stat_line("361", "avb_streamhandl", (1, 1), 0, 60, (0, 0)));
+        t.thread("361", "361", "avb_streamhandl", (0, 0), (0, 0));
         t.put("proc/301/stat", &stat_line("301", "node", (1, 1), 0, 78, (0, 0)));
         t.put("proc/301/cmdline", "/usr/bin/node\0/opt/other.js\0");
         t.put("proc/net/dev", "h\nh\np2p-wfd0-0: 1000 1 0 0 0 0 0 0 500 1 0 0 0 0 0 0\n");
@@ -987,7 +989,7 @@ mod tests {
         let first = s.tick(0.0, 1796937325000.0);
         let text = first.join("\n");
         assert!(first.iter().all(|l| l.contains(" # ")), "{}", text);
-        assert!(text.contains("# proc carplay/2725 found") && text.contains("# proc patchd/300 found") && !text.contains("/301"), "{}", text);
+        assert!(text.contains("# proc carplay/2725 found") && text.contains("# proc patchd/300 found") && text.contains("# proc avbstreamhandler/361 found") && !text.contains("/301"), "{}", text);
         assert!(text.contains("# thread carplay/2725 2731 AudioRx FIFO/50") && text.contains("# thread carplay/2725 2725 carplay OTHER nice 0"), "{}", text);
         assert!(text.contains("# session carplay: p2p-wfd0-0 (1 sockets)") && text.contains("# session aapd: none"), "{}", text);
         assert!(text.contains("# net p2p-wfd0-0 appears") && text.contains("# net p2p-wfd0-0 up, carrier changes 2"), "{}", text);
@@ -999,13 +1001,13 @@ mod tests {
         t.put_at("render/probe.txt", "rtp: packets=240 nals=90 aus=60 lost=2 dropped=1 bad=0\ncounters: bytes=300000 largest_frame=14234 wait_ms=3\npictures: cluster=60 hud=0\n", 2003);
         t.put("cr/counters.txt", "upload: bytes=5000 frames=10 holds=0\n");
         let second = s.tick(1003.0, 1796937326003.0);
-        assert_eq!(s.open, 3, "the schedstat files kept open");
+        assert_eq!(s.open, 4, "the schedstat files kept open");
         let line = second.last().unwrap();
         assert!(!line.contains("  "), "{}", line);
         assert!(line.starts_with("2026-12-10T21:15:26.003Z dt=1003 took="), "{}", line);
         assert!(line.contains(" rtp=200000/140/30 max=14234 wait=3 lost=2 bad=0 drop=1 pic=30/0 over=1003 "), "{}", line);
         assert!(line.contains(" net=p2p-wfd0-0:5000/400:e1/0:d0/0 "), "{}", line);
-        assert!(line.contains(" cpu=carplay/2725:4.0/0.5[2731:4.0/0.5] patchd/300:0.0/0.0 aapd/-"), "{}", line);
+        assert!(line.contains(" cpu=carplay/2725:4.0/0.5[2731:4.0/0.5] avbstreamhandler/361:0.0/0.0 patchd/300:0.0/0.0 aapd/-"), "{}", line);
         assert_eq!((ms(0), ms(99), ms(1250), ms(142_080)), ("0.0".into(), "0.0".into(), "1.2".into(), "142.0".into()));
         assert!(!line.contains("up="), "the first counters only start the count: {}", line);
         assert!(second.iter().any(|l| l.ends_with("# cluster-render counters.txt: readable again")), "{:?}", second);
@@ -1028,7 +1030,7 @@ mod tests {
         GONE.with(|g| g.set(false));
         assert_eq!(s.open, 0, "every schedstat of a thread gone closed and counted");
         s.tick(10800.0, 1796937335800.0);
-        assert_eq!(s.open, 3);
+        assert_eq!(s.open, 4);
 
         /* unreadable sources: each said with its exact reason */
         fs::remove_file(join(&t.0, "sys/class/net/p2p-wfd0-0/carrier_changes")).unwrap();
@@ -1055,7 +1057,7 @@ mod tests {
         fs::remove_dir_all(join(&t.0, "proc/2725")).unwrap();
         let third = s.tick(11004.0, 1796937336004.0);
         assert!(third.iter().any(|l| l.ends_with("# proc carplay/2725 gone")), "{:?}", third);
-        assert_eq!(s.open, 1, "only patchd's thread's schedstat still open");
+        assert_eq!(s.open, 2, "only the schedstats of patchd's and avbstreamhandler's threads still open");
         assert!(third.last().unwrap().contains(" carplay/- aapd/-"), "{:?}", third);
         t.put("proc/2800/stat", &stat_line("2800", "carplay", (10, 5), 0, 900, (0, 0)));
         t.put("proc/2800/status", "Name:\tcarplay\nUid:\t13002\t13002\t13002\t13002\n");
