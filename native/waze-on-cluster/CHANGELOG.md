@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.21.4
+
+robertnisipeanu/idrive-apps' 0.21.2 (their numbering):
+- Maintenance for video playback and map positioning. Your map size and position stay the same.
+
 ## 0.21.3
 
 - CarPlay's cluster map that never starts after connecting is asked for again: with the stream connected and no picture

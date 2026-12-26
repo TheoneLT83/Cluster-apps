@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.11.3
+
+robertnisipeanu/idrive-apps' 0.11.2 (their numbering):
+- The renderer releases its place on the instrument cluster and disconnects cleanly when it stops, also while its log
+  is written to a file.
+
 ## 0.11.2
 
 robertnisipeanu/idrive-apps' 0.11.1 (their numbering):
