@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- Maintenance: the cluster renderer's client of 0.11.3. Nothing on screen or in your settings changes.
+
 ## 0.11.0
 
 - **New look for the Display, Maps and Log pages**, with everything they could do kept: big buttons and rows, switches and
