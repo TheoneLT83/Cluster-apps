@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.3
+
 Recover from a failed overlay and keep other layers visible when an app sends an invalid frame or display setting.
 
 ## 0.11.2

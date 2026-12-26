@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.21.3
+
 Clear stale directions when Android Auto restarts. Keep map layout registration consistent when saving a layout fails.
 
 ## 0.21.2
