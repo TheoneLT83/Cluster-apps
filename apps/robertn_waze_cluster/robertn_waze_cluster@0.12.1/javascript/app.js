@@ -593,7 +593,7 @@ async function background(bg) {
     const assist = new AssistState({ signals: bg.signals, log });
     assist.onChange(() => { if (full.map) toFull(); });
     assist.start();
-    // a phone call: the fullscreen map gives the cluster back to BMW's own screen, its call card on it, till the call ends (call_state.js)
+    // a phone call: the fullscreen map gives the cluster back to BMW's own screen, its call card on it, while it rings or dials (call_state.js)
     const call = new CallState({ signals: bg.signals, log });
     call.onChange(() => toFull());
     // the route's arrival time, time and distance left under the speed (dest_info.js), watched while the map shows

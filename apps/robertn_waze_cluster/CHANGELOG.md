@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1
+
+- Fullscreen map: gives the cluster to BMW's call card while the phone rings or dials, and comes back once the call is
+  answered or ends. On a car that keeps reporting a call that has ended, the map no longer stays off.
+
 ## 0.12.0
 
 - Fullscreen map: opens again when the car reports a phone call from before the map was switched on, which can be one that

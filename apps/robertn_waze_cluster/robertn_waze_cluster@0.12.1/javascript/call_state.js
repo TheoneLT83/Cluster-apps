@@ -3,9 +3,9 @@
 /**
  * call_state - the phone, for the fullscreen map; watched while its setting is on (watch(true)).
  * ConnectivityAggregator.aggregatedCallState is one value for all the phone's calls: DISCONNECTED 0, INCOMING 1,
- * ACTIVE 2, DIALING 3, HELD 4. Any but 0: the fullscreen map gives the cluster back to BMW's screen and its call card.
- * An ACTIVE or HELD that is there from the first value on does not count till the state changes: it may be left
- * over from a call that ended, and would keep the fullscreen map off for good.
+ * ACTIVE 2, DIALING 3, HELD 4. While the phone rings or dials, the fullscreen map gives the cluster back to BMW's screen
+ * and its call card. An answered call does not count: a car can keep reporting ACTIVE after the call has ended (seen on
+ * an F97), which would keep the fullscreen map off for good.
  * busy() is true while so; onChange(fn) is called when it changes.
  */
 const CALL = 'de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator';
@@ -25,7 +25,6 @@ class CallState {
         this.sub = null;
         this.fns = [];
         this.state = null;
-        this.old = undefined; // the call state watching began with: undefined before the first value, null once it changed
     }
 
     onChange(fn) { this.fns.push(fn); }
@@ -37,7 +36,6 @@ class CallState {
             this.sub.then((s) => s && s.shutdown && s.shutdown());
             this.sub = null;
             this.state = null;
-            this.old = undefined;
             return;
         }
         this.sub = this.signals.watch(CALL, '1', { aggregatedCallState: (v) => this.got(v) }, this.log)
@@ -48,18 +46,13 @@ class CallState {
         const n = callOf(v);
         if (n === null && !this.odd) { this.odd = true; this.log.info('call: state not read: ' + JSON.stringify(v)); }
         const was = this.busy();
-        if (this.old === undefined && n !== null) {
-            this.old = n === CALLS.ACTIVE || n === CALLS.HELD ? n : null;
-            if (this.old !== null) this.log.info('call: ' + Object.keys(CALLS)[n] + ' from the start, not counted till it changes');
-        }
-        if (n !== null && n !== this.old) this.old = null;
-        this.state = this.old === null ? n : null;
+        this.state = n;
         if (this.busy() === was) return;
-        this.log.info('call: ' + (this.busy() ? Object.keys(CALLS)[n] + ', the fullscreen map steps aside' : 'none, the fullscreen map back'));
+        this.log.info('call: ' + (this.busy() ? Object.keys(CALLS)[n] + ', the fullscreen map steps aside' : 'not ringing, the fullscreen map back'));
         this.fns.forEach((fn) => fn());
     }
 
-    busy() { return this.state !== null && this.state > 0; }
+    busy() { return this.state === CALLS.INCOMING || this.state === CALLS.DIALING; }
 }
 
 module.exports = { CallState, callOf };
