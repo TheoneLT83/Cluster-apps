@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.1
+
 On iDrive 7, the map can still appear when the instrument cluster refuses
 a different panel and a display reply is missing or delayed.
 
