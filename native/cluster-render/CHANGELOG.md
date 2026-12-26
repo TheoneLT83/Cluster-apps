@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.11.2
+
+robertnisipeanu/idrive-apps' 0.11.1 (their numbering):
+- On iDrive 7, the map can still appear when the instrument cluster refuses a different panel and a display reply is
+  missing or delayed.
+
 ## 0.11.1
 
 robertnisipeanu/idrive-apps' 0.11.0 (their numbering):
