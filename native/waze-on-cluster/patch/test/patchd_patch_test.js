@@ -149,20 +149,8 @@ fs.writeFileSync(REBOOTS, '');
 var REBOOT = path.join(BIN, 'woc-reboot');
 fs.writeFileSync(REBOOT, '#!/bin/sh\necho reboot >> "' + REBOOTS + '"\n');
 fs.chmodSync(REBOOT, 0o755);
-/* Each call recorded; remount,ro fails while carplay runs a file no name
- * links any more, as the kernel refuses it. */
 var MOUNT = path.join(dir, 'mount');
-fs.writeFileSync(MOUNT, [
-    '#!/bin/sh',
-    'echo "$*" >> "' + MOUNT_CALLS + '"',
-    'case "$*" in',
-    '*remount,rw*) echo "/dev/root / ext4 rw 0 0" > "' + MOUNTS + '";;',
-    '*remount,ro*)',
-    '  if [ -n "$(find "' + PROC + '" -mindepth 2 -maxdepth 2 -name exe -links -2)" ]; then echo "mount: / is busy" >&2; exit 32; fi',
-    '  echo "/dev/root / ext4 ro 0 0" > "' + MOUNTS + '";;',
-    'esac',
-].join('\n') + '\n');
-fs.chmodSync(MOUNT, 0o755);
+require('./fake_mount.js')(MOUNT, MOUNTS, MOUNT_CALLS, PROC);
 
 /* A dummy carplay main process; resolves .died to the signal that ended it. */
 function dummyCarplay() {

@@ -24,6 +24,9 @@ const int kSendFlags = MSG_NOSIGNAL;
 const int kSendFlags = 0;   /* the app ignores SIGPIPE */
 #endif
 
+std::string num(uint32_t v) { return std::to_string(v); }
+std::string num(int v) { return std::to_string(v); }
+
 std::string num(double v)
 {
     char b[32];
@@ -201,6 +204,11 @@ void Client::disconnect(int64_t now_ms)
         backoff_++;
 }
 
+bool Client::pending_image(uint32_t ref, const Layer &l) const
+{
+    return (l.kind == "image" || l.kind == "asset") && (l.whole || !l.dirty.empty()) && !held(ref);
+}
+
 bool Client::wants_write() const
 {
     if (fd_ < 0)
@@ -208,7 +216,7 @@ bool Client::wants_write() const
     if (!cur_.empty() || !ctl_.empty() || !frames_.empty() || !repeats_due_.empty())
         return true;
     for (const auto &kv : layers_)
-        if ((kv.second.kind == "image" || kv.second.kind == "asset") && (kv.second.whole || !kv.second.dirty.empty()))
+        if (pending_image(kv.first, kv.second))
             return ready_;
     return false;
 }
@@ -1115,6 +1123,20 @@ void Client::set_look(uint32_t ref, const RenderState &look)
         whole.blend = "alpha";
     if (whole.color_mask.empty())
         whole.color_mask = "rgba";
+    if (it->second.canvas && layers_.at(it->second.canvas).co.depth) {
+        if (whole.stencil_func.empty())
+            whole.stencil_func = "off";
+        if (whole.stencil_ref < 0)
+            whole.stencil_ref = 0;
+        if (whole.stencil_mask < 0)
+            whole.stencil_mask = 255;
+        if (whole.stencil_fail.empty())
+            whole.stencil_fail = "keep";
+        if (whole.stencil_depth_fail.empty())
+            whole.stencil_depth_fail = "keep";
+        if (whole.stencil_pass.empty())
+            whole.stencil_pass = "keep";
+    }
     std::vector<std::pair<std::string, std::string>> kv = {{"op", json_quote("set")}, {"ref", num(ref)}};
     look_fields(&kv, whole);
     queue_for(ref, json_object(kv));
@@ -1690,7 +1712,7 @@ bool Client::next_image(std::string *msg)
 {
     for (auto &kv : layers_) {
         Layer &l = kv.second;
-        if ((l.kind != "image" && l.kind != "asset") || (!l.whole && l.dirty.empty()) || held(kv.first))
+        if (!pending_image(kv.first, l))
             continue;
         std::vector<FrameRect> rects = l.whole ? std::vector<FrameRect>() : l.dirty;
         const size_t n = l.whole ? l.image.size() : l.dirty_bytes;

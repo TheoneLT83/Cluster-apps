@@ -230,6 +230,8 @@ bool PhoneGuidance::on_datagram(const uint8_t *p, size_t n, int pid)
         return true;
     }
     State &s = src_[AndroidAuto];
+    if (s.pid != pid)
+        s = State();
     s.pid = pid;
     if (c.method == 9) {   /* setGuidanceState: u32 the state (0 inactive), u32 the provider */
         if (c.payload.size() >= 4 && be32(c.payload.data()) == 0) {

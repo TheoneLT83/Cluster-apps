@@ -1708,7 +1708,8 @@ static void republish_rebuilds()
     pose.r[1] = 30;
     m->set_pose(1, pose);
     const float red[4] = {1, 0, 0, 1};
-    m->set_uniform(1, "u_color", red, 4);
+    Uniforms *u = m->uniforms_of(1);
+    ok("set the mesh colour", u && u->set("u_color", red, 4));
     r.comp->bind(1, mesh, 1, "u_atlas", atlas, &err);
     m->animate(2, 1, keys(Animated::Rotate, 3, {0, 3000}, {0, 0, 0, 0, 360, 0}), &err);
     r.run(50);

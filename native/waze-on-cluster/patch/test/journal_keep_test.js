@@ -19,6 +19,18 @@ async function until(what, fn) {
     throw new Error('timed out waiting for ' + what);
 }
 
+(function () {
+    var clock = Date.now, wall = 3600000;
+    try {
+        Date.now = function () { return wall; };
+        var limiter = new jk.Limiter(100);
+        wall = 0;
+        assert(limiter.take(100), 'a wall clock rollback does not empty a full bucket');
+        wall = 3600000;
+        assert(!limiter.take(100), 'a forward jump does not refill it');
+    } finally { Date.now = clock; }
+})();
+
 /* rotation: never more than `files` files, none past fileMax, oldest dropped */
 (function () {
     var dir = fresh('caps'), ring = new jk.Ring(dir, { files: 4, fileMax: 1000 });

@@ -591,6 +591,9 @@ case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 px 1088x480"*) grep -q 'of carplay.
 out=$(lrun "$W/plb" 300)
 [ "$(echo "$out" | head -1 | cut -c1-30)" = "ret 0 cb 0 0 0 sir 1 areas 1 p" ] && grep -q 'bad cp-layouts line' "$W/err" \
     && ok "layouts: a line out of range refuses the plan" || bad "layouts bad line: '$out' $(cat "$W/err")"
+awk '$1 == "cp-layouts" { $4 = "view.sock" } { print }' "$W/pl" > "$W/plb"
+out=$(lrun "$W/plb" 100)
+grep -q 'bad cp-layouts line' "$W/err" && ok "layouts: a relative view socket refuses the plan" || bad "layouts relative path: $(cat "$W/err")"
 for c in "Acme/x 1632 720 1000 560 316 80" "-acme/x 1632 720 1000 560 316 80" "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo/x 1632 720 1000 560 316 80" "acme/x 1634 720 1000 560 316 80"; do
     out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout $c\nend\n")
     case "$out" in *"sir 1 areas 3"*) ok "layouts: a catalogue layout '$c' refused: the built-ins alone";; *) bad "layouts id/width '$c': '$out' $(cat "$W/err")";; esac
@@ -629,6 +632,10 @@ SetStableContentInsets() 84 48 336 352 -> 0'
 PANEL='0 360 0 0 -> 0
 SetContentInsets() 0 0 0 0 -> 0
 SetStableContentInsets() 0 0 0 0 -> 0'
+areset
+aplan "$W/pab" "$ACORE" abc
+out=$(arun "$W/pab" 100)
+grep -q 'bad aa-layouts line' "$W/err" && ok "aa layouts: an odd-length build-id refuses the plan" || bad "aa layouts malformed build-id: $(cat "$W/err")"
 areset
 out=$(arun "$W/pa" 1600 "100:ready" "300:req=select 2 1" "900:req=select 3 0")
 [ "$out" = "SetMargins() $PANEL

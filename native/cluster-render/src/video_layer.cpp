@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "block_pack.h"
+#include "block_shader.h"
 #include "yuv_atlas.h"
 
 namespace crs {
@@ -74,16 +75,7 @@ uniform vec4 u_edge;
 uniform vec2 u_look;
 uniform float u_opacity;
 varying vec2 v_uv;
-float byte_of(float s) { return floor(s * 255.0 + 0.5); }
-vec3 rgb565(float lo, float hi) {
-    float r = floor(hi * 0.125);
-    float g_hi = hi - r * 8.0;
-    float g_lo = floor(lo * 0.03125);
-    float b = lo - g_lo * 32.0;
-    float g = g_hi * 8.0 + g_lo;
-    return vec3(r * (1.0 / 31.0), g * (1.0 / 63.0), b * (1.0 / 31.0));
-}
-)") + (indexed ? crk::kMapLookup : "vec2 map_block(vec2 b) { return b; }") + R"(
+)" CRK_BLOCK_DECODE_GLSL) + (indexed ? crk::kMapLookup : "vec2 map_block(vec2 b) { return b; }") + R"(
 vec3 rgb_at(float px, float inv_tx, float by, float qy, float xmax) {
     float x = clamp(floor(px), 0.0, xmax);
     float blkx = floor(x * 0.25);

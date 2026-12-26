@@ -158,7 +158,12 @@ struct Raw {
         a.sun_family = AF_UNIX;
         std::snprintf(a.sun_path, sizeof a.sun_path, "%s", path.c_str());
         fd = socket(AF_UNIX, SOCK_STREAM, 0);
-        connect(fd, (struct sockaddr *)&a, sizeof a);
+        if (fd < 0 || connect(fd, (struct sockaddr *)&a, sizeof a) != 0) {
+            ok("raw client connected", false);
+            if (fd >= 0)
+                close(fd);
+            fd = -1;
+        }
     }
     ~Raw() { close(fd); }
     void send(const std::string &json) { send_message(cr::encode(cr::kJson, json)); }
@@ -1487,6 +1492,32 @@ static bool has(const std::vector<std::string> &m, const std::string &s)
     return false;
 }
 
+static void refused_changes()
+{
+    Rig r;
+    cr::Client live("live", r.path);
+    r.clients = {&live};
+    Raw raw(r.path);
+    raw.send(R"({"op":"hello","app":"rejected","proto":1})");
+    raw.send(R"({"op":"layer","target":"map","kind":"video","ref":1})");
+    r.pump(50);
+    effect_on(live, "map", 1);
+    r.pump(15000, 50);   /* the mapping and creation are outside the loss window */
+    raw.send(R"({"op":"layer","target":"map","kind":"bogus","ref":2})");
+    raw.send_message(cr::frame_head(1, 1, {}, 1) + "x");
+    effect_on(live, "map", 2);
+    r.pump(100);
+    const std::string ev = raw.events();
+    ok("loss guard: rejected layer and wrong-size first frame on an active target",
+       refused(ev, "layer", 2, "kind must be") && refused(ev, "frame", 1, "a video frame is") &&
+           r.svc->slots().requested(0));
+    kombi_restart(r);
+    r.pump(100);
+    const std::string status = r.svc->server().status_text(r.now);
+    ok("only the app that made a layer is struck",
+       has(status, "loss guard: live") && !has(status, "loss guard: rejected"));
+}
+
 static void repeats()
 {
     const std::vector<uint8_t> f1 = atlas(1);
@@ -1550,9 +1581,16 @@ static void repeats()
             Raw raw(r.path);
             raw.send("{\"op\":\"hello\",\"app\":\"legacy\",\"proto\":1}");
             r.pump(20);
-            raw.send("{\"op\":\"slot\",\"ref\":99,\"slot\":0}");
-            r.pump(20);
-            ok("shared frames: legacy JSON slot op remains accepted", has(raw.events(), "no shared frames for this layer"));
+            for (const char *field : {"", R"(,"slot":"x")", R"(,"slot":"0x")", R"(,"slot":4294967296)"}) {
+                raw.send(std::string(R"({"op":"slot","ref":99)") + field + "}");
+                r.pump(20);
+                ok("shared frames: an invalid slot is not zero", refused(raw.events(), "slot", 99, "no such slot"));
+                raw.in.clear();
+                raw.send(R"({"op":"slot","ref":99,"slot":0})");
+                r.pump(20);
+                ok("shared frames: legacy JSON slot op remains accepted", has(raw.events(), "no shared frames for this layer"));
+                raw.in.clear();
+            }
         }
     }
 #endif
@@ -1731,24 +1769,29 @@ static void framing()
 {
     Rig r;
     Raw raw(r.path);
-    fcntl(raw.fd, F_SETFL, fcntl(raw.fd, F_GETFL) | O_NONBLOCK);
     /* All of m, a piece at a time, the service running between pieces. */
     auto put = [&](const std::string &m, size_t piece) {
+        int stalled = 0;
         for (size_t off = 0; off < m.size();) {
-            const ssize_t k = write(raw.fd, m.data() + off, std::min(piece, m.size() - off));
-            if (k > 0)
+            const ssize_t k = send(raw.fd, m.data() + off, std::min(piece, m.size() - off), MSG_DONTWAIT);
+            if (k > 0) {
                 off += (size_t)k;
+                stalled = 0;
+            } else if (k == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) || ++stalled >= 100) {
+                ok("framing: write made progress", false);
+                return;
+            }
             r.pump(5);
         }
     };
     auto gone = [&](int fd) {
         char b[4096];
         for (int i = 0; i < 100; i++) {
-            const ssize_t n = read(fd, b, sizeof b);
-            if (n == 0)
+            const ssize_t n = recv(fd, b, sizeof b, MSG_DONTWAIT);
+            if (n == 0 || (n < 0 && errno == ECONNRESET))
                 return true;
             if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
-                return true;
+                return false;
             r.pump(5);
         }
         return false;
@@ -1815,10 +1858,13 @@ static void framing()
     ok("a message longer than the largest: its client disconnected, its layer removed",
        gone(raw.fd) && r.svc->compositor().layers().empty() && r.svc->server().clients() == 1);
     Raw empty(r.path);
-    empty.send_message(std::string(4, '\0') + "J{}");
+    const std::string invalid = std::string(4, '\0') + "J{}";
+    const bool sent = empty.fd >= 0 &&
+                      send(empty.fd, invalid.data(), invalid.size(), MSG_DONTWAIT) == (ssize_t)invalid.size();
     r.pump(20);
     ok("an empty message: its client disconnected, the other kept",
-       gone(empty.fd) && r.svc->server().clients() == 1 && other.events().find("\"ev\":\"hello\"") != std::string::npos);
+       sent && gone(empty.fd) && r.svc->server().clients() == 1 &&
+           other.events().find("\"ev\":\"hello\"") != std::string::npos);
 }
 
 /* A synthetic scene file of a gauge (fake_graph.h FakeFileScene): a needle
@@ -2002,7 +2048,7 @@ static void scene_sequence_ticks()
                   "then once a tick",
                   t.size(), (unsigned long long)(t.size() > 1 ? t[1] - t[0] : 0));
     ok(name, t.size() > 1 && t[0] == 600000 && t[1] - t[0] >= 500 && t.size() < 3200 / 33 && steady);
-    ok("ticks: the last at the sequence's end exactly, then none", t.back() == 603200 && !f->ticking());
+    ok("ticks: the last at the sequence's end exactly, then none", !t.empty() && t.back() == 603200 && !f->ticking());
     const size_t sets = t.size();
     r.pump(1000);
     ok("ticks: nothing set once it ended", f->times.size() == sets);
@@ -2518,6 +2564,14 @@ static void layers_and_hosting()
     r.pump(100);
     ok("and a host there refused, nobody told: the producer stays where it is drawn",
        has(ea.errors, "host: the display draws no layers over this scene") && !b.hosts.count("map"));
+    r.gpu.refuse_layers = false;
+    const TargetSpec &panel = r.svc->slots().targets()[1];
+    r.svc->compositor().unpublish(panel);
+    std::string err;
+    ok("republishing the same file succeeds with layers", r.svc->compositor().publish(panel, &err) && r.gpu.graph("panel"));
+    a.host(sc2, h);
+    r.pump(100);
+    ok("the earlier refusal does not block hosting", b.hosts.count("map") && b.hosts.at("map").into == "panel");
     {
         Raw raw(r.path);
         raw.send("{\"op\":\"hello\",\"app\":\"raw3\",\"proto\":1}");
@@ -4216,6 +4270,21 @@ static void values_over_socket()
     ok("values: a value animated as a node refused", refused(ev, "animate", 2, "a value's animation has no property"));
     ok("values: its type set when made", refused(ev, "value", 2, "a value's type and target are set when it is made"));
     ok("values: a linked uniform's own animation refused", refused(ev, "animate", 3, "the uniform follows a value"));
+
+    const std::string uniform = R"({"op":"uniform","ref":3,"name":"u_other","v":)";
+    raw.send(uniform + cr::json_quote("4 3 2 1\t") + "}");
+    for (const char *bad : {"1 bad", "1 2 3 4 5", "1-2", "1,2"}) {
+        raw.in.clear();
+        raw.send(uniform + cr::json_quote(bad) + "}");
+        r.pump(20);
+        ok((std::string("uniform refused: ") + bad).c_str(), refused(raw.events(), "uniform", 3, "a uniform needs"));
+    }
+    bool kept = false;
+    if (FakeGraph *panel = r.gpu.graph("panel"))
+        for (const auto &q : panel->shown.quads)
+            if (q.second.uniforms.count("u_other"))
+                kept = q.second.uniforms.at("u_other") == std::vector<float>({4, 3, 2, 1});
+    ok("the last valid uniform survives each refusal", kept);
 }
 
 /* The text helper (include/cluster_render/text.h, PROTOCOL.md "Text"): a
@@ -4343,8 +4412,9 @@ static void text_helper()
     };
     const FakeQuad *q = run_of(4);
     bool r8 = false;
-    for (const auto &kv : g ? g->shown.buffers : std::map<int, FakeBuffer>())
-        r8 = r8 || (kv.second.f == TexFormat::R8 && kv.second.w == 32 && kv.second.h == 18);
+    if (g)
+        for (const auto &kv : g->shown.buffers)
+            r8 = r8 || (kv.second.f == TexFormat::R8 && kv.second.w == 32 && kv.second.h == 18);
     /* "12" at twice the font's size, right-aligned in 200: x 168 to 200;
      * the second glyph's top-right corner (x, y, u, v) at the rect's
      * top-right and its atlas box's */
@@ -4355,9 +4425,11 @@ static void text_helper()
            std::fabs(q->glyphs[16 + 15] - 1.0f / 18) < 1e-6f && q->textures.count("u_atlas") &&
            q->uniforms.count("u_color") && q->visible && e.layer[label.ref()] == "shown");
     const int writes = q ? q->glyph_writes : 0;
+    const bool overflow_fits = label.set("12121");
+    r.pump(100);
+    q = run_of(4);
     ok("text: more glyphs than the layer holds: false, the first ones shown",
-       !label.set("12121") && (r.pump(100), q && q->glyphs.size() == 4 * 16 && q->glyph_writes == writes + 1) &&
-           e.errors.empty());
+       !overflow_fits && q && q->glyphs.size() == 4 * 16 && q->glyph_writes == writes + 1 && e.errors.empty());
     /* a readout changing every 5 ms: written at most 30 times a second,
      * the newest always shown */
     const int before = q ? q->glyph_writes : 0;
@@ -4367,6 +4439,7 @@ static void text_helper()
     }
     label.set("2");
     r.pump(100);
+    q = run_of(4);
     ok("text: a string changing every 5 ms written at most 30 times a second, the newest shown",
        q && q->glyph_writes - before <= 32 && q->glyph_writes - before >= 25 && q->glyphs.size() == 16 &&
            std::fabs(q->glyphs[2] - 10.0f / 32) < 1e-6f);
@@ -4374,6 +4447,7 @@ static void text_helper()
     const float red[4] = {1, 0, 0, 0.5f};
     label.color(red);
     r.pump(100);
+    q = run_of(4);
     ok("text: its colour a uniform, the glyphs not written again",
        q && q->uniforms.at("u_color") == std::vector<float>({0.5f, 0, 0, 0.5f}) && q->glyph_writes == settled);
 
@@ -4633,10 +4707,11 @@ static void text_helper()
     ok("text: text to an effect layer, a uniform to a text layer, the font and its atlas in use, refused",
        refused(ev, "text", 14, "only a text layer takes text") && refused(ev, "drop", 3, "font in use") &&
            refused(ev, "drop", 1, "asset in use") && refused(ev, "uniform", 10, ""));
-    const FakeQuad *rq = run_of(64);
-    for (const auto &kv : g ? g->shown.quads : std::map<int, FakeQuad>())
-        if (kv.second.glyph_cap == 64 && &kv.second != lq)
-            rq = &kv.second;
+    const FakeQuad *rq = nullptr;
+    if (g)
+        for (const auto &kv : g->shown.quads)
+            if (kv.second.glyph_cap == 64 && kv.second.r.w == 100 && kv.second.r.h == 16)
+                rq = &kv.second;
     ok("text: the raw layer drew AB, kerned, through all that",
        rq && rq->glyphs.size() == 2 * 16 && std::fabs(rq->glyphs[16] - 7.0f / 100) < 1e-6f);
 }
@@ -4677,8 +4752,9 @@ static void text_held()
     };
     FakeGraph *g = r.gpu.graph("panel");
     bool runs = false;
-    for (const auto &kv : g ? g->shown.quads : std::map<int, FakeQuad>())
-        runs = runs || kv.second.glyph_cap;
+    if (g)
+        for (const auto &kv : g->shown.quads)
+            runs = runs || kv.second.glyph_cap;
     ok("text held: no text in the hello, nothing sent (the atlas neither), no error, the layer never on screen",
        !c.takes_text() && f && t.ref() && !runs && e.errors.empty() && !e.layer.count(t.ref()) && assets() == 0);
     r.gpu.reject.clear();
@@ -4686,9 +4762,10 @@ static void text_held()
     r.pump(3000);
     g = r.gpu.graph("panel");
     const FakeQuad *q = nullptr;
-    for (const auto &kv : g ? g->shown.quads : std::map<int, FakeQuad>())
-        if (kv.second.glyph_cap)
-            q = &kv.second;
+    if (g)
+        for (const auto &kv : g->shown.quads)
+            if (kv.second.glyph_cap)
+                q = &kv.second;
     ok("text held: sent with the font and its atlas once a service with text says hello, its string drawn",
        c.takes_text() && q && q->glyphs.size() == 2 * 16 && e.layer[t.ref()] == "shown" && e.errors.empty() &&
            assets() == 1);
@@ -4992,7 +5069,7 @@ static void idle_cadence_and_status_file()
     struct stat st2;
     const bool written2 = stat(status_path.c_str(), &st2) == 0;
     ok("active time_fps effect tightens timeout_ms and updates status.txt",
-       anim != 0 && fast_timeout > 0 && fast_timeout < 250 && written2 && st2.st_ino != st1.st_ino);
+       anim != 0 && fast_timeout > 0 && fast_timeout < 250 && written1 && written2 && st2.st_ino != st1.st_ino);
 
     c.drop(anim);
     r.pump(100);
@@ -5021,6 +5098,11 @@ static void idle_cadence_and_status_file()
     const std::string after = counters();
     const bool parsed = std::sscanf(after.c_str(), "upload: bytes=%llu frames=%llu holds=%llu", &bytes, &frames, &holds) == 3;
     ok("counters.txt: the video's frames and bytes counted", parsed && frames >= 1 && bytes > 0);
+    const std::vector<uint8_t> next = atlas(2);
+    c.frame(video, next.data(), next.size(), 4);
+    r.pump(100);
+    const WriteStats sent = r.svc->compositor().write_stats(0);
+    ok("the final upload is still between samples", sent.frames > frames && sent.bytes > bytes && counters() == after);
     c.drop(video);
     r.pump(1100);
     struct stat sc0, sc1;
@@ -5030,7 +5112,7 @@ static void idle_cadence_and_status_file()
     unsigned long long bytes2 = 0, frames2 = 0, holds2 = 0;
     std::sscanf(counters().c_str(), "upload: bytes=%llu frames=%llu holds=%llu", &bytes2, &frames2, &holds2);
     ok("counters.txt: a dropped layer's writes kept, not rewritten while nothing is written",
-       c0 && c1 && sc0.st_ino == sc1.st_ino && frames2 == frames && bytes2 == bytes);
+       c0 && c1 && sc0.st_ino == sc1.st_ino && frames2 == sent.frames && bytes2 == sent.bytes);
 
     /* stages.txt: the video's steps in a closed window. */
     r.pump(11000);
@@ -5342,9 +5424,8 @@ int main()
     spin.loop = true;
     dash.animate(box, spin);
     r.pump(300);
-    FakeGraph *pg;
     auto check_dash = [&](const char *when) {
-        pg = r.gpu.graph("panel");
+        const FakeGraph *pg = r.gpu.graph("panel");
         const FakeQuad *tq = nullptr, *nq = nullptr;
         const FakePart *part = nullptr;
         const FakeBuffer *ab = nullptr;
@@ -5386,10 +5467,12 @@ int main()
     ok("an asset a layer samples is not dropped", !ed.errors.empty() && ed.errors.back() == "drop: asset in use");
     dash.stop(needle, sweep_id);
     r.pump(20);
+    const FakeGraph *pg = r.gpu.graph("panel");
     int sweeping = 0;
-    for (const auto &kv : pg->shown.animations)
-        sweeping += kv.second.a.width == 1 && kv.second.a.property == crs::Animated::Rotate;
-    ok("a stopped animation leaves the scene", sweeping == 0);
+    if (pg)
+        for (const auto &kv : pg->shown.animations)
+            sweeping += kv.second.a.width == 1 && kv.second.a.property == crs::Animated::Rotate;
+    ok("a stopped animation leaves the scene", pg && sweeping == 0);
     dash.animate(needle, sweep);
     r.pump(20);
 
@@ -5630,6 +5713,7 @@ int main()
     loss_guard();
     loss_guard_hud_move();
     shader_pacing();
+    refused_changes();
     repeats();
     fresh_frames();
     fresh_frames_give_way();

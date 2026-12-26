@@ -48,7 +48,7 @@ const GATED = ['waze-on-cluster'];
 const CHECK_WAIT_MINUTES = 60;
 const CHECK_POLL_MS = 20000;
 // what a tool's build takes from another folder (sources, headers, its build image and stub
-// tools): part of what it ships (sourceCommit). The cluster renderer's own component.json, notes
+// tools): part of what it ships. The cluster renderer's own component.json, notes
 // and tests are not.
 const BUILT_IN = { 'waze-on-cluster': ['native/cluster-render', ':(exclude)native/cluster-render/component.json',
     ':(exclude,glob)native/cluster-render/*.md', ':(exclude,glob)native/cluster-render/**/test/**'] };
@@ -255,7 +255,7 @@ function components(root = REPO) {
             uninstallable: uninstallableOf(c, `${dir}/component.json`),
             mguHmi: hmiOf(c, `${dir}/component.json`),
             changelog: `${dir}/CHANGELOG.md`,
-            shipped,
+            shipped: shipped.concat(BUILT_IN[id] || []),
             listed: [],
             artifact: null
         });
@@ -339,7 +339,7 @@ function versionFilesOf(c) {
  * the check tests what the component does, built at the version it would
  * get. */
 function sourceCommit(c, repo = REPO) {
-    const paths = c.shipped.concat(c.kind === 'tool' ? [PACKER, path.join('tools', 'oap_pack.js')].concat(BUILT_IN[c.id] || []) : []);
+    const paths = c.shipped.concat(c.kind === 'tool' ? [PACKER, path.join('tools', 'oap_pack.js')] : []);
     const commits = git(['log', '--format=%H', 'HEAD', '--'].concat(paths), { cwd: repo }).split('\n').filter(Boolean);
     return commits.find((sha) => !stampOnly(c, sha, paths, repo)) || '';
 }
@@ -477,26 +477,6 @@ function exportHead(repo = REPO, commit = 'HEAD') {
     return dir;
 }
 
-/* Inputs git does not carry (e.g. a game's data file), copied from the
- * working tree: paths in an app's release.json "local" are relative to its
- * staged tree. */
-function copyLocalInputs(c, exportDir) {
-    (c.release && c.release.local || []).forEach((rel) => {
-        const staged = c.tree;
-        const tree = path.join(REPO, c.dir, staged, rel);
-        // in CI they come from the folder MGU_LOCAL_INPUTS names, by file name
-        const inputs = process.env.MGU_LOCAL_INPUTS && path.join(process.env.MGU_LOCAL_INPUTS, path.basename(rel));
-        const from = fs.existsSync(tree) || !inputs ? tree : inputs;
-        const to = path.join(exportDir, c.dir, staged, rel);
-        if (!fs.existsSync(from)) {
-            throw new Error(`${c.id}: local input ${path.relative(REPO, tree)} is missing` +
-                (inputs ? ` (looked for ${path.basename(rel)} in MGU_LOCAL_INPUTS too)` : ` (see ${c.dir}/README.md)`));
-        }
-        fs.mkdirSync(path.dirname(to), { recursive: true });
-        fs.copyFileSync(from, to);
-    });
-}
-
 /* An app's staged tree in the build export, named <id>@<version> as the
  * package carries it (mgu-app.json "tree" too). */
 function stageTree(c, exportDir) {
@@ -545,7 +525,6 @@ function buildOne(c, exportDir) {
 function buildIn(c, exportDir, env) {
     let artifact;
     if (c.kind === 'app') {
-        copyLocalInputs(c, exportDir);
         stageTree(c, exportDir);
         const before = shippedFiles(c, exportDir);
         const r = cp.spawnSync(c.release.build, { cwd: path.join(exportDir, c.dir), env, shell: true,
@@ -1118,7 +1097,12 @@ function unmetRequires(uploads, current, known) {
     uploads.forEach((e) => final.set(e.id, e));
     const local = known ? new Set(known) : null;
     const unmet = [];
-    final.forEach((e) => {
+    const visited = new Set();
+    const path = [];
+    function visit(e) {
+        if (visited.has(e.id)) return;
+        visited.add(e.id);
+        path.push(e.id);
         Object.keys(e.requires || {}).forEach((dep) => {
             const d = final.get(dep);
             if (dep === e.id) {
@@ -1131,8 +1115,17 @@ function unmetRequires(uploads, current, known) {
             } else if (!local || local.has(dep)) {
                 unmet.push(`${e.id}@${e.version} needs ${dep} ${e.requires[dep]}, which the catalog would not have`);
             }
+            if (!d || dep === e.id) return;
+            const start = path.indexOf(dep);
+            if (start >= 0) {
+                unmet.push('dependency cycle: ' + path.slice(start).concat(dep).join(' -> '));
+            } else {
+                visit(d);
+            }
         });
-    });
+        path.pop();
+    }
+    final.forEach(visit);
     return unmet;
 }
 
@@ -1260,6 +1253,11 @@ function main(argv) {
     const [cmd, ...rest] = argv;
     const flags = rest.filter((a) => a.startsWith('--'));
     const args = rest.filter((a) => !a.startsWith('--'));
+    const allowed = cmd === 'publish' ? ['--dry-run', '--stamped'] : cmd === 'stamp' ? ['--dry-run'] : [];
+    for (const flag of flags) {
+        if (!allowed.includes(flag)) throw new Error(`${cmd}: unknown option ${flag}`);
+    }
+    if (args.length && flags.includes('--stamped')) throw new Error('publish: choose component IDs or --stamped');
     switch (cmd) {
     case 'list': return cmdList();
     case 'build': return cmdBuild(args);

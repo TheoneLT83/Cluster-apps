@@ -268,6 +268,8 @@ fs.writeFileSync(path.join(catPath, 'x'), '');
 var failedWhy = lay.setRuntime('com.ex.rt', 'app', [ROUND]);
 ok('runtime: a catalogue that cannot be written: the error, the previous runtime layouts kept',
    /could not be written/.test(failedWhy || '') && lay.owners['com.ex.rt'].runtime.map(function (l) { return l.name; }).join(',') === 'wide', failedWhy);
+ok('a restart after catalogue failure keeps the accepted registration',
+   u.layouts().owners['com.ex.rt'].runtime[0].name === 'wide');
 fs.unlinkSync(path.join(catPath, 'x'));
 fs.rmdirSync(catPath);
 fs.writeFileSync(catPath, catText);
@@ -396,9 +398,13 @@ var ownersPath = path.join(f.wocRoot, 'layout-owners.json'), ownersText = fs.rea
 fs.unlinkSync(ownersPath);
 fs.mkdirSync(ownersPath);
 fs.writeFileSync(path.join(ownersPath, 'x'), '');
+var changed = false;
+lf.onChange = function () { changed = true; };
 var fwhy = lf.setRuntime('m.app', 'app', [WIDE]);
 ok('the owners file failing: the error, the owners before kept', /owners file could not be written/.test(fwhy || '') &&
    lf.owners['m.app'].runtime.map(function (l) { return l.name; }).join(',') === 'round', fwhy);
+ok('owners write failure leaves the published catalogue unchanged without notifying listeners',
+   f.ids().join(',') === 'm.app/round' && lf.list().catalogue.layouts.join(',') === 'm.app/round' && !changed);
 fs.unlinkSync(path.join(ownersPath, 'x'));
 fs.rmdirSync(ownersPath);
 fs.writeFileSync(ownersPath, ownersText);

@@ -87,12 +87,17 @@ int main()
         cfg.define("fifo_path", "");
         cfg.define("log_file", "");
         cfg.define("log_file_kb", "512");
+        cfg.define("render_socket", "");
+        cfg.define("hud", "0");
         std::string err;
-        cfg.set_pair(("fifo_path=" + dir + "/alt.h264").c_str(), &err);
-        cfg.set_pair(("socket_path=" + sock).c_str(), &err);
-        cfg.set_pair("socket_group=", &err);
-        cfg.set_pair(("render_socket=" + render).c_str(), &err);
-        cfg.set_pair("hud=1", &err);
+        if (!cfg.set_pair("fifo_path=" + dir + "/alt.h264", &err) ||
+            !cfg.set_pair("socket_path=" + sock, &err) ||
+            !cfg.set_pair("socket_group=", &err) ||
+            !cfg.set_pair("render_socket=" + render, &err) ||
+            !cfg.set_pair("hud=1", &err)) {
+            std::fprintf(stderr, "config: %s\n", err.c_str());
+            _exit(1);
+        }
         _exit(serve_refused(cfg, why));
     }
 

@@ -458,6 +458,33 @@ async function main() {
         assert.deepStrictEqual(mapWrites().slice(-1), [{ cmd: 'hud', on: 0, profile: 'driverB', own: 0 }]);
         assert.deepStrictEqual(patch.own.driverG, BOTH, 'G\'s own settings unchanged');
     });
+    await check('unticking after a queued command rechecks the driver before removing saved settings', async () => {
+        await setUp();
+        const asks = patch.count('profile-own');
+        patch.profileDelayMs = 100;
+        const pending = sync5._ask({ cmd: 'profile', id: who });
+        const untick = sync5.setOwn(false);
+        await sleep(20);
+        who = 'driverB';
+        await pending;
+        patch.profileDelayMs = 0;
+        await untick;
+        await until('B reconciled', () => sync5.settled() && sync5.profile === 'driverB');
+        assert.strictEqual(patch.count('profile-own'), asks);
+        assert.deepStrictEqual(patch.own.driverG, BOTH);
+    });
+    await check('an unreadable driver cancels the tick and retries the read', async () => {
+        await setUp();
+        const asks = patch.count('profile-own');
+        readFails = true;
+        await sync5.setOwn(false);
+        assert.strictEqual(patch.count('profile-own'), asks);
+        assert.strictEqual(sync5.writeTarget(), null);
+        who = 'driverB';
+        readFails = false;
+        await until('B reconciled', () => sync5.settled() && sync5.profile === 'driverB');
+        assert.deepStrictEqual(patch.own.driverG, BOTH);
+    });
     await check('a driver switch, then the page opened (or back in focus): loading, then the new driver\'s stored settings at once', async () => {
         await setUp();
         patch.shared = Object.assign({}, CLUSTER);   /* B's: the shared settings, the cluster alone */
@@ -566,6 +593,19 @@ async function main() {
         sync5._poll();
         await until('settled again', () => sync5.settled() && page.canChooseShownOn());
     });
+    await check('the first own settings still require the driver to match', async () => {
+        await setUp();
+        patch.own = {};
+        patch.active = null;
+        sync5.load();
+        await until('shared only', () => sync5.settled() && page.ownSettings === false);
+        const asks = patch.count('profile-own');
+        who = 'driverB';
+        await sync5.setOwn(true);
+        await until('B reconciled', () => sync5.settled() && sync5.profile === 'driverB');
+        assert.strictEqual(patch.count('profile-own'), asks);
+        assert.deepStrictEqual(patch.own, {});
+    });
     await check('the first own settings ticked: the page names the profile at once, before patchd\'s next status', async () => {
         await setUp();
         patch.own = {};
@@ -672,6 +712,40 @@ async function main() {
     });
     sync5.stop();
     page.close();
+
+    for (const subscribed of [false, true]) {
+        await check(`lost first ownership reply: writes blocked until profile retry (subscribed: ${subscribed})`, async () => {
+            const read = () => Promise.resolve('driverG');
+            read.subscribed = () => subscribed;
+            const sync = new ProfileSync({ control: page, readProfile: read, patchPath: PSOCK, renderPath: RSOCK,
+                pollMs: POLL, replyMs: 100, retryMs: 300, log: quiet() });
+            page.setWriteTarget(() => sync.writeTarget(), (w) => sync.confirmWrite(w));
+            patch.own = {};
+            patch.active = null;
+            page.open();
+            await until('connected', () => page.connectedPatch() && page.connectedRender());
+            sync.start();
+            await until('shared only', () => sync.settled() && page.ownSettings === false);
+            const told = patch.count('profile'), asks = patch.count('profile-own'), writes = mapWrites().length;
+            patch.profileDelayMs = 200;
+            await sync.setOwn(true);
+            patch.profileDelayMs = 0;
+            assert.strictEqual(patch.active, 'driverG');
+            assert(!sync.settled() && !sync.canChooseOwn() && !page.canChooseShownOn());
+            assert.strictEqual(await sync.confirmWrite({}), false, 'a queued shared write is stale');
+            page.showOn('cluster');
+            await sleep(150);
+            assert.strictEqual(sync.writeTarget(), null, 'the late reply cannot settle the set');
+            assert.strictEqual(mapWrites().length, writes);
+            assert.strictEqual(patch.count('profile'), told, 'backing off');
+            await until('ownership confirmed', () => sync.settled() && sync.own);
+            assert.deepStrictEqual(sync.writeTarget(), { profile: 'driverG', own: 1 });
+            assert.strictEqual(patch.count('profile'), told + 1);
+            assert.strictEqual(patch.count('profile-own'), asks + 1, 'never retry the mutation');
+            sync.stop();
+            page.close();
+        });
+    }
 
     /* ---- a patchd before profiles; none running ---- */
     patch.profileMute = true;
