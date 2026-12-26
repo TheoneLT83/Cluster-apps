@@ -186,24 +186,24 @@ void Client::stop() {
     app_->unregister_message_handler(kService, kInstance, vsomeip::ANY_METHOD);
 }
 
-void Client::fetch(const ContentId2 &c) {
-    send(kReqFetchContent, wire::content_request(clientHandle_, c), true);
+uint16_t Client::fetch(const ContentId2 &c) {
+    return send(kReqFetchContent, wire::content_request(clientHandle_, c), true);
 }
 
-void Client::map(const ContentId2 &c, uint32_t contentClass, uint64_t slotId) {
-    send(kReqMapContent, wire::map_request(clientHandle_, c, contentClass, slotId), true);
+uint16_t Client::map(const ContentId2 &c, uint32_t contentClass, uint64_t slotId) {
+    return send(kReqMapContent, wire::map_request(clientHandle_, c, contentClass, slotId), true);
 }
 
-void Client::unmap(const ContentId2 &c) {
-    send(kReqUnmapContent, wire::content_request(clientHandle_, c), true);
+uint16_t Client::unmap(const ContentId2 &c) {
+    return send(kReqUnmapContent, wire::content_request(clientHandle_, c), true);
 }
 
-void Client::unmapAs(uint64_t clientHandle, const ContentId2 &c) {
-    send(kReqUnmapContent, wire::content_request(clientHandle, c), true);
+uint16_t Client::unmapAs(uint64_t clientHandle, const ContentId2 &c) {
+    return send(kReqUnmapContent, wire::content_request(clientHandle, c), true);
 }
 
-void Client::unfetch(const ContentId2 &c) {
-    send(kReqUnfetchContent, wire::content_request(clientHandle_, c), true);
+uint16_t Client::unfetch(const ContentId2 &c) {
+    return send(kReqUnfetchContent, wire::content_request(clientHandle_, c), true);
 }
 
 void Client::requestSlotStatus() { send(kReqSlotStatusUpdate, {}, false); }
@@ -224,9 +224,8 @@ uint16_t Client::send(vsomeip::method_t method, const uint8_t *data, size_t len,
     return m->get_session();
 }
 
-void Client::send(vsomeip::method_t method, const std::vector<uint8_t> &payload,
-                  bool expectReply) {
-    send(method, payload.data(), payload.size(), expectReply);
+uint16_t Client::send(vsomeip::method_t method, const std::vector<uint8_t> &payload, bool expectReply) {
+    return send(method, payload.data(), payload.size(), expectReply);
 }
 
 void Client::onAvailable(bool available) {
@@ -275,7 +274,7 @@ void Client::onMessage(const std::shared_ptr<vsomeip::message> &m) {
         bool ok = m->get_message_type() == vsomeip::message_type_e::MT_RESPONSE &&
                   m->get_return_code() == vsomeip::return_code_e::E_OK &&
                   wire::status_reply(p, n, status);
-        if (onReply) onReply(m->get_method(), ok, status);
+        if (onReply) onReply(m->get_method(), m->get_session(), ok, status);
         break;
     }
     default:

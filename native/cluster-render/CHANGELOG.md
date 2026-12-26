@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Match iDrive 7 display replies by SOME/IP session. A lost or delayed
+Dcsm2 reply can no longer be attributed to another outstanding scene request.
+
 ## 0.11.0
 
 An app that hosts the map can name the place for its turn card there, and the
