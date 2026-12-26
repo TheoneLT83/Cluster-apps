@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.1
+## 0.12.0
 
 - Maintenance: the cluster renderer's client of 0.11.3. Nothing on screen or in your settings changes.
 
