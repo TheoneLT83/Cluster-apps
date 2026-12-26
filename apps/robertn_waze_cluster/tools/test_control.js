@@ -16,6 +16,8 @@ const dir = testDir();
 const RSOCK = `${dir}/render.sock`;
 const PSOCK = `${dir}/patch.sock`;
 const PENDING = `${dir}/pending.json`;
+const aaPending = `${PENDING}.aa`;
+const boot = `${PENDING}.boot`;
 const LSOCK = `${dir}/logs.sock`;
 
 const until = (what, check) => waitUntil(what, check, 1000);
@@ -1369,8 +1371,6 @@ test('a refused command changes neither section', async (render, patch) => {
 });
 
 test('Android Auto before the daemon runs: its marker, else unavailable; a marker with an earlier boot\'s id is done', async () => {
-    const aaPending = `${PENDING}.aa`;
-    const boot = `${PENDING}.boot`;
     fs.writeFileSync(boot, 'boot-2\n');
     const c = new WazeClusterControl({ renderPath: RSOCK, patchPath: PSOCK, pendingPath: PENDING, aaPendingPath: aaPending,
         bootIdPath: boot, retryMs: 100 });
@@ -1387,7 +1387,6 @@ test('Android Auto before the daemon runs: its marker, else unavailable; a marke
     fs.writeFileSync(PENDING, JSON.stringify({ action: 'apply' }) + '\n');
     [aaPending, PENDING].forEach((f) => fs.utimesSync(f, Date.now() / 1000 - 86400, Date.now() / 1000 - 86400));
     assert.deepStrictEqual([c.aaStatusText(), c.statusText()], ['Status: Removed after restart', 'Status: Patched after restart']);
-    [aaPending, boot].forEach((f) => fs.unlinkSync(f));
     c.close();
 });
 
@@ -1748,7 +1747,9 @@ async function main() {
                 await render.close();
                 await patch.close();
             }
-            if (fs.existsSync(PENDING)) fs.unlinkSync(PENDING);
+            for (const file of [PENDING, aaPending, boot]) {
+                if (fs.existsSync(file)) fs.unlinkSync(file);
+            }
         }
     }
     console.log(`${tests.length - failed}/${tests.length} passed`);

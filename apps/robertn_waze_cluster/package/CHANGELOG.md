@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Maps on cluster keeps the same controls and driver settings on both iDrive versions. The test tools refuse to replace a file or a running service at the selected socket path.
+Maintenance update for the map controls. Your driver profiles and map settings stay as you set them.
 
 ## 0.11.3
 

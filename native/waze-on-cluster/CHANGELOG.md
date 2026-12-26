@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-The map and video changes require no setup. Release tests check that interrupted updates and downgrades can recover, including failures reported by parallel tests.
+Maintenance update for video playback and map positioning. Your map size and position stay the same.
 
 ## 0.21.1
 
