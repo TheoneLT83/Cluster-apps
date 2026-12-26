@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Simplify video and map handling. The rollback tests report failures in every worker, and the native tests isolate their files and child processes.
+
 ## 0.21.1
 
 Android Auto's map shows on the cluster and the HUD again when the phone is

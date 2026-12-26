@@ -425,9 +425,8 @@ bool VideoLayer::ensure_block_resources()
     if (block_buf_[0])
         return true;
     const uint32_t bw = crk::block_texels_w(p_.w), bh = crk::block_texels_h(p_.h);
-    const int banks = p_.always_packed ? 1 : 2;
     bool good = true;
-    for (int k = 0; k < banks && good; k++)
+    for (int k = 0; k < 2 && good; k++)
         good = (block_buf_[k] = g_->buffer(TexFormat::RGBA8, bw, bh, Sampling::Nearest)) != 0;
     good = good && make_block_quads(g_);
     if (!good) {

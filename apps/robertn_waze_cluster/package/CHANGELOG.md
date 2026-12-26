@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Share the code that updates checkbox values. The test services leave files and other listeners at their socket paths intact.
+
 ## 0.11.3
 
 On iDrive 8, the two checkboxes that do not work there are gone: **Hide
