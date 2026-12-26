@@ -4,11 +4,12 @@
  * it plays carplay against the Cinemo stand-in (kf_cinemo.c) and the glib
  * stand-in (kf_loop.c).
  *
- *   keyframe [stream|nostream] [main|thread] <run ms> [<at ms>:<step>]...
+ *   keyframe [stream|shown|nostream] [main|thread] <run ms> [<at ms>:<step>]...
  *
  * It makes the ICinemoCarPlay (CinemoCreateCarPlay); with `stream` it then
  * calls its ShowUI(URL, UUID) and ForceKeyframe(UUID) through the object's
  * vtable, as carplay's requestStream does when the cluster stream starts.
+ * With `shown` it calls ShowUI alone, as when the stream needs no keyframe.
  * Then it runs the main loop for <run ms>, on its main thread or (`thread`)
  * another, with each step at its time: `mkdir` and `rmdir` the folder
  * $WOC_KEYFRAME_DIR, `req=<text>` its file `request` written whole (a
@@ -55,7 +56,7 @@ static long run_ms;
 static void *loop(void *arg) { (void)arg; test_loop_run(run_ms); return NULL; }
 
 int main(int argc, char **argv) {
-    if (argc < 4) { fprintf(stderr, "usage: keyframe stream|nostream main|thread <run ms> [<at ms>:<step>]...\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: keyframe stream|shown|nostream main|thread <run ms> [<at ms>:<step>]...\n"); return 2; }
     dir = getenv("WOC_KEYFRAME_DIR");
     if (!dir) { fprintf(stderr, "keyframe: no WOC_KEYFRAME_DIR\n"); return 2; }
     void *obj = NULL;
@@ -63,10 +64,9 @@ int main(int argc, char **argv) {
     void **vt = *(void ***)obj;
     Dl_info info;
     const int hooked = !dladdr(vt, &info);
-    if (strcmp(argv[1], "stream") == 0) {
-        ((int (*)(void *, const char *, const char *))vt[11])(obj, URL, UUID);
-        ((int (*)(void *, const char *))vt[7])(obj, UUID);
-    }
+    const int stream = strcmp(argv[1], "stream") == 0;
+    if (stream || strcmp(argv[1], "shown") == 0) ((int (*)(void *, const char *, const char *))vt[11])(obj, URL, UUID);
+    if (stream) ((int (*)(void *, const char *))vt[7])(obj, UUID);
     run_ms = atol(argv[3]);
     if (!schedule_steps(argc, argv, 4, run_step)) return 2;
     if (strcmp(argv[2], "thread") == 0) {

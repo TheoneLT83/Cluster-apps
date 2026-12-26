@@ -2110,6 +2110,7 @@ void Compositor::remove(uint64_t owner, uint32_t id)
     if (t.graph)
         t.dirty = true;
     drop_effects(it->second);
+    t.retired.add(it->second.layer->write_stats());
     layers_.erase(it);
     if (video)
         reconcile();
@@ -3531,41 +3532,16 @@ LayerState Compositor::state(uint32_t id, std::string *reason) const
         *reason = e.error.empty() ? l.refusal() : e.error;
         return LayerState::Error;
     }
-    if (in) {
-        /* In a canvas: shown once drawn in it, whether or not a layer on
-         * screen samples the canvas. */
-        if (const uint32_t refused = asset_refused(e)) {
-            *reason = refused_reason(refused);
-            return LayerState::Error;
-        }
-        if (!in->canvas->refused().empty()) {
-            *reason = "canvas " + std::to_string(in->canvas->id()) + ": " + in->canvas->refused();
-            return LayerState::Error;
-        }
-        if (!l.params.visible)
-            return LayerState::Hidden;
-        if (!l.ready(now_ms_) || !assets_have(e))
-            return LayerState::Stalled;
-        if (e.fx_wait && shaders_turn(l.target())) {
-            *reason = kShaderWaitReason;
-            return LayerState::Waiting;
-        }
-        if (e.drawn)
-            return LayerState::Shown;
-        if (in->canvas->attached() && !assets_clean(e)) {
-            *reason = "an asset it samples is not written yet";
-            return LayerState::Waiting;
-        }
-        const TargetStatus &ts = slots_->status(l.target());
-        *reason = std::string("target ") + target_state_name(ts.state) + (ts.reason.empty() ? "" : ": " + ts.reason);
-        return LayerState::Waiting;
-    }
-    if (e.composited && !targets_[l.target()].composite_error.empty()) {
+    if (!in && e.composited && !targets_[l.target()].composite_error.empty()) {
         *reason = targets_[l.target()].composite_error;
         return LayerState::Error;
     }
     if (const uint32_t refused = asset_refused(e)) {
         *reason = refused_reason(refused);
+        return LayerState::Error;
+    }
+    if (in && !in->canvas->refused().empty()) {
+        *reason = "canvas " + std::to_string(in->canvas->id()) + ": " + in->canvas->refused();
         return LayerState::Error;
     }
     if (!l.params.visible)
@@ -3574,6 +3550,18 @@ LayerState Compositor::state(uint32_t id, std::string *reason) const
         return LayerState::Stalled;
     if (e.fx_wait && shaders_turn(l.target())) {
         *reason = kShaderWaitReason;
+        return LayerState::Waiting;
+    }
+    if (in) {
+        /* A canvas may have drawn its layers without anything sampling it. */
+        if (e.drawn)
+            return LayerState::Shown;
+        if (in->canvas->attached() && !assets_clean(e)) {
+            *reason = "an asset it samples is not written yet";
+            return LayerState::Waiting;
+        }
+        const TargetStatus &ts = slots_->status(l.target());
+        *reason = std::string("target ") + target_state_name(ts.state) + (ts.reason.empty() ? "" : ": " + ts.reason);
         return LayerState::Waiting;
     }
     if (layers_wait(l.target())) {
@@ -3612,25 +3600,15 @@ std::vector<const Layer *> Compositor::layers() const
 
 WriteStats Compositor::write_stats(int target) const
 {
-    WriteStats sum;
-    for (const auto &kv : layers_) {
-        if (kv.second.layer->target() != target)
-            continue;
-        const WriteStats w = kv.second.layer->write_stats();
-        sum.frames += w.frames;
-        sum.age_ms += w.age_ms;
-        sum.bytes += w.bytes;
-        sum.failed += w.failed;
-        sum.holds += w.holds;
-    }
-    if (target >= 0 && target < (int)targets_.size() && targets_[target].composite) {
-        const WriteStats w = targets_[target].composite->write_stats();
-        sum.frames += w.frames;
-        sum.age_ms += w.age_ms;
-        sum.bytes += w.bytes;
-        sum.failed += w.failed;
-        sum.holds += w.holds;
-    }
+    if (target < 0 || target >= (int)targets_.size())
+        return {};
+    const Target &t = targets_[target];
+    WriteStats sum = t.retired;
+    for (const auto &kv : layers_)
+        if (kv.second.layer->target() == target)
+            sum.add(kv.second.layer->write_stats());
+    if (t.composite)
+        sum.add(t.composite->write_stats());
     return sum;
 }
 
@@ -3677,6 +3655,7 @@ bool Compositor::publish(const TargetSpec &spec, std::string *err)
         /* The layers over the file, in its scene; without that graph they
          * wait, the file shown all the same, and it hosts nothing. */
         host_serial_++;
+        s.layers_error.clear();
         t.graph = t.file->layers(s.layers.order_set ? &s.layers.order : nullptr, err);
         t.over = t.graph && s.layers.over_set && t.graph->band(s.layers.over);
         if (!t.graph) {
@@ -4185,6 +4164,7 @@ void Compositor::reconcile_drop(int ti, VideoPlan &pl)
         for (auto &kv : layers_)
             if (kv.second.layer->target() == ti)
                 kv.second.composited = false;
+        t.retired.add(c->write_stats());
         t.composite.reset();
         t.composite_bytes = 0;
         t.composite_error.clear();

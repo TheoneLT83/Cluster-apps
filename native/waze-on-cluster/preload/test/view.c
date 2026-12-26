@@ -18,6 +18,8 @@
  *                    patchd makes it
  *   hooked           "night hooked|stock": whether its vtable is a copy on
  *                    the heap (in no loaded object)
+ *   ask              a keyframe request in $WOC_KEYFRAME_DIR and 0.4 s of
+ *                    the main loop (view-kf, which links kf_loop.c)
  *   slots            "slots 7 <who> 9 <who> 11 <who>": for ForceKeyframe,
  *                    SetNightMode and ShowUI, "ours" when the slot is a
  *                    function of libwocpatch.so, else "stock" */
@@ -34,6 +36,7 @@ void cp_test_state(int state);
 void cp_test_commands(void);
 void cp_test_info(void);
 void cp_test_facts(void);
+void test_loop_run(long ms) __attribute__((weak));
 
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "facts") == 0) { cp_test_facts(); return 0; }
@@ -48,6 +51,17 @@ int main(int argc, char **argv) {
         else if (strcmp(s, "info") == 0) cp_test_info();
         else if (strcmp(s, "wait") == 0) { struct timespec t = { 0, 800000000 }; nanosleep(&t, NULL); }
         else if (strcmp(s, "commands") == 0) cp_test_commands();
+        else if (strcmp(s, "ask") == 0 && test_loop_run) {
+            char path[300], tmp[310];
+            snprintf(path, sizeof path, "%s/request", getenv("WOC_KEYFRAME_DIR"));
+            snprintf(tmp, sizeof tmp, "%s.tmp", path);
+            FILE *f = fopen(tmp, "w");
+            if (!f) return 1;
+            fputs("keyframe 1\n", f);
+            fclose(f);
+            rename(tmp, path);
+            test_loop_run(400);
+        }
         else if (strcmp(s, "newstate") == 0) {
             const char *st = getenv("WOC_TEST_STATE");
             unlink(st);

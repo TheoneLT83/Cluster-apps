@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.11.4
+
+robertnisipeanu/idrive-apps' 0.11.3 (their numbering):
+- A failed overlay recovers, and the other layers stay visible when an app sends an invalid frame or display setting.
+
 ## 0.11.3
 
 robertnisipeanu/idrive-apps' 0.11.2 (their numbering):

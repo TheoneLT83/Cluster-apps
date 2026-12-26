@@ -436,7 +436,19 @@ function funcsLoading(im, offs) {
     return out;
 }
 
+function onlyRegionsDiffer(a, b, regions) {
+    if (a.length !== b.length) return false;
+    var rs = regions.slice().sort(function (x, y) { return x[0] - y[0]; }), pos = 0;
+    for (var i = 0; i < rs.length; i++) {
+        var s = Math.min(rs[i][0], a.length), e = Math.min(rs[i][0] + rs[i][1], a.length);
+        if (s > pos && !a.slice(pos, s).equals(b.slice(pos, s))) return false;
+        if (e > pos) pos = e;
+    }
+    return pos >= a.length || a.slice(pos).equals(b.slice(pos));
+}
+
 module.exports = {
+    onlyRegionsDiffer: onlyRegionsDiffer,
     linear: linear, funcsLoading: funcsLoading,
     parseElf: parseElf, Image: Image, noteBuildId: buildId, scan: scan, namedString: namedString, leaRefs: leaRefs,
     funcOfString: funcOfString, relocated: relocated, hex32: hex32, version: version, SWITCH: SWITCH, switchSlots: switchSlots,

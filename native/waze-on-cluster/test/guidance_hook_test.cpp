@@ -240,6 +240,15 @@ int main()
         feed(&g, update(1, "300", 2, {}), 100);
         ok("both reporting: each followed only for its own provider",
            g.pick(1) == PhoneGuidance::CarPlay && g.pick(2) == PhoneGuidance::AndroidAuto && g.pick(-1) == -1);
+        Payload active;
+        active.u32(1).u32(2);
+        feed(&g, someip(9, active.b), 200);
+        ok("active from the same sender keeps the turn", g.pick(2) == PhoneGuidance::AndroidAuto && l.size() == 1);
+        feed(&g, someip(9, active.b), 201);
+        ok("a new Android Auto sender waits for its own events",
+           g.pid(PhoneGuidance::AndroidAuto) == 201 && g.pick(2) == -1 && l.empty() && g.pick(1) == PhoneGuidance::CarPlay);
+        feed(&g, someip(11, list), 200);
+        ok("a new sender can start with events", g.pick(2) == PhoneGuidance::AndroidAuto && l.size() == 6);
         Payload state;
         state.u32(0).u32(2);
         feed(&g, someip(9, state.b), 200);

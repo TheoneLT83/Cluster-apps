@@ -162,7 +162,7 @@ static void parsing()
     const char *const bad[] = {"--hide",          "--spin x=1,2,3",  "--move x=1,2",       "--rotate x",
                                "--uniform x=1",   "--uniform x:=1",  "--viewport c=0,0,0,1", "--viewport c=1.5,0,1,1",
                                "--set =1",        "--move x=1,2,nan", "hide x",             "--hide (a)\\1",
-                               "--play",          "--skip "};
+                               "--play",          "--skip ",         "--set level=1\t"};
     bool refused = true;
     for (const char *b : bad)
         refused = parse_edit(b, &e, &err) ? (std::printf("     accepted: %s\n", b), false) : refused;

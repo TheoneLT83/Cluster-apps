@@ -4,8 +4,13 @@
 
 ## 0.21.5
 
+- CarPlay's cluster map comes back after an update or a restart of the map's service while CarPlay runs. It could stay
+  black until CarPlay was connected again.
 - The samples in Save logs include BMW's audio streaming service (avb_streamhandler), so drops in the music can be
   traced.
+
+robertnisipeanu/idrive-apps' 0.21.3 (their numbering):
+- Old directions are cleared when Android Auto restarts, and the map layouts stay consistent when saving one fails.
 
 ## 0.21.4
 

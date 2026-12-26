@@ -3044,6 +3044,24 @@ test('remount lock: mutual exclusion, live PID protection, PID reuse detection, 
     delete require.cache[key];
     try {
         const lock = require('../remount_lock.js');
+        const write = fs.writeSync;
+        let fd;
+        try {
+            fs.writeSync = (f) => { fd = f; throw new Error('disk full'); };
+            assert.strictEqual(lock.tryAcquire(), false, 'failed lock write');
+        } finally { fs.writeSync = write; }
+        assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
+        assert(!fs.existsSync(lockPath), 'failed write leaves the lock free');
+        try {
+            fs.writeSync = () => {
+                fs.unlinkSync(lockPath);
+                fs.closeSync(fs.openSync(lockPath, 'wx'));
+                return 0;
+            };
+            assert.strictEqual(lock.tryAcquire(), false, 'short lock write');
+        } finally { fs.writeSync = write; }
+        assert(fs.existsSync(lockPath), 'the next holder keeps its lock');
+        fs.unlinkSync(lockPath);
         assert.strictEqual(lock.tryAcquire(), true, 'first acquire');
         assert.strictEqual(lock.tryAcquire(), false, 'held: second acquire fails');
         /* A live holder PID is never broken on a wall-clock jump (old mtime). */
@@ -3075,7 +3093,8 @@ test('boot step unlocks state lock cleanly before exiting and does not load aapd
     w.install('carplay', 'unproven');
     const r = runBootStep(w, 'carplay', 'A');
     assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-    assert(!fs.existsSync(w.T.carplay.state + '.lock'), 'no leaked state.lock after boot step');
+    assert(!fs.existsSync(w.T.carplay.stateLock), 'no leaked state lock after boot step');
+    assert(!fs.existsSync(w.T.carplay.state + '.lock'), 'no lock in the state directory');
     /* Verify requiring recovery.js + coding path does not eagerly load aapd_patch.js. */
     const check = cp.spawnSync(process.execPath, ['-e',
         'var r = require(' + JSON.stringify(RECOVERY_PATH) + '); ' +

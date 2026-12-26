@@ -1468,26 +1468,10 @@ function remount(rw, cb) {
     cp.execFile(MOUNT, ['-o', 'remount,' + (rw ? 'rw' : 'ro'), '/'], { timeout: rw ? tmo(15000) : roTmo(15000) }, function (err) { cb(err); });
 }
 
-/* / is read-only on / per /proc/mounts. */
-function rootIsReadOnly() {
-    try {
-        var lines = fs.readFileSync(PROC_MOUNTS, 'utf8').split('\n');
-        var opts = null;
-        /* The last `/` entry is the effective root mount (mgu-deploy.js scans
-         * from the end too). */
-        for (var i = 0; i < lines.length; i++) {
-            var p = lines[i].split(' ');
-            if (p[1] === '/') opts = p[3];
-        }
-        if (opts !== null) return /(^|,)ro(,|$)/.test(opts);
-    } catch (e) {}
-    return false;
-}
-
 /* Remount read-only and confirm it took, retrying a few times. */
 function remountRo(tries, cb) {
     remount(false, function () {
-        if (rootIsReadOnly()) { cb(null); return; }
+        if (lock.rootIsReadOnly(PROC_MOUNTS)) { cb(null); return; }
         if (tries > 0 && (!hookDeadline || monoMs() < hookDeadline)) { setTimeout(function () { remountRo(tries - 1, cb); }, 500); return; }
         cb(new Error('/ is still read-write after remount'));
     });

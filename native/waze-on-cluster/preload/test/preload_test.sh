@@ -307,6 +307,9 @@ grep -q 'keyframe: on: ForceKeyframe slot 7, ShowUI slot 11; watching' "$W/err" 
 out=$(kfrun "$W/pk" nostream main 600 "100:req=keyframe 1")
 [ "$out" = "vtable hooked forces 0 shows 0 uuid - url - showuuid -" ] && grep -q 'request 1: carplay has not started the cluster stream' "$W/err" \
     && ok "keyframe: before carplay starts the cluster stream nothing is asked" || bad "keyframe nostream: '$out' $(cat "$W/err")"
+out=$(kfrun "$W/pk" shown main 2600 "100:req=keyframe 1" "1900:req=showui 2")
+[ "$out" = "vtable hooked forces 2 shows 2 uuid $UUID url $URL showuuid $UUID" ] \
+    && ok "keyframe: asked with the uuid and URL of carplay's ShowUI before it ever forced a keyframe" || bad "keyframe shown: '$out' $(cat "$W/err")"
 rm -rf "$KD"
 out=$(kfrun "$W/pk" stream main 2900 "300:mkdir" "2500:req=keyframe 1")
 [ "$out" = "vtable hooked forces 2 shows 1 uuid $UUID url $URL showuuid $UUID" ] && grep -q 'is not there' "$W/err" && grep -q "watching $KD" "$W/err" \
@@ -421,6 +424,9 @@ out=$(WOC_PATCH_PLAN=$W/pvk WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$KD LD_P
 [ "$(echo "$out" | sed -n 1p)" = "slots 7 ours 9 ours 11 ours" ] && echo "$out" | grep -q "^command setNightMode nightMode false uuid $CL\$" \
     && ! grep -q 'keyframe.*off\|cluster view: off' "$W/err" \
     && ok "view and keyframe: both hooks on one object, ForceKeyframe, SetNightMode and ShowUI ours, the colours sent" || bad "view+keyframe: '$out' $(cat "$W/err")"
+out=$(WOC_PATCH_PLAN=$W/pvk WOC_PATCH_RESULT=$W/result WOC_KEYFRAME_DIR=$KD LD_PRELOAD=$LIB "$VIEWKF" info ask 2> "$W/err")
+grep -q "keyframe: request 1: ForceKeyframe(\"$CL\") returned" "$W/err" && ! grep -q 'ShowUI("' "$W/err" \
+    && ok "view and keyframe: with no call of carplay's yet, the cluster's uuid from /info is asked for a keyframe" || bad "view+keyframe ask: '$out' $(cat "$W/err")"
 out=$(vrun "$W/pg" hooked info)
 [ "$out" = "night stock
 info cluster nightMode 1 keys 1" ] && [ ! -s "$W/view.state" ] && ok "view: a plan without a cp-view line: nothing hooked" || bad "view no line: '$out'"
@@ -611,6 +617,9 @@ case "$out" in "ret 0 cb 0 0 0 sir 1 areas 1 px 1088x480"*) grep -q 'of carplay.
 out=$(lrun "$W/plb" 300)
 [ "$(echo "$out" | head -1 | cut -c1-30)" = "ret 0 cb 0 0 0 sir 1 areas 1 p" ] && grep -q 'bad cp-layouts line' "$W/err" \
     && ok "layouts: a line out of range refuses the plan" || bad "layouts bad line: '$out' $(cat "$W/err")"
+awk '$1 == "cp-layouts" { $4 = "view.sock" } { print }' "$W/pl" > "$W/plb"
+out=$(lrun "$W/plb" 100)
+grep -q 'bad cp-layouts line' "$W/err" && ok "layouts: a relative view socket refuses the plan" || bad "layouts relative path: $(cat "$W/err")"
 for c in "Acme/x 1632 720 1000 560 316 80" "-acme/x 1632 720 1000 560 316 80" "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo/x 1632 720 1000 560 316 80" "acme/x 1634 720 1000 560 316 80"; do
     out=$(lrun "$W/pl" 300 "0:cat=woclayouts 1\ngen 0123456789abcdef\nlayout $c\nend\n")
     case "$out" in *"sir 1 areas 3"*) ok "layouts: a catalogue layout '$c' refused: the built-ins alone";; *) bad "layouts id/width '$c': '$out' $(cat "$W/err")";; esac
@@ -649,6 +658,10 @@ SetStableContentInsets() 84 48 336 352 -> 0'
 PANEL='0 360 0 0 -> 0
 SetContentInsets() 0 0 0 0 -> 0
 SetStableContentInsets() 0 0 0 0 -> 0'
+areset
+aplan "$W/pab" "$ACORE" abc
+out=$(arun "$W/pab" 100)
+grep -q 'bad aa-layouts line' "$W/err" && ok "aa layouts: an odd-length build-id refuses the plan" || bad "aa layouts malformed build-id: $(cat "$W/err")"
 areset
 out=$(arun "$W/pa" 1600 "100:ready" "300:req=select 2 1" "900:req=select 3 0")
 [ "$out" = "SetMargins() $PANEL

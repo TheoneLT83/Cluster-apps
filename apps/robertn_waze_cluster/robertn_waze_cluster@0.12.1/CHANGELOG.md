@@ -4,6 +4,8 @@
 
 - Fullscreen map: gives the cluster to BMW's call card while the phone rings or dials, and comes back once the call is
   answered or ends. On a car that keeps reporting a call that has ended, the map no longer stays off.
+- Own settings for a driver: the driver is checked again right before the settings change, and a lost answer greys the
+  switch until the settings are known.
 
 ## 0.12.0
 

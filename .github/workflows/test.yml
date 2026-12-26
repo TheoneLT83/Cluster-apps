@@ -221,6 +221,7 @@ jobs:
         uses: ./.github/actions/release-build
         with:
           components: ${{ needs.changes.outputs.components }}
+      - run: node release/test/publish_test.js
       - run: node release/test/release_test.js
 
   release-b:

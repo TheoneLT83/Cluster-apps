@@ -39,7 +39,12 @@ bool UdpSource::start(uint16_t port, const Sink &sink, std::string *err)
 
     fd_ = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd_ < 0) { *err = std::string("udp socket: ") + std::strerror(errno); return false; }
-    set_nonblock_cloexec(fd_);
+    if (!set_nonblock_cloexec(fd_)) {
+        *err = std::string("udp socket flags: ") + std::strerror(errno);
+        close(fd_);
+        fd_ = -1;
+        return false;
+    }
     /* A large receive buffer: the bridge can burst packets faster than a
      * static-map decode drains them, and a dropped datagram is a corrupt frame.
      * No SO_REUSEADDR: this is the sole listener, and allowing a co-bind would

@@ -392,7 +392,6 @@ class WazeClusterControl extends EventEmitter {
         this._aaPendingPath = o.aaPendingPath || AA_PENDING_PATH;
         this._bootIdPath = o.bootIdPath || BOOT_ID_PATH;
         this._lastPatchCmd = 'apply';
-        this._restartRequested = false;   /* a restart was asked for; waiting for the unit to go down */
         this._wakeTimer = null;
         this._forget();
         this.captureState = { state: 'unavailable' };
@@ -451,7 +450,7 @@ class WazeClusterControl extends EventEmitter {
         this.render.on('connect', reset);
         this.render.on('close', reset);
         this.patch.on('connect', () => { this._forget(); if (this._features) this.patch.send({ cmd: 'features', set: this._features }); this.emit('change'); });
-        this.patch.on('close', () => { this._forget(); this._restartRequested = false; this.emit('change'); });
+        this.patch.on('close', () => { this._forget(); this.emit('change'); });
     }
 
     /* Open both sockets, each reconnecting while open. */
@@ -488,8 +487,7 @@ class WazeClusterControl extends EventEmitter {
      * restart, or a restart was asked for: no other is taken. */
     busy() {
         const ps = this.patchStatus;
-        return this._restartRequested || !!(ps && (ps.busy || ps.state === 'busy' || (ps.aa && ps.aa.state === 'busy') ||
-            (ps.restart && ps.restart.state === 'restarting')));
+        return this.restartRequested() || !!(ps && (ps.busy || ps.state === 'busy' || (ps.aa && ps.aa.state === 'busy')));
     }
 
     /* ---- CarPlay ---- */
@@ -1396,7 +1394,8 @@ class WazeClusterControl extends EventEmitter {
     }
 
     restartRequested() {
-        return this._restartRequested;
+        const r = this.patchStatus && this.patchStatus.restart;
+        return this._restartRequested || !!(r && r.state === 'restarting');
     }
 
     /* Minutes until the restart limit takes a request again, or 0. */
@@ -1415,7 +1414,7 @@ class WazeClusterControl extends EventEmitter {
      * when there is nothing to say. */
     restartText() {
         const r = (this.patchStatus && this.patchStatus.restart) || {};
-        if (this._restartRequested || r.state === 'restarting') {
+        if (this.restartRequested()) {
             return t('Restart: {0}', t('In progress'));
         }
         const wait = this._restartWaitMin();
@@ -1437,7 +1436,7 @@ class WazeClusterControl extends EventEmitter {
 
     /* ---- capture ---- */
     canCapture() {
-        return this.connectedPatch() && !this._restartRequested && this.captureState.state !== 'closing';
+        return this.connectedPatch() && !this.restartRequested() && this.captureState.state !== 'closing';
     }
 
     capture() {
@@ -1524,6 +1523,7 @@ class WazeClusterControl extends EventEmitter {
 
     /* No status from patchd: no patch known in effect, no turn card asked for. */
     _forget() {
+        this._restartRequested = false;
         this.patchStatus = null;     /* the patch daemon's last status while connected */
         this._inEffect = { carplay: false, androidAuto: false };
         this._cardAsked = null;      /* the turn card an aa-card change asked for, while it runs */
@@ -1648,9 +1648,7 @@ class WazeClusterControl extends EventEmitter {
             }
             this.emit('change');
         } else if (msg.ev === 'reboot-reply') {
-            /* A refused or failed request clears the asked flag; the status
-             * that follows says why. A taken one leaves it set until the unit
-             * restarts. */
+            /* A failed request's reason comes in the status that follows. */
             if (!msg.ok) {
                 this._restartRequested = false;
             }

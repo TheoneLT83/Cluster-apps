@@ -131,23 +131,8 @@ fs.writeFileSync(path.join(BIN, 'systemctl'), [
     fs.writeFileSync(path.join(BIN, n), '#!/bin/sh\necho "' + n + ' $*" >> "' + CALLS + '"\n');
     fs.chmodSync(path.join(BIN, n), 0o755);
 });
-/* Each call recorded; remount,ro fails while a process runs a file no name
- * links any more (its fake /proc exe is the inode's only link), as the
- * kernel refuses it. */
 var MOUNT = path.join(dir, 'mount');
-fs.writeFileSync(MOUNT, [
-    '#!/bin/sh',
-    'echo "$*" >> "' + MOUNT_CALLS + '"',
-    'case "$*" in',
-    '*remount,rw*)',
-    '  if [ -e "' + RW_FAILS + '" ]; then echo "mount: / is busy" >&2; exit 32; fi',
-    '  echo "/dev/root / ext4 rw 0 0" > "' + MOUNTS + '";;',
-    '*remount,ro*)',
-    '  if [ -n "$(find "' + PROC + '" -mindepth 2 -maxdepth 2 -name exe -links -2)" ]; then echo "mount: / is busy" >&2; exit 32; fi',
-    '  echo "/dev/root / ext4 ro 0 0" > "' + MOUNTS + '";;',
-    'esac',
-].join('\n') + '\n');
-fs.chmodSync(MOUNT, 0o755);
+require('./fake_mount.js')(MOUNT, MOUNTS, MOUNT_CALLS, PROC, RW_FAILS);
 
 var ENV = Object.assign({}, process.env, {
     PATH: BIN + path.delimiter + process.env.PATH,
@@ -324,6 +309,17 @@ function fullPatch() {
     fs.writeFileSync(FULL, SRCBUF);
     patcher(['apply', '--target', FULL, '--panel', 'high', '--coding', headUnit.CODING, '--yes']);
     return fs.readFileSync(FULL);
+}
+
+function mapUrlRelease(full, form) {
+    var { mapurl: mu, showui: su } = require('../carplay_locate.js').locate(full);
+    require('assert').deepStrictEqual([su.str, su.len, su.call, su.callLen], [0x2908a0, 64, 0x18188a, 11]);
+    var b = Buffer.from(full), f = mu.forms.find(function (x) { return x.name === form; });
+    Buffer.from(f.slotBytes, 'hex').copy(b, mu.slot);
+    Buffer.from(f.leaBytes, 'hex').copy(b, mu.lea);
+    SRCBUF.copy(b, su.str, su.str, su.str + su.len);
+    SRCBUF.copy(b, su.call, su.call, su.call + su.callLen);
+    return b;
 }
 
 async function install() {
@@ -523,15 +519,8 @@ async function migration() {
      * Patch button; an update's activate reverts the file and arms the plan,
      * pending, after which patchd reports the map alone; a removal
      * reverts each to the original. */
-    var full = fullPatch(), loc0 = require('../carplay_locate.js').locate(full), mu = loc0.mapurl, su = loc0.showui;
-    function release(form) {
-        var b = Buffer.from(full), f = mu.forms.filter(function (x) { return x.name === form; })[0];
-        Buffer.from(f.slotBytes, 'hex').copy(b, mu.slot); Buffer.from(f.leaBytes, 'hex').copy(b, mu.lea);
-        SRCBUF.copy(b, su.str, su.str, su.str + su.len); SRCBUF.copy(b, su.call, su.call, su.call + su.callLen);
-        return b;
-    }
     for (var rf = 0; rf < 2; rf++) {
-        var form = ['current', 'eta'][rf], what = ['0.9.11\'s patch', '0.10.2\'s patch'][rf], relBuf = release(form);
+        var form = ['current', 'eta'][rf], what = ['0.9.11\'s patch', '0.10.2\'s patch'][rf], relBuf = mapUrlRelease(fullPatch(), form);
         fresh(SRCBUF);
         earlierPatch();
         fs.writeFileSync(TGT, relBuf);
@@ -1013,14 +1002,8 @@ async function coding() {
         ['an older patch with the URL edits and the stock geometry', function () { return olderRelease(URLS); }],
         ['0.10.6\'s patch', function () { return earlierRelease(safe0106(Buffer.from(current))); }],
         ['a patch without the URL edits', function () { return olderRelease(RES); }],
-        ['0.9.11\'s patch', function () { return olderRelease(RES.concat(URLS.slice(0, 2))); }]];
-    var olderMu = require('../carplay_locate.js').locate(current).mapurl, etaForm = olderMu.forms.filter(function (f) { return f.name === 'eta'; })[0];
-    olderPatches.push(['0.10.2\'s patch', function () {
-        var withEta = Buffer.from(current);
-        Buffer.from(etaForm.slotBytes, 'hex').copy(withEta, olderMu.slot); Buffer.from(etaForm.leaBytes, 'hex').copy(withEta, olderMu.lea);
-        SRCBUF.copy(withEta, 0x2908a0, 0x2908a0, 0x2908a0 + 64); SRCBUF.copy(withEta, 0x18188a, 0x18188a, 0x18188a + 11);
-        return earlierRelease(withEta);
-    }]);
+        ['0.9.11\'s patch', function () { return olderRelease(RES.concat(URLS.slice(0, 2))); }],
+        ['0.10.2\'s patch', function () { return earlierRelease(mapUrlRelease(current, 'eta')); }]];
     olderPatches.forEach(function (o) {
         r = o[1]();
         ok('migration: ' + o[0] + ' recorded proven: reverted, the plan on trial, pending', r.code === 0 && marker() && marker().action === 'apply' &&

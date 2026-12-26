@@ -716,6 +716,9 @@ function main(argv) {
     const [cmd, ...rest] = argv;
     const flags = rest.filter((a) => a.startsWith('--'));
     const args = rest.filter((a) => !a.startsWith('--'));
+    for (const flag of flags) {
+        if (cmd !== 'publish' || flag !== '--dry-run') throw new Error(`${cmd}: unknown option ${flag}`);
+    }
     switch (cmd) {
     case 'list': return cmdList();
     case 'build': return cmdBuild(args);

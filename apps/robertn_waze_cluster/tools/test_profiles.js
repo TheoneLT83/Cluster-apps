@@ -261,6 +261,16 @@ async function main() {
         await until('enabled again', () => sync.canChooseOwn() && sync.profile === 'driverA');
     });
 
+    await check('the driver changed right after the press: nothing asked for the one before', async () => {
+        const saved = sync._read, asked = patch.count('profile-own');
+        sync._read = () => Promise.resolve('driverB');
+        await sync.setOwn(false);
+        assert.strictEqual(patch.count('profile-own'), asked);
+        assert(sync.ownShown(), 'shown as patchd has it');
+        sync._read = saved;
+        await until('enabled again', () => sync.canChooseOwn() && sync.profile === 'driverA');
+    });
+
     /* ---- with the page open: its own render connection ---- */
     const c = new WazeClusterControl({ renderPath: RSOCK, patchPath: PSOCK, retryMs: 50 });
     await until('short connection gone', () => render._clients.size === 0);

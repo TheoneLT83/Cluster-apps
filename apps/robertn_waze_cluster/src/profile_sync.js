@@ -19,7 +19,9 @@
  * own render connection while the page is open (it owns the render's
  * control socket), else through a short connection of its own. setOwn(on)
  * asks patchd {"cmd":"profile-own","id","on"} the same way, for the Own
- * settings for this driver checkbox; refused, the profile is told again.
+ * settings for this driver checkbox, once the driver read again is still the
+ * one it was pressed for; refused, the profile is told again; not answered,
+ * the set in effect is unknown until patchd confirms it.
  *
  * patchd not running is asked again at the next read; one that does not
  * answer or refuses the command (before profiles) after RETRY_MS. Meanwhile
@@ -275,10 +277,18 @@ class ProfileSync extends EventEmitter {
     /* One command at a time; the reply sets profile and own and, when the
      * settings in effect changed, moves the render. */
     _ask(msg) {
-        const run = () => {
+        const run = async () => {
             if (this._stopped) {
                 this._askedOwn = null;
                 return undefined;
+            }
+            if (msg.cmd === 'profile-own') {
+                const id = await Promise.resolve().then(() => this._read()).catch(() => undefined);
+                if (this._stopped || id !== msg.id || this.profile !== msg.id) {
+                    this._askedOwn = null;
+                    this.emit('change');
+                    return undefined;
+                }
             }
             const ev = `${msg.cmd}-reply`;
             return askOnce(this._patchPath, msg, (m) => m.ev === ev || (m.ev === 'refused' && m.cmd === msg.cmd), this._replyMs)
@@ -299,7 +309,7 @@ class ProfileSync extends EventEmitter {
                          * next read; not answered or refused: after
                          * RETRY_MS), the checkbox greyed meanwhile */
                         this._log.warn(`patchd did not take ${msg.cmd}: ${r === undefined ? 'not running' : (r && r.reason) || 'no answer'}`);
-                        if (msg.cmd === 'profile') {
+                        if (msg.cmd === 'profile' || !r) {
                             this.profile = undefined;
                             this.own = null;
                             this._retryAt = r === undefined ? 0 : Date.now() + this._retryMs;
