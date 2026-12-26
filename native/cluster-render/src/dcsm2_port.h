@@ -10,7 +10,7 @@
  * for and not refused, then an unfetch. A take-over is an unmap of the
  * stock HMI's content sent with the HMI's client handle. The KOMBI names
  * only the scene id in its events. Each reply carries the SOME/IP session
- * assigned to its request. Match it to the recorded method and scene.
+ * assigned to its request.
  * Unmap replies, including take-overs, are logged without changing the
  * mapping state.
  *
@@ -42,9 +42,9 @@
  * - the REMOVED that answers our own unfetch is not a loss, even when the
  *   same scene id was asked for again since (panel and HUD share one);
  * - a release is confirmed once the reply to its unfetch has come and,
- *   when the content was fetched, the
- *   REMOVED that answers it, or a reply saying the unfetch failed, after
- *   which none comes. Seen on the car: the unmap's reply, the unfetch's,
+ *   when the content was fetched, the REMOVED that answers it, or a
+ *   reply saying the unfetch failed, after which none comes.
+ *   Seen on the car: the unmap's reply, the unfetch's,
  *   then REMOVED, within about 35 ms.
  *
  * For the field logs it counts what the KOMBI sends (fetch, map and slot
@@ -126,9 +126,8 @@ public:
     /* What the KOMBI says, in the order it said it (render thread). */
     void on_availability(bool up, int64_t now_ms);
     /* method: 1 fetch, 2 map, 3 unfetch, 4 unmap; session: request's SOME/IP
-     * session; ok false: no valid reply;
-     * status_text: the status's catalogue name. */
-    void on_reply(uint16_t method, uint16_t session, bool ok, uint32_t status, const std::string &status_text,
+     * session. The text names the status or explains the invalid reply. */
+    void on_reply(uint16_t method, uint16_t session, bool ok, uint32_t status, const std::string &why,
                   int64_t now_ms);
     void on_fetch_status(uint64_t scene, uint32_t status, int64_t now_ms);
     void on_map_status(uint64_t scene, uint32_t initial, uint32_t final_, int64_t now_ms);
@@ -183,18 +182,16 @@ private:
      * of the same id, which clears the count. */
     std::map<uint64_t, int> unfetched_;
     struct Reply {
-        uint16_t method = 0;
         uint64_t scene = 0;
         uint64_t handle = 0;    /* take-over unmap: the HMI's handle */
-        bool removal = false;   /* unfetch: a REMOVED is expected */
     };
-    std::map<uint16_t, Reply> replies_;     /* by SOME/IP session */
-    void remember_reply(uint16_t session, const Reply &reply);
+    std::map<std::pair<uint16_t, uint16_t>, Reply> replies_;   /* method, session */
+    void remember_reply(uint16_t method, uint16_t session, const Reply &reply);
     void discard_replies(uint64_t scene, uint16_t method = 0);
     /* Releases not confirmed yet, by scene id: unfetch replies and REMOVEDs
      * still to come. */
     struct Pending {
-        int replies = 0, removals = 0;
+        bool reply, removal;
     };
     std::map<uint64_t, Pending> pending_;
     void settle(uint64_t scene, Pending &p);

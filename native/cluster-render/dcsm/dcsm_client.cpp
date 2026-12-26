@@ -94,10 +94,27 @@ std::vector<uint8_t> heartbeat(uint64_t client, uint32_t counter, uint64_t times
     return b;
 }
 
-bool status_reply(const uint8_t *p, size_t n, uint32_t &status) {
-    Reader r{p, n};
-    status = r.u32();
-    return r.done();
+bool status_reply(vsomeip::message_type_e type, vsomeip::return_code_e code, const uint8_t *p, size_t n,
+                  uint32_t &status, std::string &text) {
+    if (type == vsomeip::message_type_e::MT_RESPONSE && code == vsomeip::return_code_e::E_OK) {
+        Reader r{p, n};
+        status = r.u32();
+        if (r.done()) {
+            text = status_name(status);
+            return true;
+        }
+        text = "Dcsm2 status payload: expected 4 bytes, received " + std::to_string(n);
+        return false;
+    }
+    static const char *const names[] = {
+        "E_OK", "E_NOT_OK", "E_UNKNOWN_SERVICE", "E_UNKNOWN_METHOD", "E_NOT_READY", "E_NOT_REACHABLE",
+        "E_TIMEOUT", "E_WRONG_PROTOCOL_VERSION", "E_WRONG_INTERFACE_VERSION", "E_MALFORMED_MESSAGE",
+        "E_WRONG_MESSAGE_TYPE"};
+    const unsigned value = unsigned(code);
+    const std::string name = value < sizeof names / sizeof names[0] ? names[value]
+                                                                   : "return code " + std::to_string(value);
+    text = (type == vsomeip::message_type_e::MT_ERROR ? "SOME/IP MT_ERROR " : "SOME/IP MT_RESPONSE ") + name;
+    return false;
 }
 
 bool fetch_status_change(const uint8_t *p, size_t n, ContentId2 &c, uint32_t &status) {
@@ -270,11 +287,12 @@ void Client::onMessage(const std::shared_ptr<vsomeip::message> &m) {
             onHeartbeatReply(m, n);
             break;
         }
-        uint32_t status = 0;
-        bool ok = m->get_message_type() == vsomeip::message_type_e::MT_RESPONSE &&
-                  m->get_return_code() == vsomeip::return_code_e::E_OK &&
-                  wire::status_reply(p, n, status);
-        if (onReply) onReply(m->get_method(), m->get_session(), ok, status);
+        if (onReply) {
+            uint32_t status = 0;
+            std::string text;
+            const bool ok = wire::status_reply(m->get_message_type(), m->get_return_code(), p, n, status, text);
+            onReply(m->get_method(), m->get_session(), ok, status, text);
+        }
         break;
     }
     default:

@@ -91,6 +91,7 @@ struct Wire : Dcsm2Wire {
 
     /* Most cases deliver replies in send order. The correlation cases hold
      * these returned IDs explicitly and deliver replies independently. */
+    void next_session(uint16_t session) { session_ = session - 1; }
     uint16_t next_reply(uint16_t method)
     {
         auto &pending = sessions[method];
@@ -318,8 +319,10 @@ static void basics()
     Rig t;
     t.m.want(0, true, false);
     t.tick();
-    t.reply(dcsm::kReqFetchContent, false, 0, "");
-    ok("no valid reply is transient: the ladder, no evidence", t.m.status(0).retry_ms > 0 && t.evidence.empty());
+    t.reply(dcsm::kReqFetchContent, false, 0, "SOME/IP MT_ERROR E_TIMEOUT");
+    ok("a transport failure retries with its cause and no evidence",
+       t.m.status(0).retry_ms > 0 && t.m.status(0).reason == "refused: fetch SOME/IP MT_ERROR E_TIMEOUT" &&
+           t.evidence.empty());
 
     /* Panel and HUD share a scene id: the HUD asks for it right after the
      * panel let it go, and the REMOVED answering the panel's unfetch
@@ -910,6 +913,42 @@ static void hidden_slot()
     ok("and shown", r.m.status(0).state == TargetState::Shown);
 }
 
+static void wrapped_sessions()
+{
+    Rig r;
+    r.port.take_over(TargetSpec{}, 0x01000300);
+    const uint16_t lost = r.wire.next_reply(dcsm::kReqUnmapContent);
+    r.m.want(1, true, false);
+    r.tick();
+    r.reply(dcsm::kReqFetchContent, true, dcsm::E_DCSM_OK, "E_DCSM_OK");
+    r.wire.next_session(lost);
+    r.port.on_fetch_status(kPanel, dcsm::E_FETCH_STATUS_FETCHED, r.now);
+    r.reply(dcsm::kReqMapContent, true, dcsm::E_DCSM_PRIOTOOLOW, "E_DCSM_PRIOTOOLOW");
+    ok("a lost take-over reply cannot mask a map refusal after session wrap",
+       r.m.status(1).state == TargetState::Waiting && r.m.status(1).holder == Holder::Stock &&
+           r.m.status(1).reason == "refused: map E_DCSM_PRIOTOOLOW");
+
+    Wire w;
+    Dcsm2Port p(&w);
+    TargetSpec a, b;
+    a.scene_id = kMap;
+    b.scene_id = kPanel;
+    p.on_availability(true, 0);
+    p.request(a);
+    const uint16_t session = w.next_reply(dcsm::kReqFetchContent);
+    w.next_session(session);
+    p.request(b);
+    p.on_reply(dcsm::kReqFetchContent, session, true, dcsm::E_DCSM_OK, "E_DCSM_OK", 1);
+    ok("two outstanding fetches with the same session are ambiguous", !p.fetch_accepted(a) && !p.fetch_accepted(b));
+    p.release(a);
+    p.release(b);
+    w.next_session(session);
+    p.request(a);
+    p.on_reply(dcsm::kReqFetchContent, session, true, dcsm::E_DCSM_OK, "E_DCSM_OK", 2);
+    ok("an ambiguous session can be used again after another wrap", p.fetch_accepted(a));
+    calls.clear();
+}
+
 static void missing_map_reply()
 {
     Rig r;
@@ -932,7 +971,10 @@ static void missing_map_reply()
     ok("missing earlier map reply: refusal affects only the panel",
        r.m.status(0).state == TargetState::Acquiring && r.m.status(1).state == TargetState::Waiting &&
            r.m.status(1).holder == Holder::Stock);
+    logged();
     r.port.on_reply(dcsm::kReqMapContent, panel_session, true, dcsm::E_DCSM_PRIOTOOLOW, "E_DCSM_PRIOTOOLOW", r.now);
+    auto lines = logged();
+    ok("unmatched replies retain the reason", lines.size() == 1 && has(lines[0], "E_DCSM_PRIOTOOLOW"));
     r.port.on_reply(dcsm::kReqMapContent, map_session, true, dcsm::E_DCSM_OK, "E_DCSM_OK", r.now);
     r.port.on_map_status(kMap, 0, dcsm::E_MAP_STATUS_MAPPED_FOREGROUND, r.now);
     ok("duplicate panel reply is ignored and the map can still become visible",
@@ -1001,6 +1043,7 @@ static void late_reply_after_unmap()
 int main()
 {
     basics();
+    wrapped_sessions();
     missing_map_reply();
     late_replies_after_reuse();
     late_reply_after_unmap();

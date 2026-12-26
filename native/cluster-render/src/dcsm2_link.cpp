@@ -94,13 +94,14 @@ bool Dcsm2Link::start(const Options &o, std::string *err)
         }
         push(e);
     };
-    client_->onReply = [this](vsomeip::method_t method, uint16_t session, bool ok, uint32_t status) {
+    client_->onReply = [this](vsomeip::method_t method, uint16_t session, bool ok, uint32_t status,
+                              const std::string &text) {
         Event e(Event::Reply);
         e.method = method;
         e.session = session;
         e.ok = ok;
         e.status = status;
-        e.text = dcsm::status_name(status);
+        e.text = text;
         push(e);
     };
     client_->onFetchStatus = [this](const dcsm::ContentId2 &c, uint32_t status) {

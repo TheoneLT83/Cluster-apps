@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-Match iDrive 7 display replies by SOME/IP session. A lost or delayed
-Dcsm2 reply can no longer be attributed to another outstanding scene request.
+On iDrive 7, the map can still appear when the instrument cluster refuses
+a different panel and a display reply is missing or delayed.
 
 ## 0.11.0
 
