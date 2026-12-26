@@ -110,6 +110,9 @@ const XV_PERSP = 7, XV_POLL_MS = 1000, XV_TRY = 3, XV_SLOW = 60, XV_LATE_MS = 70
 // RFK 3, OFFROAD 20, REMOTE360 60) - parking / 360 view up: DR mode is not asked meanwhile, it comes back after it
 const CAR_VIEW = /^(TOPREARVIEW|SIDEVIEW|RFK|OFFROAD|REMOTE360|1|2|3|20|60)$/;
 const CAM_RETRY_MS = 15000;    // 2.5.1: DR mode at start / a view not shown yet: asked again this often
+// the services only the status box reads (never offered on some cars) are looked for less and less often, up to this
+const RETRY_MAX_MS = 600000, INFO_ONLY = ['svs', 'svsData', 'cam'];
+const PROV_EVERY = 15;         // the provisioning state (status box only) read at every 15th poll
 
 const errText = (e) => String(e && e.message || e).slice(0, 120);
 const pad = (n) => (n < 10 ? '0' : '') + n;
@@ -195,6 +198,7 @@ function create(o) {
         });
     }
 
+    const misses = {};      // failed connects in a row, by service
     function connect(name) {
         link[name] = link[name] || 'connecting';
         const ifName = IF[name][0], instances = IF[name][1];
@@ -210,7 +214,7 @@ function create(o) {
                 if (name === 'xv' && viaXv()) autoCam();        // 2.5.4: a car on the XView3D path needs only it
             })
             // 2.3.13: a service that is not there in short (the Diagnostics row; CameraProxy never is, see camCall)
-            .catch((e) => { link[name] = /waitUntilAvailable\(.*timed out/.test(errText(e)) ? 'not offered' : `ERR ${errText(e)}`; setTimeout(() => connect(name), RETRY_MS); })
+            .catch((e) => { link[name] = /waitUntilAvailable\(.*timed out/.test(errText(e)) ? 'not offered' : `ERR ${errText(e)}`; misses[name] = (misses[name] || 0) + 1; setTimeout(() => connect(name), INFO_ONLY.indexOf(name) >= 0 ? Math.min(RETRY_MAX_MS, RETRY_MS * misses[name]) : RETRY_MS); })
             .then(changed);
     }
 
@@ -242,6 +246,7 @@ function create(o) {
             if (camSince === null) { camSince = Date.now(); log(`camera: ${camState(s)}, the Drive Recorder frames count from now`); changed(); }
         } else if (camSince !== null) {
             camSince = null;
+            if (notReady(s)) camStale = true;
             log(`camera: ${camState(s)}, not the Drive Recorder view: the frames count again when ${viewLabel(camView)} is back`);
             changed();
         }
@@ -265,8 +270,9 @@ function create(o) {
     function poll() {
         return pollAll().then(() => camSeen());
     }
+    let polls = 0;
     function pollAll() {
-        return Promise.all([readProv(), rxStatus(),
+        return Promise.all([polls++ % PROV_EVERY === 0 ? readProv() : null, rxStatus(),
             get('svs', 'svsRecorderStatus', 'svsStatus'), get('svsData', 'storedRecordings', 'stored'),
             get('icam', 'currentState', 'camState'), get('cam', 'cameraProxyState', 'camProxy'), get('cam', 'streamInfo', 'camStream'),
             get('xv', 'CurrentState', 'xvState'), get('xv', 'DegradationDriveRecorder', 'drDeg')]);
@@ -506,39 +512,65 @@ function create(o) {
     // then on the view is read back every CAM_RETRY_MS and asked again until the ECU shows it (G20: only once the engine
     // runs). Not asked while the ECU is still starting (SIGNAL_UNFILLED: it drops requests) or shows a camera view of the
     // car's own (CAR_VIEW: DR mode comes back after it by itself, and BMW's camera player is up) - those are waited out.
-    let camTimer = null, camWas = '';
-    function camCheck(want, tries) {
+    // Once shown, it is still read every CAM_RETRY_MS: the car's sleep ends the request (the ECU SIGNAL_UNFILLED or its
+    // service gone, camStale), so a ready ECU that shows none of the car's own views then is asked again, attached anew.
+    // On iDrive 7 the ECU stays SIGNAL_UNFILLED until a client attaches: back from a sleep (its service gone, or the
+    // check itself LATE_MS late) and still so at the next check, it is attached and asked once (camSlept)
+    const LATE_MS = 30000;
+    let camTimer = null, camWas = '', camStale = false, camShown = false, camSlept = 0;
+    function camAgain(epoch) {
+        if (!camStale) return Promise.resolve();
+        const old = camCookie;
+        log(`camera: the car slept, attached again (cookie ${old} given back)`);
+        return Promise.resolve().then(() => camCall('clientDetach', { cookie: old })).catch(() => null)
+            .then(() => { if (epoch !== camEpoch) return null; camCookie = null; return attach(); })
+            .then((c) => {
+                if (epoch === camEpoch) { camStale = false; return null; }
+                // released meanwhile: the new cookie too
+                if (c === null || camView !== null) return null;
+                camCookie = null;
+                return camCall('clientDetach', { cookie: c }).catch(() => null);
+            });
+    }
+    function camCheck(want, tries, after) {
         clearTimeout(camTimer);
         // 2.5.4: still the same request (no release / XView3D alone since: camEpoch) - checked again after every read and
         // right before every ask (the reads take time)
-        const epoch = camEpoch, live = () => epoch === camEpoch && camCookie !== null && camView === want && !probing;
+        const epoch = camEpoch, live = () => epoch === camEpoch && camView === want && !probing;
         const ifLive = (f) => (live() ? f() : null);
+        const ms = after || (tries > 2 ? CAM_RETRY_MS : 5000), due = Date.now() + ms;
         camTimer = setTimeout(() => {
             camTimer = null;
             if (!live()) return;
+            const late = Date.now() - due > LATE_MS;
             get('xv', 'CurrentState', 'xvState').then(() => get('icam', 'currentState', 'camState')).then(() => {
                 if (!live()) return null;
                 const s = [st.xvState, st.camState].find((x) => x && typeof x === 'object');
-                const shown = s ? Number(s.perspective) : want, other = (avail().find((v) => v.req !== want) || {}).req;
-                if (byReq(want).shown.indexOf(shown) >= 0) {
+                const gone = camShown && !s;            // read before, not now: the service sleeps
+                if (camShown && (gone || notReady(s) || late)) camStale = true;
+                if (camShown && (gone || late)) camSlept = 1; else if (camSlept && notReady(s)) camSlept += 1;
+                const shown = gone ? null : s ? Number(s.perspective) : want, other = (avail().find((v) => v.req !== want) || {}).req;
+                if (byReq(want).shown.indexOf(shown) >= 0 && (!s || !camShown || isDr(s))) {
+                    if (s) { camShown = true; camStale = false; camSlept = 0; }
                     if (camSince === null) camSince = Date.now();
                     if (camWas) { camWas = ''; camMsg = `cookie ${camCookie}, requested DR_ACTIVE / MODE_MOSAIK / ${viewLabel(want)}`; }
-                    return null;
+                    return camCheck(want, 0, CAM_RETRY_MS);
                 }
-                const wait = notReady(s) || CAR_VIEW.test(String(s.application)), via = tries === 1 && other;
+                const woke = !gone && notReady(s) && camSlept === 3;        // (one ask a sleep: none while the car stands left)
+                const wait = !woke && (gone || notReady(s)) || CAR_VIEW.test(String(s.application)), via = tries === 1 && other;
                 // 2.5.4: a ready ECU still OFF after three ICAM2Proxy asks: XView3D asked beside them (these go on as 2.5.1)
                 if (tries >= 2 && isOff(s) && !xvMode && px.xv) xvStart(`ICAM2Proxy left the ECU at ${camState(s)}`, 'beside');
                 if (tries < 3 || camState(s) !== camWas) {        // (the slow re-checks: logged when the ECU's state changes)
                     log(`camera: the ECU shows ${wait ? camState(s) : `view ${shown}`}, ${wait ? 'waiting' : `asking ${via ? `${other} then ` : ''}${want} again`}`);
                 }
                 camWas = camState(s);
-                if (tries >= 2) camMsg = `${viewLabel(want)} requested, the ECU shows ${camWas}: checked every ${CAM_RETRY_MS / 1000} s`;
+                if (tries >= 2 || camShown) camMsg = wait ? 'Waiting for the car\'s cameras' : 'The cameras are asked again';
                 if (wait) return camCheck(want, tries + 1);
-                return Promise.resolve(via ? ifLive(() => camRequest('DR_ACTIVE', other)) : null)
+                return camAgain(epoch).then(() => via ? ifLive(() => camRequest('DR_ACTIVE', other)) : null)
                     .then(() => ifLive(() => camRequest('DR_ACTIVE', want)))
                     .then(() => ifLive(() => camCheck(want, tries + 1)), (e) => ifLive(() => { log('camera request failed:', e); camCheck(want, tries + 1); }));
             }).then(() => { if (epoch === camEpoch) { changed(); poll(); } });
-        }, tries > 2 ? CAM_RETRY_MS : 5000);
+        }, ms);
     }
 
     // ---- 2.5.4: the XView3D fallback ------------------------------------------------------------------------------

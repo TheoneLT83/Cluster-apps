@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.25
+
+- **Records again after the car slept**: the camera request ends when the car is locked and left; it is now made again
+  once the cameras are back, instead of "Not recording" until the head unit restarts.
+- The Record page says "Waiting for the car's cameras" while they aren't there, without the camera unit's own words
+  (those stay in Diagnostics).
+- Camera services this car doesn't have are looked for less and less often, so the log stays short.
+
 ## 1.0.24
 
 - Less CPU while the app is open but one of BMW's pop-ups covers it: its page is drawn once a second there, at once when

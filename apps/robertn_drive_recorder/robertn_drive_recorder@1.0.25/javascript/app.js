@@ -130,7 +130,11 @@ mgu.run({
                 G.button(cv, t, 48 + i * 212, 240, 200, 52, v.label, go(() => rec.setView(v.req)), { primary: s.view === v.req, key: 'view-' + v.req, busy: s.checking });
             });
             if (s.checking) cv.text('Checking which cameras this car records…', 48, 330, 22, t.dim);
-            else if (s.camMsg) cv.text(String(s.camMsg).slice(0, 80), 48, 330, 22, s.camOk ? t.dim : t.warn);
+            else if (s.camMsg && !s.camOk) {
+                // a request under way in plain words (its cookie and the camera unit's words: Diagnostics)
+                const m = String(s.camMsg);
+                cv.text((/^cookie /.test(m) ? 'Waiting for the car\'s cameras' : m).slice(0, 80), 48, 330, 22, t.warn);
+            }
             const last = s.lastState === 'saved' ? ['Saved ' + s.lastClip, GO] : s.lastState === 'failed' ? ['Not saved: ' + s.lastClip, t.crit]
                 : s.lastState === 'saving' ? ['Saving ' + s.lastClip + '…', t.text] : null;
             if (last) cv.text(last[0].slice(0, 70), 48, 400, 26, last[1], { font: 'bold' });
