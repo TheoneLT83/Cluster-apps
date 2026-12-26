@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Simplify video and map handling. The rollback tests report failures in every worker, and the native tests isolate their files and child processes.
+The map and video changes require no setup. Release tests check that interrupted updates and downgrades can recover, including failures reported by parallel tests.
 
 ## 0.21.1
 

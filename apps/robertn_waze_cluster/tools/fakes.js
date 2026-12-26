@@ -74,6 +74,10 @@ class LineServer extends EventEmitter {
             };
             const onListening = () => {
                 this._server.removeListener('error', onError);
+                // A failed test can exit with its socket still in the directory.
+                const close = () => this._server.close();
+                process.prependOnceListener('exit', close);
+                this._server.once('close', () => process.removeListener('exit', close));
                 resolve();
             };
             this._server.once('error', onError);

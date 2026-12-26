@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Share the code that updates checkbox values. The test services leave files and other listeners at their socket paths intact.
+Maps on cluster keeps the same controls and driver settings on both iDrive versions. The test tools refuse to replace a file or a running service at the selected socket path.
 
 ## 0.11.3
 
