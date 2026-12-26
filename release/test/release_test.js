@@ -582,11 +582,16 @@ test('the gate: the source is the last commit that changed what a tool ships or 
     fixtureTool(r.root, Object.assign({}, FIXTURE, { id: 'waze-on-cluster', version: '1.0.0', requires: undefined }));
     fs.mkdirSync(path.join(r.root, 'native', 'cluster-render', 'test'), { recursive: true });
     fs.mkdirSync(path.join(r.root, 'native', 'cluster-render', 'src'));
+    r.change('native/waze-on-cluster/Makefile', '# links renderer sources\n');
+    r.g(['tag', 'waze-on-cluster@1.0.0']);
     const compiled = r.change('native/cluster-render/src/log.cpp', '// log\n');
     r.change('native/cluster-render/README.md', 'notes\n');
     r.change('native/cluster-render/component.json', JSON.stringify(Object.assign({}, FIXTURE, { id: 'cluster-render', requires: undefined }), null, 2));
     r.change('native/cluster-render/test/log_test.cpp', '// test\n');
     assert.strictEqual(sourceCommit(tool('waze-on-cluster'), r.root), compiled, 'what its build takes from the cluster renderer');
+    assert.deepStrictEqual(r.stamp(['waze-on-cluster']), ['waze-on-cluster@1.0.1']);
+    r.change('native/cluster-render/test/log_test.cpp', '// another test\n');
+    assert.deepStrictEqual(r.stamp(['waze-on-cluster']), []);
 });
 
 let failed = 0;

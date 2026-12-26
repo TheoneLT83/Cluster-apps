@@ -152,8 +152,9 @@ async function main() {
         vs: '#version 100\nattribute vec3 a_position;\nuniform mat4 u_mvp;\n' +
             'void main(){gl_Position=u_mvp*vec4(a_position,1.0);}',
         fs: '#version 100\nprecision mediump float;\nvoid main(){gl_FragColor=vec4(1.0);}' }));
-    ok('geometry with an index past its vertices is refused here',
-        !ovl.geometry(car, 1, { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 3] }));
+    for (const index of [3, -1, 0.5, '2', NaN])
+        ok('geometry rejects invalid index ' + String(index),
+            !ovl.geometry(car, 1, { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, index] }));
     ok('a mesh layer waits for its geometry', await until(() => eo.layer[car] === 'stalled', 1000));
     ovl.geometry(car, 1, { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] });
     ovl.transform(car, 1, { ry: 30 });
@@ -828,7 +829,10 @@ async function main() {
     let opens = 0;
     const open = waze._open.bind(waze);
     waze._open = () => { opens++; open(); };
+    waze.blocked = true;
+    ok('a video frame waits for the socket', waze.frame(map, atlas, 42) && waze.pendingFrames.has(map));
     waze.close();
+    ok('close discards the video frame waiting for the old socket', !waze.pendingFrames.size);
     waze.connect();   /* in the same tick: the old socket's close comes later */
     await sleep(750);
     ok('closed and connected again at once: one connection, ready', opens === 1 && waze.ready && waze.sock);

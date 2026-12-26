@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Clear stale directions when Android Auto restarts. Keep map layout registration consistent when saving a layout fails.
+
 ## 0.21.2
 
 Maintenance update for video playback and map positioning. Your map size and position stay the same.

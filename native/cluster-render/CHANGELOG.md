@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Recover from a failed overlay and keep other layers visible when an app sends an invalid frame or display setting.
+
 ## 0.11.2
 
 Route shutdown signals through the renderer’s event loop even when logging is enabled, so the renderer can release its display slots and disconnect cleanly.

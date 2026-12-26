@@ -490,23 +490,59 @@ static void view_rgb(const uint8_t *canvas, uint32_t cw, uint32_t ch, const floa
 
 /* ---- two and three videos on a target -------------------------------------- */
 
+static bool valid_view(const FakeQuad &q, uint32_t cw, uint32_t ch, uint32_t w, uint32_t h)
+{
+    const auto it = q.uniforms.find("u_view");
+    if (it == q.uniforms.end() || it->second.size() != 4 || w > cw || h > ch)
+        return false;
+    const auto &v = it->second;
+    return v[2] == w && v[3] == h && v[0] >= 0 && v[0] <= double(cw - w) && v[0] == std::floor(v[0]) &&
+           v[1] >= 0 && v[1] <= double(ch - h) && v[1] == std::floor(v[1]);
+}
+
+static bool canvas_ready(const FakeBuffer *a, uint32_t w, uint32_t h, const std::vector<const FakeQuad *> &quads,
+                         size_t count)
+{
+    if (!a || a->w != w || a->h != crk::atlas_height(h) || a->px.size() != (size_t)w * a->h || quads.size() != count)
+        return false;
+    for (const FakeQuad *q : quads)
+        if (!valid_view(*q, w, h, q->r.w, q->r.h) || !q->uniforms.count("u_opacity") ||
+            q->uniforms.at("u_opacity").size() != 1)
+            return false;
+    return true;
+}
+
 static void two_videos()
 {
     Rig r(0);
     std::string err;
     const std::vector<uint8_t> map = frame(W, H, 1), cam = frame(320, 240, 5);
     VideoLayer *m = r.video(1, r.map, R(0, 0, W, H), W, H, &err);
+    if (!m) {
+        ok("the map video is taken", false);
+        return;
+    }
     m->offer(map.data(), r.now);
     r.show("map");
     r.run(50);
-    FakeGraph *g = r.g("map");
     VideoLayer *c = r.video(2, r.map, R(704, 192, 320, 240), 320, 240, &err, 1.0f, 1);
     ok("a second video on the map is taken", c != nullptr);
+    if (!c)
+        return;
     c->offer(cam.data(), r.now);
     /* A third video, on the panel: three buffers would be one too many. */
     VideoLayer *p = r.video(3, r.panel, R(0, 0, 320, 240), 320, 240, &err);
+    if (!p) {
+        ok("the panel video is taken", false);
+        return;
+    }
     p->offer(cam.data(), r.now);
     r.run(50);
+    FakeGraph *g = r.g("map");
+    if (!g) {
+        ok("the map scene exists", false);
+        return;
+    }
     const CompositeVideo *cv = r.comp->composite(r.map);
     ok("with a third video on the panel: the map's two in one composite, each a source, the panel's alone",
        cv && cv->sources() == 2 && m->source() && c->source() && cv->video().w == W && cv->video().h == H &&
@@ -514,22 +550,26 @@ static void two_videos()
     ok("the display holds one atlas and no packed buffers until pan-blocks run",
        buffers(g, TexFormat::R8) == 1 && buffers(g, TexFormat::RGBA8) == 0);
     const std::vector<const FakeQuad *> q = atlas_quads(g);
+    const FakeBuffer *a = atlas_of(g);
+    if (!canvas_ready(a, W, H, q, 2)) {
+        ok("the map canvas has two valid views", false);
+        return;
+    }
     ok("each drawn by its own quad over its rect, the camera on top (its z)",
-       q.size() == 2 && q[0]->r.w == W && q[0]->r.h == H && q[1]->r.x == 704 && q[1]->r.y == 192 &&
+       q[0]->r.w == W && q[0]->r.h == H && q[1]->r.x == 704 && q[1]->r.y == 192 &&
            q[1]->r.w == 320 && q[1]->r.h == 240 && q[0]->uniforms.at("u_opacity")[0] == 1.0f &&
            q[1]->uniforms.at("u_opacity")[0] == 1.0f);
     /* The canvas: the map, the camera copied over it. */
-    const FakeBuffer *a = atlas_of(g);
     std::vector<ComposeSource> s(2);
     const std::vector<uint8_t> rm = rounded(map), rc = rounded(cam);
     s[0].atlas = rm.data(), s[0].w = W, s[0].h = H, s[0].clip = crk::PixelRect{0, 0, W, H};
     s[1].atlas = rc.data(), s[1].w = 320, s[1].h = 240, s[1].x = 704, s[1].y = 192;
     s[1].clip = crk::PixelRect{704, 192, 320, 240};
     ok("the canvas is the map with the camera copied over it, byte for byte",
-       a && worst(a->px, reference(W, H, s, a->px)) == 0);
+       worst(a->px, reference(W, H, s, a->px)) == 0);
     /* Drawn by the view shader, each looks exactly as drawn alone. */
     bool exact = true;
-    for (int k = 0; k < 2 && a; k++) {
+    for (int k = 0; k < 2; k++) {
         const FakeQuad *quad = q[k];
         const std::vector<float> &view = quad->uniforms.at("u_view");
         const std::vector<uint8_t> &f = k ? rc : rm;
@@ -552,7 +592,8 @@ static void two_videos()
     c->params.z = -1;
     r.comp->changed(c);
     r.run(50);
-    const std::vector<const FakeQuad *> q2 = atlas_quads(g);
+    g = r.g("map");
+    const std::vector<const FakeQuad *> q2 = g ? atlas_quads(g) : std::vector<const FakeQuad *>();
     ok("order follows the stack: the camera below the map, the canvas the map's alone",
        q2.size() == 2 && q2[0]->r.w == 320 && atlas_of(g)->px == rm);
 }
@@ -566,6 +607,10 @@ static void three_videos()
     VideoLayer *b = r.video(2, r.panel, R(600, 200, 320, 240), 320, 240, &err, 0.5f, 1);
     VideoLayer *c = r.video(3, r.panel, R(800, 320, 256, 128), 256, 128, &err, 0.75f, 2);
     VideoLayer *d = r.video(4, r.panel, R(1600, 600, 256, 120), 256, 120, &err, 0.6f, 3);
+    if (!a || !b || !c || !d) {
+        ok("all four panel videos are taken", false);
+        return;
+    }
     a->offer(f1.data(), r.now);
     b->offer(f2.data(), r.now);
     c->offer(f3.data(), r.now);
@@ -575,6 +620,10 @@ static void three_videos()
     r.run(60);
     const CompositeVideo *cv = r.comp->composite(r.panel);
     FakeGraph *g = r.g("panel");
+    if (!g) {
+        ok("the panel scene exists", false);
+        return;
+    }
     ok("four videos on the panel: one composite over them together, within the target",
        cv && cv->sources() == 4 && cv->x() == 416 && cv->y() == 120 && cv->video().w == 1440 &&
            cv->video().h == 600 && buffers(g, TexFormat::R8) == 1);
@@ -593,15 +642,19 @@ static void three_videos()
         s[k].alpha = al[k];
     }
     const FakeBuffer *at = atlas_of(g);
-    const int d1 = at ? worst(at->px, reference(1440, 600, s, at->px)) : 99;
+    const std::vector<const FakeQuad *> q = atlas_quads(g);
+    if (!canvas_ready(at, 1440, 600, q, 4)) {
+        ok("the panel canvas has four valid views", false);
+        return;
+    }
+    const int d1 = worst(at->px, reference(1440, 600, s, at->px));
     char name[200];
     std::snprintf(name, sizeof name,
                   "three overlapping (opaque, 0.5, 0.75) and one apart (0.6): the canvas within %d level of the "
                   "reference", d1);
     ok(name, d1 <= 1);
-    const std::vector<const FakeQuad *> q = atlas_quads(g);
     ok("each at its opacity, in the stack's order",
-       q.size() == 4 && q[0]->uniforms.at("u_opacity")[0] == 1.0f && q[1]->uniforms.at("u_opacity")[0] == 0.5f &&
+       q[0]->uniforms.at("u_opacity")[0] == 1.0f && q[1]->uniforms.at("u_opacity")[0] == 0.5f &&
            q[2]->uniforms.at("u_opacity")[0] == 0.75f && std::fabs(q[3]->uniforms.at("u_opacity")[0] - 0.6f) < 1e-6 &&
            q[0]->order < q[1]->order && q[1]->order < q[2]->order && q[2]->order < q[3]->order);
     /* The drawn result over a backdrop, as the GPU blends the quads, against
@@ -909,12 +962,14 @@ static void sliding()
  * samples it (u_view). */
 static bool holds(const FakeGraph *g, const FakeQuad &q, const std::vector<uint8_t> &f, uint32_t w, uint32_t h)
 {
-    const FakeBuffer *a = atlas_of(g);
-    const std::vector<float> &v = q.uniforms.at("u_view");
-    const uint32_t vx = (uint32_t)v[0], vy = (uint32_t)v[1], vw = (uint32_t)v[2], vh = (uint32_t)v[3];
-    if (!a || vw != w || vh != h)
+    const FakeBuffer *a = g ? atlas_of(g) : nullptr;
+    if (!a || !w || !h || (w | h | a->w) % 2 || a->h % 3 || a->px.size() != uint64_t(a->w) * a->h)
         return false;
-    const uint32_t cw = a->w, ch = a->h * 2 / 3;
+    const uint32_t cw = a->w, ch = a->h / 3 * 2;
+    if (!valid_view(q, cw, ch, w, h) || f.size() != uint64_t(w) * crk::atlas_height(h))
+        return false;
+    const std::vector<float> &v = q.uniforms.at("u_view");
+    const uint32_t vx = (uint32_t)v[0], vy = (uint32_t)v[1];
     for (uint32_t y = 0; y < h; y++)
         if (std::memcmp(&a->px[(size_t)(vy + y) * cw + vx], &f[(size_t)y * w], w))
             return false;

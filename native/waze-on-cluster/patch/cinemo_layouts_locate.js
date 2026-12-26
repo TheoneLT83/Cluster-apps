@@ -370,7 +370,6 @@ function callbackFacts(im) {
     ins.forEach(function (x) { if (x.op === 0xff && (x.reg & 7) === 6 && x.mod !== 3 && x.base === base && x.index < 0) logged.push(x.disp); });
     var past = logged.filter(function (o) { return o < 0 || o >= size; });
     if (past.length || !logged.length) return { err: 'SetCallbacks: its callbacks not copied whole (' + size + ' bytes copied)' };
-    if (Object.keys(got).some(function (k) { return got[k] >= size; })) return { err: 'SetCallbacks: a callback past what it copies' };
     got.cbsize = size;
     return { facts: got };
 }

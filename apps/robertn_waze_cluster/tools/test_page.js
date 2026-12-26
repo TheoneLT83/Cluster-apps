@@ -24,6 +24,9 @@ const XML = fs.readFileSync(path.join(UI_DIR, 'application.xml'), 'utf8');
 const APP_JSON = JSON.parse(fs.readFileSync(path.join(PKG, 'rhmiData', 'application.json'), 'utf8'));
 
 const dir = testDir();
+const qrRoot = path.join(dir, 'qr');
+fs.mkdirSync(qrRoot);
+process.prependOnceListener('exit', () => fs.rmSync(qrRoot, { recursive: true, force: true }));
 const RSOCK = `${dir}/render.sock`;
 const PSOCK = `${dir}/patch.sock`;
 const PENDING = `${dir}/pending.json`;
@@ -212,10 +215,16 @@ const FAKE_MODULES = {
 function runSource() {
     const Module = require('module');
     const load = Module._load;
+    const entry = path.join(__dirname, '..', MANIFEST.modules[0]);
     Module._load = function (request, parent, isMain) {
+        // Keep startup's stale-code sweep away from other runs and the user's files.
+        if (parent && parent.filename === entry) {
+            if (request === 'fs') return { ...fs, existsSync: (p) => p !== '/dev/shm' && fs.existsSync(p) };
+            if (request === 'os') return { tmpdir: () => qrRoot };
+        }
         return FAKE_MODULES[request] || load.call(this, request, parent, isMain);
     };
-    require(path.join(__dirname, '..', MANIFEST.modules[0]));
+    require(entry);
 }
 
 /* ---- scenario ----------------------------------------------------------------- */
@@ -336,6 +345,29 @@ async function main() {
         }
         await until('first selection', () => byName.wocShowOn.shown() === 'Show on: Cluster');
         expectPreview(MAIN.wocShowOn.choices[0]);
+        const button = byName.wocEnable;
+        const fail = () => Promise.reject(new Error('write refused'));
+        const setValue = button.setValue, setEnabled = button.setEnabled;
+        button.text = button.enabled = null;
+        button.setValue = button.setEnabled = fail;
+        rhmi.emit('restoreHmi');
+        await Promise.resolve();
+        button.setValue = setValue;
+        button.setEnabled = setEnabled;
+        OnlineApp.instance._render();
+        assert.deepStrictEqual([button.text, button.enabled], ['Patch', false], 'retry rejected cell and property on an identical render');
+        let rejectOld;
+        button.setValue = () => new Promise((resolve, reject) => { rejectOld = reject; });
+        rhmi.emit('restoreHmi');
+        let writes = 0;
+        button.setValue = (...args) => { writes++; return setValue.apply(button, args); };
+        rhmi.emit('restoreHmi');
+        rejectOld(new Error('late rejection'));
+        await Promise.resolve();
+        OnlineApp.instance._render();
+        assert.strictEqual(writes, 1, 'a stale failure cannot invalidate a successful restore');
+        button.setValue = setValue;
+        console.log('ok   rejected RHMI writes retry, a later restore survives an older rejection');
         const beforeBrowse = [render.received.length, patch.received.length];
         for (const [name, item] of Object.entries(MAIN)) {
             const row = byName[name];
@@ -649,7 +681,6 @@ async function main() {
         showOn.pick(3);
         await until('Off, saved without a profile', () => render.cluster === 0 && patch.map.cluster === 0 &&
             JSON.stringify(mapWrites().slice(-1)) === JSON.stringify([{ cmd: 'cluster', on: 0 }]));
-        await sleep(450);
         showOn.pick(0);
         await until('the cluster again', () => render.cluster === 1 && patch.map.cluster === 1 && showOn.shown() === 'Show on: Cluster');
         console.log('ok   no driver with own settings: Show on acts with no driver profile read, its writes name none');
@@ -944,6 +975,26 @@ async function main() {
         assert.strictEqual(patch.count('reboot'), 2, 'a greyed button pressed sends nothing');
         console.log('ok   pressing the restart button restarts the unit once; pressed again while greyed, nothing');
 
+        const reopen = async (failure) => {
+            OnlineApp.instance.emit('changeVisibility', { visible: false });
+            await until('page closed', () => !patch._clients.size);
+            if (failure) {
+                patch.restart = { state: 'failed', code: failure };
+                patch._rebooting = false;
+                patch._broadcast({ ev: 'reboot-reply', ok: false, reason: failure });
+                patch._broadcast(patch._status());
+            }
+            byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
+            await until('restart status received', () => OnlineApp.instance._control.restartNeeded() && byName.wocRestartStatus.visible);
+        };
+        await reopen();
+        assert.strictEqual(byName.wocRestartStatus.text, 'Restart: In progress');
+        assert(!byName.wocRestart.enabled && !byName.wocCapture.enabled);
+        await reopen('refused');
+        assert.strictEqual(byName.wocRestartStatus.text, 'Restart: Failed, not accepted');
+        assert(byName.wocRestart.enabled && byName.wocCapture.enabled);
+        console.log('ok   reopening during a restart follows the daemon, including a failure missed while hidden');
+
         /* CarPlay's cluster map colours: a value list, greyed with a dash in
          * place of Auto from a patchd without them and while its hooks do not
          * run; each pick shows at once and goes to patchd. */
@@ -956,7 +1007,8 @@ async function main() {
         await sleep(50);
         assert.deepStrictEqual([colours.shown(), colours.enabled], ['Cluster map colours: \u2014', false], 'the hooks not known: greyed');
         colours.pick(2);
-        await until('a greyed value list picked: back where it was', () => colours.cells.SelectedItem === 0);
+        colours.pick(1);
+        await until('both picks while greyed go back to the saved row', () => colours.cells.SelectedItem === 0);
         await sleep(450);
         assert.strictEqual(patch.count('carplay-view'), 0, 'a greyed value list picked sends nothing');
         patch.setCarplayView({ supported: true });
@@ -968,7 +1020,6 @@ async function main() {
             colours.pick(row);
             assert.strictEqual(colours.shown(), `Cluster map colours: ${name}`, `${name} at once`);
             await until(name, () => colours.shown() === `Cluster map colours: ${name}` && patch.carplayView.colours === value);
-            await sleep(450);
         }
         colours.pick(0);
         await sleep(450);
@@ -1085,6 +1136,7 @@ async function main() {
         assert.strictEqual(logsPreview['0:Description'], LOGS.save);
         assert.strictEqual(byName.wocLogsRow1.visible, false, 'no empty archives in the list');
         assert(qr1 && rhmi.handles.has(qr1), 'the QR code shown through a resource handle');
+        assert(qr1.startsWith(qrRoot + path.sep));
         const png = fs.readFileSync(qr1);
         assert.strictEqual(png.toString('ascii', 1, 4), 'PNG');
         assert.deepStrictEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [957, 639]);
@@ -1273,7 +1325,6 @@ async function mainId8() {
         assert(keep.enabled === false && guide.enabled === false && guide.selected === false,
             'Keep HUD map over BMW\'s pop-ups and Hide BMW\'s turn box unavailable');
         console.log('ok   iDrive 8: Size from Standard (85 %) and Position act; Keep over pop-ups and the turn box greyed');
-        await sleep(400);
         showOn.pick(0);
         await until('the HUD off again', () => render.hud === 0 && render.cluster === 1 && showOn.shown() === 'Show on: Cluster' &&
             size.enabled === false);
@@ -1293,6 +1344,7 @@ async function mainId8() {
         await until('logs QR rendered', () => typeof byName.wocLogsPreview.cells['0:Graphic'] === 'string' &&
             rhmi.handles.has(byName.wocLogsPreview.cells['0:Graphic']));
         const file = byName.wocLogsPreview.cells['0:Graphic'];
+        assert(file.startsWith(qrRoot + path.sep));
         const qr = fs.readFileSync(file);
         assert.strictEqual(qr.readUInt32BE(16), qr.readUInt32BE(20), 'Hmi8 QR preview is square');
         lserver.url = null;

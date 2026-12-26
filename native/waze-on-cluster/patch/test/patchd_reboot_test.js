@@ -123,6 +123,12 @@ function reply(m) { return m.ev === 'reboot-reply'; }
 function refused(m) { return m.ev === 'reboot-reply' && m.ok === false; }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+function failedReboot(p, ms) {
+    var replies = Promise.all([p.next(reply), p.next(refused, ms)]);
+    p.send({ cmd: 'reboot' });
+    return replies;
+}
+
 function status(p) {
     var st = p.next(function (m) { return m.ev === 'status'; });
     p.send({ cmd: 'status' });
@@ -135,9 +141,7 @@ async function main() {
     var before = await status(p);
 
     fs.writeFileSync(t.mode, 'error');
-    p.send({ cmd: 'reboot' });
-    var first = await p.next(reply);
-    var rb = await p.next(refused);
+    var [first, rb] = await failedReboot(p);
     var st = await status(p);
     ok('the request is NSM\'s normal restart', first.ok === true && calls(t)[0] === '--requestRestart 7 --normal', calls(t).join('; '));
     ok('"[Error. …]" with exit 0: the restart failed, refused, with its reason; CarPlay\'s state as it was', rb.reason === 'ProxyLifecycleControl not available!' &&
@@ -145,9 +149,7 @@ async function main() {
         st.state === before.state && st.carplay === 'deferred' && st.busy === null, JSON.stringify([rb, st]));
 
     fs.writeFileSync(t.mode, 'exit');
-    p.send({ cmd: 'reboot' });
-    first = await p.next(reply);
-    rb = await p.next(refused);
+    [first, rb] = await failedReboot(p);
     st = await status(p);
     ok('a failed request is no restart: the next one runs; a non-zero exit ends it with stderr', first.ok === true &&
         rb.reason === 'nsm_control: cannot reach NSM' && st.restart.code === 'error' && calls(t).length === 2, JSON.stringify([first, rb]));
@@ -169,9 +171,7 @@ async function main() {
     var u = unit(300);
     fs.writeFileSync(u.mode, 'ok');
     var q = await daemon(u);
-    q.send({ cmd: 'reboot' });
-    first = await q.next(reply);
-    rb = await q.next(refused, 5000);
+    [first, rb] = await failedReboot(q, 5000);
     st = await status(q);
     q.send({ cmd: 'reboot' });
     var again = await q.next(reply);

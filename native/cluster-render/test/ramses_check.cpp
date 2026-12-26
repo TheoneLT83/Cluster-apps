@@ -644,8 +644,11 @@ static void backend(Gpu &gpu)
         made = played.back() && g->show(dials.back(), true);
     }
     made = made && g->flush(10);
+    ok("animations: all 16 dials shown with 1,009 keys each", made);
+    if (!made)
+        return;
     g->take_animation_bytes();
-    int needle = played.empty() ? 0 : played[0];
+    int needle = played[0];
     const auto t0 = std::chrono::steady_clock::now();
     for (int k = 0; k < 50 && made; k++) {
         Animation n = keyed(Animated::Rotate, 1, {0, 100}, {(float)k, (float)k + 1.0f});
@@ -1578,7 +1581,8 @@ int main()
     const bool parted = comp.add_part(5, box, 1, kLitVs, kLitFs, PartLook(), 0, &err) &&
                         comp.geometry(5, box, 1, cube_mesh(), now, &err);
     const float orange[4] = {1, 0.45f, 0, 1};
-    ml->set_uniform(1, "u_color", orange, 4);
+    Uniforms *u = ml->uniforms_of(1);
+    ok("set the mesh colour", u && u->set("u_color", orange, 4));
     Pose tilt;
     tilt.r[0] = 25;
     ml->set_pose(1, tilt);

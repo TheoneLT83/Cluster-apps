@@ -298,41 +298,21 @@ $(T)/shared/%.o: %.cpp
 	@mkdir -p $(@D)
 	g++ $(SHARED_FLAGS) -MD -MP -c -o $@ $<
 
-$(T)/launch/src/main.o: src/main.cpp component.json
-	@mkdir -p $(@D)
-	g++ $(LAUNCH_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
-
-$(T)/launch/src/refused.o: src/refused.cpp component.json
-	@mkdir -p $(@D)
-	g++ $(LAUNCH_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
+VERSION_OBJ = $(foreach platform,launch idrive7 idrive8,$(addprefix $(T)/$(platform)/src/,main.o refused.o))
+VERSION_FLAG = $(if $(filter $(VERSION_OBJ),$@),-DCR_VERSION='"$(VERSION)"')
+$(VERSION_OBJ): component.json
 
 $(T)/launch/%.o: %.cpp
 	@mkdir -p $(@D)
-	g++ $(LAUNCH_FLAGS) -MD -MP -c -o $@ $<
-
-$(T)/idrive7/src/main.o: src/main.cpp component.json
-	@mkdir -p $(@D)
-	g++ $(IDRIVE7_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
-
-$(T)/idrive7/src/refused.o: src/refused.cpp component.json
-	@mkdir -p $(@D)
-	g++ $(IDRIVE7_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
+	g++ $(LAUNCH_FLAGS) $(VERSION_FLAG) -MD -MP -c -o $@ $<
 
 $(T)/idrive7/%.o: %.cpp
 	@mkdir -p $(@D)
-	g++ $(IDRIVE7_FLAGS) -MD -MP -c -o $@ $<
-
-$(T)/idrive8/src/main.o: src/main.cpp component.json
-	@mkdir -p $(@D)
-	g++ $(IDRIVE8_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
-
-$(T)/idrive8/src/refused.o: src/refused.cpp component.json
-	@mkdir -p $(@D)
-	g++ $(IDRIVE8_FLAGS) -DCR_VERSION='"$(VERSION)"' -MD -MP -c -o $@ $<
+	g++ $(IDRIVE7_FLAGS) $(VERSION_FLAG) -MD -MP -c -o $@ $<
 
 $(T)/idrive8/%.o: %.cpp
 	@mkdir -p $(@D)
-	g++ $(IDRIVE8_FLAGS) -MD -MP -c -o $@ $<
+	g++ $(IDRIVE8_FLAGS) $(VERSION_FLAG) -MD -MP -c -o $@ $<
 
 -include $(wildcard $(T)/shared/*/*.d $(T)/launch/*/*.d $(T)/idrive7/*/*.d $(T)/idrive8/*/*.d)
 

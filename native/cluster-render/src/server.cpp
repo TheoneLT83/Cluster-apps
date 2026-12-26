@@ -285,25 +285,6 @@ bool pose_fields(const cr::Json &j, Pose *p, std::string *err)
     return true;
 }
 
-/* Up to max finite numbers separated by spaces, the whole text. */
-bool numbers(const std::string &text, size_t max, std::vector<float> *out)
-{
-    out->clear();
-    const char *p = text.c_str();
-    for (;;) {
-        while (*p == ' ' || *p == '\t' || *p == ',')
-            p++;
-        if (!*p)
-            return !out->empty();
-        char *end = nullptr;
-        const float f = std::strtof(p, &end);
-        if (end == p || !std::isfinite(f) || out->size() >= max)
-            return false;
-        out->push_back(f);
-        p = end;
-    }
-}
-
 /* A text field's string (UTF-8) into *cps; false with *err when it is
  * too long or not UTF-8. */
 bool text_string(const std::string &t, std::vector<uint32_t> *cps, std::string *err)
@@ -332,7 +313,7 @@ bool text_fields(const cr::Json &j, TextStyle *st, std::vector<uint32_t> *cps, b
     s.align = (TextAlign)align;
     if (j.count("color")) {
         std::vector<float> c;
-        if (!numbers(str(j, "color"), 4, &c) || c.size() != 4 ||
+        if (!numbers(str(j, "color"), 4, 4, &c, NumberList::Field) ||
             std::any_of(c.begin(), c.end(), [](float v) { return v < 0 || v > 1; })) {
             *err = "color is 4 numbers from 0 to 1";
             return false;
@@ -660,15 +641,15 @@ std::vector<int> Server::targets_drawn(const Client &c) const
 
 void Server::note(Client &c, int target, int64_t now_ms)
 {
-    c.events[target] = now_ms;
+    if (guard_.on())
+        c.events[target] = now_ms;
 }
 
 void Server::admitted(uint64_t owner, int target, int64_t now_ms)
 {
-    if (guard_.on())
-        for (Client &c : clients_)
-            if (c.id == owner)
-                note(c, target, now_ms);
+    for (Client &c : clients_)
+        if (c.id == owner)
+            note(c, target, now_ms);
 }
 
 bool Server::park_if_held(Client &c)
@@ -1122,6 +1103,22 @@ bool Server::apply(Layer *l, const cr::Json &j, std::string *err)
     return true;
 }
 
+uint32_t Server::required_ref(Client &c, const char *op, const cr::Json &j, bool fresh)
+{
+    double value = 0;
+    std::string err;
+    if (!num(j, "ref", 1, 4294967295.0, &value, &err) || value == 0) {
+        error(c, op, 0, err.empty() ? "ref missing" : err);
+        return 0;
+    }
+    const uint32_t ref = (uint32_t)value;
+    if (fresh && (c.refs.count(ref) || c.assets.count(ref))) {
+        error(c, op, ref, "ref in use");
+        return 0;
+    }
+    return ref;
+}
+
 int Server::draw_target(Client &c, const char *op, uint32_t ref, const cr::Json &j)
 {
     const std::string name = str(j, "target");
@@ -1135,17 +1132,10 @@ int Server::draw_target(Client &c, const char *op, uint32_t ref, const cr::Json 
 
 void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
 {
-    double ref_d = 0;
+    const uint32_t ref = required_ref(c, "layer", j, true);
+    if (!ref)
+        return;
     std::string err;
-    if (!num(j, "ref", 1, 4294967295.0, &ref_d, &err) || ref_d == 0) {
-        error(c, "layer", 0, err.empty() ? "ref missing" : err);
-        return;
-    }
-    const uint32_t ref = (uint32_t)ref_d;
-    if (c.refs.count(ref) || c.assets.count(ref)) {
-        error(c, "layer", ref, "ref in use");
-        return;
-    }
     const int target = draw_target(c, "layer", ref, j);
     if (target < 0)
         return;
@@ -1287,6 +1277,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         return;
     }
     c.refs[ref] = id;
+    note(c, target, now_ms);
     log_info("client %llu (%s): %s layer %u on %s (%s, z %d)", (unsigned long long)c.id, c.app.c_str(), kind.c_str(),
              id, spec.name.c_str(), klass_name(lp.klass), lp.z);
 }
@@ -1309,11 +1300,6 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
         c.greeted = true;
         if (park_if_held(c))
             return;
-    }
-    if (guard_.on() && (op == "layer" || op == "asset" || op == "canvas" || op == "scene")) {
-        const int t = slots_->index(str(j, "target"));
-        if (t >= 0)
-            note(c, t, now_ms);
     }
     if (op == "hello") {
         std::string targets;
@@ -1370,11 +1356,11 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
         return;
     }
     if (op == "asset") {
-        op_asset(c, j);
+        op_asset(c, j, now_ms);
         return;
     }
     if (op == "canvas") {
-        op_canvas(c, j);
+        op_canvas(c, j, now_ms);
         return;
     }
     if (op == "value") {
@@ -1386,7 +1372,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
         return;
     }
     if (op == "scene") {
-        op_scene(c, j);
+        op_scene(c, j, now_ms);
         return;
     }
     if (op == "cutout") {
@@ -1550,7 +1536,9 @@ void Server::handle_slot(Client &c, uint32_t ref, Layer *l, unsigned k, int64_t 
 {
     auto m = c.shm.find(ref);
     std::string why;
-    if (m == c.shm.end() || !l || l->layer_kind() != LayerKind::Video)
+    if (k >= cr::kShmMaxSlots)
+        why = "no such slot";
+    else if (m == c.shm.end() || !l || l->layer_kind() != LayerKind::Video)
         why = "no shared frames for this layer";
     else if (k >= m->second.slots)
         why = "no such slot";
@@ -1582,8 +1570,10 @@ void Server::handle_slot(Client &c, uint32_t ref, Layer *l, unsigned k, int64_t 
 
 void Server::op_slot(Client &c, uint32_t ref, Layer *l, const cr::Json &j, int64_t now_ms)
 {
-    const unsigned k = (unsigned)std::strtoul(str(j, "slot").c_str(), nullptr, 10);
-    handle_slot(c, ref, l, k, now_ms);
+    const std::string text = str(j, "slot");
+    const unsigned long k = std::strtoul(text.c_str(), nullptr, 10);
+    const bool valid = !text.empty() && k < cr::kShmMaxSlots && text.find_first_not_of("0123456789") == std::string::npos;
+    handle_slot(c, ref, l, valid ? (unsigned)k : cr::kShmMaxSlots, now_ms);
 }
 
 void Server::on_slot(Client &c, const char *body, size_t n, int64_t now_ms)
@@ -1606,19 +1596,13 @@ bool Server::stencil_ok(const LayerParams &p) const
     return cv && cv->spec().depth;
 }
 
-void Server::op_canvas(Client &c, const cr::Json &j)
+void Server::op_canvas(Client &c, const cr::Json &j, int64_t now_ms)
 {
-    double ref_d = 0, w = 0, h = 0, depth = 0, once = 0;
+    const uint32_t ref = required_ref(c, "canvas", j, true);
+    if (!ref)
+        return;
+    double w = 0, h = 0, depth = 0, once = 0;
     std::string err;
-    if (!num(j, "ref", 1, 4294967295.0, &ref_d, &err) || ref_d == 0) {
-        error(c, "canvas", 0, err.empty() ? "ref missing" : err);
-        return;
-    }
-    const uint32_t ref = (uint32_t)ref_d;
-    if (c.refs.count(ref) || c.assets.count(ref)) {
-        error(c, "canvas", ref, "ref in use");
-        return;
-    }
     const int target = draw_target(c, "canvas", ref, j);
     if (target < 0)
         return;
@@ -1635,7 +1619,7 @@ void Server::op_canvas(Client &c, const cr::Json &j)
     }
     if (j.count("clear")) {
         std::vector<float> v;
-        if (!numbers(str(j, "clear"), 4, &v) || v.size() != 4) {
+        if (!numbers(str(j, "clear"), 4, 4, &v, NumberList::Field)) {
             error(c, "canvas", ref, "clear is four numbers from 0 to 1");
             return;
         }
@@ -1652,19 +1636,17 @@ void Server::op_canvas(Client &c, const cr::Json &j)
         return;
     }
     c.assets[ref] = id;
+    note(c, target, now_ms);
     log_info("client %llu (%s): canvas %u on %s (%ux%u%s%s)", (unsigned long long)c.id, c.app.c_str(), id,
              slots_->targets()[target].name.c_str(), cs.w, cs.h, cs.depth ? ", depth" : "", cs.once ? ", once" : "");
 }
 
 void Server::op_value(Client &c, const cr::Json &j)
 {
-    double ref_d = 0;
-    std::string err;
-    if (!num(j, "ref", 1, 4294967295.0, &ref_d, &err) || ref_d == 0) {
-        error(c, "value", 0, err.empty() ? "ref missing" : err);
+    const uint32_t ref = required_ref(c, "value", j, false);
+    if (!ref)
         return;
-    }
-    const uint32_t ref = (uint32_t)ref_d;
+    std::string err;
     auto a = c.assets.find(ref);
     const Compositor::ValueEntry *ve = a == c.assets.end() ? nullptr : comp_->value(c.id, a->second);
     if (c.refs.count(ref) || (a != c.assets.end() && !ve)) {
@@ -1683,7 +1665,7 @@ void Server::op_value(Client &c, const cr::Json &j)
         return;
     }
     std::vector<float> v(width, 0.0f);
-    if ((j.count("v") || ve) && (!numbers(str(j, "v"), width, &v) || v.size() != width)) {
+    if ((j.count("v") || ve) && !numbers(str(j, "v"), width, width, &v, NumberList::Field)) {
         error(c, "value", ref, "v is " + std::to_string(width) + " finite number" + (width > 1 ? "s" : ""));
         return;
     }
@@ -1705,17 +1687,11 @@ void Server::op_value(Client &c, const cr::Json &j)
 
 void Server::op_font(Client &c, const cr::Json &j)
 {
-    double ref_d = 0, asset = 0, line = 0, sdf = 0;
+    const uint32_t ref = required_ref(c, "font", j, true);
+    if (!ref)
+        return;
+    double asset = 0, line = 0, sdf = 0;
     std::string err;
-    if (!num(j, "ref", 1, 4294967295.0, &ref_d, &err) || ref_d == 0) {
-        error(c, "font", 0, err.empty() ? "ref missing" : err);
-        return;
-    }
-    const uint32_t ref = (uint32_t)ref_d;
-    if (c.refs.count(ref) || c.assets.count(ref)) {
-        error(c, "font", ref, "ref in use");
-        return;
-    }
     if (!num(j, "asset", 0, 4294967295.0, &asset, &err) || !num(j, "line", 0, Font::kMaxLine, &line, &err) ||
         !num(j, "sdf", 0, Font::kMaxSdf, &sdf, &err)) {
         error(c, "font", ref, err);
@@ -1780,19 +1756,13 @@ void Server::op_cutout(Client &c, const cr::Json &j)
                 : "off");
 }
 
-void Server::op_asset(Client &c, const cr::Json &j)
+void Server::op_asset(Client &c, const cr::Json &j, int64_t now_ms)
 {
-    double ref_d = 0, w = 0, h = 0;
+    const uint32_t ref = required_ref(c, "asset", j, true);
+    if (!ref)
+        return;
+    double w = 0, h = 0;
     std::string err;
-    if (!num(j, "ref", 1, 4294967295.0, &ref_d, &err) || ref_d == 0) {
-        error(c, "asset", 0, err.empty() ? "ref missing" : err);
-        return;
-    }
-    const uint32_t ref = (uint32_t)ref_d;
-    if (c.refs.count(ref) || c.assets.count(ref)) {
-        error(c, "asset", ref, "ref in use");
-        return;
-    }
     const int target = draw_target(c, "asset", ref, j);
     if (target < 0)
         return;
@@ -1824,19 +1794,18 @@ void Server::op_asset(Client &c, const cr::Json &j)
         return;
     }
     c.assets[ref] = id;
+    note(c, target, now_ms);
     log_info("client %llu (%s): asset %u on %s (%s %ux%u, %u levels)", (unsigned long long)c.id, c.app.c_str(), id,
              slots_->targets()[target].name.c_str(), tex_format_name(ap.format), ap.w, ap.h, ap.levels());
 }
 
-void Server::op_scene(Client &c, const cr::Json &j)
+void Server::op_scene(Client &c, const cr::Json &j, int64_t now_ms)
 {
-    double ref_d = 0, contend = 0;
-    std::string err;
-    if (!num(j, "ref", 1, 4294967295.0, &ref_d, &err) || ref_d == 0) {
-        error(c, "scene", 0, err.empty() ? "ref missing" : err);
+    const uint32_t ref = required_ref(c, "scene", j, false);
+    if (!ref)
         return;
-    }
-    const uint32_t ref = (uint32_t)ref_d;
+    double contend = 0;
+    std::string err;
     /* Sent again with its ref: the file replaced in place, its edits gone. */
     auto it = c.refs.find(ref);
     const uint32_t again = it != c.refs.end() && comp_->edits(c.id, it->second) ? it->second : 0;
@@ -1881,6 +1850,7 @@ void Server::op_scene(Client &c, const cr::Json &j)
     layers.over = (int32_t)over;
     comp_->set_layers(id, layers);
     c.refs[ref] = id;
+    note(c, target, now_ms);
     c.layer_sent.erase(ref);   /* its state again, even unchanged: send the values again then */
     log_info("client %llu (%s): scene %u %s%s", (unsigned long long)c.id, c.app.c_str(), id,
              comp_->scene_text(id).c_str(), again ? " (replaced)" : "");
@@ -2214,15 +2184,15 @@ void Server::op_uniform(Client &c, uint32_t ref, Layer *l, uint32_t part, const 
         error(c, op, ref, "effect layers have no parts");
         return;
     }
-    MeshLayer *m = kind == LayerKind::Mesh ? static_cast<MeshLayer *>(l) : nullptr;
-    if (m && !m->has_part(part)) {
+    Uniforms *uniforms = l->uniforms_of(part);
+    if (!uniforms) {
         error(c, op, ref, "no such part");
         return;
     }
     const std::string name = str(j, "name");
+    std::vector<float> v;
     if (j.count("type")) {
         int type = 0;
-        std::vector<float> v;
         if (!choice(j, "type", {"float", "vec2", "vec3", "vec4", "mat4"}, &type, &err)) {
             error(c, op, ref, err);
             return;
@@ -2231,39 +2201,22 @@ void Server::op_uniform(Client &c, uint32_t ref, Layer *l, uint32_t part, const 
                                             UniformType::Vec4, UniformType::Mat4};
         const UniformType t = types[type];
         const uint32_t width = uniform_width(t);
-        if (name.empty() || name.size() > 64 || !numbers(str(j, "v"), 1024, &v) || v.size() % width) {
+        if (name.empty() || name.size() > 64 || !numbers(str(j, "v"), 1, 1024, &v, NumberList::Field) || v.size() % width) {
             error(c, op, ref, "a uniform needs a name and 1 to 1024 finite numbers in v, whole elements of its type");
             return;
         }
         const uint32_t elements = (uint32_t)(v.size() / width);
-        const bool ok = m ? m->set_uniform(part, name, t, v.data(), elements)
-                          : static_cast<EffectLayer *>(l)->set_uniform(name, t, v.data(), elements);
-        if (!ok)
+        if (!uniforms->set(name, t, v.data(), elements))
             error(c, op, ref,
                   "at most " + std::to_string(Uniforms::kMaxNames) + " uniforms and " +
                       std::to_string(Uniforms::kMaxFloats) + " values a quad or part");
         return;
     }
-    float vals[4];
-    int n = 0;
-    const std::string text = str(j, "v");
-    const char *p = text.c_str();
-    char *end = nullptr;
-    bool finite = true;
-    while (n < 4) {
-        const float f = std::strtof(p, &end);
-        if (end == p)
-            break;
-        finite = finite && std::isfinite(f);
-        vals[n++] = f;
-        p = end;
-    }
-    if (n == 0 || !finite || name.empty() || name.size() > 64) {
+    if (name.empty() || name.size() > 64 || !numbers(str(j, "v"), 1, 4, &v, NumberList::Uniform)) {
         error(c, op, ref, "a uniform needs a name and 1 to 4 finite numbers in v");
         return;
     }
-    const bool ok = m ? m->set_uniform(part, name, vals, n) : static_cast<EffectLayer *>(l)->set_uniform(name, vals, n);
-    if (!ok)
+    if (!uniforms->set(name, v.data(), (int)v.size()))
         error(c, op, ref, "at most " + std::to_string(EffectLayer::kMaxUniforms) + " uniforms a layer");
 }
 void Server::on_frame(Client &c, const char *body, size_t n, int64_t now_ms)
@@ -2279,8 +2232,7 @@ void Server::on_frame(Client &c, const char *body, size_t n, int64_t now_ms)
     Layer *l = it == c.refs.end() ? nullptr : comp_->layer(c.id, it->second);
     auto ai = c.assets.find(h.ref);
     Asset *asset = ai == c.assets.end() ? nullptr : comp_->asset(c.id, ai->second);
-    if (guard_.on() && l && !l->ready(now_ms))
-        note(c, l->target(), now_ms);   /* its first content */
+    const bool first = guard_.on() && l && !l->ready(now_ms);
     std::string err;
     if (asset) {
         std::vector<crk::PixelRect> rects;
@@ -2303,6 +2255,8 @@ void Server::on_frame(Client &c, const char *body, size_t n, int64_t now_ms)
     } else {
         err = std::string(l->kind()) + " layers take no frames";
     }
+    if (first && err.empty())
+        note(c, l->target(), now_ms);
     status_gen_++;
     /* One error line per layer until it changes, so a producer sending bad
      * frames at 30 a second does not flood its own socket; frames for refs

@@ -106,7 +106,7 @@ test test-history:
 CACHE_BINARIES = $(if $(filter-out cargo ../cluster-render,$(CARGO) $(CR)),,$(CPP_TESTS))
 test-fast:
 	$(MAKE) -j$(JOBS) $(SYNC) daemons-host test-bin
-	HOST_TEST_BINARIES="$(CACHE_BINARIES)" HOST_TEST_TOOLS="$(CXX) $(CXXFLAGS)" $(NODE) patch/test/history.js fast $(DAEMON_BIN) $(MAKE) -j$(RUN_JOBS) $(SYNC) -o daemons-host $(COMBINED) test-daemon $(OTHER_RUNS)
+	HOST_TEST_BINARIES="$(CACHE_BINARIES)" HOST_LINUX_TESTS="$(LINUX_TESTS)" HOST_TEST_TOOLS="$(CXX) $(CXXFLAGS)" $(NODE) patch/test/history.js fast $(DAEMON_BIN) $(MAKE) -j$(RUN_JOBS) $(SYNC) -o daemons-host $(COMBINED) test-daemon $(OTHER_RUNS)
 
 test-rollback:
 	$(NODE) patch/test/history.js $(HISTORY) - $(MAKE) -j$(RUN_JOBS) $(SYNC) $(ROLLBACK_RUNS)
@@ -357,20 +357,20 @@ $(BUILD)/preload/ifstream: preload/test/ifstream.cpp Makefile
 	@mkdir -p $(@D)
 	g++ -O2 -fPIE -pie -Wl,--build-id -o $@ $<
 
-$(BUILD)/preload/libcinemo.so: preload/test/cinemo.c preload/test/iap_structs.h Makefile
+$(BUILD)/preload/libcinemo.so: preload/test/cinemo.c preload/test/rtti.h preload/test/iap_structs.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -fPIC -shared -o $@ $< -lstdc++
 
-$(BUILD)/preload/guide: preload/test/guide.c preload/test/iap_structs.h $(BUILD)/preload/libcinemo.so Makefile
+$(BUILD)/preload/guide: preload/test/guide.c preload/test/rtti.h preload/test/iap_structs.h $(BUILD)/preload/libcinemo.so Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $@ $< -ldl  \
 		-L$(BUILD)/preload -lcinemo -lstdc++ -Wl,-rpath,'$$ORIGIN'
 
-$(BUILD)/preload/libkfcinemo.so: preload/test/kf_cinemo.c Makefile
+$(BUILD)/preload/libkfcinemo.so: preload/test/kf_cinemo.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -fPIC -shared -o $@ $< -lstdc++
 
-$(BUILD)/preload/bare/libkfcinemo.so: preload/test/kf_cinemo.c Makefile
+$(BUILD)/preload/bare/libkfcinemo.so: preload/test/kf_cinemo.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -fPIC -shared -DKF_BARE -o $@ $< -lstdc++
 
@@ -383,7 +383,7 @@ $(BUILD)/preload/keyframe: preload/test/keyframe.c preload/test/steps.h $(BUILD)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $@ $< -ldl -lpthread  \
 		-L$(BUILD)/preload -lkfcinemo -lkfloop -lstdc++ -Wl,-rpath,'$$ORIGIN'
 
-$(BUILD)/preload/liblaycinemo.so: preload/test/lay_cinemo.c Makefile
+$(BUILD)/preload/liblaycinemo.so: preload/test/lay_cinemo.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIC -shared -Wl,--build-id -o $@ $< -lpthread -lstdc++
 
@@ -392,11 +392,11 @@ $(BUILD)/preload/layouts: preload/test/layouts.c preload/test/steps.h $(BUILD)/p
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $@ $<  \
 		-L$(BUILD)/preload -llaycinemo -lkfloop -lstdc++ -lpthread -Wl,-rpath,'$$ORIGIN'
 
-$(BUILD)/preload/libaalcinemo.so: preload/test/aal_cinemo.c Makefile
+$(BUILD)/preload/libaalcinemo.so: preload/test/aal_cinemo.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIC -shared -Wl,--build-id -o $@ $< -lpthread -lstdc++
 
-$(BUILD)/preload/aal: preload/test/aal.c preload/test/steps.h $(BUILD)/preload/libaalcinemo.so $(BUILD)/preload/libkfloop.so Makefile
+$(BUILD)/preload/aal: preload/test/aal.c preload/test/rtti.h preload/test/steps.h $(BUILD)/preload/libaalcinemo.so $(BUILD)/preload/libkfloop.so Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -o $@ $<  \
 		-L$(BUILD)/preload -laalcinemo -lkfloop -lstdc++ -Wl,-rpath,'$$ORIGIN'
@@ -410,7 +410,7 @@ $(BUILD)/preload/someip: preload/test/someip.cpp $(BUILD)/preload/libvsomeip-sta
 	g++ -std=c++14 -O2 -Wall -Werror -fPIE -pie -Wl,--build-id -isystem $(CR)/dcsm/third_party/vsomeip/interface -o $@  $< \
 		-L$(BUILD)/preload -lvsomeip-standin -Wl,-rpath,'$$ORIGIN'
 
-$(BUILD)/preload/libcinemocp.so: preload/test/cinemo_cp.c Makefile
+$(BUILD)/preload/libcinemocp.so: preload/test/cinemo_cp.c preload/test/rtti.h Makefile
 	@mkdir -p $(@D)
 	gcc -std=gnu99 -O2 -Wall -Wextra -Werror -fno-optimize-sibling-calls -fPIC -shared -Wl,--build-id -o $@ $< -lpthread -ldl -lstdc++
 

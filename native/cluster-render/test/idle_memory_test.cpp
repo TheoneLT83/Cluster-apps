@@ -124,8 +124,12 @@ struct Rig {
         svc.reset(new Service(&gpu, &port, sc));
         port.m = &svc->slots();
         std::string err;
-        if (!svc->start(&err))
+        if (!svc->start(&err)) {
             std::printf("start: %s\n", err.c_str());
+            svc.reset();
+            rmdir(dir.c_str());
+            std::exit(1);
+        }
         std::vector<uint64_t> scenes;
         for (const TargetSpec &t : sc.targets)
             scenes.push_back(t.scene_id);

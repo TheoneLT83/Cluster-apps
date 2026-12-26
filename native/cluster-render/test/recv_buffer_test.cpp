@@ -13,6 +13,7 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -28,12 +29,19 @@ struct Pair {
     Pair()
     {
         int sv[2];
-        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0)
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0) {
             std::perror("socketpair");
+            std::exit(1);
+        }
         w = sv[0];
         r = sv[1];
-        for (int s : sv)
-            fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
+        for (int s : sv) {
+            const int flags = fcntl(s, F_GETFL);
+            if (flags < 0 || fcntl(s, F_SETFL, flags | O_NONBLOCK) < 0) {
+                std::perror("fcntl");
+                std::exit(1);
+            }
+        }
     }
     ~Pair()
     {
@@ -82,9 +90,22 @@ static std::string pattern(size_t n, unsigned seed)
 }
 
 /* Reads until the socket is empty, taking and settling after each read. */
-static void drain(Pair &p, RecvBuffer &b, std::vector<Msg> *got, size_t *peak = nullptr)
+static bool drain(Pair &p, RecvBuffer &b, std::vector<Msg> *got, size_t *peak = nullptr)
 {
-    while (b.fill(p.r) > 0) {
+    bool read_any = false;
+    int interrupted = 0;
+    for (;;) {
+        const ssize_t n = b.fill(p.r);
+        if (n < 0 && errno == EINTR && ++interrupted < 100)
+            continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+            return read_any;
+        if (n <= 0) {
+            ok("drain: socket readable until empty", false);
+            std::exit(1);
+        }
+        interrupted = 0;
+        read_any = true;
         if (peak && b.capacity() > *peak)
             *peak = b.capacity();
         for (Msg &x : take(b))
@@ -97,13 +118,20 @@ static void drain(Pair &p, RecvBuffer &b, std::vector<Msg> *got, size_t *peak = 
 static void push(Pair &p, RecvBuffer &b, const std::string &m, std::vector<Msg> *got, size_t *peak = nullptr)
 {
     size_t off = 0;
+    int interrupted = 0;
     while (off < m.size()) {
         const ssize_t k = write(p.w, m.data() + off, m.size() - off);
         if (k > 0) {
             off += (size_t)k;
+            interrupted = 0;
             continue;
         }
-        drain(p, b, got, peak);
+        if (k < 0 && errno == EINTR && ++interrupted < 100)
+            continue;
+        if (k == 0 || (errno != EAGAIN && errno != EWOULDBLOCK) || !drain(p, b, got, peak)) {
+            ok("push: write or drain made progress", false);
+            std::exit(1);
+        }
     }
     drain(p, b, got, peak);
 }
