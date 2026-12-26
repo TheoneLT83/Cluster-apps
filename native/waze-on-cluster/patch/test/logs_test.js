@@ -249,13 +249,14 @@ function get(url, opts) {
 
     var hang = path.join(tmp, 'hang.sh'), pidFile = path.join(tmp, 'child.pid');
     fs.writeFileSync(hang, 'n=woc-logs-20260101T000009Z.tar.gz\nsleep 30 &\necho $! > "' + pidFile + '"\n' +
-        'echo partial > "$2/.$n.part"\nsleep 30\n');
+        'mkdir "$2/.woc-logs-20260101T000009Z.lock" || exit 1\necho partial > "$2/.$n.part"\nsleep 30\n');
     var h = start('hang', { WOC_LOGS_COLLECT: hang, WOC_LOGS_SAVE_TIMEOUT_MS: '500' });
     var ha = await connect(h.sock);
     ha.send({ cmd: 'save' });
     await until('timed out', function () { return ha.state.error === 'failed' && !ha.state.saving; });
     await delay(200);
     assert(!fs.readdirSync(h.dir).some(function (n) { return /\.part$/.test(n); }), 'the partial archive removed');
+    assert(!fs.existsSync(path.join(h.dir, '.woc-logs-20260101T000009Z.lock')), 'the reservation removed');
     var pid = Number(fs.readFileSync(pidFile, 'utf8'));
     assert(Number.isInteger(pid) && pid > 0);
     // A killed grandchild can still have a PID until its new parent reaps it.
