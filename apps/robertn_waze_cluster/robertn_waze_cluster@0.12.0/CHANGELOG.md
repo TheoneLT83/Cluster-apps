@@ -2,7 +2,9 @@
 
 ## 0.12.0
 
-- Maintenance: the cluster renderer's client of 0.11.3. Nothing on screen or in your settings changes.
+- Fullscreen map: opens again when the car reports a phone call from before the map was switched on, which can be one that
+  ended long ago. A call that comes in, is dialled or changes while the map shows gives the cluster to BMW's call card as before.
+- Maintenance: the cluster renderer's client of 0.11.3.
 
 ## 0.11.0
 

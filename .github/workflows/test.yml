@@ -178,6 +178,7 @@ jobs:
       - run: node apps/robertn_waze_cluster/tools/test_now_playing.js
       - run: node apps/robertn_waze_cluster/tools/test_hud_found.js
       - run: node apps/robertn_waze_cluster/tools/test_blink.js
+      - run: node apps/robertn_waze_cluster/tools/test_call.js
       - run: node apps/robertn_waze_cluster/tools/test_cluster_restart.js
       - run: node apps/robertn_waze_cluster/tools/test_parts.js
       - run: node apps/robertn_waze_cluster/tools/test_car_font.js
