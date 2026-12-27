@@ -447,7 +447,8 @@ night 0 -> 0
 info cluster nightMode 1 keys 1" ] && grep -q '^hooks off cannot start the settings thread' "$W/view.state" \
     && grep -q 'cluster view: off: cannot start the settings thread' "$W/err" && ! grep -q 'cluster view: on:' "$W/err" \
     && ok "view: no settings thread: stock colours and panels, reported off" || bad "view no thread: '$out' $(cat "$W/err" "$W/view.state")"
-out=$(vrun "$W/pg" hooked info)
+gplan "$W/pv-header" "$VIEW"
+out=$(vrun "$W/pv-header" hooked info)
 [ "$out" = "night stock
 info cluster nightMode 1 keys 1" ] && grep -q '"applied":true' "$W/result" && [ ! -s "$W/view.state" ] && ok "view: a plan without a cp-view line: nothing hooked" || bad "view no line: '$out'"
 # CarPlay's cluster map layouts: the plan's cp-layouts line against the
