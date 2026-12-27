@@ -9,7 +9,6 @@
  *              number (DEST_RECT); the assistance's symbols under the line, on the left (ASSIST_RECT)
  *   setup      the M setup under the line, on the right: engine, chassis and steering in a row, each its symbol over its
  *              level as three short bars (SETUP_RECT)
- *   widgets    as large as BMW's own there (MEDIA, SMALL)
  *   tyres      BMW's tyre widget, every car's: a cross with the car in its middle, each tyre's pressure over its temperature
  *   timeline   the song's bar red, slanted at both ends, the rest a thinner grey one
  *   map        its edge inside the M dials' numbers (HOST, SHAPE, BITES)
@@ -79,25 +78,23 @@ function dest(cv, v, d) {
     if (rest) { const f = d.fitLine(cv, rest, W, [21, 19, 17, 15], 'bold'); d.outlined(cv, f.text, 4, 58, f.size, v.arrival ? d.COL.soft : d.COL.white, { font: 'bold' }); }
 }
 
-/* The M setup's symbols from their middle: a gauge, a spring on its damper, a steering wheel. */
+/* The M setup's symbols from their middle: a gauge, a damper, a steering wheel. */
 function icon(cv, what, x, y, col) {
     const k = SETUP_K, X = (v) => x + v * k, Y = (v) => y + v * k, shape = (pts) => cv.convex(pts.map(([px, py]) => [X(px), Y(py)]), col);
     if (what === 'engine') {
-        cv.arc(x, Y(1), 13 * k, 16 * k, -125, 125, col, { round: true });
-        shape([[9.5, -8.5], [2, 3], [-2, 3], [-2, -1]]);
-        cv.circle(x, Y(1), 3.1 * k, col);
+        cv.arc(x, y, 12.5 * k, 15.5 * k, -140, 140, col, { round: true });
+        cv.line(x, Y(1), X(6), Y(-6), 3.4 * k, col);
+        cv.circle(x, Y(1), 3.4 * k, col);
     } else if (what === 'chassis') {
-        // a coil spring round its damper, upright
-        cv.line(x, Y(-15), x, Y(-11), 3 * k, col);
-        cv.line(x, Y(11), x, Y(15), 3 * k, col);
-        cv.line(X(-9), Y(-11), X(9), Y(-11), 2.8 * k, col);
-        cv.line(X(-9), Y(11), X(9), Y(11), 2.8 * k, col);
-        [[8, -11], [-8, -6.6], [8, -2.2], [-8, 2.2], [8, 6.6], [-8, 11]].forEach(([px, py], i, all) => { if (i) cv.line(X(all[i - 1][0]), Y(all[i - 1][1]), X(px), Y(py), 2.5 * k, col); });
+        cv.arc(X(-13), Y(-11), 1.2 * k, 4 * k, 0, 360, col);
+        cv.arc(X(13), Y(11), 1.2 * k, 4 * k, 0, 360, col);
+        cv.line(X(-11), Y(-9), X(11), Y(9), 3 * k, col);
+        for (let i = -2; i <= 2; i++) cv.line(X(i * 4 + 4.5), Y(i * 3.3 - 6), X(i * 4 - 4.5), Y(i * 3.3 + 6), 2.2 * k, col);
     } else {
-        cv.arc(x, y, 12.8 * k, 15.8 * k, 0, 360, col);
-        shape([[-13.5, -2.8], [13.5, -2.8], [4.6, 3.2], [-4.6, 3.2]]);
-        shape([[-3.2, 2], [3.2, 2], [2.3, 14], [-2.3, 14]]);
-        cv.circle(x, y, 4.6 * k, col);
+        cv.arc(x, y, 12 * k, 15 * k, 0, 360, col);
+        shape([[-13, -3], [13, -3], [6, 4], [-6, 4]]);
+        shape([[-3.5, 2], [3.5, 2], [2.5, 13], [-2.5, 13]]);
+        cv.circle(x, y, 4.5 * k, col);
     }
 }
 /* s: { engine, chassis, steering }, each 1 to 3; one the car has not sent is left out. Each its symbol over its level: three
@@ -133,12 +130,6 @@ function timeBar(cv, x, y, w, h, fill, col) {
     if (f < room - 6) slanted(cv, x + f + 4, y + h - thin, room - f - 4 + slant - thinSlant, thin, thinSlant, TRACK);
     if (f > 0) slanted(cv, x, y, f, h, slant, col);
 }
-
-/* Now Playing at the size and place of BMW's own media widget, in the page (full_map.js WIDGET_RECT): the art, the
- * title's and the artist's baselines, widths and sizes, the song's bar. */
-const MEDIA = { art: { x: 126, y: 128, side: 124 }, titleW: 304, title: 300, titles: [36, 33, 31, 29], artist: 334, artists: [28, 25, 22], bar: { dy: 348, w: 280 } };
-/* Trip & powertrain and Power & torque: their pages this much smaller, towards this point of the panel. */
-const SMALL = { k: 0.8, x: 1434, y: 356 };
 
 /* BMW's tyre widget at its own size. MID: the cross's middle in the page; each tyre's column and its two baselines from
  * it. */
@@ -191,4 +182,4 @@ function tyre(cv, t, k, my, hot, d) {
 }
 
 module.exports = { RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
-    darks, slanted, speedBase, dest, setup, setupOf, timeBar, MEDIA, SMALL, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };
+    darks, slanted, speedBase, dest, setup, setupOf, timeBar, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };

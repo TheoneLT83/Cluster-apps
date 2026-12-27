@@ -200,20 +200,18 @@ const POWER_VALUES = (() => {
 })();
 /* Now Playing's art and the middle of what is under it; the timeline under the artist, as its two layers: the time (drawn
  * again each second) over the bar (each BAR_S seconds, or paused or not). The title and the artist: the widest, their
- * baselines, their sizes from the largest; a title too long for the page in its own layer (TITLE_RECT). An M car's are
- * smaller, as BMW's own (mediaLayout, setM). */
+ * baselines, their sizes from the largest; a title too long for the page in its own layer (TITLE_RECT). As large as BMW's own media
+ * widget. */
 const BAR_S = 2, TITLE_BASE = 36;
-const MEDIA = { art: { x: 132, y: 98, side: 176 }, titleW: 392, title: 318, titles: [42, 38, 35, 32], artist: 352, artists: [31, 28, 25], bar: { dy: 362, w: 360 } };
-let media, ART, MID, TITLE_W, TITLE_RECT, TIMELINE, TIME_NUM, TIME_BAR;
-function mediaLayout(m) {
-    media = m; ART = m.art; MID = ART.x + ART.side / 2; TITLE_W = m.titleW;
-    TITLE_RECT = { x: WIDGET_RECT.x + MID - TITLE_W / 2, y: WIDGET_RECT.y + m.title - TITLE_BASE, w: TITLE_W, h: 48 };
-    TIMELINE = { x: WIDGET_RECT.x + MID - m.bar.w / 2, y: WIDGET_RECT.y + m.bar.dy, w: m.bar.w, h: 52 };
-    TIME_NUM = { x: TIMELINE.x + TIMELINE.w - 160, y: TIMELINE.y, w: 160, h: 28 };
-    TIME_BAR = { x: TIMELINE.x, y: TIMELINE.y + 28, w: TIMELINE.w, h: TIMELINE.h - 28 };
-}
-mediaLayout(MEDIA);
-/* Where a rect of the panel goes in a page drawn smaller (o: MLOOK.SMALL), its pixels as many as before; no o: itself. */
+const MEDIA = { art: { x: 126, y: 128, side: 124 }, titleW: 304, title: 300, titles: [36, 33, 31, 29], artist: 334, artists: [28, 25, 22], bar: { dy: 348, w: 280 } };
+const ART = MEDIA.art, MID = ART.x + ART.side / 2, TITLE_W = MEDIA.titleW;
+const TITLE_RECT = { x: WIDGET_RECT.x + MID - TITLE_W / 2, y: WIDGET_RECT.y + MEDIA.title - TITLE_BASE, w: TITLE_W, h: 48 };
+const TIMELINE = { x: WIDGET_RECT.x + MID - MEDIA.bar.w / 2, y: WIDGET_RECT.y + MEDIA.bar.dy, w: MEDIA.bar.w, h: 52 };
+const TIME_NUM = { x: TIMELINE.x + TIMELINE.w - 160, y: TIMELINE.y, w: 160, h: 28 };
+const TIME_BAR = { x: TIMELINE.x, y: TIMELINE.y + 28, w: TIMELINE.w, h: TIMELINE.h - 28 };
+/* Trip & powertrain and Power & torque: their pages this much smaller, towards this point of the panel, as large as BMW's. */
+const SMALL = { k: 0.8, x: 1434, y: 356 }, SMALL_PAGES = ['trip', 'power'];
+/* Where a rect of the panel goes in a page drawn smaller (o: SMALL), its pixels as many as before; no o: itself. */
 const smaller = (r, o) => (!o ? r : { x: Math.round(o.x + (r.x - o.x) * o.k), y: Math.round(o.y + (r.y - o.y) * o.k), w: Math.round(r.w * o.k), h: Math.round(r.h * o.k), iw: r.w, ih: r.h, smooth: true });
 /* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from under the dials' top
  * numbers (over BMW's logo) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its
@@ -403,7 +401,7 @@ const COL = {
 /* The M look on or off (setting mLook): COL's accents and what is drawn M's way below follow it. */
 const COL_OWN = Object.assign({}, COL);
 let M = false;
-function setM(on) { M = !!on; Object.assign(COL, COL_OWN, M ? MLOOK.COL : null); mediaLayout(M ? MLOOK.MEDIA : MEDIA); }
+function setM(on) { M = !!on; Object.assign(COL, COL_OWN, M ? MLOOK.COL : null); }
 const glowRgb = () => (M ? MLOOK.GLOW : [56, 178, 246]);
 /* The pages the BC button goes through, in this order (each on with its setting, main.js). */
 const WIDGETS = ['media', 'tyres', 'trip', 'power'];
@@ -792,11 +790,11 @@ function noteTile(cv) {
 }
 
 /* The song's title (the artist where it has none) as large as fits; long: cut at the smallest size. */
-const titleFont = () => (M ? 'label' : 'bold'), titleLine = (cv, m) => fitLine(cv, m.title || m.artist, TITLE_W, media.titles, titleFont());
+const titleFont = () => (M ? 'label' : 'bold'), titleLine = (cv, m) => fitLine(cv, m.title || m.artist, TITLE_W, MEDIA.titles, titleFont());
 /* A title too long for the page, moved to its end and back by the cluster's own renderer: its words drawn once into a
  * picture as wide as they are (up to TITLE_MAX), which the layer in TITLE_RECT shows a part of, u_from its left edge. The
  * move is an animation the renderer plays, so nothing is sent while it runs. */
-const TITLE_MAX = 2048, TITLE_SIZE = 35, TITLE_PAD = 8, TITLE_PX_S = 45, TITLE_WAIT_MS = 2500;
+const TITLE_MAX = 2048, TITLE_SIZE = MEDIA.titles[2], TITLE_PAD = 8, TITLE_PX_S = 45, TITLE_WAIT_MS = 2500;
 const titleFs = (w) => `#version 100
 precision highp float;
 uniform sampler2D u_title;
@@ -815,7 +813,7 @@ function titleKeys(far) {
 }
 /* The long title's picture. */
 function titlePicture(text) {
-    const size = M ? media.titles[2] : TITLE_SIZE, width = (s) => new Canvas(1, 1).textWidth(s, size, face(s, { font: titleFont(), literal: true }));
+    const size = TITLE_SIZE, width = (s) => new Canvas(1, 1).textWidth(s, size, face(s, { font: titleFont(), literal: true }));
     const t = fitLine(new Canvas(1, 1), text, TITLE_MAX - 2 * TITLE_PAD, [size], titleFont()).text;
     const cv = new Canvas(Math.min(TITLE_MAX, Math.max(TITLE_W, Math.ceil(width(t)) + 2 * TITLE_PAD)), TITLE_RECT.h).clear([0, 0, 0, 0]);
     clean(cv, t, TITLE_PAD, TITLE_BASE, size, COL.white, { font: titleFont() });
@@ -833,14 +831,14 @@ function drawMedia(cv, m) {
         noteTile(cv);
     }
     if (!playing) {
-        clean(cv, 'No media playing', MID, media.title + 20, M ? 25 : 30, '#cbd2dc', { font: 'bold', align: 'center' });
-        clean(cv, 'Press BC for the next widget', MID, media.title + (M ? 50 : 58), M ? 18 : 21, COL.grey, { font: 'label', align: 'center' });
+        clean(cv, 'No media playing', MID, MEDIA.title + 20, 25, '#cbd2dc', { font: 'bold', align: 'center' });
+        clean(cv, 'Press BC for the next widget', MID, MEDIA.title + 50, 18, COL.grey, { font: 'label', align: 'center' });
         return;
     }
     const t = titleLine(cv, m);
     // one too long is left to its own layer, which moves it (FullMap _title)
-    if (!m.titleMoves || !t.long) clean(cv, t.text, MID, media.title, t.size, COL.white, { font: titleFont(), align: 'center' });
-    if (m.title && m.artist) { const a = fitLine(cv, m.artist, TITLE_W - 4, media.artists, 'label'); clean(cv, a.text, MID, media.artist, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
+    if (!m.titleMoves || !t.long) clean(cv, t.text, MID, MEDIA.title, t.size, COL.white, { font: titleFont(), align: 'center' });
+    if (m.title && m.artist) { const a = fitLine(cv, m.artist, TITLE_W - 4, MEDIA.artists, 'label'); clean(cv, a.text, MID, MEDIA.artist, a.size, '#dde3ec', { font: 'label', align: 'center' }); }
 }
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 /* The song's timeline, as BMW's own media widget's: the time played small over its right end; a blue bar to where the
@@ -1295,8 +1293,8 @@ class FullMap {
         if (cam) { this._title(''); ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline', 'tbar'].forEach((n) => this._drop(n)); this.drawn = null; return; }
         // No widget ('none'): the map alone
         const page = w.alert ? 'alert' : w.page === 'none' ? null : w.page;
-        // an M car's trip and power pages are smaller: the page's layer made again where its size changes
-        const small = M && (page === 'trip' || page === 'power') ? MLOOK.SMALL : null;
+        // the trip and power pages are smaller: the page's layer made again where its size changes
+        const small = SMALL_PAGES.indexOf(page) >= 0 ? SMALL : null;
         if (this.layers.widget && this.small !== small) { this._drop('widget'); this._drop('pvals'); }
         this.small = small;
         // the page, then its shade from what it drew (the power values and the song's timeline counted in)

@@ -276,9 +276,9 @@ async function main() {
         ok(drawn[L.widget.ref] - w0 <= 1, 'four changes at once: drawn once now');
         ok(await until(() => fm.layers.widget.key === JSON.stringify(['tyres', 'b', null]), 1000), 'then the last one, when its turn comes');
         eq(drawn[L.speed.ref], once[L.speed.ref], 'the page alone drawn again');
-        const w1 = drawn[L.widget.ref];
+        const w1 = L.widget.ref;
         fm.update(Object.assign({}, base, { page: 'power', widgetKey: 'b' }));
-        eq(drawn[L.widget.ref], w1 + 1, 'the BC button\'s next page: drawn at once');
+        ok(L.widget.ref !== w1 && drawn[L.widget.ref] === 1, 'the BC button\'s next page: drawn at once, in a layer of its own size');
         fm.update(Object.assign({}, base, { widgetKey: 'b' }));
         const sp = drawn[L.speed.ref];
         for (let i = 0; i < 20; i++) { fm.update(Object.assign({}, base, { speed: 90 + i, widgetKey: 'b' })); await sleep(10); }
@@ -389,7 +389,7 @@ async function main() {
         fm.update(Object.assign({}, media, { page: 'trip', alert: { kind: 'tyres', severity: 'amber', title: 'Low tyre pressure' } }));
         eq(drawn[L.widget.ref], w2 + 1, 'an alert: drawn at once');
         fm.update(Object.assign({}, media, { page: 'trip' }));
-        eq(drawn[L.widget.ref], w2 + 2, 'dismissed: the page back at once');
+        eq([L.widget.key.indexOf('["trip"'), drawn[L.widget.ref]], [0, 1], 'dismissed: the page back at once');
         fm.close();
         await sleep(300);
         eq(Object.keys(fm.layers), [], 'closed: every layer dropped');
@@ -476,10 +476,8 @@ async function main() {
             for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) if (cv.d[(y * cv.w + x) * 4 + 3] && (x < q.rect.x || y < q.rect.y || x >= q.rect.x + q.rect.w || y >= q.rect.y + q.rect.h)) out += 1;
             eq(out, 0, 'tyres: ' + q.id + ' inside its rect');
         });
-        // Now Playing's title moves in the narrower M page; back to the other cars' after it
-        eq(F.titlePicture('Song').w, ML.MEDIA.titleW, 'M: the title as wide as its page');
+        eq(F.titlePicture('Song').w, F.TITLE_W, 'the title as wide as its page');
         F.setM(false);
-        eq(F.titlePicture('Song').w, F.TITLE_W, 'another car: its own width');
     }
     {
         // the map's edge moved (Developer options, Map edge): the default with nothing moved, and its code

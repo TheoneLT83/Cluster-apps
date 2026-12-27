@@ -103,7 +103,7 @@ an app draws there.
   or off; off has the map over it;
 - **M car** (Map; off unless switched on) is for a car with the M cluster (`app/m_look.js`): the map between the M dials'
   numbers with a cut-out for the speed limit, the real speed over a line at BMW's place, orange and red in place of blue
-  in the widgets and the info bar, the widgets as large as BMW's own, the info bar lower, the gear as an info bar
+  in the widgets and the info bar, the info bar lower, the gear as an info bar
   and HUD reading (HUD content has it nowhere else), and **M setup**, a switch among the widgets: engine, chassis and
   steering as the car reports them, small under the speed;
 - **Turn card** at
@@ -117,7 +117,7 @@ an app draws there.
   in place of BMW's number;
 - next to BMW's D, the gear engaged; bottom left, the engine oil and coolant temperatures (switch **Oil and coolant**);
   in the bottom right corner, a hybrid's charge;
-- on the right, inside the engine speed's dial, one of the **Widgets** switched on, the steering wheel's BC button
+- on the right, inside the engine speed's dial, one of the **Widgets** switched on, as large as BMW's own, the steering wheel's BC button
   going to the next (`KombiIF` `statusKombiSelection`: its first value is where it stands, then each change a press):
   **Now playing** (the album art over a blurred backdrop of it, the title and the artist: CarPlay's `COVER_FILE`, a
   JPEG or PNG read and decoded once a song, `app/cover_art.js`, read again until CarPlay has written it; under it the
@@ -227,7 +227,7 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | `app/road_*.js` (but `road_page.js`) | Raslin777's Road Sight 0.9.8 (MIT, `LICENSE-road-sight.txt`): the Road page's scene, the car's own position and the downloaded map (OpenStreetMap squares fetched while the page is open, setting **Allow map downloads for Road page**; the app's only use of the internet) |
 | `app/car_font.js` | the car's own BMW font for the app's text; its TrueType reading and rasterizer follow skillZeeZ's [livecockpit](https://github.com/skillZeeZ/livecockpit) `bmw_font.js` (GPL-3.0, as this app) |
 | `app/full_map.js` | the fullscreen map's widgets and corner readings, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0, as this app) |
-| `app/m_logo.js` | the fullscreen map's logos; the letters beside the M are outlines from Russo One (SIL Open Font License, `LICENSE-russo-one.txt`) |
+| `app/m_logo.js` | the fullscreen map's logos; the letters beside the M are outlines from Encode Sans Expanded (SIL Open Font License, `LICENSE-encode-sans.txt`) |
 | `app/vehicle_kind.js`, the gear window in `app/full_map.js` (`KEEP_OUT`) | ideas from Hyperionism's [idrive7-cockpit-plus](https://github.com/Hyperionism/idrive7-cockpit-plus) (GPL-3.0, as this app): telling petrol/diesel, plug-in hybrid and electric cars apart, and keeping every layer off BMW's gear window (x 1380-1460, y 656-720) |
 | `tools/` | stage, build, fakes, tests, icon |
 | `robertn_waze_cluster@<version>/` | the package tree (`tools/stage.js`) |
