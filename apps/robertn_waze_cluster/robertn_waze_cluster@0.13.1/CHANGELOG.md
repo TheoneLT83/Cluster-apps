@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- The **model logos** (M5, M340i, X3 M ...) are as they were before 0.13.0.
+
 ## 0.13.0
 
 - **M car** (Display, Map): the fullscreen map as an M car's cluster has it, in red and orange. The speed stands on the M
