@@ -126,21 +126,24 @@ var ENV = require('./patchd_env.js')(dir, {
 });
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-var hookCode = null;   /* the last hook's exit code */
-function hook(which) {
+function hook(which, expected = 0) {
     var r = require('./fast_cli.js').hook(which, ENV, 60000);
-    hookCode = r.status;
-    return (r.stdout || '') + (r.stderr || '');
+    var out = (r.stdout || '') + (r.stderr || '');
+    if (r.status !== expected) throw Error(which + ' exited with ' + (r.error || r.signal || r.status) + ': ' + out.slice(-300));
+    return out;
 }
 /* A head-unit start: patchd's daemon, up to its socket, then stopped. */
 async function boot() {
-    try { fs.unlinkSync(SOCK); } catch (e) {}
+    fs.rmSync(SOCK, { force: true });
     var c = cp.spawn(process.execPath, [PATCHD], { env: ENV, stdio: 'ignore' });
-    for (var t = 0; t < 10000 && !fs.existsSync(SOCK); t += 50) await sleep(50);
-    var up = fs.existsSync(SOCK);
+    var exit = new Promise(function (r) { c.once('exit', r); });
+    for (var t = 0; t < 10000 && !fs.existsSync(SOCK) && c.exitCode === null && !c.signalCode; t += 50) await sleep(50);
+    if (c.exitCode !== null || c.signalCode) throw Error('patchd exited at startup: ' + (c.signalCode || c.exitCode));
+    var up = fs.existsSync(SOCK) && fs.statSync(SOCK).isSocket();
     c.kill('SIGKILL');
-    await new Promise(function (r) { if (c.exitCode !== null || c.signalCode) r(); else c.on('exit', r); });
-    return up ? '' : 'patchd did not come up';
+    await exit;
+    if (!up) throw Error('patchd did not create its socket');
+    return '';
 }
 var STEPS = {
     'an install or update': function () { return hook('activate'); },
@@ -218,10 +221,10 @@ var ON = 'hosted_vpp_scale = 1\nalways_packed = 1\n';
     fs.mkdirSync(LOCAL + '.tmp');
     var refusedDir = path.join(dir, 'refused');
     ENV.WOC_PATCH_SOCK = path.join(refusedDir, 'patch.sock');
-    out = hook('deactivate');
+    out = hook('deactivate', 1);
     ENV.WOC_PATCH_SOCK = SOCK;
     ok('the local conf cannot be written: the removal refused, the local conf as it was',
-        hookCode !== 0 && read(LOCAL) === LOCAL0 && /could not be moved/.test(out), hookCode + ' ' + out.slice(-300));
+        read(LOCAL) === LOCAL0 && /could not be moved/.test(out), out.slice(-300));
     fs.rmdirSync(LOCAL + '.tmp');
     /* The move cut short between its two writes (features.conf cannot be
      * written): the local conf is rewritten first, so every release starts

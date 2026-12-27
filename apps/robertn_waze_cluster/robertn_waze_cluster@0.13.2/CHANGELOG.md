@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.2
+
+- **Hide logo on the cluster** is greyed while the map is off on the cluster, as it does nothing then.
+
+robertnisipeanu/idrive-apps' 0.11.7 (their numbering):
+- The head-up display settings and log capture controls stay in sync across reconnections.
+
 ## 0.13.1
 
 - The **model logos** (M5, M340i, X3 M ...) are as they were before 0.13.0.

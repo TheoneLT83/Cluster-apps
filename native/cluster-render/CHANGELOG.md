@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.11.6
+
+robertnisipeanu/idrive-apps' 0.11.4 and 0.11.5 (their numbering):
+- Replacing a scene on iDrive 7 avoids an extra two-second pause on the cluster.
+- Keep a single set of gauges when the example reconnects during startup.
+
 ## 0.11.4
 
 robertnisipeanu/idrive-apps' 0.11.3 (their numbering):

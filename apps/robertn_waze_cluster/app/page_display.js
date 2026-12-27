@@ -229,7 +229,7 @@ module.exports = function displayPage(o) {
             i++;
         }
         const guide = ctl.hideGuidance();
-        sw(cv, th, i++, 'guide', 'roundel', t('Hide logo on the cluster'), guide, () => ctl.toggleGuidance(), ctl.guidanceUnavailable() || guide === null);
+        sw(cv, th, i++, 'guide', 'roundel', t('Hide logo on the cluster'), guide, () => ctl.toggleGuidance(), !ctl.canToggleGuidance());
         if (ctl.sameView() !== null) sw(cv, th, i++, 'sameView', 'two', ctl.sameViewText(), ctl.sameView(), () => ctl.toggleSameView(), false, ctl.sameViewDroppedText() || null);
         sw(cv, th, i, 'mLook', 'car', t('M car'), mLook(), () => settings.set('mLook', !mLook()), false);
     };

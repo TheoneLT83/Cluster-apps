@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.21.6
+
+robertnisipeanu/idrive-apps' 0.21.4 and 0.21.5 (their numbering):
+- Invalid numbers for the size and position of the head-up display map are ignored, and an incomplete message leaves the
+  saved display settings as they are.
+- The current connection or settings error is reported after reconnecting and cleared after a successful retry.
+- iDrive 8 with CarPlay 23.12.3 and the high instrument cluster: the map display can be offered over 5 GHz even when only
+  the main screen appears.
+
 ## 0.21.5
 
 - CarPlay's cluster map comes back after an update or a restart of the map's service while CarPlay runs. It could stay

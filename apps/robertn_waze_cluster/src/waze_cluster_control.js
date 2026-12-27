@@ -311,6 +311,11 @@ function headUnitRefused(conflict) {
     return /^not supported on this car \(head unit:/.test(conflict || '');
 }
 
+/* Older tools signal a native map only through the patch conflict. */
+function builtIn(ps) {
+    return !!(ps && (ps.built_in || /^built in on this cluster/.test(ps.conflict || '')));
+}
+
 /* A conflict no Patch can get past: a head unit that refuses our parts or
  * has no Android Auto, a cluster coding the patch is not made for (or one
  * that streams the map itself, built in), a build whose edit sites the
@@ -395,7 +400,6 @@ class WazeClusterControl extends EventEmitter {
         this._lastPatchCmd = 'apply';
         this._wakeTimer = null;
         this._forget();
-        this.captureState = { state: 'unavailable' };
         this.awayMs = o.awayMs || AWAY_MS;
         this._away = false;   /* the cluster gave no display for AWAY_MS (clusterAway) */
         this._awayTimer = null;
@@ -441,11 +445,10 @@ class WazeClusterControl extends EventEmitter {
         const reset = () => {
             this.renderStatus = null;
             this._noteAway(null);
-            this._askedShownOn = null;
+            this._dropAsked();
             this._sentBright = null;
             this._heldHud = false;
             this._heldCluster = false;
-            this._clearAskedHud();
             this.emit('change');
         };
         this.render.on('connect', reset);
@@ -463,9 +466,7 @@ class WazeClusterControl extends EventEmitter {
 
     /* Close both; the tools keep running. */
     close() {
-        clearTimeout(this._askedPosTimer);
-        this._askedPos = null;
-        this._clearAskedHud();
+        this._dropAsked();
         this.render.close();
         this.side.close();
         this.patch.close();
@@ -741,6 +742,13 @@ class WazeClusterControl extends EventEmitter {
         this.render.send({ cmd: 'hud', hud_width_pct: String(pct) });
         this.patch.send({ cmd: 'hud-size', hud_width_pct: pct });
         this.emit('change');
+    }
+
+    _dropAsked() {
+        this._askedShownOn = null;
+        this._clearAskedHud();
+        clearTimeout(this._askedPosTimer);
+        this._askedPos = null;
     }
 
     _clearAskedHud() {
@@ -1180,13 +1188,14 @@ class WazeClusterControl extends EventEmitter {
         return !!(rs && rs.guide_disabled === 1);
     }
 
-    /* Flips the turn box's setting; the render's next status shows it.
-     * Nothing while it is unavailable. */
+    canToggleGuidance() {
+        return this.hideGuidance() !== null && !this.guidanceUnavailable() && this.clusterOn() !== false;
+    }
+
     toggleGuidance() {
-        const hide = this.hideGuidance();
-        if (hide !== null && !this.guidanceUnavailable()) {
-            this.render.send({ cmd: 'guide', hide: hide ? 0 : 1 });
-        }
+        if (!this.canToggleGuidance()) return false;
+        this.render.send({ cmd: 'guide', hide: this.hideGuidance() ? 0 : 1 });
+        return true;
     }
 
     /* ---- Android Auto ---- */
@@ -1527,6 +1536,7 @@ class WazeClusterControl extends EventEmitter {
 
     /* No status from patchd: no patch known in effect, no turn card asked for. */
     _forget() {
+        this.captureState = { state: 'unavailable' };
         this._restartRequested = false;
         this.patchStatus = null;     /* the patch daemon's last status while connected */
         this._inEffect = { carplay: false, androidAuto: false };
