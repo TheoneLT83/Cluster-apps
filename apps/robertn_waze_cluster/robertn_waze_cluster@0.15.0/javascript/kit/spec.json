@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.14.1",
+ "version": "0.15.0",
  "screens": [
   {
    "name": "MAIN",

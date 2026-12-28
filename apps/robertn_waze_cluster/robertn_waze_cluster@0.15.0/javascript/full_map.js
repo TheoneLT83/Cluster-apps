@@ -1043,6 +1043,10 @@ function drawWidget(cv, page, data, alert) {
 const GLIDE_MS = 40, GLIDE_TAU = 80;
 /* How many shades FullMap keeps drawn (_shade): the speed's for one to three digits, the widgets' */
 const SHADES = 7;
+/* The cluster takes the whole panel for a question of its own (an M car's M1 or M2 button: "CONFIRM", 1 to 4 s; its
+ * middle stays free): locked that long, the map goes to its own place between the dials, until the panel is back. The
+ * M buttons' card on it at most CARD_MS. */
+const AWAY_MS = 300, CARD_MS = 4500;
 class FullMap {
     constructor(o) {
         this.log = o.log;
@@ -1054,7 +1058,40 @@ class FullMap {
         this.wait = {};
         this.long = '';
         // after a reconnect the client sends every layer again itself
-        this.cr.on('ready', () => this._draw());
+        this.cr.on('ready', () => { this._locked(false); this._draw(); });
+        this.cr.on('target', (name, state, holder, reason) => { if (name === 'panel') this._locked(state === 'waiting' && /locked/.test(reason || '')); });
+    }
+
+    /* The panel taken by the cluster (on), or back. */
+    _locked(on) {
+        if (on === !!this.lock) return;
+        if (!on) {
+            clearTimeout(this.lock); clearTimeout(this.cardEnd);
+            this.lock = this.cardEnd = null;
+            if (!this.away) return;
+            this.away = this.asks = false;
+            this._draw();
+            return;
+        }
+        this.lock = setTimeout(() => {
+            this.away = this.asks = true;
+            this.cardEnd = setTimeout(() => { this.asks = false; this._draw(); }, CARD_MS - AWAY_MS);
+            if (this.log) this.log.info('fullscreen map: the cluster shows its own question, the map between the dials');
+            this._draw();
+        }, AWAY_MS);
+    }
+
+    /* The M buttons' card c on target at rect, or none. */
+    _card(target, rect, c) {
+        const name = 'card' + target, key = c ? JSON.stringify(c) : null;
+        if (!c) { this._drop(name); return; }
+        if (this.layers[name] && this.layers[name].key === key) return;
+        this._drop(name);
+        const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
+        MLOOK.card(cv, c, mTools);
+        const ref = this.cr.image({ target, klass: 'overlay', z: 50, x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.w, ih: rect.h, sampling: 'nearest' });
+        this.layers[name] = { ref, key };
+        this.cr.pixels(ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
     }
 
     update(w) {
@@ -1266,7 +1303,12 @@ class FullMap {
         const w = this.want;
         if (!w || !this.connected) return;
         const cam = !!w.cam, setup = M && !cam && w.setup ? w.setup : null;
-        if (this.hosted !== (cam ? 'cam' : 'map')) {
+        // the panel taken: the map in its own place, over the cover; this client's panel layers stay, so the panel comes back fast
+        const away = this.away && !cam, on = M && w.mButton ? { button: w.mButton } : null;
+        if (away) {
+            if (this.hosted) this.cr.unhost('map');
+            this.hosted = null;
+        } else if (this.hosted !== (cam ? 'cam' : 'map')) {
             this.hosted = cam ? 'cam' : 'map';
             this.cr.host('panel', Object.assign({ target: 'map', feather: MAP_FEATHER }, this.geom.host, cam ? CAM_SRC : this.geom.src, this.geom.shape));
         }
@@ -1274,6 +1316,8 @@ class FullMap {
             const ref = this.cr.effect(Object.assign({ target: 'map', klass: 'ambient', z: -1000, contend: 1, fs: COVER_FS }, COVER));
             this.layers.cover = { ref, key: null, u: {} };
         }
+        this._card('map', MLOOK.CARD_MAP, away ? on || (M && this.asks && w.ask) || null : null);
+        this._card('panel', MLOOK.CARD_PANEL, away || cam ? null : on);
         const dest = !cam && w.unit !== null && w.dest && (w.dest.arrival || w.dest.left || w.dest.dist) ? w.dest : null;
         // speed off: no number, no line over it and no shade under it. The shade's layer stays, drawn clear: the renderer
         // hosts the map only while a layer of this client is drawn over the host's rect (cluster-render compositor.cpp
@@ -1367,6 +1411,9 @@ class FullMap {
     }
 
     close() {
+        clearTimeout(this.lock); clearTimeout(this.cardEnd);
+        this.lock = this.cardEnd = null;
+        this.away = this.asks = false;
         Object.keys(this.wait).forEach((n) => clearTimeout(this.wait[n]));
         this.wait = {};
         this._glideEnd();
@@ -1385,5 +1432,5 @@ class FullMap {
     }
 }
 
-module.exports = { TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { rectCells, SPEED_GLOW, AWAY_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, MLOGO_RECT, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

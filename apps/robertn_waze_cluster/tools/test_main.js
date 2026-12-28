@@ -25,3 +25,5 @@ const used = (n) => new RegExp('(?<![\\w$.\'"])' + n.replace(/\$/g, '\\$') + '\\
 const missing = Array.from(names).filter((n) => !given.has(n) && !own.has(n) && used(n));
 assert.deepStrictEqual(missing, [], 'start() uses background()\'s ' + missing.join(', ') + ' without taking it from background()\'s answer');
 console.log('main: start() takes the ' + given.size + ' names it uses of background()\'s ' + names.size);
+// the car sends these only when they change: let go, they would stay unknown
+['mSetup', 'program'].forEach((n) => assert(!new RegExp(`^ *(if \\(.*\\) )?${n} = null;`, 'm').test(bg), n + ' is kept while its signal is not shown'));

@@ -36,7 +36,8 @@ const POINTER = { x: 6, h: 9, w: 70 };
 const DEST_RECT = { x: 280, y: 364, w: 190, h: 70 };
 /* The assistance's symbols: the layer, their size, their middle's height in it. */
 const ASSIST_RECT = { x: 288, y: 446, w: 250, h: 58 }, ASSIST_K = 1.3, ASSIST_Y = 29;
-const SHADE_RECT = { x: 200, y: 120, w: 600, h: 472 };
+// wide enough for the shade to fade out under the M setup too (test_full_map.js)
+const SHADE_RECT = { x: 200, y: 120, w: 720, h: 472 };
 const SETUP_RECT = { x: 538, y: 446, w: 186, h: 58 };
 const SETUP_STEP = 60, SETUP_K = 1; // from one to the next; the symbols' size
 /* What is dark under the speed, the route's end (end) and the M setup (the panel's px): the number from its first digit (numX; 0, none)
@@ -123,6 +124,28 @@ function setupOf(v) {
     return s.engine || s.chassis || s.steering ? s : null;
 }
 
+/* The M button MDrive.controlDisplayMSystems says is on: 'M1', 'M2', '' for neither, null while it says nothing of them. */
+const BUTTONS = { M1_AKTIV: 'M1', 5: 'M1', M1_NICHT_AKTIV: '', 6: '', M2_AKTIV: 'M2', 7: 'M2', M2_NICHT_AKTIV: '', 8: '' };
+function buttonOf(v) {
+    const x = v && typeof v === 'object' ? v.controlDisplayCID : null, b = BUTTONS[x && typeof x === 'object' ? (x.name !== undefined ? x.name : x.value) : x];
+    return b === undefined ? null : b;
+}
+
+/* The M buttons' card, CARD px: c { button: 'M1' or 'M2' }, that it is on, or { title, text }, BMW's question whether to
+ * turn it on. CARD_MAP its place on the map's own target, CARD_PANEL over the fullscreen map. */
+const CARD = { w: 420, h: 100 };
+const CARD_MAP = { x: 334, y: 190, w: CARD.w, h: CARD.h }, CARD_PANEL = { x: 750, y: 216, w: CARD.w, h: CARD.h };
+function card(cv, c, d) {
+    const name = c.button || c.title, size = 42, tw = cv.textWidth(name, size, { font: 'bold' }), stripes = 48;
+    const w = c.button ? tw + stripes + 76 : CARD.w - 4, x = (CARD.w - w) / 2, y = c.text ? 48 : 64;
+    cv.roundRect(x, 2, w, CARD.h - 4, 18, '#0a0a0ce6');
+    cv.strokeRoundRect(x, 2, w, CARD.h - 4, 18, 2, RED);
+    const x0 = (CARD.w - tw - stripes) / 2;
+    ['#5fb2e6', '#1c3f94', RED].forEach((col, i) => slanted(cv, x0 + i * 11, y - 30, 9, 30, 9, col));
+    cv.text(name, x0 + stripes, y, size, '#ffffff', { font: 'bold' });
+    if (c.text) { const f = d.fitLine(cv, c.text, CARD.w - 40, [24, 21, 18], 'label'); cv.text(f.text, CARD.w / 2, 80, f.size, '#d3cdc8', { font: 'label', align: 'center' }); }
+}
+
 /* The song's bar in a box w wide and h high, from x, y: played red (paused: col), then the thinner rest on the same foot. */
 function timeBar(cv, x, y, w, h, fill, col) {
     const slant = Math.round(h * 0.55), thin = Math.round(h * 0.42), thinSlant = Math.round(slant * thin / h), room = w - slant;
@@ -181,5 +204,5 @@ function tyre(cv, t, k, my, hot, d) {
     else d.outlined(cv, num(tc) ? Math.round(tc) + '°' : '--', x, top + 31, 27, num(tc) ? '#dcdcde' : GREY, { font: 'label', align: 'center' });
 }
 
-module.exports = { RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
+module.exports = { buttonOf, card, CARD, CARD_MAP, CARD_PANEL, RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
     darks, slanted, speedBase, dest, setup, setupOf, timeBar, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };

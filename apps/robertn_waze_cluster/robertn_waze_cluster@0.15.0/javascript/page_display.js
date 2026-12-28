@@ -50,8 +50,7 @@ module.exports = function displayPage(o) {
     const logoNow = () => (mLogo.isLogo(settings.get('fullLogo')) ? settings.get('fullLogo') : 'off');
     const fullOn = () => settings.get('clusterFull') === true;
     const mLook = () => settings.get('mLook') === true;
-    // the fullscreen map's widgets, an M car's setup after them
-    const widgets = () => FULL_ITEMS.map(([, key, text]) => [key, FULL_ICON[key], text]).concat(mLook() ? [['mSetup', 'drive', 'M setup']] : []);
+    const widgets = () => FULL_ITEMS.map(([, key, text]) => [key, FULL_ICON[key], text]);
     const hudOnNow = () => settings.get('hudOn') !== false;
     const go = (id) => { tab[which] = id; sub = null; scroll.at = 0; changed(); };
     const show = (id) => { if (which === id) return; which = id; sub = null; scroll.at = 0; changed(); };
@@ -323,7 +322,10 @@ module.exports = function displayPage(o) {
         sw(cv, th, 2, 'fullCorner', 'temp', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), off);
         nextRow(cv, th, 3, 'fullLogo', 'logo', t('Logo'), mLogo.WORDS[logo], () => { sub = 'logo'; logoTab = null; L.lead('logo-' + logo); changed(); }, off);
         // an M car's cluster has no eDRIVE: its speed limit's alone
-        if (mLook()) sw(cv, th, 4, 'fullSigns', 'size', t('Speed limit cut-out'), fullItemOn(settings, 'fullSigns'), flip('fullSigns'), off);
+        if (mLook()) {
+            sw(cv, th, 4, 'fullSigns', 'size', t('Speed limit cut-out'), fullItemOn(settings, 'fullSigns'), flip('fullSigns'), off);
+            sw(cv, th, 5, 'mSetup', 'drive', t('M setup'), fullItemOn(settings, 'mSetup'), flip('mSetup'), off);
+        }
         else nextRow(cv, th, 4, 'cuts', 'size', t('Cut-outs'), CUTS.filter(([key]) => fullItemOn(settings, key)).length + ' / ' + CUTS.length, () => { sub = 'cuts'; L.lead('sw-' + CUTS[0][0]); changed(); }, off);
     };
     const back = () => { L.lead(sub === 'logo' ? 'sw-fullLogo' : 'sw-' + sub); sub = null; changed(); };

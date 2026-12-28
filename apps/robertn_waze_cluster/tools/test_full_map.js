@@ -74,6 +74,40 @@ async function glide() {
     ok(!fm.gliding, 'closed: no more steps');
 }
 
+/* The cluster takes the panel for its own question: the map between the dials with the M buttons' card, then back. */
+async function away() {
+    const calls = [], on = {}, drawn = new Map();
+    const cr = { on(n, f) { on[n] = f; }, connect() {}, cutout() {}, host: (t) => calls.push('host ' + t), unhost: (t) => calls.push('unhost ' + t), asset: () => ({}), bind() {}, animate() {}, close() {},
+        drop(r) { drawn.delete(r); }, pixels: (r, b) => !b, effect: (o) => { const r = {}; drawn.set(r, o); return r; }, image: (o) => { const r = {}; drawn.set(r, o); return r; }, uniform() {} };
+    const cards = () => Array.from(drawn.values()).filter((o) => o.z === 50).map((o) => o.target);
+    const fm = new F.FullMap({ log: quiet, cr }), want = (o) => fm.update(Object.assign({ speed: 50, unit: 'km/h', m: true, ask: { title: 'CONFIRM', text: 'Press the M button again' } }, o));
+    const locked = () => on.target('panel', 'waiting', '', 'slot locked'), wait = () => new Promise((r) => setTimeout(r, F.AWAY_MS + 60));
+    want();
+    eq([calls.splice(0), cards()], [['host panel'], []], 'the map on the panel, no card');
+    locked(); on.target('panel', 'acquiring', '', '');
+    await wait();
+    eq(calls.splice(0), [], 'a short lock: the map stays');
+    locked(); on.target('panel', 'waiting', '', 'slot locked');
+    await wait();
+    const kept = drawn.size;
+    eq([calls.splice(0), cards()], [['unhost map'], ['map']], 'locked: the map in its own place, the question on it');
+    want({ speed: 51 });
+    eq([calls.splice(0), drawn.size], [[], kept], 'and so while it lasts, the panel\'s layers kept');
+    want({ mButton: 'M1' });
+    eq(cards(), ['map'], 'M1 on: its card there');
+    on.target('panel', 'acquiring', '', '');
+    eq([calls.splice(0), cards()], [['host panel'], ['panel']], 'the panel back: the map on it at once, the card too');
+    want();
+    eq(cards(), [], 'then gone');
+    want({ m: false });
+    calls.length = 0;
+    locked();
+    await wait();
+    eq([calls.splice(0), cards()], [['unhost map'], []], 'not an M car: the map, no card');
+    fm.close();
+    F.setM(false);
+}
+
 function offline() {
     // the layout: the speed where BMW's sits, left of the middle; the page in the engine speed's dial on the right;
     // below BMW's turn signals (the top 80); the corners in theirs; all on the panel
@@ -244,6 +278,7 @@ async function coverLater() {
 
 async function main() {
     await glide();
+    await away();
     offline();
     await coverLater();
     const bin = process.argv[2] || path.join(REPO, 'native', 'cluster-render', 'build', 'host', 'host_service');
@@ -470,6 +505,16 @@ async function main() {
         [ML.SPEED_RECT, ML.DEST_RECT, ML.ASSIST_RECT, ML.SETUP_RECT, ML.SHADE_RECT].forEach((r) => eq(F.keepOutOf(r), null, 'M: no layer over the gear'));
         eq(ML.DEST_RECT.x + ML.DEST_RECT.w < ML.SPEED_RECT.x + ML.NUM_RIGHT - 3 * 46, true, 'M: the route\'s end left of three digits');
         eq(ML.ASSIST_RECT.x + ML.ASSIST_RECT.w <= ML.SETUP_RECT.x && ML.SPEED_RECT.y + ML.LINE.y < Math.min(ML.ASSIST_RECT.y, ML.SETUP_RECT.y), true, 'M: under the line the assistance left, the M setup right');
+        // the shades fade out inside their layers: no edge seen in the map
+        [[false, F.SPEED_SHADE_RECT, [F.speedDark(3)]], [true, ML.SHADE_RECT, ML.darks(ML.SPEED_RECT.x + 200, true, true)]].forEach(([m, R, rects]) => {
+            const cv = new Canvas(R.w, R.h).clear([0, 0, 0, 0]);
+            F.outlineShade(cv, F.rectCells(R, rects), undefined, F.SPEED_GLOW, null);
+            let most = 0;
+            for (let y = 0; y < R.h; y++) most = Math.max(most, cv.d[(y * R.w + R.w - 1) * 4 + 3]);
+            ok(most <= 2, (m ? 'M: ' : '') + 'the speed\'s shade ends inside its layer on the right: ' + most);
+        });
+        eq(['M1_AKTIV', 'M2_AKTIV', 'M1_NICHT_AKTIV', 'KEINE_TAFEL_ANZEIGEN', 7, { name: 'M1_AKTIV', value: 5 }].map((x) => ML.buttonOf({ controlDisplayCID: x })), ['M1', 'M2', '', null, 'M2', 'M1'], 'the M button on');
+        eq([ML.buttonOf(null), F.keepOutOf(ML.CARD_PANEL)], [null, null], 'none sent; its card clear of the gear');
         const M = (e, c, s) => ({ controlDisplayEngineMode: e, controlDisplayElectronicDamperControlMode: c, controlDisplayEPASMode: s });
         eq(ML.setupOf(M('SPORT_PLUS', 'SPORT', 'KOMFORT')), { engine: 3, chassis: 2, steering: 1 }, 'the M setup by name');
         eq(ML.setupOf(M({ name: 'KOMFORT', value: 1 }, 3, 'SIGNAL_UNGUELTIG')), { engine: 1, chassis: 3, steering: null }, 'wrapped, by number, not sent');
