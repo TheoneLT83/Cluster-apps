@@ -5,7 +5,7 @@
 - **M car**: while BMW's cluster asks to confirm M1 or M2 it takes the whole screen; the map now shows between the dials
   meanwhile, with a CONFIRM card on it, and the fullscreen map comes back right after. Turned on, **M1** or **M2** shows on
   the map for a moment.
-- **M setup** has its own switch on the Fullscreen page.
+- **M setup** has its own switch on the Map page, under M car.
 - Fixed: the M setup's symbols stayed away after the fullscreen map was briefly off, until the car changed its setup; the
   S or M beside the gear could go the same way.
 - Fixed: a faint vertical line in the map right of the M setup, where its shade was cut off.

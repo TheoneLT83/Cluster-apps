@@ -230,7 +230,9 @@ module.exports = function displayPage(o) {
         const guide = ctl.hideGuidance();
         sw(cv, th, i++, 'guide', 'roundel', t('Hide logo on the cluster'), guide, () => ctl.toggleGuidance(), !ctl.canToggleGuidance());
         if (ctl.sameView() !== null) sw(cv, th, i++, 'sameView', 'two', ctl.sameViewText(), ctl.sameView(), () => ctl.toggleSameView(), false, ctl.sameViewDroppedText() || null);
-        sw(cv, th, i, 'mLook', 'car', t('M car'), mLook(), () => settings.set('mLook', !mLook()), false);
+        sw(cv, th, i++, 'mLook', 'car', t('M car'), mLook(), () => settings.set('mLook', !mLook()), false);
+        // on the fullscreen map alone
+        if (mLook()) sw(cv, th, i, 'mSetup', 'drive', t('M setup'), fullItemOn(settings, 'mSetup'), flip('mSetup'), !fullOn());
     };
     const clusterCard = (cv, th, B) => {
         const now = ctl.turnCard(), off = now === null, list = cardList();
@@ -322,10 +324,7 @@ module.exports = function displayPage(o) {
         sw(cv, th, 2, 'fullCorner', 'temp', t('Oil and coolant'), settings.get('fullCorner') !== false, () => settings.set('fullCorner', settings.get('fullCorner') === false), off);
         nextRow(cv, th, 3, 'fullLogo', 'logo', t('Logo'), mLogo.WORDS[logo], () => { sub = 'logo'; logoTab = null; L.lead('logo-' + logo); changed(); }, off);
         // an M car's cluster has no eDRIVE: its speed limit's alone
-        if (mLook()) {
-            sw(cv, th, 4, 'fullSigns', 'size', t('Speed limit cut-out'), fullItemOn(settings, 'fullSigns'), flip('fullSigns'), off);
-            sw(cv, th, 5, 'mSetup', 'drive', t('M setup'), fullItemOn(settings, 'mSetup'), flip('mSetup'), off);
-        }
+        if (mLook()) sw(cv, th, 4, 'fullSigns', 'size', t('Speed limit cut-out'), fullItemOn(settings, 'fullSigns'), flip('fullSigns'), off);
         else nextRow(cv, th, 4, 'cuts', 'size', t('Cut-outs'), CUTS.filter(([key]) => fullItemOn(settings, key)).length + ' / ' + CUTS.length, () => { sub = 'cuts'; L.lead('sw-' + CUTS[0][0]); changed(); }, off);
     };
     const back = () => { L.lead(sub === 'logo' ? 'sw-fullLogo' : 'sw-' + sub); sub = null; changed(); };
