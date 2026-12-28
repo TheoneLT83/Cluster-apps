@@ -93,7 +93,7 @@ async function away() {
     eq([calls.splice(0), cards()], [['unhost map'], ['map']], 'locked: the map in its own place, the question on it');
     want({ speed: 51 });
     eq([calls.splice(0), drawn.size], [[], kept], 'and so while it lasts, the panel\'s layers kept');
-    want({ mButton: 'M1' });
+    want({ mButton: 'M1', mTitle: 'ACTIVE' });
     eq(cards(), ['map'], 'M1 on: its card there');
     on.target('panel', 'acquiring', '', '');
     eq([calls.splice(0), cards()], [['host panel'], ['panel']], 'the panel back: the map on it at once, the card too');

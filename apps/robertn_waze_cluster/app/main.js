@@ -843,7 +843,7 @@ async function background(bg) {
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), dest: speedOn ? dest.now(mph) : null, // the developer grid (Settings, Developer options)
             grid: settings.get('fullGrid') === true, setup: mSetupOn() ? mSetup : null,
-            mButton: mLook() ? mButton : '', ask: { title: t('CONFIRM'), text: t('Press the M button again') } },
+            mButton: mLook() ? mButton : '', mTitle: t('ACTIVE'), ask: { title: t('CONFIRM'), text: t('Press the M button again') } },
             // its cut-outs, its edge moved (Developer options, Map edge), an M car's look
             shapeOf(settings), sketchShown(settings)));
         return true;

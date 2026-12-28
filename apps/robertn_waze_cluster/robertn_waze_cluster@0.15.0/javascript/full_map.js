@@ -448,7 +448,7 @@ function fitLine(cv, s, w, sizes, font) {
     return { text: cps.join('').trim() + '...', size, long: true };
 }
 /* What m_look.js draws with. */
-const mTools = { outlined, fitLine, COL };
+const mTools = { outlined, fitLine, shade, COL };
 /* A soft round glow of rgb, strongest in the middle. */
 function glowAt(cv, cx, cy, r, rgb, peak) {
     for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(cv.h - 1, Math.ceil(cy + r)); y++) {
@@ -1085,13 +1085,16 @@ class FullMap {
     _card(target, rect, c) {
         const name = 'card' + target, key = c ? JSON.stringify(c) : null;
         if (!c) { this._drop(name); return; }
-        if (this.layers[name] && this.layers[name].key === key) return;
+        const had = this.layers[name];
+        if (had && had.key === key) return;
         this._drop(name);
         const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
         MLOOK.card(cv, c, mTools);
         const ref = this.cr.image({ target, klass: 'overlay', z: 50, x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.w, ih: rect.h, sampling: 'nearest' });
         this.layers[name] = { ref, key };
         this.cr.pixels(ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
+        // it grows into place
+        if (!had) this.cr.animate(ref, { property: 'scale', keys: '0:0.9,0.9,1 120:0.985,0.985,1 220:1,1,1' });
     }
 
     update(w) {
@@ -1304,7 +1307,7 @@ class FullMap {
         if (!w || !this.connected) return;
         const cam = !!w.cam, setup = M && !cam && w.setup ? w.setup : null;
         // the panel taken: the map in its own place, over the cover; this client's panel layers stay, so the panel comes back fast
-        const away = this.away && !cam, on = M && w.mButton ? { button: w.mButton } : null;
+        const away = this.away && !cam, on = M && w.mButton ? { button: w.mButton, title: w.mTitle, setup: w.setup || null } : null;
         if (away) {
             if (this.hosted) this.cr.unhost('map');
             this.hosted = null;
