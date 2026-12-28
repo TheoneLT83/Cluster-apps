@@ -210,6 +210,8 @@ public:
     std::string stream_reason() const;
     std::string stream_detail() const;
     bool stream_lost() const;
+    /* Packets lost and no keyframe since (StreamHealth::torn). */
+    bool stream_torn() const;
     /* Decode errors so far, and the last one's text in *last. */
     uint32_t decode_errors(std::string *last) const;
     /* Readable once a frame waits to be taken. */

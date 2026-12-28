@@ -209,10 +209,6 @@ const TITLE_RECT = { x: WIDGET_RECT.x + MID - TITLE_W / 2, y: WIDGET_RECT.y + ME
 const TIMELINE = { x: WIDGET_RECT.x + MID - MEDIA.bar.w / 2, y: WIDGET_RECT.y + MEDIA.bar.dy, w: MEDIA.bar.w, h: 52 };
 const TIME_NUM = { x: TIMELINE.x + TIMELINE.w - 160, y: TIMELINE.y, w: 160, h: 28 };
 const TIME_BAR = { x: TIMELINE.x, y: TIMELINE.y + 28, w: TIMELINE.w, h: TIMELINE.h - 28 };
-/* Trip & powertrain and Power & torque: their pages this much smaller, towards this point of the panel, as large as BMW's. */
-const SMALL = { k: 0.8, x: 1434, y: 356 }, SMALL_PAGES = ['trip', 'power'];
-/* Where a rect of the panel goes in a page drawn smaller (o: SMALL), its pixels as many as before; no o: itself. */
-const smaller = (r, o) => (!o ? r : { x: Math.round(o.x + (r.x - o.x) * o.k), y: Math.round(o.y + (r.y - o.y) * o.k), w: Math.round(r.w * o.k), h: Math.round(r.h * o.k), iw: r.w, ih: r.h, smooth: true });
 /* Waze over the cluster between BMW's dials, under these layers: from dial to dial and from under the dials' top
  * numbers (over BMW's logo) down to the bottom strip; Waze's middle rows, sized a multiple of 4 so it can go packed; its
  * edges faded into BMW's picture over MAP_FEATHER px, in the owner's outline (2026-12-01): an oval, rounded MAP_SHAPE at
@@ -479,16 +475,16 @@ function shade(cv, sh) {
     }
 }
 /* The cells of a WIDGET_GLOW grid over WIDGET_SHADE_RECT that hold something drawn: the page's canvas (at WIDGET_RECT)
- * and other rects drawn over it (the timeline, the power values); o: the page drawn smaller (smaller). */
-function glowCells(cv, rects, o) {
+ * and other rects drawn over it (the timeline, the power values). */
+function glowCells(cv, rects) {
     const G = WIDGET_GLOW, R = WIDGET_SHADE_RECT, gw = Math.ceil(R.w / G.cell), gh = Math.ceil(R.h / G.cell);
-    const cells = new Uint8Array(gw * gh), to = smaller(WIDGET_RECT, o), k = o ? o.k : 1, ox = to.x - R.x, oy = to.y - R.y;
+    const cells = new Uint8Array(gw * gh), ox = WIDGET_RECT.x - R.x, oy = WIDGET_RECT.y - R.y;
     for (let y = 0; y < cv.h; y += 2) {
-        const cy = Math.floor((y * k + oy) / G.cell);
+        const cy = Math.floor((y + oy) / G.cell);
         if (cy < 0 || cy >= gh) continue;
         for (let x = 0; x < cv.w; x += 2) {
             if (cv.d[(y * cv.w + x) * 4 + 3] < G.alpha) continue;
-            const cx = Math.floor((x * k + ox) / G.cell);
+            const cx = Math.floor((x + ox) / G.cell);
             if (cx >= 0 && cx < gw) cells[cy * gw + cx] = 1;
         }
     }
@@ -1159,7 +1155,7 @@ class FullMap {
         if (!l) {
             if (!this._clearOf(name, rect)) return { key, now: null };
             const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: z === undefined ? 10 : z,
-                x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.iw || rect.w, ih: rect.ih || rect.h, fps: 25, sampling: rect.smooth ? 'bilinear' : 'nearest',
+                x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.iw || rect.w, ih: rect.ih || rect.h, fps: 25, sampling: 'nearest',
                 under_host: !!under });
             l = this.layers[name] = { ref, key: null };
         }
@@ -1221,14 +1217,14 @@ class FullMap {
 
     /* A band's fill and the drive's most: an effect layer over its empty band (bandFs), its uniforms sent when they
      * change (the fill in steps of a pixel up the band). The fill glides to each new value (_glide). */
-    _band(name, i, b, o) {
+    _band(name, i, b) {
         const len = BAND.bottom - BAND.top, step = (v) => Math.round(v * len) / len;
         const f = isNum(b.v) && b.v > 0 && b.max > 0 ? step(clamp(b.v / b.max, 0, 1)) : 0;
         const peak = isNum(b.peak) && b.peak > 0 && b.max > 0 ? step(clamp(b.peak / b.max, 0, 1)) : -1;
         let l = this.layers[name];
         if (!l) {
-            const box = bandBox(i), at = smaller({ x: WIDGET_RECT.x + box.x, y: WIDGET_RECT.y + box.y, w: box.w, h: box.h }, o);
-            const ref = this.cr.effect({ target: 'panel', klass: 'overlay', z: 11, x: at.x, y: at.y, w: at.w, h: at.h, fs: bandFs(i) });
+            const box = bandBox(i);
+            const ref = this.cr.effect({ target: 'panel', klass: 'overlay', z: 11, x: WIDGET_RECT.x + box.x, y: WIDGET_RECT.y + box.y, w: box.w, h: box.h, fs: bandFs(i) });
             l = this.layers[name] = { ref, key: null, u: {} };
         }
         this._uniform(name, 'u_peak', peak);
@@ -1377,12 +1373,8 @@ class FullMap {
         if (cam) { this._title(''); ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline', 'tbar'].forEach((n) => this._drop(n)); this.drawn = null; return; }
         // No widget ('none'): the map alone
         const page = w.alert ? 'alert' : w.page === 'none' ? null : w.page;
-        // the trip and power pages are smaller: the page's layer made again where its size changes
-        const small = SMALL_PAGES.indexOf(page) >= 0 ? SMALL : null;
-        if (this.layers.widget && this.small !== small) { this._drop('widget'); this._drop('pvals'); }
-        this.small = small;
         // the page, then its shade from what it drew (the power values and the song's timeline counted in)
-        if (page) this._paced('widget', WIDGET_HZ, smaller(WIDGET_RECT, small), JSON.stringify([page, w.widgetKey, w.alert]), page,
+        if (page) this._paced('widget', WIDGET_HZ, WIDGET_RECT, JSON.stringify([page, w.widgetKey, w.alert]), page,
             (cv) => {
                 // a song's title too long for the page moves in a layer of its own, changed with the page
                 const m = page === 'media' && w.widget && w.widget.media, long = !!m && !!(m.title || m.artist) && titleLine(cv, m).long;
@@ -1393,7 +1385,7 @@ class FullMap {
         else { this._drop('widget'); this.drawn = null; }
         this._title(page === 'media' ? this.long : '');
         if (page && this.drawn) {
-            const extra = (page === 'power' && w.widget && w.widget.power ? [smaller(POWER_VALUES, small)] : [])
+            const extra = (page === 'power' && w.widget && w.widget.power ? [POWER_VALUES] : [])
                 .concat(page === 'media' && w.song && w.song.total > 0 ? [TIMELINE] : []).concat(this.layers.title ? [TITLE_RECT] : []);
             // the page's pixels read again only when it was drawn again or what is counted in changed
             const gk = extra.map((r) => r.x + ',' + r.y).join(';');
@@ -1406,7 +1398,7 @@ class FullMap {
                     from.clear([0, 0, 0, 0]);
                     drawWidget(from, page, shape, null);
                 }
-                const g = glowCells(from, extra, small);
+                const g = glowCells(from, extra);
                 this.glow = { cv: this.drawn, sk, gk, g, key: cellsKey(g) };
             }
             const g = this.glow.g;
@@ -1415,9 +1407,9 @@ class FullMap {
         // Power & torque's bars and values, between the page's draws
         const pw = page === 'power' && w.widget && w.widget.power;
         if (pw) {
-            this._paced('pvals', POWER_HZ, smaller(POWER_VALUES, small), JSON.stringify(powerBars(pw).map((b) => [isNum(b.v) ? Math.round(b.v) : null, b.unit])), '',
+            this._paced('pvals', POWER_HZ, POWER_VALUES, JSON.stringify(powerBars(pw).map((b) => [isNum(b.v) ? Math.round(b.v) : null, b.unit])), '',
                 (cv) => drawPowerValues(cv, pw), 11);
-            powerBars(pw).forEach((b, i) => this._band('pbar' + i, i, b, small));
+            powerBars(pw).forEach((b, i) => this._band('pbar' + i, i, b));
         } else ['pvals', 'pbar0', 'pbar1'].forEach((n) => this._drop(n));
         // the song's timeline under Now Playing: its time drawn again each second it moves, its bar each BAR_S
         const song = page === 'media' && w.song && w.song.total > 0 ? w.song : null;

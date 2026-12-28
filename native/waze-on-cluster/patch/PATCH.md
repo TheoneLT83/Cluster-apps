@@ -333,7 +333,8 @@ IDR only at stream start, then non-IDR slices only. A decoder that misses the st
 the render runs from boot with its sources listening, starts the decoder at
 the stream's first SPS, and decodes whether or not the map is shown. A lost
 RTP packet costs only the NAL unit it carried: the decoder decodes through it
-and the map shows smudges until the phone codes those areas again.
+and the map shows smudges or wrong colours, which the decoder need not flag,
+until the next keyframe; the render asks the phone for one (below).
 `probe.txt` counts `seq_gaps` and its `late-join:` line reads `RISK` on
 this stream.
 
@@ -352,8 +353,10 @@ the phone for one through carplay, with no reconnect:
   folder at its start), a line `keyframe <seq>` written whole by rename:
   the first at once, the next 2, 4 and 8 s after the one before, then one
   every 15 s, never two within 2 s. Each request costs the phone about a
-  second of heavy frames, so they are never chained, and none is written
-  while a picture decodes. From 20 s into a loss a request reads
+  second of heavy frames, so they are never chained. While a picture
+  decodes, one is written only after a gap in the stream (packets lost, the
+  picture torn) until a keyframe arrives: at once, 2, 6 and 14 s after,
+  then one a minute, never a `showui`. From 20 s into a loss a request reads
   `showui <seq>` instead, at most twice a loss and 60 s apart. The loss
   ends at the first decoded picture, at a keyframe, or when the CarPlay
   stream ends. A loss within 60 s of the last one ending with a picture

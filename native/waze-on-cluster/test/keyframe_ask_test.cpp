@@ -156,6 +156,26 @@ int main()
            k.sample(81000, true, true, 79500, &line) == KeyframeAsk::Keyframe && k.asks() == 1);
     }
     {
+        KeyframeAsk k;
+        std::string line;
+        unsigned keyframes = 0, others = 0;
+        for (int64_t t = 0; t <= 74000; t += 1000) {
+            const KeyframeAsk::Ask a = k.sample(t, false, true, t, &line, true, true);
+            if (t == 0)
+                ok("torn: a keyframe asked for at once, said",
+                   a == KeyframeAsk::Keyframe && line.find("packets were lost on CarPlay") != std::string::npos);
+            keyframes += a == KeyframeAsk::Keyframe;
+            others += a == KeyframeAsk::ShowUi;
+        }
+        ok("torn: 0, 2, 6, 14 and 74 s, never ShowUI", keyframes == 5 && others == 0);
+        ok("lost after that: asked for soon again",
+           k.sample(75000, true, true, 74000, &line, true, true) == KeyframeAsk::None &&
+               k.sample(77000, true, true, 74000, &line, true, true) != KeyframeAsk::None);
+        k.sample(78000, false, true, 77500, &line, true, false);
+        ok("a keyframe ends it, said", line.find("the picture is back 78 s after the first of 6") != std::string::npos);
+        ok("torn on Android Auto: nothing asked", k.sample(200000, false, false, 199000, &line, true, true) == KeyframeAsk::None);
+    }
+    {
         /* run from the component's folder, as make runs it */
         const std::string src = slurp("preload/wocpatch.c"), def = "#define KF_DIR \"";
         const std::string::size_type at = src.find(def), end = at == std::string::npos ? at : src.find('"', at + def.size());

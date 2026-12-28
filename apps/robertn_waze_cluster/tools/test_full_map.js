@@ -337,9 +337,9 @@ async function main() {
         ok(drawn[L.widget.ref] - w0 <= 1, 'four changes at once: drawn once now');
         ok(await until(() => fm.layers.widget.key === JSON.stringify(['tyres', 'b', null]), 1000), 'then the last one, when its turn comes');
         eq(drawn[L.speed.ref], once[L.speed.ref], 'the page alone drawn again');
-        const w1 = L.widget.ref;
+        const w1 = L.widget.ref, wn = drawn[w1];
         fm.update(Object.assign({}, base, { page: 'power', widgetKey: 'b' }));
-        ok(L.widget.ref !== w1 && drawn[L.widget.ref] === 1, 'the BC button\'s next page: drawn at once, in a layer of its own size');
+        ok(L.widget.ref === w1 && drawn[w1] === wn + 1, 'the BC button\'s next page: drawn at once, in the same layer');
         fm.update(Object.assign({}, base, { widgetKey: 'b' }));
         const sp = drawn[L.speed.ref];
         for (let i = 0; i < 20; i++) { fm.update(Object.assign({}, base, { speed: 90 + i, widgetKey: 'b' })); await sleep(10); }
@@ -450,7 +450,7 @@ async function main() {
         fm.update(Object.assign({}, media, { page: 'trip', alert: { kind: 'tyres', severity: 'amber', title: 'Low tyre pressure' } }));
         eq(drawn[L.widget.ref], w2 + 1, 'an alert: drawn at once');
         fm.update(Object.assign({}, media, { page: 'trip' }));
-        eq([L.widget.key.indexOf('["trip"'), drawn[L.widget.ref]], [0, 1], 'dismissed: the page back at once');
+        eq([L.widget.key.indexOf('["trip"'), drawn[L.widget.ref]], [0, w2 + 2], 'dismissed: the page back at once');
         fm.close();
         await sleep(300);
         eq(Object.keys(fm.layers), [], 'closed: every layer dropped');

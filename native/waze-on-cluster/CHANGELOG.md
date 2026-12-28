@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.21.7
+
+- Wrong colours or smudges in CarPlay's map after a drop in the phone's video clear within seconds: the phone is asked
+  for a fresh picture after every drop. They could stay until CarPlay was connected again.
+
 ## 0.21.6
 
 robertnisipeanu/idrive-apps' 0.21.4 and 0.21.5 (their numbering):

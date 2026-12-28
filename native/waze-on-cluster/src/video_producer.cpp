@@ -490,6 +490,10 @@ void VideoProducer::on_nal(const uint8_t *data, size_t len, bool end_of_au)
             }
             queue_log(true, std::move(line));
         }
+        if ((data[0] & 0x1f) == 5 && gaps_.after_loss()) {
+            std::lock_guard<std::mutex> lock(frame_mutex_);
+            health_.keyframe();
+        }
     } else {
         gaps_.au_end();   /* decode() below delivers its frame */
     }
@@ -839,6 +843,12 @@ std::string VideoProducer::stream_detail() const
 {
     std::lock_guard<std::mutex> lock(frame_mutex_);
     return health_.detail();
+}
+
+bool VideoProducer::stream_torn() const
+{
+    std::lock_guard<std::mutex> lock(frame_mutex_);
+    return health_.torn();
 }
 
 bool VideoProducer::stream_lost() const

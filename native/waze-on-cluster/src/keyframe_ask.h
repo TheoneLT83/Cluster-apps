@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* Asking the phone for a keyframe while the cluster map's picture is lost
+/* Asking the phone for a keyframe while the cluster map's picture is lost or torn
  * (PATCH.md "Keyframe cadence").
  *
  * The phone sends SPS, PPS and an IDR only when its stream starts. A render
@@ -25,6 +25,11 @@
  * (a picture that keeps breaking up does not restart the requests at
  * once), and logs nothing at its start or end.
  *
+ * Packets lost while the decoder carries on leave a torn picture
+ * (StreamHealth::torn): wrong colours and smudges that only a keyframe
+ * clears for sure. It is asked for the same way, without ShowUI, and after
+ * kTornAsks requests every kTornGapMs.
+ *
  * A connected stream that never brings its first picture is not lost: the
  * decoder has nothing to give up. While an output wants the map, ShowUI is
  * sent again kFirstFrameWaitMs after the connection, at most kShowUiMax
@@ -48,15 +53,18 @@ public:
     static const unsigned kShowUiMax = 2;
     static const int64_t kSettleMs = 60000;
     static const int64_t kFirstFrameWaitMs = 15000;
+    static const unsigned kTornAsks = 4;
+    static const int64_t kTornGapMs = 60000;
 
     /* Sampled about once a second: whether the picture is lost, whether
      * CarPlay's cluster stream is connected, and when the last frame
      * decoded (-1: none; the same clock as now_ms). What to ask now; *line,
      * when not empty, is a line to log (an episode's first request, a
      * ShowUI, the episode's end after a request). wants_map: an output shows
-     * the map, so a connection's first frame is waited for. */
+     * the map, so a connection's first frame is waited for. torn: packets
+     * were lost and no keyframe came since. */
     Ask sample(int64_t now_ms, bool lost, bool carplay, int64_t last_frame_ms, std::string *line,
-               bool wants_map = false);
+               bool wants_map = false, bool torn = false);
     /* Requests made this episode (with the one it carries on); 0 outside
      * one. */
     unsigned asks() const { return episode_ ? asks_ : 0; }
@@ -69,7 +77,7 @@ private:
     int64_t connected_ms_ = -1, disconnected_frame_ms_ = -1, first_showui_ms_ = -1;
     unsigned first_showuis_ = 0;
     bool first_frame_seen_ = false;
-    bool episode_ = false, resumed_ = false;
+    bool episode_ = false, resumed_ = false, was_lost_ = false;
     /* start_ms_: of the episode the requests count from (an earlier one
      * when resumed); episode_ms_: of this one; back_ms_: when the last one
      * ended with a picture (-1: it did not) */

@@ -7,6 +7,8 @@
 - **M car**: M1 or M2 turned on without a question leaves the fullscreen map on. While BMW's cluster asks its own
   question it takes the whole screen, so the map shows between the dials until it is answered, without a second card
   beside it; then the fullscreen map is back with the M1 or M2 card in its middle.
+- **Trip & powertrain** and **Power & torque** on the fullscreen map are their earlier, bigger size again.
+- **Green light**: the request for BMW's gong has the length as text: the car refused it as a number.
 - The fullscreen map's speed follows the car up to 12 times a second, as the head-up display's does (it was 5).
 
 ## 0.15.0

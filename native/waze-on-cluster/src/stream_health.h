@@ -53,6 +53,13 @@ public:
      * to log for a new one after a wait, or empty. */
     std::string waiting(int64_t now_ms, int64_t wall_ms, bool on);
 
+    /* An IDR of an access unit that began after the latest loss. */
+    void keyframe() { torn_ = false; }
+    /* Packets were lost and no keyframe came since. The decoder flags only
+     * frames it conceals: those after them are predicted from pictures that
+     * are wrong (colours, smudges) and count as clean. */
+    bool torn() const { return torn_; }
+
     /* The keyframe wait (keyframe_wait.h) as sampled at wall_ms: from
      * kLostMs the stream is lost, since wall_ms - keyframe_wait_ms. */
     void keyframe_wait(int64_t wall_ms, int64_t keyframe_wait_ms);
@@ -72,6 +79,7 @@ private:
     bool line_due(int64_t now_ms);
 
     State state_ = Whole;
+    bool torn_ = false;
     std::string since_;            /* the episode's start, "HH:MM:SS" UTC */
     std::string arriving_since_;   /* the keyframe wait's, once it reached kLostMs; empty below */
     int64_t loss_ms_ = 0, waiting_ms_ = 0;

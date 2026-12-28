@@ -35,8 +35,11 @@ int main()
        h.frame(1050, 0x10, true) == "waze: the first frame after the loss is corrupted (decoder flags 0x10)");
     ok("later ones are not", h.frame(1083, 0x10, true).empty() && h.frame(1116, 0x10, true).empty());
     ok("the first clean frame begun after the loss ends it, logged",
-       h.frame(1150, 0, true) == "waze: the picture is clean again 150 ms after the loss at 12:39:50 (3 corrupted frames)" &&
+       h.frame(1150, 0, true) == "waze: the decoder flags no errors 150 ms after the loss at 12:39:50 (3 corrupted frames)" &&
            h.detail().empty());
+    ok("but the picture is torn until a keyframe", h.torn() && !h.lost());
+    h.keyframe();
+    ok("a keyframe mends it", !h.torn());
 
     const std::string q = h.loss(5000, kWall + 4000, "udp", 9, 12, 3, 3);
     ok("a loss the receive queue caused says so",

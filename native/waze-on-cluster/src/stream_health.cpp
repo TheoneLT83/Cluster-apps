@@ -28,6 +28,7 @@ std::string StreamHealth::loss(int64_t now_ms, int64_t wall_ms, const char *sour
 {
     minute_.losses++;
     minute_.lost += lost;
+    torn_ = true;
     if (state_ == Whole) {
         state_ = Through;
         since_ = hhmmss(wall_ms);
@@ -46,6 +47,7 @@ std::string StreamHealth::loss(int64_t now_ms, int64_t wall_ms, const char *sour
 
 std::string StreamHealth::new_stream(int64_t now_ms, const char *source, uint16_t expected, uint16_t got)
 {
+    torn_ = false;
     if (state_ == Through)
         state_ = Whole;
     if (!line_due(now_ms))
@@ -73,7 +75,7 @@ std::string StreamHealth::frame(int64_t now_ms, uint16_t corrupted, bool after_l
     if (!line_due(now_ms))
         return std::string();
     char line[160];
-    std::snprintf(line, sizeof line, "waze: the picture is clean again %lld ms after the loss at %s (%u corrupted frames)",
+    std::snprintf(line, sizeof line, "waze: the decoder flags no errors %lld ms after the loss at %s (%u corrupted frames)",
                   (long long)(now_ms - loss_ms_), since_.c_str(), corrupted_since_);
     return line;
 }
@@ -91,6 +93,7 @@ std::string StreamHealth::waiting(int64_t now_ms, int64_t wall_ms, bool on)
     if (state_ != Waiting)
         return std::string();
     state_ = Whole;
+    torn_ = false;
     return "waze: decoding again from a keyframe after " + std::to_string((now_ms - waiting_ms_) / 1000) +
            " s waiting";
 }
