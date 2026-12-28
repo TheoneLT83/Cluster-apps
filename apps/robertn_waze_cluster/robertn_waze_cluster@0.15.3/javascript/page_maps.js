@@ -16,7 +16,7 @@ const LX = 24, LW = 952, RX = 1000, RW = 576, TOP = 40, ROW0 = 98, ROW = 76, GAP
 const OK = '#25e05a';
 
 module.exports = function mapsPage(o) {
-    const { b, look: L } = o, { ctl, restartCluster, profiles, parts, blocked, hudOk } = b;
+    const { b, look: L } = o, { ctl, restartCluster, profiles, parts, blocked, fullProblem, hudOk } = b;
 
     /* The little cluster and the little windscreen the choices show, w x h from x, y. */
     const clusterPic = (cv, th, x, y, w, h) => {
@@ -70,7 +70,11 @@ module.exports = function mapsPage(o) {
         if (blocked()) return ['The cluster renderer stopped Cluster functions until the car is switched off and on', 'Its layers kept restarting the cluster. Save logs on the Log page and report it'];
         // a tool it needs missing or too old (parts.js), with what to do in the Store
         const bad = parts.check();
-        if (!bad.length) return null;
+        if (!bad.length) {
+            // the fullscreen map asked for and not on the cluster (full_map.js problem)
+            const f = fullProblem && fullProblem();
+            return f && ['Fullscreen map: ' + f.why, f.wait ? 'It comes back by itself' : 'Trying again by itself, try ' + f.tries];
+        }
         const first = bad[0].have ? bad[0].title + ' ' + bad[0].have + ' is too old (needs ' + bad[0].need + ')' : bad[0].title + ' is not installed';
         return [first + (bad.length > 1 ? ', and ' + (bad.length - 1) + ' more missing or too old' : ''), bad.some((p) => p.have)
             ? 'In the Store: update it, or remove the other source\'s and install Cluster functions again' : 'In the Store: install Cluster functions again, which installs it'];

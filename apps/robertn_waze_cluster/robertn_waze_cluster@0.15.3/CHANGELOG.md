@@ -5,6 +5,9 @@
 - **Fullscreen map**: a smoother change. Turned on, BMW's widgets and the small map stay until the fullscreen map is
   ready, then all of it comes on together; turned off, BMW's widgets are back in about half a second (with Cluster
   renderer 0.11.8).
+- **Fullscreen map**: when it does not come on, it is sent again by itself (after 20 seconds, then less and less often),
+  and the Maps page says why. While BMW shows its own screen there, or another app has it, it waits.
+- The log says why the fullscreen map is not on, also when it never started.
 
 ## 0.15.2
 

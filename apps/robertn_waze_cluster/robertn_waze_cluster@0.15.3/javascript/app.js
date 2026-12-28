@@ -827,9 +827,13 @@ async function background(bg) {
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
             tvSlot(false);
             if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off (' + fullWhy() + ')'); }
+            // asked for and not on: why, for the log, once each reason
+            const why = settings.get('clusterFull') === true ? fullWhy() : '';
+            if (why !== full.why) { full.why = why; if (why) log.info('fullscreen map: waits (' + why + ')'); }
             return false;
         }
-        if (!full.map) { full.map = new FullMap({ log, onShown: () => toPanel() }); full.map.cr.on('quarantine', onQuarantine('the fullscreen map')); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
+        full.why = '';
+        if (!full.map) { full.map = new FullMap({ log, onShown: () => toPanel(), onProblem: () => changed() }); full.map.cr.on('quarantine', onQuarantine('the fullscreen map')); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
         tvSlot(true);
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
         fuelWatch(full.page === 'trip');
@@ -1198,7 +1202,7 @@ async function background(bg) {
     // the Road page's map squares, kept in the data folder, fetched while it is open (setting roadMap)
     const road = new RoadPage({ signals: bg.signals, log, dataDir: bg.dataDir, store: mapStore, mapOnline: () => settings.get('roadMap') !== false, lamps: () => green.lamps(),
         busy: () => !!full.map });
-    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, blocked, car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn), onSample: (fn) => sampleListeners.push(fn),
+    return { cpu, tv, ctl, logs, turns, hud, hv, profiles, parts, blocked, fullProblem: () => (full.map ? full.map.problem() : null), car, lines, log, mapNow, gearNow, dataNow, dataChoices, hudOk, green, greenCodes, panelKinds, panelItems, road, orderOf, place, hasData, READINGS, MOST, onChange: (fn) => listeners.push(fn), onSample: (fn) => sampleListeners.push(fn),
         restartCluster, screen: (name) => {
             const disp = name === 'Display', maps = name === 'Maps';
             if (screenShown !== disp || mapsShown !== maps) { screenShown = disp; mapsShown = maps; carWanted(); }

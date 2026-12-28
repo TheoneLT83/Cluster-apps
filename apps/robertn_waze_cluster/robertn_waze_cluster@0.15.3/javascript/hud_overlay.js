@@ -326,7 +326,7 @@ class HudOverlay {
             this.target = { state, reason, disabled };
         });
         this.cr.on('ready', () => { Object.keys(this.layers).forEach((n) => { this.layers[n].key = null; this.layers[n].px = null; }); this._draw(); });
-        this.cr.on('error', (op, ref, reason) => this.log.warn('hud overlay: ' + op + ' refused: ' + reason));
+        this.cr.on('refused', (op, ref, reason) => this.log.warn('hud overlay: ' + op + ' refused: ' + reason));
         this.connected = false;
         this.goWant = { hud: false, cluster: false };
         this.panelItems = null;

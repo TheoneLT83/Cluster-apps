@@ -105,6 +105,62 @@ async function reveal() {
     [old, id8, lit, stuck].forEach((x) => x.fm.close());
 }
 
+/* Asked for and not on the cluster: said, taken off and sent again by itself; not while BMW or another app has its place. */
+async function retry() {
+    const kept = F.RETRY_MS.slice();
+    F.RETRY_MS.fill(60);
+    const run = () => {
+        const on = {}, calls = [], logs = [], problems = [], live = new Set();
+        const made = (o) => { const r = { o }; live.add(r); return r; };
+        const cr = { ready: false, preload: true, on(n, f) { on[n] = f; }, connect() { calls.push('connect'); }, close() { calls.push('close'); this.ready = false; }, cutout() {}, host: () => calls.push('host'), unhost() {},
+            asset: made, font: made, text: made, effect: made, image: made, set() {}, setText() {}, bind() {}, animate() {}, uniform() {}, drop(r) { live.delete(r); }, pixels: (r, b) => !b };
+        const log = { info: (m) => logs.push(m), warn: (m) => logs.push(m) };
+        const fm = new F.FullMap({ log, cr, onProblem: () => problems.push(fm.problem()) });
+        const up = () => { cr.ready = true; cr.texts = true; on.ready(); };
+        fm.update({ speed: 50, unit: 'km/h' });
+        up();
+        return { fm, on, calls, logs, problems, live, up, cr };
+    };
+    const a = run(), n = a.live.size;
+    a.on.target('panel', 'waiting', '', 'refused: busy');
+    eq([a.fm.problem(), a.calls.splice(0)], [null, ['connect', 'host']], 'not there yet: nothing said');
+    ok(await until(() => a.calls.length, 1000), 'too long: sent again');
+    eq([a.calls.splice(0), a.fm.problem(), a.fm.shown], [['close', 'connect', 'host'], { why: 'The cluster did not show it (refused: busy)', wait: false, tries: 1 }, false], 'closed, connected, hosted; the reason for the page');
+    a.up();
+    eq(a.live.size, n, 'the same layers and fonts, none left over');
+    eq(a.fm.problem().tries, 1, 'connected: not there yet, still said');
+    a.on.target('panel', 'loading', '', '');
+    a.on.target('panel', 'shown', 'us', '');
+    a.on.hosting('map', { state: 'live' });
+    eq([a.fm.problem(), a.problems.length, a.logs[a.logs.length - 1]], [null, 2, 'fullscreen map: on the cluster after try 1'], 'there: said once, the page clear');
+    await sleep(150);
+    eq(a.calls, [], 'and left alone');
+    // the renderer forgets a host it refused: without a new try the map would stay small
+    a.on.refused('host', 0, 'no room');
+    ok(await until(() => a.calls.length, 1000) && a.fm.problem().why === 'The map did not go fullscreen (no room)' && a.fm.problem().tries === 2, 'the map refused: sent again, the tries counted on');
+    a.fm.close();
+    a.calls.length = 0;
+    await sleep(150);
+    eq([a.calls, a.fm.problem()], [[], null], 'turned off: no more tries');
+    for (const [what, act] of [['BMW\'s own question', (x) => x.on.target('panel', 'waiting', '', 'slot locked')], ['BMW\'s pop-up', (x) => x.on.target('panel', 'waiting', 'stock', 'a stock pop-up shows in its place')],
+        ['another app', (x) => x.on.target('panel', 'waiting', 'foreign', 'slot in use')], ['the cluster away', (x) => x.on.target('panel', 'unavailable', '', 'display service not available')],
+        ['the renderer away', (x) => { x.cr.ready = false; x.on.disconnected(); }]]) {
+        const x = run();
+        act(x);
+        x.calls.length = 0;
+        await sleep(200);
+        ok(!x.calls.includes('connect') && x.fm.problem() && x.fm.problem().wait && x.logs.filter((m) => /not on the cluster/.test(m)).length === 1, what + ': said once, nothing sent again');
+        x.fm.close();
+    }
+    const q = run();
+    q.cr.quarantine = 'x'; q.cr.ready = false; q.on.disconnected();
+    q.calls.length = 0;
+    await sleep(150);
+    eq(q.calls, [], 'kept off by the renderer\'s loss guard: no try');
+    q.fm.close();
+    kept.forEach((v, i) => { F.RETRY_MS[i] = v; });
+}
+
 /* The cluster takes the panel for its own question: the map between the dials, then back; the M buttons' card on the fullscreen map alone. */
 async function away() {
     const calls = [], on = {}, drawn = new Map();
@@ -316,6 +372,7 @@ async function coverLater() {
 async function main() {
     await glide();
     await reveal();
+    await retry();
     await away();
     offline();
     await coverLater();
@@ -346,7 +403,7 @@ async function main() {
     let hostedAt = 0, reveals = 0;
     cr.on('target', (name, state) => { if (name === 'panel') panel.push([state, Date.now()]); });
     waze.on('host', (target, ev) => { if (target === 'map' && ev.into === 'panel') hostedAt = Date.now(); });
-    cr.on('error', (e) => errors.push(e));
+    cr.on('refused', (op, ref, reason) => errors.push(op + ': ' + reason));
     const fm = new F.FullMap({ log: quiet, cr, onShown: () => { reveals++; } });
     const base = { speed: 87.4, unit: 'km/h', page: 'tyres', pages: F.WIDGETS, widget: {}, widgetKey: 'a' };
     try {
@@ -515,6 +572,8 @@ async function main() {
         } else {
             console.log('text speed: this service has no text layers; not checked');
         }
+        eq(errors, [], 'nothing refused');
+        eq([fm.problem(), fm.tries], [null, 0], 'and no try needed');
     } finally {
         fm.close();
         waze.close();

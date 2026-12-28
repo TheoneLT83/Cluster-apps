@@ -1047,6 +1047,9 @@ const AWAY_MS = 300, M_ON_MS = 1200;
  * go to it while BMW's widgets and the small map stay on; READY_MS after the scene is loaded (about 5 MB at the
  * renderer's upload budget) they are shown together. REVEAL_MS after the renderer answers they are shown anyway. */
 const READY_MS = 900, REVEAL_MS = 3000;
+/* The fullscreen map asked for but not there (_why): after RETRY_MS (then the next, the last again and again) taken off
+ * the renderer whole and sent again. Working STEADY_MS, the tries count from the start. */
+const RETRY_MS = [20000, 30000, 60000, 120000, 300000], STEADY_MS = 60000;
 const speedWord = (v) => (isNum(v) ? String(Math.round(v)) : '--');
 /* the shades kept (_shade), also while the fullscreen map is off: turned on again, it is drawn sooner */
 const shades = new Map();
@@ -1063,22 +1066,104 @@ class FullMap {
         // shown: the panel's layers are on screen, or asked to be (_reveal); onShown() is called then
         this.shown = false;
         this.onShown = o.onShown;
+        // what keeps it from the cluster: problem() for the page, onProblem() when that changes
+        this.onProblem = o.onProblem;
+        this.panel = null;      // the renderer's last word on the panel { state, holder, reason }
+        this.hosting = null;    // and on the map on it { state, reason, by }
+        this.bad = null;        // { why, wait, since, told }: not there now
+        this.tries = 0;
+        this.goodAt = 0;
         // after a reconnect the client sends every layer again itself
         this.cr.on('ready', () => {
+            this.panel = this.hosting = null;
             this._locked(false);
             // a renderer or a cluster (iDrive 8) that loads nothing unseen: shown at once
             if (!this.cr.preload || this.cr.backend === 'id8') this._reveal();
             else if (!this.shown) this._revealIn('late', REVEAL_MS);
             this._draw();
+            this._check();
+        });
+        this.cr.on('disconnected', () => { this.panel = this.hosting = null; this._check(); });
+        this.cr.on('hosting', (target, ev) => { if (target === 'map') { this.hosting = ev; this._check(); } });
+        this.cr.on('refused', (op, ref, reason) => {
+            this.log.warn('fullscreen map: ' + op + ' refused: ' + reason);
+            if (op === 'host') { this.hosting = { state: 'refused', reason }; this._check(); }
         });
         this.cr.on('target', (name, state, holder, reason) => {
             if (name !== 'panel') return;
+            this.panel = { state, holder, reason: reason || '' };
             this._locked(state === 'waiting' && /locked/.test(reason || ''));
             // the panel is on screen (another app's, or ours turned off a moment ago): nothing of BMW's is left to keep
             if (state === 'shown' || state === 'lingering') this._reveal();
             else if (state === 'loaded') this._revealIn('loaded', READY_MS);
+            this._check();
         });
     }
+
+    /* Why the fullscreen map is not on the cluster: { why, wait }, wait: it comes back by itself (the renderer's own
+     * retry, or something of BMW's in its place), so nothing is sent again; null: it is there; undefined: not known. */
+    _why() {
+        const p = this.panel, h = this.hosting;
+        if (!this.connected || this.cr.quarantine) return undefined;
+        if (!this.cr.ready) return { why: 'The cluster renderer does not answer', wait: true };
+        if (!p) return undefined;
+        if (p.state !== 'shown' && p.state !== 'lingering') {
+            if (/locked|pop-up/.test(p.reason) || p.holder === 'stock') return { why: 'BMW shows its own screen on the cluster', wait: true };
+            if (p.state === 'unavailable') return { why: 'The cluster does not answer', wait: true };
+            if (p.holder === 'foreign') return { why: 'Another app has the cluster screen', wait: true };
+            return { why: 'The cluster did not show it (' + (p.reason || p.state) + ')', wait: false };
+        }
+        if (!h || h.state === 'live') return null;
+        return h.by ? { why: 'Another app has the map (' + h.by + ')', wait: true } : { why: 'The map did not go fullscreen (' + (h.reason || h.state) + ')', wait: false };
+    }
+
+    /* What the renderer said last, looked at: a problem starts or ends. */
+    _check() {
+        const w = this._why(), was = this.bad;
+        if (w === null) {
+            clearTimeout(this.wait.retry); delete this.wait.retry;
+            this.bad = null;
+            if (!this.goodAt) this.goodAt = Date.now();
+            if (was && was.told) {
+                this.log.info('fullscreen map: on the cluster' + (this.tries ? ' after try ' + this.tries : ''));
+                if (this.onProblem) this.onProblem();
+            }
+            return;
+        }
+        if (w && !was) {
+            if (this.goodAt && Date.now() - this.goodAt >= STEADY_MS) this.tries = 0;
+            this.goodAt = 0;
+            this.bad = Object.assign({ told: false }, w);
+        }
+        if (this.bad && !this.wait.retry) this.wait.retry = setTimeout(() => { delete this.wait.retry; this._overdue(); }, RETRY_MS[Math.min(this.tries, RETRY_MS.length - 1)]);
+    }
+
+    /* Not there for a RETRY_MS: said, and sent again where that can help. */
+    _overdue() {
+        const w = this._why(), b = this.bad;
+        if (w && b) {
+            const news = !b.told || !w.wait || w.why !== b.why;
+            Object.assign(b, w, { told: true });
+            if (!w.wait) this.tries++;
+            if (news) this.log.warn('fullscreen map: not on the cluster: ' + w.why + (w.wait ? '' : ', try ' + this.tries));
+            if (!w.wait) this._again();
+            if (news && this.onProblem) this.onProblem();
+        }
+        this._check();
+    }
+
+    /* Every layer and the connection made anew, as turned off and on. */
+    _again() {
+        const w = this.want, bad = this.bad;
+        this.close();
+        this.bad = bad;
+        this.update(w);
+        // the info bar back in its small place until it shows
+        if (this.onShown) this.onShown();
+    }
+
+    /* For the page: { why, wait, tries } once it is not there for a while; null. */
+    problem() { return this.bad && this.bad.told ? { why: this.bad.why, wait: !!this.bad.wait, tries: this.tries } : null; }
 
     _revealIn(name, ms) {
         if (!this.shown && !this.wait['reveal-' + name]) this.wait['reveal-' + name] = setTimeout(() => this._reveal(), ms);
@@ -1470,6 +1555,7 @@ class FullMap {
             if (this.hosted) this.cr.unhost('map');
             this._title('');
             Object.keys(this.layers).forEach((n) => this._drop(n));
+            if (this.speedFont) [this.speedFont.outline, this.speedFont.fill].forEach((f) => this.cr.drop(f));
             this.cr.close();
         }
         this.hosted = false;
@@ -1477,9 +1563,9 @@ class FullMap {
         this.speedFont = this.titleRef = null;
         this.long = '';
         this.connected = this.shown = false;
-        this.want = null;
+        this.want = this.panel = this.hosting = this.bad = null;
     }
 }
 
-module.exports = { rectCells, SPEED_GLOW, AWAY_MS, M_ON_MS, READY_MS, REVEAL_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { rectCells, SPEED_GLOW, AWAY_MS, M_ON_MS, READY_MS, REVEAL_MS, RETRY_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, MLOGO_RECT, MLOGO_H, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
