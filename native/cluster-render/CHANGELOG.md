@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.11.7
+
+robertnisipeanu/idrive-apps' 0.11.6 (their numbering):
+- On iDrive 7, road and background colours stay steady as the cluster map moves. Fine detail returns when the map
+  settles.
+
 ## 0.11.6
 
 robertnisipeanu/idrive-apps' 0.11.4 and 0.11.5 (their numbering):
