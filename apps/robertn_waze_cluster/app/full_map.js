@@ -1043,7 +1043,13 @@ const SHADES = 7;
  * middle stays free): locked that long, the map goes to its own place between the dials, until the panel is back. An M
  * button already on by then was not asked about: the panel is back in a moment, so M_ON_MS more. */
 const AWAY_MS = 300, M_ON_MS = 1200;
+/* Turned on: the panel's layers are made hidden with `preload`, so the display loads the panel's scene and their pixels
+ * go to it while BMW's widgets and the small map stay on; READY_MS after the scene is loaded (about 5 MB at the
+ * renderer's upload budget) they are shown together. REVEAL_MS after the renderer answers they are shown anyway. */
+const READY_MS = 900, REVEAL_MS = 3000;
 const speedWord = (v) => (isNum(v) ? String(Math.round(v)) : '--');
+/* the shades kept (_shade), also while the fullscreen map is off: turned on again, it is drawn sooner */
+const shades = new Map();
 class FullMap {
     constructor(o) {
         this.log = o.log;
@@ -1054,9 +1060,42 @@ class FullMap {
         this.at = {};
         this.wait = {};
         this.long = '';
+        // shown: the panel's layers are on screen, or asked to be (_reveal); onShown() is called then
+        this.shown = false;
+        this.onShown = o.onShown;
         // after a reconnect the client sends every layer again itself
-        this.cr.on('ready', () => { this._locked(false); this._draw(); });
-        this.cr.on('target', (name, state, holder, reason) => { if (name === 'panel') this._locked(state === 'waiting' && /locked/.test(reason || '')); });
+        this.cr.on('ready', () => {
+            this._locked(false);
+            // a renderer or a cluster (iDrive 8) that loads nothing unseen: shown at once
+            if (!this.cr.preload || this.cr.backend === 'id8') this._reveal();
+            else if (!this.shown) this._revealIn('late', REVEAL_MS);
+            this._draw();
+        });
+        this.cr.on('target', (name, state, holder, reason) => {
+            if (name !== 'panel') return;
+            this._locked(state === 'waiting' && /locked/.test(reason || ''));
+            // the panel is on screen (another app's, or ours turned off a moment ago): nothing of BMW's is left to keep
+            if (state === 'shown' || state === 'lingering') this._reveal();
+            else if (state === 'loaded') this._revealIn('loaded', READY_MS);
+        });
+    }
+
+    _revealIn(name, ms) {
+        if (!this.shown && !this.wait['reveal-' + name]) this.wait['reveal-' + name] = setTimeout(() => this._reveal(), ms);
+    }
+
+    /* The panel's layers made hidden (_panel), shown together. */
+    _reveal() {
+        ['reveal-late', 'reveal-loaded'].forEach((n) => { clearTimeout(this.wait[n]); delete this.wait[n]; });
+        if (this.shown) return;
+        this.shown = true;
+        Object.keys(this.layers).filter((n) => n !== 'cover').forEach((n) => this.cr.set(this.layers[n].ref, { visible: true }));
+        if (this.onShown) this.onShown();
+    }
+
+    /* A panel layer's options: hidden, its scene loaded, until _reveal. */
+    _panel(o) {
+        return Object.assign({ target: 'panel', klass: 'overlay' }, this.shown ? {} : { visible: false, preload: true }, o);
     }
 
     /* The panel taken by the cluster (on), or back. */
@@ -1090,7 +1129,7 @@ class FullMap {
         this._drop(name);
         const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
         MLOOK.card(cv, c, mTools);
-        const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: 50, x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.w, ih: rect.h, sampling: 'nearest' });
+        const ref = this.cr.image(this._panel({ z: 50, x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.w, ih: rect.h, sampling: 'nearest' }));
         this.layers[name] = { ref, key };
         this.cr.pixels(ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
         // it grows into place
@@ -1139,7 +1178,7 @@ class FullMap {
         const cv = titlePicture(text), px = Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length);
         this.titleRef = this.cr.asset({ target: 'panel', format: 'rgba8', w: cv.w, h: cv.h, sampling: 'bilinear' });
         this.cr.pixels(this.titleRef, null, px);
-        const ref = this.cr.effect(Object.assign({ target: 'panel', klass: 'overlay', z: 11, fs: titleFs(cv.w) }, TITLE_RECT));
+        const ref = this.cr.effect(this._panel(Object.assign({ z: 11, fs: titleFs(cv.w) }, TITLE_RECT)));
         this.cr.bind(ref, 'u_title', this.titleRef);
         this.cr.uniform(ref, 'u_from', [0]);
         if (cv.w > TITLE_W) this.cr.animate(ref, { property: 'uniform', name: 'u_from', keys: titleKeys(cv.w - TITLE_W), loop: true });
@@ -1154,9 +1193,9 @@ class FullMap {
         if (l && l.key === key) return l;
         if (!l) {
             if (!this._clearOf(name, rect)) return { key, now: null };
-            const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: z === undefined ? 10 : z,
+            const ref = this.cr.image(this._panel({ z: z === undefined ? 10 : z,
                 x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.iw || rect.w, ih: rect.ih || rect.h, fps: 25, sampling: 'nearest',
-                under_host: !!under });
+                under_host: !!under }));
             l = this.layers[name] = { ref, key: null };
         }
         l.key = key;
@@ -1180,7 +1219,7 @@ class FullMap {
     /* A shade (outlineShade, the costliest drawing here) worked out once: the last SHADES of them kept, for the speed
      * going over 10 or 100 and back, and the widgets turned through. */
     _shade(cv, key, draw) {
-        const k = (this.geom ? this.geom.key : '') + '/' + key, kept = this.shades = this.shades || new Map();
+        const k = (this.geom ? this.geom.key : '') + '/' + key, kept = shades;
         let a = kept.get(k);
         // black all over: how dark each pixel is says it all
         if (a) { for (let i = 0; i < a.length; i++) cv.d[i * 4 + 3] = a[i]; } else {
@@ -1224,7 +1263,7 @@ class FullMap {
         let l = this.layers[name];
         if (!l) {
             const box = bandBox(i);
-            const ref = this.cr.effect({ target: 'panel', klass: 'overlay', z: 11, x: WIDGET_RECT.x + box.x, y: WIDGET_RECT.y + box.y, w: box.w, h: box.h, fs: bandFs(i) });
+            const ref = this.cr.effect(this._panel({ z: 11, x: WIDGET_RECT.x + box.x, y: WIDGET_RECT.y + box.y, w: box.w, h: box.h, fs: bandFs(i) }));
             l = this.layers[name] = { ref, key: null, u: {} };
         }
         this._uniform(name, 'u_peak', peak);
@@ -1266,9 +1305,9 @@ class FullMap {
             count('full.speedfont', 2 * f.fill.pixels.length);
         }
         const txt = speedWord(w.speed);
-        const rect = { target: 'panel', klass: 'overlay', x: at.x, y: at.y, w: NUM_RIGHT + SPEED_PAD, h: SPEED_RECT.h, max: 4, align: 'right' };
+        const rect = { x: at.x, y: at.y, w: NUM_RIGHT + SPEED_PAD, h: SPEED_RECT.h, max: 4, align: 'right' };
         [['speedout', this.speedFont.outline, COL.outline.map((v) => v / 255), 11], ['speednum', this.speedFont.fill, [0.949, 0.961, 0.98, 1], 12]].forEach(([name, font, color, z]) => {
-            if (!this.layers[name] && this._clearOf(name, rect)) this.layers[name] = { ref: this.cr.text(Object.assign({ font, color, z, text: txt }, rect)), key: txt };
+            if (!this.layers[name] && this._clearOf(name, rect)) this.layers[name] = { ref: this.cr.text(this._panel(Object.assign({ font, color, z, text: txt }, rect))), key: txt };
         });
         this.speed(w.speed);
     }
@@ -1437,10 +1476,10 @@ class FullMap {
         this.layers = {};
         this.speedFont = this.titleRef = null;
         this.long = '';
-        this.connected = false;
+        this.connected = this.shown = false;
         this.want = null;
     }
 }
 
-module.exports = { rectCells, SPEED_GLOW, AWAY_MS, M_ON_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { rectCells, SPEED_GLOW, AWAY_MS, M_ON_MS, READY_MS, REVEAL_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, MLOGO_RECT, MLOGO_H, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

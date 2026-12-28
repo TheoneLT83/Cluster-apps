@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.11.8
+
+- On iDrive 7, BMW's widgets on the cluster come back sooner (0.4 s, not 3 s) after the last app's layer over the
+  whole cluster has gone, as when the fullscreen map is turned off.
+
 ## 0.11.7
 
 robertnisipeanu/idrive-apps' 0.11.6 (their numbering):

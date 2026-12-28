@@ -130,7 +130,7 @@ Every client's layers on a target are drawn in that target's scene.
   removed, and come back when it goes.
 - **Slots.** A target is requested while at least one visible layer has
   content (or is `prewarm`) and released when none has for
-  `<target>_linger_ms` (`map` 0, `panel` and `hud` 3 s), after a fade-out.
+  `<target>_linger_ms` (`map` 0, `panel` 0.4 s, `hud` 3 s), after a fade-out.
   A client that comes back within the linger is shown at once.
 - **Preloading** (iDrive 7). While a layer on a target has `preload` 1,
   visible or not, the cluster keeps the target's scene loaded without

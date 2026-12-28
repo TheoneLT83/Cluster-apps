@@ -74,6 +74,37 @@ async function glide() {
     ok(!fm.gliding, 'closed: no more steps');
 }
 
+/* When the panel's layers are shown: at once where nothing can be loaded unseen; else once loaded, or REVEAL_MS on. */
+async function reveal() {
+    const run = (props) => {
+        const on = {}, seen = [], made = [];
+        const cr = Object.assign({ on(n, f) { on[n] = f; }, connect() {}, cutout() {}, host() {}, unhost() {}, asset: () => ({}), bind() {}, animate() {}, drop() {}, close() {}, pixels: (r, b) => !b,
+            uniform() {}, effect: (o) => { made.push(o); return o; }, image: (o) => { made.push(o); return o; }, set: (r, o) => seen.push([r.target, o.visible]) }, props);
+        const fm = new F.FullMap({ log: quiet, cr });
+        fm.update({ speed: 50, unit: 'km/h' });
+        ok(made.filter((o) => o.target === 'panel').every((o) => o.visible === false && o.preload === true) && made.some((o) => o.target === 'map' && o.visible === undefined), 'the panel\'s layers made hidden, the cover not');
+        on.ready();
+        return { fm, on, seen, made };
+    };
+    const old = run({}), id8 = run({ preload: true, backend: 'id8' }), lit = run({ preload: true }), stuck = run({ preload: true });
+    ok(old.fm.shown && id8.fm.shown && old.seen.length && old.seen.every(([t, v]) => t === 'panel' && v), 'a renderer without preload, iDrive 8: shown at once');
+    ok(!lit.fm.shown && !lit.seen.length, 'else not yet');
+    lit.on.target('panel', 'lingering', '', '');
+    ok(lit.fm.shown, 'the panel on screen already: at once');
+    const n = lit.made.length;
+    lit.fm.update({ speed: 50, unit: 'km/h', soc: 50 });
+    ok(lit.made.length === n + 1 && lit.made[n].visible === undefined, 'a layer made later: visible');
+    stuck.on.target('panel', 'waiting', 'foreign', '');
+    await sleep(F.REVEAL_MS + 100);
+    ok(stuck.fm.shown, 'never loaded: shown anyway');
+    const gone = run({ preload: true });
+    gone.on.target('panel', 'loaded', '', '');
+    gone.fm.close();
+    await sleep(F.READY_MS + 100);
+    ok(!gone.seen.length, 'turned off while it loads: nothing shown');
+    [old, id8, lit, stuck].forEach((x) => x.fm.close());
+}
+
 /* The cluster takes the panel for its own question: the map between the dials, then back; the M buttons' card on the fullscreen map alone. */
 async function away() {
     const calls = [], on = {}, drawn = new Map();
@@ -284,6 +315,7 @@ async function coverLater() {
 
 async function main() {
     await glide();
+    await reveal();
     await away();
     offline();
     await coverLater();
@@ -309,18 +341,29 @@ async function main() {
     cr.image = (o) => { const ref = image(o); made[ref] = o; return ref; };
     const layer = {};
     cr.on('layer', (ref, state) => { layer[ref] = state; });
+    // the panel's states with their time, and the map's place on it
+    const panel = [];
+    let hostedAt = 0, reveals = 0;
+    cr.on('target', (name, state) => { if (name === 'panel') panel.push([state, Date.now()]); });
+    waze.on('host', (target, ev) => { if (target === 'map' && ev.into === 'panel') hostedAt = Date.now(); });
     cr.on('error', (e) => errors.push(e));
-    const fm = new F.FullMap({ log: quiet, cr });
+    const fm = new F.FullMap({ log: quiet, cr, onShown: () => { reveals++; } });
     const base = { speed: 87.4, unit: 'km/h', page: 'tyres', pages: F.WIDGETS, widget: {}, widgetKey: 'a' };
     try {
         fm.update(base);
         const L = fm.layers;
+        // turned on: the panel's scene loaded and drawn into unseen (BMW's widgets stay on), then shown whole
+        ok(await until(() => panel.some((p) => p[0] === 'loaded'), 2000), 'the panel loaded first');
+        ok(!fm.shown && !reveals && !hostedAt && layer[L.speed.ref] === 'hidden' && layer[L.widget.ref] === 'hidden', 'nothing on the panel yet, the map in its small place');
         ok(await until(() => L.speed && layer[L.speed.ref] === 'shown' && L.widget && layer[L.widget.ref] === 'shown', 3000), 'its layers shown on the panel');
         eq(Object.keys(L).sort(), ['cover', 'speed', 'speedshade', 'widget', 'wshade'], 'the speed and the page with their shades alone: no timeline off the media page');
         ok(await until(() => layer[L.cover.ref] === 'shown', 3000), 'the map slot covered black: BMW\'s map kept behind it');
         ok(Object.keys(L).filter((n) => n !== 'cover').every((n) => made[L[n].ref].target === 'panel' && !made[L[n].ref].exclusive), 'on the panel, nothing of BMW\'s hidden');
         await sleep(300);
         ok(await until(() => placed && placed.into === 'panel', 2000), 'Waze hosted on the panel between the dials');
+        const when = (state) => (panel.find((p) => p[0] === state) || [])[1];
+        eq([panel.map((p) => p[0]).filter((x) => x === 'loading' || x === 'loaded' || x === 'shown'), fm.shown, reveals], [['loading', 'loaded', 'shown'], true, 1], 'loaded, then shown, once');
+        ok(when('shown') - when('loaded') >= F.READY_MS && hostedAt - when('shown') < 300, `shown whole: the map on it ${hostedAt - when('shown')} ms after`);
         eq([placed.x, placed.y, placed.w, placed.h], [F.MAP_HOST.x, F.MAP_HOST.y, F.MAP_HOST.w, F.MAP_HOST.h], 'at MAP_HOST');
         const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
         ok(F.MAP_HOST.y <= 104 && F.MAP_HOST.x + F.MAP_HOST.w <= F.W - 160, 'from under the dials\' top numbers (the owner\'s line: top y 104), dial to dial');

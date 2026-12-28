@@ -829,7 +829,7 @@ async function background(bg) {
             if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off (' + fullWhy() + ')'); }
             return false;
         }
-        if (!full.map) { full.map = new FullMap({ log }); full.map.cr.on('quarantine', onQuarantine('the fullscreen map')); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
+        if (!full.map) { full.map = new FullMap({ log, onShown: () => toPanel() }); full.map.cr.on('quarantine', onQuarantine('the fullscreen map')); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
         tvSlot(true);
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
         fuelWatch(full.page === 'trip');
@@ -871,7 +871,8 @@ async function background(bg) {
         toFull();
         if (!panelOn()) return hud.panel(null);
         const w = panelWarn(), items = w.length ? w : panelItems();
-        return hud.panel(items.length ? items : null, !!full.map, barAlone(), more.checkControl());
+        // in its small place until the fullscreen map is on screen: a layer of it on the panel would take BMW's widgets off early
+        return hud.panel(items.length ? items : null, !!full.map && full.map.shown, barAlone(), more.checkControl());
     };
     // the battery unit is read only while its power, charge or range is shown; eDrive is told which (hv_data.js WANTED)
     const hvWanted = () => {

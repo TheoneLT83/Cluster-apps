@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.3
+
+- **Fullscreen map**: a smoother change. Turned on, BMW's widgets and the small map stay until the fullscreen map is
+  ready, then all of it comes on together; turned off, BMW's widgets are back in about half a second (with Cluster
+  renderer 0.11.8).
+
 ## 0.15.2
 
 - **M car**: with BMW's M MODE in Sport or Track the cluster is BMW's own: no fullscreen map and no info bar. Both are

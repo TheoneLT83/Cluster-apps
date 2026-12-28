@@ -185,7 +185,7 @@ void define_keys(cld::Config *cfg)
     cfg->define("panel_scene_id", "0x010004f8");
     cfg->define("panel_fallback_scene_id", "0x01000400");
     cfg->define("panel_size", "1920x720");
-    cfg->define("panel_linger_ms", "3000");
+    cfg->define("panel_linger_ms", "400");
     cfg->define("panel_take_over_stock", "0");
     cfg->define("hud_linger_ms", "3000");
     cfg->define("hud_take_over_stock", "0");
