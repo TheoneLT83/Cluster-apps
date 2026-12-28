@@ -83,7 +83,7 @@ function drawSpeed(cv, speed) {
  * map target in the Map view (from photos of the car's cluster, 2026-12-01). */
 // at the fullscreen map's bottom, clear above BMW's bottom strip and its notices (the owner's photo, 2026-12-04)
 // with an M car's look lower, just over BMW's white lines (the owner's photo of an F97, 2026-12-26)
-const PANEL_BAR = { mid: 962, get bottom() { return PANEL.isM() ? 616 : 590; } };
+const PANEL_BAR = { mid: 962, get bottom() { return PANEL.isM() ? 606 : 590; }, over: 590 };
 const GREEN = '#25e05a', WHITE = '#f2f5f8', AMBER = '#ffb020', DIM = '#8d98a3', HOT = '#ff1f3d';
 
 /* The map's place on the HUD as waze-on-cluster puts it (map_feed.cpp quad): its width as a share of the HUD's
@@ -354,8 +354,10 @@ class HudOverlay {
 
     /* onPanel: the fullscreen map's Waze is on the panel then, and the map target, with no content layer left, is released
      * (BMW's own map shows there, and no layer of ours on it). alone: no Waze map on the cluster; the bar takes the map
-     * slot from BMW's map (contend) and gives it back when it goes. */
-    panel(items, onPanel, alone) {
+     * slot from BMW's map (contend) and gives it back when it goes. popup: BMW's cluster shows a message at the bottom;
+     * the bar on the panel sits over it (PANEL_BAR.over). */
+    panel(items, onPanel, alone, popup) {
+        this.panelPopup = !!popup;
         this.panelItems = items && items.length ? items : null;
         this.panelOnPanel = !!onPanel;
         this.panelAlone = !onPanel && !!alone;
@@ -419,7 +421,7 @@ class HudOverlay {
         if (!this.connected) return;
         if (this.panelItems) {
             const pr = PANEL.panelRect(this.panelItems), on = this.panelOnPanel;
-            const rect = on ? { x: Math.round(PANEL_BAR.mid - pr.w / 2), y: PANEL_BAR.bottom - pr.h, w: pr.w, h: pr.h } : pr;
+            const rect = on ? { x: Math.round(PANEL_BAR.mid - pr.w / 2), y: (this.panelPopup ? Math.min(PANEL_BAR.over, PANEL_BAR.bottom) : PANEL_BAR.bottom) - pr.h, w: pr.w, h: pr.h } : pr;
             this._layer('panel', rect, (cv) => PANEL.drawPanel(cv, 0, 0, this.panelItems), (PANEL.isM() ? 'M' : '') + JSON.stringify(this.panelItems),
                 { target: on ? 'panel' : 'map', klass: 'overlay', z: 12, contend: this.panelAlone });
         } else this._drop('panel');

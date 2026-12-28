@@ -53,6 +53,7 @@ const { TurboTimer } = require('./turbo_timer.js');
 const { DestInfo } = require('./dest_info.js');
 const { VehicleKind, fits } = require('./vehicle_kind.js');
 const { HudFound } = require('./hud_found.js');
+const { MMode } = require('./m_mode.js');
 const { NowPlaying } = require('./now_playing.js');
 const { Parts } = require('./parts.js');
 const { RoadPage } = require('./road_page.js');
@@ -312,6 +313,10 @@ async function background(bg) {
     // the M button just turned on ('M1', 'M2'), M_BUTTON_MS on the fullscreen map
     let mButton = '', mButtonWas = null, mButtonEnd = null;
     const mLook = () => settings.get('mLook') === true, mSetupOn = () => mLook() && settings.get('mSetup') !== false;
+    // BMW's M MODE: in Sport and Track its own M view has the cluster, without the fullscreen map and the info bar
+    const mMode = new MMode({ log, onChange: () => toPanel() }), mModeWanted = () => mLook() && !more.left() && ctl.clusterOn() === true
+        && (settings.get('clusterFull') === true || settings.get('clusterPanel') !== false);
+    const mView = () => mLook() && mMode.active();
     let boost = null, program = null, sportPct = null, sportAt = 0;
     const programSeen = [];
     // petrol or diesel (kit/engine.js): the engine speed's scale and zones (revs.js)
@@ -332,6 +337,7 @@ async function background(bg) {
                 program = PROGRAMS[raw] || null;
             },
             controlDisplayMSystems: (v) => {
+                mMode.signal(v);
                 mSetup = M_LOOK.setupOf(v);
                 const s = JSON.stringify(mSetup);
                 if (s !== mSetupSeen) { mSetupSeen = s; log.info('M setup: ' + s); }
@@ -548,7 +554,7 @@ async function background(bg) {
         if (ctl.renderStatus.hud_state === 'showing') hudShownAt = Date.now();
         return Date.now() - hudShownAt < BAR_ALONE_HOLD_MS;
     };
-    const panelOn = () => settings.get('clusterPanel') !== false && !more.left()
+    const panelOn = () => settings.get('clusterPanel') !== false && !more.left() && !mView()
         && ((ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing') || barAlone());
     // when each value got too hot (oil, coolant, gearbox): it pulses HOT_PULSE_MS from then
     const hotAt = {};
@@ -656,7 +662,7 @@ async function background(bg) {
     // (setting fullCalls: the map stays, calls not watched)
     const callsYield = () => settings.get('fullCalls') !== true;
     const fullOn = () => {
-        if (settings.get('clusterFull') !== true || more.left() || (callsYield() && call.busy())) return false;
+        if (settings.get('clusterFull') !== true || more.left() || mView() || (callsYield() && call.busy())) return false;
         if (camShows() && full.map) { full.since = Date.now(); return true; }
         if (ctl.clusterOn() === true && !!ctl.renderStatus && ctl.renderStatus.state === 'showing') { full.since = Date.now(); return true; }
         return !!full.map && Date.now() - full.since < FULL_HOLD_MS;
@@ -799,7 +805,7 @@ async function background(bg) {
         full.slot = on;
     }
     /* Why the fullscreen map is off, for the log. */
-    const fullWhy = () => (settings.get('clusterFull') !== true ? 'setting off' : more.left() ? 'car left' : callsYield() && call.busy() ? 'a phone call'
+    const fullWhy = () => (settings.get('clusterFull') !== true ? 'setting off' : more.left() ? 'car left' : mView() ? 'M MODE ' + mMode.mode() : callsYield() && call.busy() ? 'a phone call'
         : ctl.clusterOn() !== true ? 'Waze on the cluster ' + (ctl.clusterOn() === null ? 'not known' : 'off')
         : 'Waze ' + (ctl.renderStatus ? ctl.renderStatus.state + (ctl.renderStatus.reason ? ': ' + ctl.renderStatus.reason : '') : 'render tool not connected')
             + ' for ' + FULL_HOLD_MS / 1000 + ' s');
@@ -865,7 +871,7 @@ async function background(bg) {
         toFull();
         if (!panelOn()) return hud.panel(null);
         const w = panelWarn(), items = w.length ? w : panelItems();
-        return hud.panel(items.length ? items : null, !!full.map, barAlone());
+        return hud.panel(items.length ? items : null, !!full.map, barAlone(), more.checkControl());
     };
     // the battery unit is read only while its power, charge or range is shown; eDrive is told which (hv_data.js WANTED)
     const hvWanted = () => {
@@ -1096,7 +1102,7 @@ async function background(bg) {
             statusSwitchDriveDynamicSport2: screenShown || has('boost', 'turbo') || auto,
             statusVehicleDynamicEngine: screenShown || power,
             dataDisplayGearbox: screenShown || gear,
-            controlDisplayMSystems: !!full.map && mLook(),
+            controlDisplayMSystems: mModeWanted(),
             statusVehiclePartType: true,
         };
         car.need(Object.keys(want).filter((k) => want[k]));
@@ -1105,7 +1111,7 @@ async function background(bg) {
     };
     hvWanted();
     carWanted();
-    setInterval(() => { hvWanted(); gearWanted(); carWanted(); }, 1000);
+    setInterval(() => { hvWanted(); gearWanted(); carWanted(); mMode.tick(mModeWanted()); }, 1000);
     // the car in use again: a running eDrive is asked for the charge again, as after a start
     more.on('inUse', () => hv.probe());
 

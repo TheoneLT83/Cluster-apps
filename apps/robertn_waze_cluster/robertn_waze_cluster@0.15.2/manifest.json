@@ -225,6 +225,7 @@
       "instances": "1",
       "attributes": {
         "statusRangeTankStatus": "rs",
+        "statusMenuCCMessage": "rs",
         "timeDateUTC": "rs",
         "statusKombiSelection": "rs",
         "statusBordcomputerAverage": "rs"

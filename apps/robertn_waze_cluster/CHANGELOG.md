@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.2
+
+- **M car**: with BMW's M MODE in Sport or Track the cluster is BMW's own: no fullscreen map and no info bar. Both are
+  back in Road.
+- Fixed: BMW's messages at the bottom of the cluster (the seat belt, say) were covered: the app did not ask the car for
+  its list of messages. While there is one, it shows through the fullscreen map, and the info bar moves up over it.
+- **M car**: the info bar on the fullscreen map sits a little higher, clear of BMW's messages.
+
 ## 0.15.1
 
 - **Logo**: the model logos are drawn like BMW's own on the cluster: wide square letters, chrome, the M's stripes in

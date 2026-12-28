@@ -105,7 +105,8 @@ an app draws there.
   numbers with a cut-out for the speed limit, the real speed over a line at BMW's place, orange and red in place of blue
   in the widgets and the info bar, the info bar lower, the gear as an info bar
   and HUD reading (HUD content has it nowhere else), and **M setup**, a switch among the widgets: engine, chassis and
-  steering as the car reports them, small under the speed;
+  steering as the car reports them, small under the speed. With BMW's M MODE in Sport or Track the cluster is BMW's own:
+  no fullscreen map and no info bar (`app/m_mode.js`);
 - **Turn card** at
   Top or Bottom shows waze-on-cluster's turn card over this map too, the Bottom one under the info bar;
 - Developer options' **Map edge** and **Map corner** move the map's edges and round its top corners, and **Map editor

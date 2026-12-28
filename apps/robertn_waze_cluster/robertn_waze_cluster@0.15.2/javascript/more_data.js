@@ -16,7 +16,8 @@
  *              value stays and the unit is not asked again.
  *   range()    km left in the tank, or null           KombiIF.statusRangeTankStatus range
  *   checkControl() true while the cluster lists a Check Control message (KombiIF.statusMenuCCMessage
- *              numberCheckControlMessage1-3: 1-65533), so its pop-up may show
+ *              numberCheckControlMessage1-3: 1-65533), so its pop-up may show; one that stays listed after its pop-up
+ *              (CC_LASTING, seen by james10424's Custom Cluster) counts CC_LASTING_MS
  *   clock()    'H:MM' as the car's clock shows it: UTC and the time zone set in BMW's menu, from the cluster
  *              (KombiIF.timeDateUTC: statusTimeZonesId, a CommonTypes.TimeZone, and summer time when
  *              offsetWintertimeSummertimeUTC is 1); without it the head unit's own clock
@@ -60,13 +61,15 @@ function tyreC(raw, fahrenheit) {
 }
 const two = (n) => (n < 10 ? '0' : '') + n;
 
+const CC_LASTING = [275], CC_LASTING_MS = 12000;
+
 class MoreData extends EventEmitter {
     constructor(o) {
         super();
         this.signals = o.signals; this.log = o.log || { info() {}, warn() {} };
         this.now = o.now || (() => new Date());
         this.started = this.now().getTime();
-        this._p = null; this._t = null; this._temps = null; this._psi = false; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null; this._cc = false;
+        this._p = null; this._t = null; this._temps = null; this._psi = false; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null; this._cc = false; this._ccKey = ''; this._ccEnd = null;
         this.diag = o.diag || null; this._egs = null; this._wantGear = false; this._basicT = 0; this._left = false; this._offset = null; this._zoneLogged = false;
     }
 
@@ -128,10 +131,13 @@ class MoreData extends EventEmitter {
             },
             statusMenuCCMessage: (v) => {
                 const ids = [1, 2, 3].map((i) => v && v['numberCheckControlMessage' + i]).filter((n) => isNum(n) && n > 0 && n < 65534);
-                if ((ids.length > 0) === this._cc) return;
-                this._cc = ids.length > 0;
-                this.log.info('check control: ' + (this._cc ? 'message ' + ids.join(', ') : 'none'));
-                this.emit('change');
+                const key = ids.join(', ');
+                if (key === this._ccKey) return;
+                this._ccKey = key;
+                this.log.info('check control: ' + (key ? 'message ' + key : 'none'));
+                clearTimeout(this._ccEnd);
+                if (ids.length && ids.every((n) => CC_LASTING.indexOf(n) >= 0)) this._ccEnd = setTimeout(() => this._set('_cc', false), CC_LASTING_MS);
+                this._set('_cc', ids.length > 0);
             },
             statusRangeTankStatus: (v) => {
                 const r = v && v.range;

@@ -116,4 +116,4 @@ class HudFound {
     }
 }
 
-module.exports = { HudFound, hudIn, readStatus, DRIVEN_MS, TICK_MS };
+module.exports = { HudFound, hudIn, readStatus, SOCK, DRIVEN_MS, TICK_MS };
