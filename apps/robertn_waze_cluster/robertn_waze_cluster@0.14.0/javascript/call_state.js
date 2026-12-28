@@ -4,7 +4,7 @@
  * call_state - the phone, for the fullscreen map; watched while its setting is on (watch(true)).
  * ConnectivityAggregator.aggregatedCallState is one value for all the phone's calls: DISCONNECTED 0, INCOMING 1,
  * ACTIVE 2, DIALING 3, HELD 4. While the phone rings or dials, the fullscreen map gives the cluster back to BMW's screen
- * and its call card. An answered call does not count: a car can keep reporting ACTIVE after the call has ended (seen on
+ * and its call card (setting fullCalls: it stays, and this is not watched). An answered call does not count: a car can keep reporting ACTIVE after the call has ended (seen on
  * an F97), which would keep the fullscreen map off for good.
  * busy() is true while so; onChange(fn) is called when it changes.
  */

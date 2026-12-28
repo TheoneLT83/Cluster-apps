@@ -49,6 +49,8 @@ const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report',
     'Engine coolant temperature, °C', 'Turbo pressure', 'Revs, coloured from the shift point', 'Engine torque now',
     'The car\'s speed, without the speedometer\'s margin', 'The four tyres, bar', 'Gearbox oil temperature, °C',
     'Distance left in the tank', 'Time of day', 'Time since the engine started', 'P, R, N, D1-D8, S1-S8, M1-M8', 'Engine power now', 'Oil',
+    'Warm-up / cool-down', 'WARM-UP', 'COOL DOWN', 'ENGINE', 'Warm', 'Minutes until the oil is warm; stopped after hard driving, seconds for the turbo to cool',
+    'Keep map during calls', 'The map stays; no call card on the cluster',
     'Coolant', 'Power', 'Torque',
     // the fullscreen map's switches
     'Fullscreen map', 'Now playing', 'Tyre pressure and alerts', 'Trip and powertrain', 'Power and torque',

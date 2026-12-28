@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.13.2",
+ "version": "0.14.0",
  "screens": [
   {
    "name": "MAIN",
@@ -372,8 +372,22 @@
    "hidden": true
   },
   {
+   "key": "fullCalls",
+   "label": "Keep map during calls",
+   "type": "bool",
+   "default": false,
+   "hidden": true
+  },
+  {
    "key": "hudGearRead",
    "label": "Gear",
+   "type": "bool",
+   "default": false,
+   "hidden": true
+  },
+  {
+   "key": "hudWarmUp",
+   "label": "Warm-up / cool-down",
    "type": "bool",
    "default": false,
    "hidden": true
@@ -493,6 +507,13 @@
   {
    "key": "clusterGear",
    "label": "Gear",
+   "type": "bool",
+   "default": false,
+   "hidden": true
+  },
+  {
+   "key": "clusterWarmUp",
+   "label": "Warm-up / cool-down",
    "type": "bool",
    "default": false,
    "hidden": true

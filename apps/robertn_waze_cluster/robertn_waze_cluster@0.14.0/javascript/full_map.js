@@ -116,6 +116,9 @@ function keepOutOf(r) {
 }
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
+/* An M car's cluster guards its bottom strip, from y M_STRIP down: a layer in it can leave a black box until the ignition
+ * is off and a door opened (Hyperionism/idrive7-cockpit-plus). Its corner readings and the widgets' shade end over it. */
+const M_STRIP = 646, overStrip = (r, y) => ({ x: r.x, y, w: r.w, h: Math.min(r.h, M_STRIP - 6 - y) });
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
 /* Where the cluster draws its Check Control pop-ups on the panel (vucko-adv/apps' Zeiger, CCM_WINDOW): while it lists a
  * message (update's checkControl), a cut-out there lets the pop-up show through every layer, the map's bottom edge too. */
@@ -1039,6 +1042,8 @@ function drawWidget(cv, page, data, alert) {
     else if (page === 'power') drawPower(cv, d.power || {});
 }
 
+/* Power & torque's fills: a step every GLIDE_MS toward the value, most of the way in GLIDE_TAU. */
+const GLIDE_MS = 40, GLIDE_TAU = 80;
 /* How many shades FullMap keeps drawn (_shade): the speed's for one to three digits, the widgets' */
 const SHADES = 7;
 class FullMap {
@@ -1174,7 +1179,7 @@ class FullMap {
     }
 
     /* A band's fill and the drive's most: an effect layer over its empty band (bandFs), its uniforms sent when they
-     * change (the fill in steps of a pixel up the band). */
+     * change (the fill in steps of a pixel up the band). The fill glides to each new value (_glide). */
     _band(name, i, b, o) {
         const len = BAND.bottom - BAND.top, step = (v) => Math.round(v * len) / len;
         const f = isNum(b.v) && b.v > 0 && b.max > 0 ? step(clamp(b.v / b.max, 0, 1)) : 0;
@@ -1185,12 +1190,32 @@ class FullMap {
             const ref = this.cr.effect({ target: 'panel', klass: 'overlay', z: 11, x: at.x, y: at.y, w: at.w, h: at.h, fs: bandFs(i) });
             l = this.layers[name] = { ref, key: null, u: {} };
         }
-        const u = { u_fill: [f], u_peak: [peak] };
-        Object.keys(u).forEach((k) => {
-            const v = u[k].join(' ');
-            if (l.u[k] !== v) { l.u[k] = v; this.cr.uniform(l.ref, k, u[k]); count('full.' + name, 0); }
-        });
+        this._uniform(name, 'u_peak', peak);
+        l.to = f;
+        if (l.now === undefined) { l.now = f; this._uniform(name, 'u_fill', f); } else if (l.now !== f && !this.gliding) {
+            this.glideAt = Date.now();
+            this.gliding = setInterval(() => this._glide(), GLIDE_MS);
+        }
     }
+    _uniform(name, k, v) {
+        const l = this.layers[name];
+        if (l.u[k] !== v) { l.u[k] = v; this.cr.uniform(l.ref, k, [v]); count('full.' + name, 0); }
+    }
+    /* The bands' fills a step nearer their values: every GLIDE_MS while one is on its way, a number a band sent, nothing drawn. */
+    _glide() {
+        const now = Date.now(), k = 1 - Math.exp(-(now - this.glideAt) / GLIDE_TAU), len = BAND.bottom - BAND.top;
+        this.glideAt = now;
+        const left = ['pbar0', 'pbar1'].filter((n) => {
+            const l = this.layers[n];
+            if (!l || l.now === l.to) return false;
+            l.now += (l.to - l.now) * k;
+            if (Math.abs(l.to - l.now) * len < 1) l.now = l.to;
+            this._uniform(n, 'u_fill', Math.round(l.now * len) / len);
+            return l.now !== l.to;
+        });
+        if (!left.length) this._glideEnd();
+    }
+    _glideEnd() { clearInterval(this.gliding); this.gliding = null; }
 
     /* The speed as text the renderer draws (speedFonts): its line and unit a picture drawn once a unit, the number two text
      * layers over it, the outline under the fill; each change of the number a message of a few bytes. */
@@ -1286,9 +1311,9 @@ class FullMap {
         if (isLogo(w.mLogo) && !cam) this._layer('mlogo', MLOGO_RECT, w.mLogo, (cv) => mLogo.draw(cv, w.mLogo, MLOGO_H), 11);
         else this._drop('mlogo');
         const r = (v) => (isNum(v) ? Math.round(v) : null);
-        if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));
+        if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', M ? overStrip(CORNER_RECT, 572) : CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));
         else this._drop('corner');
-        if (isNum(w.soc)) this._layer('soc', SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
+        if (isNum(w.soc)) this._layer('soc', M ? overStrip(SOC_RECT, 572) : SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
         else this._drop('soc');
         if (cam) { this._title(''); ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline', 'tbar'].forEach((n) => this._drop(n)); this.drawn = null; return; }
         // No widget ('none'): the map alone
@@ -1325,8 +1350,8 @@ class FullMap {
                 const g = glowCells(from, extra, small);
                 this.glow = { cv: this.drawn, sk, gk, g, key: cellsKey(g) };
             }
-            const g = this.glow.g;
-            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => this._shade(cv, 'w' + this.glow.key, () => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, undefined, WIDGET_SHADE_RECT)), 9);
+            const g = this.glow.g, WR = M ? overStrip(WIDGET_SHADE_RECT, WIDGET_SHADE_RECT.y) : WIDGET_SHADE_RECT;
+            this._layer('wshade', WR, this.glow.key, (cv) => this._shade(cv, 'w' + this.glow.key, () => outlineShade(cv, g, SHADE_TOP - WR.y, undefined, WR)), 9);
         } else this._drop('wshade');
         // Power & torque's bars and values, between the page's draws
         const pw = page === 'power' && w.widget && w.widget.power;
@@ -1347,6 +1372,7 @@ class FullMap {
     close() {
         Object.keys(this.wait).forEach((n) => clearTimeout(this.wait[n]));
         this.wait = {};
+        this._glideEnd();
         if (this.connected) {
             if (this.hosted) this.cr.unhost('map');
             this._title('');
@@ -1362,5 +1388,5 @@ class FullMap {
     }
 }
 
-module.exports = { TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { M_STRIP, overStrip, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, MLOGO_RECT, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

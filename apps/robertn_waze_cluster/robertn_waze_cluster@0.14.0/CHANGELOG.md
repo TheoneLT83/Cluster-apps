@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0
+
+- New reading **Warm-up / cool-down** (Info bar and head-up display Readings): the minutes until the engine oil is warm;
+  stopped after hard driving, the seconds to let the turbo cool. An estimate from the oil's rise and how hard the car was
+  driven, after chyiz's Cluster+.
+- **Keep map during calls** (Display, Alerts; off by default): the fullscreen map stays while the phone rings or dials.
+- **M car**: the oil, coolant and battery readings of the fullscreen map sit higher, clear of the M cluster's bottom strip,
+  where a layer can leave a black box (Hyperionism's Cockpit+).
+- Smoother: the Power and torque bars and the head-up display's engine speed and boost sliders glide to each new value.
+
 ## 0.13.2
 
 - **Hide logo on the cluster** is greyed while the map is off on the cluster, as it does nothing then.

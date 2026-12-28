@@ -258,7 +258,7 @@ module.exports = function displayPage(o) {
     const cardNote = () => (ctl.renderStatus && ctl.turnCard() === null ? t('Update Waze on cluster') : ctl.turnCardHint() || null);
 
     const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'bolt', ev: 'bolt', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'drive', rpm: 'drive', torque: 'drive', speed: 'drive', tyres: 'tyre',
-        fuel: 'fuel', clock: 'clock', drive: 'clock', gear: 'gear' };
+        fuel: 'fuel', clock: 'clock', drive: 'clock', gear: 'gear', warm: 'temp' };
     /* A reading's value now, as [words, unit]. */
     const valueOf = (k) => {
         if (which === 'hud') { const it = dataNow(true, [k])[0]; return it && it.text !== '' ? it.text + (k === 'kw' ? ' kW' : '') : '--'; }
@@ -356,6 +356,7 @@ module.exports = function displayPage(o) {
         const ready = ctl.sideReady(), tvOn = tv.enabled();
         sw(cv, th, 1, 'sideView', 'camera', t('Side view'), settings.get('sideView') === true && !tvOn, () => { settings.set('sideViewNone', false); flip('sideView')(); }, tvOn || !ready,
             !ready ? t('Update Waze on cluster') : tvOn ? t('Off while Turn View is on') : settings.get('sideViewNone') === true ? t('No side camera given') : null);
+        sw(cv, th, 2, 'fullCalls', 'phone', t('Keep map during calls'), settings.get('fullCalls') === true, () => settings.set('fullCalls', settings.get('fullCalls') !== true), !fullOn());
     };
 
     /* a HUD switch, by its setting */
