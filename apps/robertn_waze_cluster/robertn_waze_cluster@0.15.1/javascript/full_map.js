@@ -79,7 +79,7 @@ const LOGO_RECT = { x: 700, y: 0, w: 520, h: 136 }, LOGO_CORE = { x: 16, y: 0, w
 const LOGO_SLANT = 72;
 /* The model's logo (m_logo.js) over the map: MLOGO_H px high in the middle of MLOGO_RECT, where the car's own logo sits
  * on clusters with the driver camera. */
-const MLOGO_H = 40, MLOGO_RECT = { x: 800, y: 138, w: 320, h: 64 };
+const MLOGO_H = 28, MLOGO_RECT = { x: 800, y: 138, w: 320, h: 64 };
 /* The smallest box holding every pixel that differs between RGBA images a and b (w x h), or null: the same. */
 function changedBox(a, b, w, h) {
     const A = new Uint32Array(a.buffer, a.byteOffset, w * h), B = new Uint32Array(b.buffer, b.byteOffset, w * h);
@@ -1044,9 +1044,10 @@ const GLIDE_MS = 40, GLIDE_TAU = 80;
 /* How many shades FullMap keeps drawn (_shade): the speed's for one to three digits, the widgets' */
 const SHADES = 7;
 /* The cluster takes the whole panel for a question of its own (an M car's M1 or M2 button: "CONFIRM", 1 to 4 s; its
- * middle stays free): locked that long, the map goes to its own place between the dials, until the panel is back. The
- * M buttons' card on it at most CARD_MS. */
-const AWAY_MS = 300, CARD_MS = 4500;
+ * middle stays free): locked that long, the map goes to its own place between the dials, until the panel is back. An M
+ * button already on by then was not asked about: the panel is back in a moment, so M_ON_MS more. */
+const AWAY_MS = 300, M_ON_MS = 1200;
+const speedWord = (v) => (isNum(v) ? String(Math.round(v)) : '--');
 class FullMap {
     constructor(o) {
         this.log = o.log;
@@ -1066,31 +1067,34 @@ class FullMap {
     _locked(on) {
         if (on === !!this.lock) return;
         if (!on) {
-            clearTimeout(this.lock); clearTimeout(this.cardEnd);
-            this.lock = this.cardEnd = null;
+            clearTimeout(this.lock);
+            this.lock = null;
             if (!this.away) return;
-            this.away = this.asks = false;
+            this.away = false;
             this._draw();
             return;
         }
-        this.lock = setTimeout(() => {
-            this.away = this.asks = true;
-            this.cardEnd = setTimeout(() => { this.asks = false; this._draw(); }, CARD_MS - AWAY_MS);
+        const leave = () => {
+            this.away = true;
             if (this.log) this.log.info('fullscreen map: the cluster shows its own question, the map between the dials');
             this._draw();
+        };
+        this.lock = setTimeout(() => {
+            if (M && this.want && this.want.mButton) this.lock = setTimeout(leave, M_ON_MS);
+            else leave();
         }, AWAY_MS);
     }
 
-    /* The M buttons' card c on target at rect, or none. */
-    _card(target, rect, c) {
-        const name = 'card' + target, key = c ? JSON.stringify(c) : null;
+    /* The M buttons' card c, or none. */
+    _card(c) {
+        const name = 'card', rect = MLOOK.CARD_RECT, key = c ? JSON.stringify(c) : null;
         if (!c) { this._drop(name); return; }
         const had = this.layers[name];
         if (had && had.key === key) return;
         this._drop(name);
         const cv = new Canvas(rect.w, rect.h).clear([0, 0, 0, 0]);
         MLOOK.card(cv, c, mTools);
-        const ref = this.cr.image({ target, klass: 'overlay', z: 50, x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.w, ih: rect.h, sampling: 'nearest' });
+        const ref = this.cr.image({ target: 'panel', klass: 'overlay', z: 50, x: rect.x, y: rect.y, w: rect.w, h: rect.h, iw: rect.w, ih: rect.h, sampling: 'nearest' });
         this.layers[name] = { ref, key };
         this.cr.pixels(ref, null, Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length));
         // it grows into place
@@ -1265,11 +1269,23 @@ class FullMap {
             this.speedFont = { outline: this.cr.font(f.outline), fill: this.cr.font(f.fill) };
             count('full.speedfont', 2 * f.fill.pixels.length);
         }
-        const txt = isNum(w.speed) ? String(Math.round(w.speed)) : '--';
+        const txt = speedWord(w.speed);
         const rect = { target: 'panel', klass: 'overlay', x: at.x, y: at.y, w: NUM_RIGHT + SPEED_PAD, h: SPEED_RECT.h, max: 4, align: 'right' };
         [['speedout', this.speedFont.outline, COL.outline.map((v) => v / 255), 11], ['speednum', this.speedFont.fill, [0.949, 0.961, 0.98, 1], 12]].forEach(([name, font, color, z]) => {
             if (!this.layers[name] && this._clearOf(name, rect)) this.layers[name] = { ref: this.cr.text(Object.assign({ font, color, z, text: txt }, rect)), key: txt };
-            else if (this.layers[name] && this.layers[name].key !== txt) { this.layers[name].key = txt; this.cr.setText(this.layers[name].ref, txt); count('full.' + name, txt.length); }
+        });
+        this.speed(w.speed);
+    }
+
+    /* The number alone, between updates: a message of a few bytes, and only when it changed. */
+    speed(v) {
+        const txt = speedWord(v);
+        ['speedout', 'speednum'].forEach((name) => {
+            const l = this.layers[name];
+            if (!l || l.key === txt || !this.cr.ready) return;
+            l.key = txt;
+            this.cr.setText(l.ref, txt);
+            count('full.' + name, txt.length);
         });
     }
 
@@ -1319,8 +1335,7 @@ class FullMap {
             const ref = this.cr.effect(Object.assign({ target: 'map', klass: 'ambient', z: -1000, contend: 1, fs: COVER_FS }, COVER));
             this.layers.cover = { ref, key: null, u: {} };
         }
-        this._card('map', MLOOK.CARD_MAP, away ? on || (M && this.asks && w.ask) || null : null);
-        this._card('panel', MLOOK.CARD_PANEL, away || cam ? null : on);
+        this._card(away || cam ? null : on);
         const dest = !cam && w.unit !== null && w.dest && (w.dest.arrival || w.dest.left || w.dest.dist) ? w.dest : null;
         // speed off: no number, no line over it and no shade under it. The shade's layer stays, drawn clear: the renderer
         // hosts the map only while a layer of this client is drawn over the host's rect (cluster-render compositor.cpp
@@ -1414,9 +1429,9 @@ class FullMap {
     }
 
     close() {
-        clearTimeout(this.lock); clearTimeout(this.cardEnd);
-        this.lock = this.cardEnd = null;
-        this.away = this.asks = false;
+        clearTimeout(this.lock);
+        this.lock = null;
+        this.away = false;
         Object.keys(this.wait).forEach((n) => clearTimeout(this.wait[n]));
         this.wait = {};
         this._glideEnd();
@@ -1435,5 +1450,5 @@ class FullMap {
     }
 }
 
-module.exports = { rectCells, SPEED_GLOW, AWAY_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
-    drawCorner, drawLogoCover, MLOGO_RECT, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
+module.exports = { rectCells, SPEED_GLOW, AWAY_MS, M_ON_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+    drawCorner, drawLogoCover, MLOGO_RECT, MLOGO_H, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };

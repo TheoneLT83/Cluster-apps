@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.1
+
+- **Logo**: the model logos are drawn like BMW's own on the cluster: wide square letters, chrome, the M's stripes in
+  their shades; and smaller.
+- **M car**: M1 or M2 turned on without a question leaves the fullscreen map on. While BMW's cluster asks its own
+  question it takes the whole screen, so the map shows between the dials until it is answered, without a second card
+  beside it; then the fullscreen map is back with the M1 or M2 card in its middle.
+- The fullscreen map's speed follows the car up to 12 times a second, as the head-up display's does (it was 5).
+
 ## 0.15.0
 
 - **M car**: while BMW's cluster asks to confirm M1 or M2 it takes the whole screen; the map now shows between the dials

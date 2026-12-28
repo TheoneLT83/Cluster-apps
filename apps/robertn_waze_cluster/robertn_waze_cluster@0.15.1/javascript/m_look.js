@@ -131,12 +131,10 @@ function buttonOf(v) {
     return b === undefined ? null : b;
 }
 
-/* The M buttons' card as BMW's cluster has its own question: the button, a bold title, a silver line that ends in slanted
- * dashes (here the M's colours), what it says under it, all over a soft shade. c { button: 'M1' or 'M2', title, setup },
- * that it is on, with its setup; or { title, text }, BMW's question whether to turn it on. CARD_MAP its place on the
- * map's own target, clear of BMW's question on the right, CARD_PANEL over the fullscreen map. */
-const CARD = { w: 440, h: 176 };
-const CARD_MAP = { x: 324, y: 150, w: CARD.w, h: CARD.h }, CARD_PANEL = { x: 740, y: 206, w: CARD.w, h: CARD.h };
+/* The M buttons' card over the fullscreen map, as BMW's cluster has its own question: the button, a bold title, a silver
+ * line that ends in slanted dashes (here the M's colours), the setup under it, all over a soft shade. c { button: 'M1' or
+ * 'M2', title, setup }. */
+const CARD = { w: 440, h: 176 }, CARD_RECT = { x: 740, y: 206, w: CARD.w, h: CARD.h };
 const CARD_SHADE = { cx: CARD.w / 2, cy: CARD.h / 2, rx: CARD.w / 2, ry: CARD.h / 2, soft: 0.5, peak: 215 }, WHITE = '#f4f5f7';
 /* The steering wheel's M button from its middle: a ring open at the top right for its number (n; none: closed), the M. */
 function mButton(cv, x, y, n, col, grow) {
@@ -149,7 +147,7 @@ function mButton(cv, x, y, n, col, grow) {
     if (n) cv.text(n, x + 17, y - 13, 25, col, { font: 'bold', literal: true });
 }
 function card(cv, c, d) {
-    const x0 = 52, x1 = CARD.w - 46, line = c.text || c.setup ? 84 : 104, n = c.button ? c.button.slice(1) : null;
+    const x0 = 52, x1 = CARD.w - 46, line = c.setup ? 84 : 104, n = c.button ? c.button.slice(1) : null;
     d.shade(cv, CARD_SHADE);
     mButton(cv, x0 + 30, line - 38, n, WHITE);
     const f = d.fitLine(cv, c.title, x1 - x0 - 84, [38, 32, 26], 'bold');
@@ -158,7 +156,6 @@ function card(cv, c, d) {
     const end = x1 - 62;
     for (let x = x0; x < end; x++) cv.fillRect(x, line, 1, 2, [222, 220, 216, Math.round(255 * Math.min(1, (x - x0 + 6) / 40))]);
     ['#5fb2e6', '#2a55b8', RED].forEach((col, i) => slanted(cv, end + 4 + i * 18, line - 3, 14, 7, 6, col));
-    if (c.text) { const q = d.fitLine(cv, c.text, x1 - x0 - 8, [26, 23, 20], 'label'); cv.text(q.text, x0 + 4, line + 38, q.size, '#dcdad6', { font: 'label' }); }
     if (c.setup) {
         const s = new cv.constructor(SETUP_RECT.w, SETUP_RECT.h).clear([0, 0, 0, 0]);
         setup(s, c.setup, d);
@@ -224,5 +221,5 @@ function tyre(cv, t, k, my, hot, d) {
     else d.outlined(cv, num(tc) ? Math.round(tc) + '°' : '--', x, top + 31, 27, num(tc) ? '#dcdcde' : GREY, { font: 'label', align: 'center' });
 }
 
-module.exports = { buttonOf, card, CARD, CARD_MAP, CARD_PANEL, RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
+module.exports = { buttonOf, card, CARD, CARD_RECT, RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
     darks, slanted, speedBase, dest, setup, setupOf, timeBar, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };

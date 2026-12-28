@@ -116,7 +116,7 @@ module.exports = function displayPage(o) {
                     });
                 }
                 const logo = logoNow(), top = ctl.turnCard() === 'top';
-                if (logo !== 'off' && !top && part !== 'alerts') mLogo.drawShapes(cv, logo, X(CW / 2), Y(52), 44 * k);
+                if (logo !== 'off' && !top && part !== 'alerts') mLogo.drawShapes(cv, logo, X(CW / 2), Y(52), 32 * k);
             });
         }
         // BMW's roundel, while it isn't hidden
@@ -347,7 +347,7 @@ module.exports = function displayPage(o) {
             cv.roundRect(x, y, w, h, 12, '#ffffff10');
             cv.strokeRoundRect(x, y, w, h, 12, on ? 3 : 1, on ? S : '#ffffff18');
             if (id === 'off') cv.text(t('Off'), x + w / 2, y + h / 2 + 7, 19, '#ffffff', { font: 'bold', align: 'center' });
-            else mLogo.drawShapes(cv, id, x + w / 2, y + h / 2, 19);
+            else mLogo.drawShapes(cv, id, x + w / 2, y + h / 2, 17, w - 16);
             L.target(cv, x, y, w, h, () => settings.set('fullLogo', id), 'logo-' + id, 12);
         });
     };

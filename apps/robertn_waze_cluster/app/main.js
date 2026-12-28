@@ -83,7 +83,7 @@ const fullItemOn = (settings, key) => settings.get(key) !== false;
 const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
  * button press counts once in BC_MS; one held BC_LONG_MS or longer (BMW's trip reset) is no press. */
-const M_BUTTON_MS = 2500, FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40, BC_LONG_MS = 1000;
+const M_BUTTON_MS = 3500, FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40, BC_LONG_MS = 1000;
 /* Power & torque: the peak's mark held this long, then it follows the value again; each scale's top BMW's own (SCALE_TOP,
  * in the units shown, as the car's sport display has them), or the most this car has shown where it is more (kept in the
  * data folder, PEAK_FILE), in steps of 50. */
@@ -109,7 +109,7 @@ const HUD_DATA_MAX = 4;
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
 /* The info bar alone on the cluster (the map on the HUD only) stays this long after the HUD map last showed. */
 const BAR_ALONE_HOLD_MS = 10000;
-const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 75;  // the HUD's values looked at again 12.5 times a second, the info bar's 5
+const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 75;  // the HUD's values and the fullscreen map's speed looked at again 12.5 times a second, the info bar's 5
 /* With nothing fast shown (engine speed, boost, power, torque, the speed, the gear), the HUD and the info bar are looked
  * at again every SLOW_TICK_MS; slow readings (temperatures, the battery's charge and range, tyres, fuel, the clock) are
  * taken again every SLOW_MS. */
@@ -803,6 +803,11 @@ async function background(bg) {
         : ctl.clusterOn() !== true ? 'Waze on the cluster ' + (ctl.clusterOn() === null ? 'not known' : 'off')
         : 'Waze ' + (ctl.renderStatus ? ctl.renderStatus.state + (ctl.renderStatus.reason ? ': ' + ctl.renderStatus.reason : '') : 'render tool not connected')
             + ' for ' + FULL_HOLD_MS / 1000 + ' s');
+    /* The fullscreen map's speed (setting fullSpeed): km/h or mph; null off or not known. */
+    const fullSpeed = () => {
+        const d = car.data(), sp = settings.get('fullSpeed');
+        return sp === 'off' || !d || d.demo || !G.isNum(d.speed) ? null : sp === 'mph' ? d.speed / 1.609344 : d.speed;
+    };
     /* The fullscreen map drawn (or closed); true while it is on. */
     function toFull() {
         const on = fullOn(), pages = on ? fullPages() : [];
@@ -838,12 +843,12 @@ async function background(bg) {
         const corner = settings.get('fullCorner') !== false && kind() !== 'bev';
         // the speed on the left (setting fullSpeed): km/h, mph, or none
         const sp = settings.get('fullSpeed'), mph = sp === 'mph', speedOn = sp !== 'off';
-        full.map.update(Object.assign({ speed: speedOn && G.isNum(real.speed) ? (mph ? real.speed / 1.609344 : real.speed) : null, unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
+        full.map.update(Object.assign({ speed: fullSpeed(), unit: !speedOn ? null : mph ? 'mph' : 'km/h', oil: corner ? real.oil : null, coolant: corner ? real.coolant : null,
             hideLogo: ctl.hideGuidance() === true, mLogo: mLogoShows(), checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), dest: speedOn ? dest.now(mph) : null, // the developer grid (Settings, Developer options)
             grid: settings.get('fullGrid') === true, setup: mSetupOn() ? mSetup : null,
-            mButton: mLook() ? mButton : '', mTitle: t('ACTIVE'), ask: { title: t('CONFIRM'), text: t('Press the M button again') } },
+            mButton: mLook() ? mButton : '', mTitle: t('ACTIVE') },
             // its cut-outs, its edge moved (Developer options, Map edge), an M car's look
             shapeOf(settings), sketchShown(settings)));
         return true;
@@ -1040,6 +1045,7 @@ async function background(bg) {
     const hudFast = () => hudGearBox() || !!settings.get('realSpeed') || revStage() === 'flash' ||
         dataChoices().some((c) => FAST.indexOf(c) >= 0);
     setInterval(() => {
+        if (full.map) full.map.speed(fullSpeed());
         if (settings.get('hudOn') === false || !hudOk() || given()) return;
         const now = Date.now();
         if (now - hudAt < SLOW_TICK_MS - HUD_MS / 2 && !hudFast()) return;
