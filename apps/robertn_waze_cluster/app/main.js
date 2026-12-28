@@ -49,7 +49,7 @@ const { BlinkClock } = require('./blink_clock.js');
 const { ClusterRestart } = require('./cluster_restart.js');
 const { AssistState } = require('./assist_state.js');
 const { CallState } = require('./call_state.js');
-const { WarmTimer } = require('./warm_timer.js');
+const { TurboTimer } = require('./turbo_timer.js');
 const { DestInfo } = require('./dest_info.js');
 const { VehicleKind, fits } = require('./vehicle_kind.js');
 const { HudFound } = require('./hud_found.js');
@@ -114,8 +114,8 @@ const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 75;  // the HUD's values looked at
  * at again every SLOW_TICK_MS; slow readings (temperatures, the battery's charge and range, tyres, fuel, the clock) are
  * taken again every SLOW_MS. */
 const SLOW_TICK_MS = 1000, SLOW_MS = 5000;
-/* The warm-up and cool-down reading worked out again at most this often. */
-const WARM_MS = 950;
+/* The turbo cool-down reading worked out again at most this often. */
+const TURBO_MS = 950;
 /* The HUD's sliders eased over this long; one not drawn for EASE_GAP_MS starts at its value. */
 const EASE_MS = 150, EASE_GAP_MS = 500;
 const FAST = ['rpm', 'boost', 'power', 'torque', 'kw', 'speed', 'gear'];
@@ -126,7 +126,7 @@ const HUD_DATA = [['kw', 'hudKw', 'Battery kW usage'], ['ev', 'hudEv', 'Electric
     ['oil', 'hudOil', 'Oil'], ['coolant', 'hudCoolant', 'Coolant'], ['boost', 'hudBoost', 'Boost'], ['rpm', 'hudRpm', 'Engine speed'],
     ['power', 'hudPower', 'Power'], ['torque', 'hudTorque', 'Torque'], ['tyres', 'hudTyres', 'Tyre pressures'],
     ['gearbox', 'hudGearbox', 'Gearbox oil'], ['fuel', 'hudFuel', 'Fuel range'], ['clock', 'hudClock', 'Clock'], ['drive', 'hudDrive', 'Drive time'],
-    ['gear', 'hudGearRead', 'Gear'], ['warm', 'hudWarmUp', 'Warm-up / cool-down']];
+    ['gear', 'hudGearRead', 'Gear'], ['turbo', 'hudCoolDown', 'Turbo cool-down']];
 /* An earlier version's HUD readings of two values each: the readings that take their place (once, mark hudSplit). */
 const HUD_SPLIT = { hudTemps: ['hudOil', 'hudCoolant'], hudPower: ['hudPower', 'hudTorque'], hudClock: ['hudClock', 'hudDrive'], hudEv: ['hudKw', 'hudEv'] };
 /* The cluster's info bar (cluster_panel.js): its items, each switched on the Display page (up to PANEL_MAX): the item,
@@ -135,7 +135,7 @@ const PANEL_ITEMS = [['power', 'clusterKw', 'Battery kW usage'], ['soc', 'cluste
     ['coolant', 'clusterCoolant', 'COOLANT'], ['boost', 'clusterBoost', 'Boost'], ['rpm', 'clusterRpm', 'Engine speed'],
     ['torque', 'clusterTorque', 'TORQUE'], ['speed', 'clusterSpeed', 'Real speed'], ['tyres', 'clusterTyres', 'Tyre pressures'],
     ['gearbox', 'clusterGearbox', 'Gearbox oil'], ['fuel', 'clusterFuel', 'Fuel range'], ['clock', 'clusterClock', 'Clock'],
-    ['drive', 'clusterDrive', 'Drive time'], ['gear', 'clusterGear', 'Gear'], ['warm', 'clusterWarmUp', 'Warm-up / cool-down']];
+    ['drive', 'clusterDrive', 'Drive time'], ['gear', 'clusterGear', 'Gear'], ['turbo', 'clusterCoolDown', 'Turbo cool-down']];
 const PANEL_MAX = 4, VEHICLE_MS = 2000;
 /* The fullscreen map's speed on the left (setting fullSpeed), and its words. */
 const SPEED_CHOICES = ['off', 'kmh', 'mph'];
@@ -210,7 +210,7 @@ const READING_NOTE = { power: 'Hybrid battery, in and out, kW', kw: 'Hybrid batt
     rpm: 'Revs, coloured from the shift point', torque: 'Engine torque now', speed: 'The car\'s speed, without the speedometer\'s margin',
     tyres: 'The four tyres, bar', gearbox: 'Gearbox oil temperature, °C', fuel: 'Distance left in the tank', clock: 'Time of day',
     drive: 'Time since the engine started', gear: 'P, R, N, D1-D8, S1-S8, M1-M8',
-    warm: 'Minutes until the oil is warm; stopped after hard driving, seconds for the turbo to cool', hudPower: 'Engine power now' };
+    turbo: 'Stopped after hard driving: seconds to let the turbo cool', hudPower: 'Engine power now' };
 const LOG_LINES = 60;
 const HMI_CONTEXT = ['de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID'];
 /* The HUD overlay's state, by hud.state(), for the log. */
@@ -413,7 +413,7 @@ async function background(bg) {
     const NO_DATA_MS = 60000, seen = {};
     let liveSince = 0;
     const sourceOf = (which, k) => (which === 'hud' && k === 'power' ? 'torque' : k === 'kw' ? 'power' : k);
-    const VALUE = { oil: (r) => r.oil, warm: (r) => r.oil, coolant: (r) => r.coolant, rpm: (r) => r.rpm, torque: (r) => r.torque, speed: (r) => r.speed,
+    const VALUE = { oil: (r) => r.oil, turbo: (r) => r.rpm, coolant: (r) => r.coolant, rpm: (r) => r.rpm, torque: (r) => r.torque, speed: (r) => r.speed,
         boost: () => boost, gearbox: () => more.gearbox(), fuel: () => more.range(), gear: (r) => (gearText(Object.assign({}, r, { program })) ? 1 : null),
         tyres: () => { const p = more.tyres(); return p && Object.keys(p).some((w) => G.isNum(p[w])) ? 1 : null; } };
     (function look() {
@@ -478,16 +478,13 @@ async function background(bg) {
     // a range and a speed in miles while the fullscreen map's speed is in mph (setting fullSpeed), else in km
     const miles = () => settings.get('fullSpeed') === 'mph';
     const inUnit = (km) => (G.isNum(km) && miles() ? km / 1.609344 : km);
-    // the engine warming up, the turbo cooling down (warm_timer.js), from the car's own values each second while shown
-    const warm = new WarmTimer(PANEL.COLD_C), warmHeld = { at: 0, v: null };
-    const warmItem = () => {
+    // the turbo cooling down after hard driving (turbo_timer.js), from the car's own values each second while shown
+    const turbo = new TurboTimer(), turboHeld = { at: 0, v: null };
+    const turboItem = () => {
         const d = car.data(), real = d && !d.demo ? d : {}, now = Date.now();
-        if (now - warmHeld.at >= WARM_MS) { warmHeld.at = now; warmHeld.v = warm.note({ rpm: real.rpm, oil: real.oil, torque: real.torque, speed: real.speed, boost }, now); }
-        const s = warmHeld.v, it = (label, text) => ({ kind: 'value', label, text });
-        if (!s || !G.isNum(real.oil)) return it(t('WARM-UP'), '--');
-        if (s.phase === 'cool') return it(t('COOL DOWN'), s.s + ' s');
-        if (s.phase === 'ok') return it(t('ENGINE'), t('Warm'));
-        return Object.assign(it(t('WARM-UP'), s.min === null ? Math.round(real.oil) + '°' : s.min + ' min'), { cold: true, warming: G.isNum(real.rpm) && real.rpm > 0 });
+        if (now - turboHeld.at >= TURBO_MS) { turboHeld.at = now; turboHeld.v = turbo.note({ rpm: real.rpm, torque: real.torque, speed: real.speed, boost }, now); }
+        const s = turboHeld.v;
+        return { kind: 'value', label: t('COOL DOWN'), text: s === null ? '--' : s ? s + ' s' : 'OK' };
     };
     // a HUD slider's value eased toward the car's last one, so it glides between readings
     const easedAt = {};
@@ -577,7 +574,7 @@ async function background(bg) {
             if (k === 'clock') return { kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) };
             if (k === 'drive') return { kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) };
             if (k === 'gear') return { kind: 'value', label: t('GEAR'), text: gearNow() || '--' };
-            if (k === 'warm') return warmItem();
+            if (k === 'turbo') return turboItem();
             if (k === 'boost') {
                 const b = units.boost(G.isNum(boost) && !(d && d.demo) ? boost : NaN);
                 const has = G.isNum(b.value), text = !has ? '--' : b.unit === 'bar' ? b.value.toFixed(1) : String(Math.round(b.value));
@@ -931,8 +928,8 @@ async function background(bg) {
                 out.push({ kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) });
             } else if (c === 'gear') {
                 out.push({ kind: 'value', label: t('GEAR'), text: gearNow() || '--' });
-            } else if (c === 'warm') {
-                out.push(warmItem());
+            } else if (c === 'turbo') {
+                out.push(turboItem());
             }
         });
         return out;
@@ -1071,13 +1068,13 @@ async function background(bg) {
         const guess = gear && car.data().gearGuessed === true;
         const power = has('power') || fullPage('power');
         const want = {
-            rpm: screenShown || has('rpm', 'warm') || power || guess || auto,
-            temps: screenShown || has('oil', 'coolant', 'warm') || warn || auto || (!!full.map && settings.get('fullCorner') !== false) || fullPage('trip'),
-            torque: screenShown || has('torque', 'warm') || power,
-            speed: screenShown || mapsShown || hudFound.asking() || has('speed', 'warm') || guess || fullSpeed || fullPage('trip') || (hudOn && !!settings.get('realSpeed')) ||
+            rpm: screenShown || has('rpm', 'turbo') || power || guess || auto,
+            temps: screenShown || has('oil', 'coolant') || warn || auto || (!!full.map && settings.get('fullCorner') !== false) || fullPage('trip'),
+            torque: screenShown || has('torque', 'turbo') || power,
+            speed: screenShown || mapsShown || hudFound.asking() || has('speed', 'turbo') || guess || fullSpeed || fullPage('trip') || (hudOn && !!settings.get('realSpeed')) ||
                 settings.get('greenLightHud') !== false || settings.get('greenLightCluster') !== false,
             gear: screenShown || mapsShown || gear,
-            statusSwitchDriveDynamicSport2: screenShown || has('boost', 'warm') || auto,
+            statusSwitchDriveDynamicSport2: screenShown || has('boost', 'turbo') || auto,
             statusVehicleDynamicEngine: screenShown || power,
             dataDisplayGearbox: screenShown || gear,
             controlDisplayMSystems: !!full.map && mSetupOn(),

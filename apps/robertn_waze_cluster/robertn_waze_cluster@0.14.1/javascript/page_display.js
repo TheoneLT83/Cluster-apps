@@ -258,7 +258,7 @@ module.exports = function displayPage(o) {
     const cardNote = () => (ctl.renderStatus && ctl.turnCard() === null ? t('Update Waze on cluster') : ctl.turnCardHint() || null);
 
     const READING_ICON = { power: 'bolt', kw: 'bolt', soc: 'bolt', ev: 'bolt', oil: 'temp', coolant: 'temp', gearbox: 'temp', boost: 'drive', rpm: 'drive', torque: 'drive', speed: 'drive', tyres: 'tyre',
-        fuel: 'fuel', clock: 'clock', drive: 'clock', gear: 'gear', warm: 'temp' };
+        fuel: 'fuel', clock: 'clock', drive: 'clock', gear: 'gear', turbo: 'clock' };
     /* A reading's value now, as [words, unit]. */
     const valueOf = (k) => {
         if (which === 'hud') { const it = dataNow(true, [k])[0]; return it && it.text !== '' ? it.text + (k === 'kw' ? ' kW' : '') : '--'; }

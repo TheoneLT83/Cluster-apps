@@ -55,26 +55,21 @@ function png(w, h, px) {
     return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/* An M car's layers end over its cluster's bottom strip; Power & torque's fills glide to their values. */
-async function strip() {
+/* Power & torque's fills glide to their values. */
+async function glide() {
     const rects = new Map(), sent = [];
     const cr = { on() {}, connect() {}, cutout() {}, host() {}, unhost() {}, asset: () => ({}), bind() {}, animate() {}, drop(r) { rects.delete(r); }, close() {}, pixels: (r, b) => !b,
         effect: (o) => { const r = {}; rects.set(r, o); return r; }, image: (o) => { const r = {}; rects.set(r, o); return r; }, uniform: (r, k, v) => { if (k === 'u_fill') sent.push([r, v[0]]); } };
     const fm = new F.FullMap({ log: quiet, cr });
-    const want = (page, power, m) => fm.update({ m, speed: 87, unit: 'km/h', oil: 96, coolant: 90, soc: 64, page, widgetKey: page + power, widget: { trip: { kind: 'ice', oil: 96 }, tyres: { bar: { FL: 2.4 } }, media: { title: 'A' }, power: { power, powerMax: 400, torque: 0, torqueMax: 600 } } });
-    const low = () => Array.from(rects.values()).filter((o) => o.target === 'panel' && o.y + o.h > F.M_STRIP).length;
-    want('trip', 0, false);
-    ok(low() > 0, 'other cars: the corner readings in the bottom corners');
-    ['trip', 'tyres', 'media', 'power'].forEach((p) => { want(p, 0, true); eq(low(), 0, 'M, ' + p + ': nothing in the bottom strip'); });
-    const n = rects.size;
-    ok(n > 4, 'the corner readings and the page shown');
+    const want = (page, power) => fm.update({ speed: 87, unit: 'km/h', page, widgetKey: page + power, widget: { power: { power, powerMax: 400, torque: 0, torqueMax: 600 } } });
+    want('power', 0);
     sent.length = 0;
-    want('power', 200, true);
+    want('power', 200);
     eq(sent, [], 'a new value: not at once');
     await until(() => !fm.gliding, 2000);
     const v = sent.map((x) => x[1]);
     ok(v.length > 3 && v.every((x, i) => !i || x > v[i - 1]) && v[v.length - 1] === 0.5, 'it glides there: ' + v.join(' '));
-    want('power', 300, true);
+    want('power', 300);
     fm.close();
     ok(!fm.gliding, 'closed: no more steps');
 }
@@ -248,7 +243,7 @@ async function coverLater() {
 }
 
 async function main() {
-    await strip();
+    await glide();
     offline();
     await coverLater();
     const bin = process.argv[2] || path.join(REPO, 'native', 'cluster-render', 'build', 'host', 'host_service');

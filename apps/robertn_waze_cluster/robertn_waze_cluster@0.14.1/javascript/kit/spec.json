@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.14.0",
+ "version": "0.14.1",
  "screens": [
   {
    "name": "MAIN",
@@ -386,8 +386,8 @@
    "hidden": true
   },
   {
-   "key": "hudWarmUp",
-   "label": "Warm-up / cool-down",
+   "key": "hudCoolDown",
+   "label": "Turbo cool-down",
    "type": "bool",
    "default": false,
    "hidden": true
@@ -512,8 +512,8 @@
    "hidden": true
   },
   {
-   "key": "clusterWarmUp",
-   "label": "Warm-up / cool-down",
+   "key": "clusterCoolDown",
+   "label": "Turbo cool-down",
    "type": "bool",
    "default": false,
    "hidden": true

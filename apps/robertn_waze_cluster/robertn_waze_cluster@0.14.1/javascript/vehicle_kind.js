@@ -78,7 +78,7 @@ class VehicleKind {
 }
 
 /* Whether a reading fits the car: the battery's not on an ICE car, the engine's not on an electric one (null: all). */
-const BATTERY = { kw: 1, ev: 1, soc: 1, power: 1 }, ENGINE = { oil: 1, coolant: 1, boost: 1, rpm: 1, gearbox: 1, fuel: 1, warm: 1 };
+const BATTERY = { kw: 1, ev: 1, soc: 1, power: 1 }, ENGINE = { oil: 1, coolant: 1, boost: 1, rpm: 1, gearbox: 1, fuel: 1, turbo: 1 };
 function fits(k, kind, battery) {
     const isBattery = battery !== undefined ? battery : !!BATTERY[k];
     if (kind === 'ice' && isBattery) return false;

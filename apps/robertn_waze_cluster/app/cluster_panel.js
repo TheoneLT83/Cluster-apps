@@ -123,7 +123,7 @@ function drawLabel(cv, cx, y, w, label) {
     while (size > 9 && cv.textWidth(label, size, CAPS_FONT) > w) size -= 1;
     cv.text(label, cx, y, size, LABEL, Object.assign({ align: 'center' }, CAPS_FONT));
 }
-const splitUnit = (text) => { const m = /^(.*?)(%| min| s)$/.exec(text); return m ? [m[1], m[2].trim()] : [text, '']; };
+const splitUnit = (text) => { const m = /^(.*?)(%| s)$/.exec(text); return m ? [m[1], m[2].trim()] : [text, '']; };
 
 /* cv as drawn into at (x, y), k times the size: the info bar drawn smaller on the app's own screen (the Display page's
  * preview). Every drawing call drawPanel makes. */

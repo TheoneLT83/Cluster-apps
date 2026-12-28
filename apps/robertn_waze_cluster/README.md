@@ -229,7 +229,7 @@ from the unit's own apps (mgu-store `tools/oap_link.js` `preparePackage`).
 | `app/full_map.js` | the fullscreen map's widgets and corner readings, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) (GPL-3.0, as this app) |
 | `app/m_logo.js` | the fullscreen map's logos; the letters beside the M are outlines from Russo One (SIL Open Font License, `LICENSE-russo-one.txt`) |
 | `app/vehicle_kind.js`, the gear window in `app/full_map.js` (`KEEP_OUT`) | ideas from Hyperionism's [idrive7-cockpit-plus](https://github.com/Hyperionism/idrive7-cockpit-plus) (GPL-3.0, as this app): telling petrol/diesel, plug-in hybrid and electric cars apart, and keeping every layer off BMW's gear window (x 1380-1460, y 656-720) |
-| `app/warm_timer.js` | the Warm-up / cool-down reading's estimate, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) `warmup.rs` (GPL-3.0, as this app) |
+| `app/turbo_timer.js` | the Turbo cool-down reading's estimate, after chyiz's [Cluster+](https://github.com/chyiz/idrive7-cluster-plus) `warmup.rs` (GPL-3.0, as this app) |
 | `tools/` | stage, build, fakes, tests, icon |
 | `robertn_waze_cluster@<version>/` | the package tree (`tools/stage.js`) |
 

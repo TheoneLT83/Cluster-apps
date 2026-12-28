@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.1
+
+- **Turbo cool-down** takes the place of the Warm-up / cool-down reading: stopped after hard driving, the seconds to let
+  the turbo cool; else OK. The time until the oil is warm is gone. Pick it again in Info bar or Readings.
+- **M car**: the fullscreen map's oil, coolant and battery readings are in the bottom corners, as before 0.14.0.
+
 ## 0.14.0
 
 - New reading **Warm-up / cool-down** (Info bar and head-up display Readings): the minutes until the engine oil is warm;

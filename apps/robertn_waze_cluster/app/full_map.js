@@ -116,9 +116,6 @@ function keepOutOf(r) {
 }
 const CORNER_RECT = { x: 8, y: 643, w: 116, h: 66 };
 const SOC_RECT = { x: 1816, y: 646, w: 98, h: 66 };
-/* An M car's cluster guards its bottom strip, from y M_STRIP down: a layer in it can leave a black box until the ignition
- * is off and a door opened (Hyperionism/idrive7-cockpit-plus). Its corner readings and the widgets' shade end over it. */
-const M_STRIP = 646, overStrip = (r, y) => ({ x: r.x, y, w: r.w, h: Math.min(r.h, M_STRIP - 6 - y) });
 const WIDGET_RECT = { x: 1244, y: 88, w: 536, h: 520 };
 /* Where the cluster draws its Check Control pop-ups on the panel (vucko-adv/apps' Zeiger, CCM_WINDOW): while it lists a
  * message (update's checkControl), a cut-out there lets the pop-up show through every layer, the map's bottom edge too. */
@@ -1311,9 +1308,9 @@ class FullMap {
         if (isLogo(w.mLogo) && !cam) this._layer('mlogo', MLOGO_RECT, w.mLogo, (cv) => mLogo.draw(cv, w.mLogo, MLOGO_H), 11);
         else this._drop('mlogo');
         const r = (v) => (isNum(v) ? Math.round(v) : null);
-        if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', M ? overStrip(CORNER_RECT, 572) : CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));
+        if (isNum(w.oil) || isNum(w.coolant)) this._layer('corner', CORNER_RECT, JSON.stringify([r(w.oil), r(w.coolant)]), (cv) => drawCorner(cv, w));
         else this._drop('corner');
-        if (isNum(w.soc)) this._layer('soc', M ? overStrip(SOC_RECT, 572) : SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
+        if (isNum(w.soc)) this._layer('soc', SOC_RECT, String(Math.round(w.soc)), (cv) => drawSoc(cv, w.soc));
         else this._drop('soc');
         if (cam) { this._title(''); ['wshade', 'widget', 'pvals', 'pbar0', 'pbar1', 'timeline', 'tbar'].forEach((n) => this._drop(n)); this.drawn = null; return; }
         // No widget ('none'): the map alone
@@ -1350,8 +1347,8 @@ class FullMap {
                 const g = glowCells(from, extra, small);
                 this.glow = { cv: this.drawn, sk, gk, g, key: cellsKey(g) };
             }
-            const g = this.glow.g, WR = M ? overStrip(WIDGET_SHADE_RECT, WIDGET_SHADE_RECT.y) : WIDGET_SHADE_RECT;
-            this._layer('wshade', WR, this.glow.key, (cv) => this._shade(cv, 'w' + this.glow.key, () => outlineShade(cv, g, SHADE_TOP - WR.y, undefined, WR)), 9);
+            const g = this.glow.g;
+            this._layer('wshade', WIDGET_SHADE_RECT, this.glow.key, (cv) => this._shade(cv, 'w' + this.glow.key, () => outlineShade(cv, g, SHADE_TOP - WIDGET_SHADE_RECT.y, undefined, WIDGET_SHADE_RECT)), 9);
         } else this._drop('wshade');
         // Power & torque's bars and values, between the page's draws
         const pw = page === 'power' && w.widget && w.widget.power;
@@ -1388,5 +1385,5 @@ class FullMap {
     }
 }
 
-module.exports = { M_STRIP, overStrip, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+module.exports = { TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
     drawCorner, drawLogoCover, MLOGO_RECT, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
