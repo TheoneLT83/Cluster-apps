@@ -161,42 +161,17 @@ async function retry() {
     kept.forEach((v, i) => { F.RETRY_MS[i] = v; });
 }
 
-/* The cluster takes the panel for its own question: the map between the dials, then back; the M buttons' card on the fullscreen map alone. */
-async function away() {
-    const calls = [], on = {}, drawn = new Map();
-    const cr = { on(n, f) { on[n] = f; }, connect() {}, cutout() {}, host: (t) => calls.push('host ' + t), unhost: (t) => calls.push('unhost ' + t), asset: () => ({}), bind() {}, animate() {}, close() {},
-        drop(r) { drawn.delete(r); }, pixels: (r, b) => !b, effect: (o) => { const r = {}; drawn.set(r, o); return r; }, image: (o) => { const r = {}; drawn.set(r, o); return r; }, uniform() {} };
-    const cards = () => Array.from(drawn.values()).filter((o) => o.z === 50).map((o) => o.target);
-    const fm = new F.FullMap({ log: quiet, cr }), want = (o) => fm.update(Object.assign({ speed: 50, unit: 'km/h', m: true }, o));
-    const locked = () => on.target('panel', 'waiting', '', 'slot locked'), wait = () => new Promise((r) => setTimeout(r, F.AWAY_MS + 60));
-    want();
-    eq([calls.splice(0), cards()], [['host panel'], []], 'the map on the panel, no card');
-    locked(); on.target('panel', 'acquiring', '', '');
-    await wait();
-    eq(calls.splice(0), [], 'a short lock: the map stays');
-    locked(); on.target('panel', 'waiting', '', 'slot locked');
-    await wait();
-    const kept = drawn.size;
-    eq([calls.splice(0), cards()], [['unhost map'], []], 'locked: the map in its own place, no card beside the car\'s question');
-    want({ speed: 51 });
-    eq([calls.splice(0), drawn.size], [[], kept], 'and so while it lasts, the panel\'s layers kept');
-    want({ mButton: 'M1', mTitle: 'ACTIVE' });
-    eq(cards(), [], 'M1 on: no card there');
-    on.target('panel', 'acquiring', '', '');
-    eq([calls.splice(0), cards()], [['host panel'], ['panel']], 'the panel back: the map on it at once, the card too');
-    locked();
-    await wait();
-    eq([calls.splice(0), cards()], [[], ['panel']], 'M1 on without a question: the fullscreen map stays');
-    await new Promise((r) => setTimeout(r, F.M_ON_MS));
-    eq(calls.splice(0), ['unhost map'], 'unless the lock lasts');
-    on.target('panel', 'acquiring', '', '');
-    want();
-    eq(cards(), [], 'then gone');
-    want({ m: false });
+/* The cluster takes the panel for its own question (an M car's M1 or M2): nothing of ours moves, nothing sent. */
+async function question() {
+    const calls = [], on = {};
+    const cr = { ready: true, on(n, f) { on[n] = f; }, connect() {}, cutout() {}, host: (t) => calls.push('host ' + t), unhost: (t) => calls.push('unhost ' + t), asset: () => ({}), bind() {}, animate() {}, close() {},
+        drop: () => calls.push('drop'), pixels: (r, b) => !b, effect: (o) => { calls.push('layer ' + o.target); return {}; }, image: (o) => { calls.push('layer ' + o.target); return {}; }, uniform() {} };
+    const fm = new F.FullMap({ log: quiet, cr });
+    fm.update({ speed: 50, unit: 'km/h', m: true });
     calls.length = 0;
-    locked();
-    await wait();
-    eq([calls.splice(0), cards()], [['unhost map'], []], 'not an M car: the map, no card');
+    on.target('panel', 'waiting', '', 'slot locked');
+    await sleep(500);
+    eq(calls, [], 'the cluster its own meanwhile: the map not moved between the dials, no card');
     fm.close();
     F.setM(false);
 }
@@ -373,7 +348,7 @@ async function main() {
     await glide();
     await reveal();
     await retry();
-    await away();
+    await question();
     offline();
     await coverLater();
     const bin = process.argv[2] || path.join(REPO, 'native', 'cluster-render', 'build', 'host', 'host_service');
@@ -623,8 +598,6 @@ async function main() {
             for (let y = 0; y < R.h; y++) most = Math.max(most, cv.d[(y * R.w + R.w - 1) * 4 + 3]);
             ok(most <= 2, (m ? 'M: ' : '') + 'the speed\'s shade ends inside its layer on the right: ' + most);
         });
-        eq(['M1_AKTIV', 'M2_AKTIV', 'M1_NICHT_AKTIV', 'KEINE_TAFEL_ANZEIGEN', 7, { name: 'M1_AKTIV', value: 5 }].map((x) => ML.buttonOf({ controlDisplayCID: x })), ['M1', 'M2', '', null, 'M2', 'M1'], 'the M button on');
-        eq([ML.buttonOf(null), F.keepOutOf(ML.CARD_RECT)], [null, null], 'none sent; its card clear of the gear');
         const M = (e, c, s) => ({ controlDisplayEngineMode: e, controlDisplayElectronicDamperControlMode: c, controlDisplayEPASMode: s });
         eq(ML.setupOf(M('SPORT_PLUS', 'SPORT', 'KOMFORT')), { engine: 3, chassis: 2, steering: 1 }, 'the M setup by name');
         eq(ML.setupOf(M({ name: 'KOMFORT', value: 1 }, 3, 'SIGNAL_UNGUELTIG')), { engine: 1, chassis: 3, steering: null }, 'wrapped, by number, not sent');

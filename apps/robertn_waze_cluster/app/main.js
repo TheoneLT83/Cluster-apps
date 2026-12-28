@@ -84,7 +84,7 @@ const fullItemOn = (settings, key) => settings.get(key) !== false;
 const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
  * button press counts once in BC_MS; one held BC_LONG_MS or longer (BMW's trip reset) is no press. */
-const M_BUTTON_MS = 3500, FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40, BC_LONG_MS = 1000;
+const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40, BC_LONG_MS = 1000;
 /* Power & torque: the peak's mark held this long, then it follows the value again; each scale's top BMW's own (SCALE_TOP,
  * in the units shown, as the car's sport display has them), or the most this car has shown where it is more (kept in the
  * data folder, PEAK_FILE), in steps of 50. */
@@ -310,8 +310,6 @@ async function background(bg) {
     // the M setup (m_look.js setupOf), as an M car sends it
     // kept while it is not shown: the car sends it only when it changes, or when it is watched anew
     let mSetup = null, mSetupSeen = '';
-    // the M button just turned on ('M1', 'M2'), M_BUTTON_MS on the fullscreen map
-    let mButton = '', mButtonWas = null, mButtonEnd = null;
     const mLook = () => settings.get('mLook') === true, mSetupOn = () => mLook() && settings.get('mSetup') !== false;
     // BMW's M MODE: in Sport and Track its own M view has the cluster, without the fullscreen map and the info bar
     const mMode = new MMode({ log, onChange: () => toPanel() }), mModeWanted = () => mLook() && !more.left() && ctl.clusterOn() === true
@@ -341,15 +339,6 @@ async function background(bg) {
                 mSetup = M_LOOK.setupOf(v);
                 const s = JSON.stringify(mSetup);
                 if (s !== mSetupSeen) { mSetupSeen = s; log.info('M setup: ' + s); }
-                const b = M_LOOK.buttonOf(v), was = mButtonWas;
-                if (b === null) return;
-                mButtonWas = b;
-                if (!b || was === null || was === b) return;
-                log.info('M button: ' + b);
-                mButton = b;
-                clearTimeout(mButtonEnd);
-                mButtonEnd = setTimeout(() => { mButton = ''; if (full.map) toFull(); }, M_BUTTON_MS);
-                if (full.map) toFull();
             },
         },
     });
@@ -857,8 +846,7 @@ async function background(bg) {
             hideLogo: ctl.hideGuidance() === true, mLogo: mLogoShows(), checkControl: more.checkControl(),
             soc: hv.installed() && kind() !== 'ice' && G.isNum(hv.soc()) ? hv.soc() : null, page: full.page, pages, alert: full.alert, widget: wd.data,
             widgetKey: JSON.stringify(wd.key), song, cam: camShows(), assist: assist.state(), dest: speedOn ? dest.now(mph) : null, // the developer grid (Settings, Developer options)
-            grid: settings.get('fullGrid') === true, setup: mSetupOn() ? mSetup : null,
-            mButton: mLook() ? mButton : '', mTitle: t('ACTIVE') },
+            grid: settings.get('fullGrid') === true, setup: mSetupOn() ? mSetup : null },
             // its cut-outs, its edge moved (Developer options, Map edge), an M car's look
             shapeOf(settings), sketchShown(settings)));
         return true;

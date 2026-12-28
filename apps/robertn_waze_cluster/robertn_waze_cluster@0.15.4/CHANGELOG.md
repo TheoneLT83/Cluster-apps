@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.4
+
+- **M car**: while BMW's cluster asks to confirm M1 or M2 it is BMW's own again, without the map between the dials; the
+  fullscreen map is back when the question is gone. The app's own M1 / M2 card is gone too.
+
 ## 0.15.3
 
 - **Fullscreen map**: a smoother change. Turned on, BMW's widgets and the small map stay until the fullscreen map is

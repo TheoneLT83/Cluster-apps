@@ -124,45 +124,6 @@ function setupOf(v) {
     return s.engine || s.chassis || s.steering ? s : null;
 }
 
-/* The M button MDrive.controlDisplayMSystems says is on: 'M1', 'M2', '' for neither, null while it says nothing of them. */
-const BUTTONS = { M1_AKTIV: 'M1', 5: 'M1', M1_NICHT_AKTIV: '', 6: '', M2_AKTIV: 'M2', 7: 'M2', M2_NICHT_AKTIV: '', 8: '' };
-function buttonOf(v) {
-    const x = v && typeof v === 'object' ? v.controlDisplayCID : null, b = BUTTONS[x && typeof x === 'object' ? (x.name !== undefined ? x.name : x.value) : x];
-    return b === undefined ? null : b;
-}
-
-/* The M buttons' card over the fullscreen map, as BMW's cluster has its own question: the button, a bold title, a silver
- * line that ends in slanted dashes (here the M's colours), the setup under it, all over a soft shade. c { button: 'M1' or
- * 'M2', title, setup }. */
-const CARD = { w: 440, h: 176 }, CARD_RECT = { x: 740, y: 206, w: CARD.w, h: CARD.h };
-const CARD_SHADE = { cx: CARD.w / 2, cy: CARD.h / 2, rx: CARD.w / 2, ry: CARD.h / 2, soft: 0.5, peak: 215 }, WHITE = '#f4f5f7';
-/* The steering wheel's M button from its middle: a ring open at the top right for its number (n; none: closed), the M. */
-function mButton(cv, x, y, n, col, grow) {
-    const g = grow || 0;
-    cv.arc(x, y, 25 - g, 28 + g, n ? 62 : 0, n ? 372 : 360, col, n ? { round: true } : undefined);
-    const X = (v) => x + v, w = 5.5, T = y - 10 - g, B = y + 10 + g;
-    [[-15, -15], [15 - w, 15 - w]].forEach(([l]) => cv.convex([[X(l - g), T], [X(l + w + g), T], [X(l + w + g), B], [X(l - g), B]], col));
-    cv.convex([[X(-15 - g), T], [X(-8.5 + g), T], [X(3 + g), B - 3], [X(-3 - g), B - 3]], col);
-    cv.convex([[X(8.5 - g), T], [X(15 + g), T], [X(3 + g), B - 3], [X(-3 - g), B - 3]], col);
-    if (n) cv.text(n, x + 17, y - 13, 25, col, { font: 'bold', literal: true });
-}
-function card(cv, c, d) {
-    const x0 = 52, x1 = CARD.w - 46, line = c.setup ? 84 : 104, n = c.button ? c.button.slice(1) : null;
-    d.shade(cv, CARD_SHADE);
-    mButton(cv, x0 + 30, line - 38, n, WHITE);
-    const f = d.fitLine(cv, c.title, x1 - x0 - 84, [38, 32, 26], 'bold');
-    cv.text(f.text, x0 + 78, line - 24, f.size, WHITE, { font: 'bold' });
-    // the line, fading in from the left, its dashes
-    const end = x1 - 62;
-    for (let x = x0; x < end; x++) cv.fillRect(x, line, 1, 2, [222, 220, 216, Math.round(255 * Math.min(1, (x - x0 + 6) / 40))]);
-    ['#5fb2e6', '#2a55b8', RED].forEach((col, i) => slanted(cv, end + 4 + i * 18, line - 3, 14, 7, 6, col));
-    if (c.setup) {
-        const s = new cv.constructor(SETUP_RECT.w, SETUP_RECT.h).clear([0, 0, 0, 0]);
-        setup(s, c.setup, d);
-        cv.blit(s, Math.round((x0 + x1 - 62 - s.w) / 2 + 20), line + 10);
-    }
-}
-
 /* The song's bar in a box w wide and h high, from x, y: played red (paused: col), then the thinner rest on the same foot. */
 function timeBar(cv, x, y, w, h, fill, col) {
     const slant = Math.round(h * 0.55), thin = Math.round(h * 0.42), thinSlant = Math.round(slant * thin / h), room = w - slant;
@@ -221,5 +182,5 @@ function tyre(cv, t, k, my, hot, d) {
     else d.outlined(cv, num(tc) ? Math.round(tc) + '°' : '--', x, top + 31, 27, num(tc) ? '#dcdcde' : GREY, { font: 'label', align: 'center' });
 }
 
-module.exports = { buttonOf, card, CARD, CARD_RECT, RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
+module.exports = { RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
     darks, slanted, speedBase, dest, setup, setupOf, timeBar, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };
