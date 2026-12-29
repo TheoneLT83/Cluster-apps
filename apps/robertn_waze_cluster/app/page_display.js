@@ -50,7 +50,8 @@ module.exports = function displayPage(o) {
     const logoNow = () => (mLogo.isLogo(settings.get('fullLogo')) ? settings.get('fullLogo') : 'off');
     const fullOn = () => settings.get('clusterFull') === true;
     const mLook = () => settings.get('mLook') === true;
-    const widgets = () => FULL_ITEMS.map(([, key, text]) => [key, FULL_ICON[key], text]);
+    // an M car's own too
+    const widgets = () => FULL_ITEMS.map(([, key, text]) => [key, FULL_ICON[key], text]).concat(mLook() ? [['mSetup', 'drive', 'M setup']] : []);
     const hudOnNow = () => settings.get('hudOn') !== false;
     const go = (id) => { tab[which] = id; sub = null; scroll.at = 0; changed(); };
     const show = (id) => { if (which === id) return; which = id; sub = null; scroll.at = 0; changed(); };
@@ -230,9 +231,7 @@ module.exports = function displayPage(o) {
         const guide = ctl.hideGuidance();
         sw(cv, th, i++, 'guide', 'roundel', t('Hide logo on the cluster'), guide, () => ctl.toggleGuidance(), !ctl.canToggleGuidance());
         if (ctl.sameView() !== null) sw(cv, th, i++, 'sameView', 'two', ctl.sameViewText(), ctl.sameView(), () => ctl.toggleSameView(), false, ctl.sameViewDroppedText() || null);
-        sw(cv, th, i++, 'mLook', 'car', t('M car'), mLook(), () => settings.set('mLook', !mLook()), false);
-        // on the fullscreen map alone
-        if (mLook()) sw(cv, th, i, 'mSetup', 'drive', t('M setup'), fullItemOn(settings, 'mSetup'), flip('mSetup'), !fullOn());
+        sw(cv, th, i, 'mLook', 'car', t('M car'), mLook(), () => settings.set('mLook', !mLook()), false);
     };
     const clusterCard = (cv, th, B) => {
         const now = ctl.turnCard(), off = now === null, list = cardList();

@@ -48,15 +48,23 @@ const more = new MoreData({ log, signals: { watch: (i, n, h) => { got[i] = Objec
 Object.keys(got).forEach((i) => Object.keys(got[i]).forEach((f) => { eq(!!(spec[i] && spec[i][f]), true, i + '.' + f + ' declared in app.json'); }));
 const cc = (...n) => got['de.bmw.infotainment.KombiIF'].statusMenuCCMessage({ numberCheckControlMessage1: n[0] || 0, numberCheckControlMessage2: n[1] || 65534, numberCheckControlMessage3: 65535 });
 let changes = 0; more.on('change', () => changes++);
+// a clock and a timer of the test's own
+const realTimeout = global.setTimeout, realClear = global.clearTimeout, realNow = Date.now;
+let T = 1e6, due = null;
+Date.now = () => T; global.setTimeout = (f, ms) => { due = { f, at: T + ms }; return due; }; global.clearTimeout = (d) => { if (d && d === due) due = null; };
+const pass = (ms) => { T += ms; if (due && due.at <= T) { const d = due; due = null; d.f(); } };
 cc(); eq([more.checkControl(), changes], [false, 0], 'no message');
 cc(77); eq([more.checkControl(), changes], [true, 1], 'a message');
 cc(77, 80); eq([more.checkControl(), changes], [true, 1], 'another');
-cc(); eq([more.checkControl(), changes], [false, 2], 'gone');
-const real = global.setTimeout; let end = null;
-global.setTimeout = (f) => { end = f; return 0; };
-cc(275); global.setTimeout = real;
-eq(more.checkControl(), true, 'one that stays listed'); end(); eq(more.checkControl(), false, 'its pop-up gone after a while');
+pass(2000); cc(); eq([more.checkControl(), changes], [true, 1], 'off the list after two seconds: its pop-up still shows');
+pass(9900); eq(more.checkControl(), true, 'nearly 12 s'); pass(200); eq([more.checkControl(), changes], [false, 2], 'gone');
+cc(40); pass(20000); cc(); eq(more.checkControl(), true, 'a long one, just ended'); pass(3000); eq(more.checkControl(), false, 'gone soon after');
+cc(40); pass(1000); cc(); pass(5000); cc(78); pass(11000); eq(more.checkControl(), true, 'a new one stops the end of the one before');
+cc(); pass(3000); eq(more.checkControl(), false, 'and ends itself');
+cc(275); eq(more.checkControl(), true, 'one that stays listed'); pass(12000); eq(more.checkControl(), false, 'its pop-up gone after a while');
+cc(); pass(20000); eq(more.checkControl(), false, 'its end shows nothing again');
 cc(275, 77); eq(more.checkControl(), true, 'with a new one');
+Date.now = realNow; global.setTimeout = realTimeout; global.clearTimeout = realClear;
 
 // the info bar on the fullscreen map: over BMW's message while there is one
 // (the modules as the package has them, kit/ beside them)

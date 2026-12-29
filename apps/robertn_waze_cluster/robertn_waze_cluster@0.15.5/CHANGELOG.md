@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.5
+
+- **M setup** is switched in Display, Fullscreen map, Widgets, which opens while the fullscreen map is on.
+  It is no longer on the Map page.
+- Fixed: BMW's short messages on the cluster (the 3 °C warning) were covered again after about two seconds. The info bar
+  and the fullscreen map now leave them free for at least 12 seconds.
+
 ## 0.15.4
 
 - **M car**: while BMW's cluster asks to confirm M1 or M2 it is BMW's own again, without the map between the dials; the
