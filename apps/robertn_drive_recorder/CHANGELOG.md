@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.30
+
+- **Save clip on a 1-8 button, first try**: with the controller on Save clip the app now registers it with the head unit,
+  and a press of a button that holds it saves a clip and opens the app. Whether BMW accepts it is written in the app's log.
+- The app's log also says how BMW's own apps let a button of their page be stored on 1-8.
+
 ## 1.0.29
 
 - A 1-8 button with the Drive recorder tile stored on it opens the app, like a tap on the tile.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.1
+
+- **Settings in the new look**: open rows on the left, what the chosen setting can be on the right. A switch, a list and
+  the developer options work as before, with the controller and by touch.
+- **Saving logs is shown**: the Save logs button fills while the logs are saved and counts the seconds, then says Saved
+  logs with a green tick, or what went wrong.
+- Less CPU while Settings is open: the page is drawn when something changes, no longer 30 times a second.
+
 ## 0.16.0
 
 - **New look**, the same as Engine Config and Fault Scanner: open rows in place of grey cards, the row the controller is

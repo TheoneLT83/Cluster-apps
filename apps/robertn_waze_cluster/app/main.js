@@ -98,6 +98,7 @@ const ROAD_FPS = 15, ROAD_MIN_FPS = 8, ROAD_SHARE = 3;
 /* The app's screen drawn again for the car's samples at most this often, and only on the page that shows them (Display):
  * each sample (speed and engine speed come tens of times a second) drew the open page again, 8 to 56 ms of JS a time. */
 const SAMPLE_DRAW_MS = 250;
+const SAVE_STEP_MS = 250;
 /* Side view: the side signalled, its camera on the cluster (waze-on-cluster's Side view copy) while Turn View is off; kept SIDE_HOLD_MS after
  * the signal (its blink and a lane change's short taps). Hazards: nothing. */
 const SIDE_HOLD_MS = 1500;
@@ -1228,6 +1229,8 @@ mgu.run({
             if (st.test || ((st.left || st.right) && pagesNow()[page] === 'Display')) changed();
         }, 400);
         setInterval(changed, 1000);
+        // a save of the logs under way fills its button, four steps a second (nothing is drawn for it otherwise)
+        setInterval(() => { if (logsOpen && shown && logs2.moving()) changed(); }, SAVE_STEP_MS);
         changed();
 
         /* ---- the pages ---- */

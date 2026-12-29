@@ -19,6 +19,8 @@ const { t } = require('./i18n.js');
 
 const LOGS_PATH = '/dev/shm/waze-on-cluster/logs.sock';
 const ROWS = 5;
+/* A save takes about this long, until one was timed; how long its end is told. */
+const TOOK_MS = 15000, DONE_MS = 8000;
 /* A failed save, by the service's error (English keys of src/i18n.js). */
 const ERRORS = { 'no-space': 'Not enough space', 'too-large': 'Too large to save', failed: 'Save failed' };
 
@@ -32,12 +34,16 @@ class LogsControl extends EventEmitter {
         const o = options || {};
         super();
         this.state = null;
+        this.since = 0;          // the save under way: when it began
+        this.took = TOOK_MS;     // how long the last one took
+        this.done = null;        // { ok, at }: how the last one ended
         this.socket = new LineSocket({
             path: o.path || LOGS_PATH,
             retryMs: o.retryMs,
             log: o.log,
             onMessage: (msg) => {
                 if (msg.ev === 'state') {
+                    this._timed(msg);
                     this.state = msg;
                     this.emit('change');
                 }
@@ -46,8 +52,33 @@ class LogsControl extends EventEmitter {
         this.socket.on('connect', () => this.emit('change'));
         this.socket.on('close', () => {
             this.state = null;
+            this.since = 0;
             this.emit('change');
         });
+    }
+
+    _timed(msg) {
+        const now = Date.now();
+        if (msg.saving) {
+            if (!this.since) { this.since = now; this.done = null; }
+        } else if (this.since) {
+            if (!msg.error) this.took = Math.max(3000, now - this.since);
+            this.done = { ok: !msg.error, at: now };
+            this.since = 0;
+        }
+    }
+
+    /* The save under way: { ms since it began, part 0..1 by how long the last one took (it slows down before the end
+     * instead of standing full) }; or null. */
+    progress() {
+        if (!this.since || !this.state || !this.state.saving) return null;
+        const ms = Date.now() - this.since, f = ms / this.took;
+        return { ms, part: f < 0.8 ? f : 1 - 0.2 * Math.exp((0.8 - f) * 2.5) };
+    }
+
+    /* How a save that ended in the last DONE_MS did: 'saved', 'failed'; or null. */
+    ended() {
+        return this.done && Date.now() - this.done.at < DONE_MS ? (this.done.ok ? 'saved' : 'failed') : null;
     }
 
     open() {

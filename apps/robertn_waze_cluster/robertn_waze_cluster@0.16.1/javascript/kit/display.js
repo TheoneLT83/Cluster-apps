@@ -267,7 +267,11 @@ class Display {
         if (!this.sheet) this.saved = this.app;          // the app's last frame, back when the sheet closes
         this.sheetHead = false;
         this.sheet = sheet; this.sheetDown = -1;
-        if (!this.sheetTimer) this.sheetTimer = setInterval(() => this._paintSheet(), 33);   // scrolling glides
+        if (!this.sheetTimer) this.sheetTimer = setInterval(() => {
+            // while something glides; else once a second, for what changed behind it
+            if (this.sheet && this.sheet.moving && !this.sheet.moving() && Date.now() - this.sheetAt < 1000) return;
+            this._paintSheet();
+        }, 33);
         this._paintSheet();
         return true;
     }
@@ -295,6 +299,7 @@ class Display {
         const L = this.last, sc = this.place.scale;
         if (!L) return;
         const r = this.sheetRec && this.sheetRec.textScale === sc ? this.sheetRec : (this.sheetRec = new Recorder(PAGE.w, PAGE.h, { textScale: sc }));
+        this.sheetAt = Date.now();
         r.reset();
         r.extra = this.place.extra || 0;
         let targets = [];

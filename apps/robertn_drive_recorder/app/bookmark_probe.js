@@ -20,7 +20,7 @@ function parts(text, limit) {
         if (spans.length > 3000) break;
     }
     const seen = {}, all = [];
-    spans.forEach(([a, b]) => { const s = text.slice(a, b).replace(/\s+/g, ' '); if (!seen[s]) { seen[s] = true; all.push(s); } });
+    spans.forEach(([a, b]) => { const s = text.slice(a, b).replace(/[^\x21-\x7e]+/g, ' '); if (!seen[s]) { seen[s] = true; all.push(s); } });
     const list = all.filter((s) => FIRST.test(s)).concat(all.filter((s) => !FIRST.test(s))), out = [];
     let n = 0;
     for (const s of list) { if (n + s.length > limit) continue; n += s.length; out.push(s); }
@@ -33,15 +33,46 @@ const read = (f) => new Promise((res, rej) => fs.stat(f, (e, st) => {
     return fs.readFile(f, 'utf8', (e2, s) => (e2 ? rej(e2) : res(s)));
 }));
 
+/* How the oap-sdk declares one on a page: the text after each of these. */
+const DECLARED = [/class Bookmark\b/, /\bBookmark:\s*5\b/, /class AppBookmarks?\w*/, /[.\["']changeVisibility\b/, /changeVisibilityHandler\(\w+\)\{/];
+const declared = (text) => DECLARED.map((re) => { const m = re.exec(text); return m && text.slice(Math.max(0, m.index - 300), m.index + 1500).replace(/\s+/g, ' '); }).filter(Boolean);
+
+/* The page files below a folder (BMW's apps, and the ones beside this app) that name a bookmark: [file, its part]. */
+function pages(roots) {
+    const found = [];
+    let looked = 0;
+    const walk = (dir, deep) => {
+        let names = [];
+        try { names = fs.readdirSync(dir); } catch (e) { return; }
+        names.forEach((n) => {
+            const f = path.join(dir, n);
+            let st = null;
+            if (n === 'node_modules' || looked > 400 || found.length >= 6) return;
+            try { st = fs.lstatSync(f); } catch (e) { return; }
+            if (st.isDirectory()) { if (deep < 5) walk(f, deep + 1); return; }
+            if (n !== 'application.xml' || st.size > 2097152) return;
+            looked += 1;
+            let s = '';
+            try { s = fs.readFileSync(f, 'utf8'); } catch (e) { return; }
+            const m = /type="bookmark"|<property id="5"/.exec(s);
+            if (m) found.push([f, s.slice(Math.max(0, m.index - 500), m.index + 500).replace(/\s+/g, ' ')]);
+        });
+    };
+    roots.forEach((r) => walk(r, 0));
+    return { looked, found };
+}
+
 function sources(o) {
     const main = (o && o.mainApp) || '/usr/lib/oap-mainapp';
-    let sdk = (o && o.sdk) || null, js = main + '/index.js';
+    let sdk = (o && o.sdk) || null, js = main + '/src/main.js';
     if (!sdk) try { sdk = require.resolve('oap-sdk'); } catch (e) { /* none */ }
-    try { js = path.join(main, JSON.parse(fs.readFileSync(main + '/package.json', 'utf8')).main || 'index.js'); } catch (e) { /* its usual name */ }
+    // the whole program is one of these (the other one, if there, only loads it)
+    const size = (f) => { try { return fs.statSync(f).size; } catch (e) { return -1; } };
+    js = [js, main + '/src/main.bundle.js', main + '/index.js'].sort((a, b) => size(b) - size(a))[0];
     return [['sdk', sdk, LIMIT], ['app manager', js, LIMIT], ['its pages', main + '/rhmiData/uiDescriptions/ID7/application.xml', 2000]];
 }
 
-/** look(log): one after the other, so one file is held at a time. */
+/** look(log, { roots }): one after the other, so one file is held at a time; roots: folders of apps to look through. */
 function look(log, o) {
     return sources(o).reduce((p, [name, file, limit]) => p.then(() => {
         if (!file) return log.info('1-8 ' + name + ': none');
@@ -49,8 +80,13 @@ function look(log, o) {
             const r = parts(s, limit);
             log.info('1-8 ' + name + ': ' + r.found + ' parts');
             r.out.forEach((x) => log.info('1-8 ' + name + '> ' + x));
+            if (name === 'sdk') declared(s).forEach((x) => log.info('1-8 declared> ' + x));
         }, (e) => log.info('1-8 ' + name + ': not readable (' + (e.code || e.message) + ')'));
-    }), Promise.resolve());
+    }), Promise.resolve()).then(() => {
+        const r = pages((o && o.roots) || []);
+        log.info('1-8 pages: ' + r.found.length + ' of ' + r.looked + ' name one');
+        r.found.forEach(([f, x]) => log.info('1-8 page ' + f + '> ' + x));
+    });
 }
 
 /** events(log, name, emitter): each event it emits, by name, once. */
@@ -70,4 +106,4 @@ function events(log, name, em) {
     try { em.emit = told; } catch (e) { log.info('1-8 event ' + name + ': not told (' + e.message + ')'); }
 }
 
-module.exports = { parts, look, events };
+module.exports = { parts, look, events, declared, pages };

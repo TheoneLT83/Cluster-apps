@@ -38,7 +38,34 @@ module.exports = function logPage(o) {
     };
     const row = (cv, th, i, icon, name, note, key, run, right, off) => L.row(cv, th, RX, ROW0 + i * (ROW + GAP), RW, ROW, { icon, name, note: note ? { text: note } : null, key, run, right, off }, i);
 
+    /* Save logs. While one is saved the button fills from the left and counts the seconds, the light at its edge; then a
+     * tick, or what went wrong. */
+    const saveButton = (cv, th) => {
+        const p = logs.progress(), end = logs.ended();
+        if (!p && !end) { L.button(cv, th, RX, ROW0, RW, ROW, t('Save logs'), () => logs.save(), { red: true, busy: !logs.canSave(), key: 'save', icon: 'save' }); return; }
+        const cy = ROW0 + ROW / 2, w = p ? Math.max(10, RW * p.part) : RW, c = p ? K.C.accent : end === 'saved' ? K.GREEN : K.ORANGE;
+        cv.roundRect(RX, ROW0, RW, ROW, 4, K.white(0.06));
+        cv.roundRect(RX, ROW0, w, ROW, 4, c + (p ? '55' : '30'));
+        cv.roundRect(RX, ROW0 + ROW - 6, RW, 6, 3, K.white(0.16));
+        cv.roundRect(RX, ROW0 + ROW - 6, w, 6, 3, c);
+        if (p) {
+            cv.clip(RX, ROW0, RW, ROW);
+            K.glow(cv, RX + w, cy, 70, K.C.glow, 0.5);
+            cv.noclip();
+            cv.roundRect(RX + w - 3, ROW0, 3, ROW, 1, '#ffffff');
+            L.words(cv, t('Saving…'), RX + 24, cy + 10, 29, RW - 130, '#ffffff', { font: 'bold' });
+            cv.text(Math.floor(p.ms / 1000) + ' s', RX + RW - 22, cy + 10, 29, '#ffffff', { font: 'bold', align: 'right', literal: true });
+        } else {
+            if (end === 'saved') K.tick(cv, RX + 38, cy, 13, K.GREEN, 5); else K.cross(cv, RX + 38, cy, 11, K.ORANGE, 4);
+            L.words(cv, end === 'saved' ? t('Saved logs') : logs.statusText().replace(/^[^:：]*[:：]\s*/, ''), RX + 72, cy + 10, 28, RW - 96, '#ffffff', { font: 'bold' });
+        }
+        // the controller stays on it; pressed again once it can be
+        L.target(cv, RX, ROW0, RW, ROW, p ? null : () => logs.save(), 'save');
+    };
+
     return {
+        /* A save is being drawn: again a few times a second (main.js). */
+        moving: () => !open && !!logs.progress(),
         draw(cv, th) {
             const B = G.pageBottom(cv);
             L.enter(open ? 'log-lines' : 'log');
@@ -72,7 +99,7 @@ module.exports = function logPage(o) {
 
             L.title(cv, th, RX, TOP, RW, 52, t('Log'));
             cv.text(version, RX + RW - 8, TOP + 34, 20, th.dim, { font: 'label', align: 'right' });
-            L.button(cv, th, RX, ROW0, RW, ROW, t('Save logs'), () => logs.save(), { red: true, busy: !logs.canSave(), key: 'save', icon: 'save' });
+            saveButton(cv, th);
             const next = (xr, cy) => { L.next(cv, xr - 4, cy, th.dim); return 16; };
             row(cv, th, 1, 'chip', t('CPU report'), cpu.statusText().replace(/^[^:：]*[:：]\s*/, ''), 'cpu', () => cpu.start(), next, cpu.busy());
             row(cv, th, 2, 'list', t('Log'), lines.length ? lines[lines.length - 1] : null, 'lines', () => { open = true; L.lead('back'); changed(); }, next);

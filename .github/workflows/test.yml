@@ -173,6 +173,7 @@ jobs:
       - run: node apps/robertn_waze_cluster/tools/test_main.js
       - run: node apps/robertn_waze_cluster/tools/test_controller.js
       - run: node kit/tools/test_theme_share.js
+      - run: node kit/tools/test_sheet.js
       - run: node apps/robertn_waze_cluster/tools/test_gear.js
       - run: node apps/robertn_waze_cluster/tools/test_revs.js
       - run: node apps/robertn_waze_cluster/tools/test_green_light.js
@@ -195,6 +196,7 @@ jobs:
       - run: node apps/robertn_waze_cluster/tools/test_dest_info.js
       - run: node apps/robertn_drive_recorder/tools/test_recorder.js
       - run: node apps/robertn_drive_recorder/tools/test_bookmark_probe.js
+      - run: node apps/robertn_drive_recorder/tools/test_quick.js
       - run: node apps/robertn_drive_recorder/tools/stage.js && git diff --exit-code -- apps/robertn_drive_recorder
 
   waze-on-cluster-x86:
