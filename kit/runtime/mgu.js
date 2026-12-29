@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const { OnlineApp, logging } = require('oap-sdk');
 const themes = require('./themes');
+const { ThemeShare } = require('./theme_share');
 const { Display } = require('./display');
 const { HmiText } = require('./hmi-text');
 const { listSheet } = require('./sheet');
@@ -117,9 +118,10 @@ class Settings {
         if (changed && fs.existsSync(this.file)) try { fs.writeFileSync(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { /* read-only */ }
     }
     get(key) { return this.values[key]; }
+    _save() { try { fs.writeFileSync(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { log.warn('settings save: ' + e); } }
     set(key, value) {
         this.values[key] = value;
-        try { fs.writeFileSync(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { log.warn('settings save: ' + e); }
+        this._save();
         this.listeners.forEach((fn) => { try { fn(key, value); } catch (e) { log.error(e); } });
     }
     onChange(fn) { this.listeners.push(fn); }
@@ -546,6 +548,8 @@ async function runInner(impl) {
     await app.start();
     active();
     const settings = new Settings(SPEC.settings);
+    // one colour theme for every app (theme_share.js): the one picked last, in any of them
+    const shared = new ThemeShare(SPEC.id, settings, { ids: themes.ids(), log }).start();
     // impl.background(bg): what the app does with or without its screens (an app the platform starts by itself,
     // package.json "mguAppStartType": "autostart"); bg = { app, log, settings, signals, spec, dataDir }. What it
     // returns is ctx.background for impl.start.
@@ -698,6 +702,8 @@ async function runInner(impl) {
             if (st && shown && ui.isVisible(s.name)) ui._setFocus(s.name, true);
         });
     });
+
+    ui.onVisible((name, on) => { if (on) shared.look(); });
 
     // entry points (tiles): map them to the main screen once, up front, like
     // BMW's own apps do; a tap then only opens the mapped state

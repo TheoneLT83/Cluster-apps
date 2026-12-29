@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /**
- * look.js - the look of this app's pages: big rounded buttons and rows, switches and choices that slide, line
+ * look.js - the look of this app's pages, over the kit's (kit/runtime/look.js, shared with Engine Config and Fault
+ * Scanner: a dark room, light in the theme's colour, no filled boxes): open rows, switches and choices that slide, line
  * icons, and the pictures (a map at night, the cluster's dials, the road through the windscreen). Everything is
  * drawn on the kit's recorder from shapes, so it is sharp at any size; what stands still is a cached layer the
  * renderer draws once.
  *
  *   const L = look();            one per screen
- *   L.begin(cv)                  a new frame: without the renderer (software drawing) nothing moves
+ *   L.begin(cv, th, plain)       a new frame, its background drawn (plain: one colour): without the renderer (software drawing) nothing moves
  *   L.moving()                   something is still sliding: draw again at the next refresh
  *   L.glide(key, to, ms)         key's value on its way to `to`
  *   L.enter(name)                a page or part opened: its rows come in one after the other (L.come)
  */
-const G = require('./kit/gauges');
+const G = require('./kit/gauges'), K = require('./kit/look');
 const { withAlpha } = require('./kit/canvas');
 
-const SLIDE_MS = 280, COME_MS = 280, COME_STEP = 32;
+const SLIDE_MS = 280, COME_MS = 280, COME_STEP = 32, SWITCH_W = 66, W = '#ffffff';
 const BLACK0 = '#00000000';
 const hex2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-/* Colour a towards b by f (0..1). */
-const mix = (a, b, f) => '#' + [1, 3, 5].map((i) => hex2(parseInt(a.substr(i, 2), 16) * (1 - f) + parseInt(b.substr(i, 2), 16) * f)).join('');
 
 /* ---- icons: rounded lines over a faint fill, on a 24 x 24 grid ---- */
 const LINE_W = 1.9;
@@ -150,14 +149,10 @@ function drawMap(cv, w, h, o) {
     cv.quad([A[0], A[2], A[3], A[0]], '#ffffff');
     cv.quad([A[0], A[1], A[2], A[0]], '#dce8f7');
 }
-/* The corners of w x h cut round, r px, by the colour behind. */
-function corners(cv, w, h, r, c) {
-    [[r, r, 270], [w - r, r, 0], [w - r, h - r, 90], [r, h - r, 180]].forEach(([x, y, a]) => cv.arc(x, y, r, r * 1.5, a, a + 90, c));
-}
-/* The map as a layer. fade: how much of each side melts into black (0..0.5); r, behind: round corners. */
+/* The map as a layer. fade: how much of each side melts into black (0..0.5). */
 function mapLayer(cv, w, h, o) {
     w = Math.round(w); h = Math.round(h);
-    const key = ['map', w, h, o.light ? 1 : 0, o.fade || 0, o.r || 0, o.behind || '', o.zoom || 1].join('|');
+    const key = ['map', w, h, o.light ? 1 : 0, o.fade || 0, o.zoom || 1].join('|');
     return G.layer(key, w, h, (c) => {
         drawMap(c, w, h, o);
         if (o.fade) {
@@ -167,13 +162,12 @@ function mapLayer(cv, w, h, o) {
             c.gradientRect(0, 0, w, h * 0.16, [[0, '#000000'], [1, BLACK0]]);
             c.gradientRect(0, h * 0.86, w, h * 0.14 + 1, [[0, BLACK0], [1, '#000000']]);
         }
-        if (o.r) corners(c, w, h, o.r, o.behind);
     }, cv.textScale);
 }
 /* The road through the windscreen, dusk over hills: what the head-up display floats over. */
-function roadLayer(cv, w, h, r, behind) {
+function roadLayer(cv, w, h) {
     w = Math.round(w); h = Math.round(h);
-    return G.layer(['road', w, h, r, behind].join('|'), w, h, (c) => {
+    return G.layer(['road', w, h].join('|'), w, h, (c) => {
         const hz = h * 0.6, X = (v) => v * w, hill = (pts, col) => {
             for (let i = 0; i + 1 < pts.length; i++) c.quad([[X(pts[i][0]), hz * pts[i][1]], [X(pts[i + 1][0]) + 0.5, hz * pts[i + 1][1]], [X(pts[i + 1][0]) + 0.5, hz + 2], [X(pts[i][0]), hz + 2]], col);
         };
@@ -186,7 +180,6 @@ function roadLayer(cv, w, h, r, behind) {
             const y = (f) => hz + (h - hz) * f, hw = (f) => w * (0.0012 + 0.013 * f);
             c.quad([[w / 2 - hw(a), y(a)], [w / 2 + hw(a), y(a)], [w / 2 + hw(b), y(b)], [w / 2 - hw(b), y(b)]], '#454c58');
         });
-        corners(c, w, h, r, behind);
     }, cv.textScale);
 }
 /* A dial of the cluster, r its arc: its track and marks (a layer), the arc lit to f (0..1) in colour S, words in it.
@@ -216,14 +209,18 @@ function dial(cv, cx, cy, r, f, S, right, big, sub) {
 }
 
 module.exports = function look() {
-    const L = { mix, icon, mapLayer, roadLayer, dial, corners };
+    const L = { icon, mapLayer, roadLayer, dial };
     let until = 0, still = false, level = 1, came = 0, cameName = null;
     const values = new Map();
     const now = () => Date.now();
     const ease = (f) => 1 - Math.pow(1 - Math.max(0, Math.min(1, f)), 3);
     const at = (s, t) => (s.at ? s.from + (s.to - s.from) * ease((t - s.at) / s.ms) : s.to);
 
-    L.begin = (cv) => { still = !cv.own; level = 1; };
+    L.begin = (cv, th, plain) => {
+        still = !cv.own; level = 1; K.level(1);
+        // without the renderer the plain colour: the room's picture would be scaled by the CPU for each frame
+        if (cv.own && !plain) K.stage(cv, th); else { K.use(th.id); cv.clear(th.bg); }
+    };
     L.moving = () => !still && now() < until;
     L.glide = (key, to, ms) => {
         const s = values.get(key), t = now();
@@ -240,7 +237,7 @@ module.exports = function look() {
     L.at = (cv, a, draw) => {
         if (a <= 0.004) return;
         const was = level;
-        level = was * a; cv.alpha(level); draw(); level = was; cv.alpha(was);
+        level = was * a; K.level(level); cv.alpha(level); draw(); level = was; K.level(was); cv.alpha(was);
     };
     /* Part i of what just opened: draw(dy) fading in from a little lower. */
     L.come = (cv, i, draw) => {
@@ -249,8 +246,6 @@ module.exports = function look() {
         return L.at(cv, f, () => draw(18 * (1 - f)));
     };
 
-    /* the theme's colour, as a button's two shades and what reads on it */
-    L.colour = (th) => { const S = th.sel || th.accent; return { S, hi: mix(S, '#ffffff', 0.14), lo: mix(S, '#000000', 0.3), on: G.onColour(S) }; };
     /* s cut to w px. */
     L.fit = (cv, s, size, w, opt) => {
         s = String(s);
@@ -276,178 +271,173 @@ module.exports = function look() {
         if (line) out.push(line);
         return out;
     };
-    L.panel = (cv, x, y, w, h, r) => {
-        cv.card(x, y, w, h, r || 26, [[0, '#ffffff13'], [1, '#ffffff08']]);
-        cv.strokeRoundRect(x, y, w, h, r || 26, 1, '#ffffff14');
-    };
+    /* A part of the page: a corner of light. */
+    L.panel = (cv, x, y, w, h) => K.tile(cv, x, y, w, h);
     /* The place the controller is on (its key, or null: main.js), kept while its button can't be pressed, so the controller
      * stays where it is; and the one it goes to once the view asked for with a press is drawn (L.lead, main.js). */
     L.on = null;
     L.want = null;
     L.lead = (key) => { L.want = { key, until: Date.now() + 1000 }; };
     const nothing = () => null;
-    L.target = (cv, x, y, w, h, run, key, r) => {
+    /* mark 'own': the app marks it itself while the controller is on it (a row's blade), else the kit's lines of light. */
+    L.target = (cv, x, y, w, h, run, key, mark) => {
         const act = run || (key && key === L.on ? nothing : null);
-        if (cv.own && act) cv.target(x, y, w, h, act, key, r);
+        if (cv.own && act) cv.target(x, y, w, h, act, key, 0, mark || 'line');
     };
 
-    /* A switch, 72 x 40, its right edge at xr. */
-    L.toggle = (cv, th, xr, cy, on, key, off) => {
-        const C = L.colour(th), p = L.glide('tg-' + key, on ? 1 : 0), x = xr - 72, y = cy - 20;
-        cv.roundRect(x, y, 72, 40, 20, '#ffffff22');
-        if (p > 0) {
-            L.at(cv, p * (off ? 0.45 : 1), () => {
-                if (!off) G.halo(cv, x, y, 72, 40, 20, C.S, 0.3, 12);
-                cv.card(x, y, 72, 40, 20, [[0, C.hi], [1, C.lo]]);
-            });
-        }
-        cv.card(x + 4 + 32 * p, y + 4, 32, 32, 16, off ? [[0, '#8a8f98'], [1, '#6f747d']] : [[0, '#ffffff'], [1, '#d5d9e0']]);
+    /* The line of light under what is chosen, w wide from x, its lower edge at y. */
+    const under = (cv, x, y, w, a) => {
+        K.ramp(cv, x, y - 3, w, 3, K.R.redLine, a);
+        K.glow(cv, x + w / 2, y, Math.min(56, w * 0.42), K.C.glow, 0.2 * a);
     };
-    /* Choices in one box, their right edge at xr, the picked one a white pill that slides: list [[value, words]]. The
-     * box's width is returned; pick(value) makes each its own target (else the row is one). */
-    L.choice = (cv, th, xr, cy, list, picked, key, off) => {
-        const size = 17, w = Math.max(64, Math.min(96, Math.max(...list.map(([, s]) => cv.textWidth(s, size, { font: 'bold' }) + 26)))), W = w * list.length + 8, x = xr - W, h = 44;
-        const i = list.findIndex(([v]) => v === picked), p = L.glide('ch-' + key, Math.max(0, i));
-        cv.roundRect(x, cy - h / 2, W, h, h / 2, '#00000066');
-        cv.strokeRoundRect(x, cy - h / 2, W, h, h / 2, 1, '#ffffff12');
-        if (i >= 0) cv.card(x + 4 + p * w, cy - h / 2 + 4, w, h - 8, h / 2 - 4, off ? [[0, '#8a8f98'], [1, '#6f747d']] : [[0, '#ffffff'], [1, '#d9dde5']]);
-        list.forEach(([v, s], j) => {
-            const near = i >= 0 && Math.abs(p - j) < 0.5;
-            L.words(cv, s, x + 4 + (j + 0.5) * w, cy + 6, size, w - 12, near ? '#0b0d11' : off ? withAlpha(th.dim, 0.5) : th.dim, { font: near ? 'bold' : 'label', align: 'center' }, 12);
+    /* Words side by side, bw each, their middle at cy, the one at p (sliding) over the line of light. */
+    const side = (cv, x, cy, bw, h, list, p, size, off) => {
+        if (p >= 0) {
+            under(cv, x + p * bw + 6, cy + h / 2, bw - 12, off ? 0.3 : 0.95);
+            K.ramp(cv, x + p * bw + 6, cy - h / 2, bw - 12, h, K.R.red, off ? 0.08 : 0.26);
+        }
+        list.forEach(([, s], j) => {
+            const near = Math.abs(p - j) < 0.5;
+            L.words(cv, s, x + (j + 0.5) * bw, cy + size * 0.36, size, bw - 14, off ? K.white(0.35) : near ? W : K.DIM, { font: near ? 'bold' : 'label', align: 'center' }, 13);
         });
-        return W;
+    };
+    /* A switch, SWITCH_W wide, its right edge at xr: a line with a knob on it, lit while it is on. Its width is returned. */
+    L.toggle = (cv, th, xr, cy, on, key, off) => {
+        const p = L.glide('tg-' + key, on ? 1 : 0), x = xr - SWITCH_W, a = off ? 0.4 : 1, kx = x + 13 + (SWITCH_W - 26) * p;
+        cv.roundRect(x, cy - 4, SWITCH_W, 8, 4, K.white(0.16 * a));
+        if (p > 0.02) {
+            K.glow(cv, x + SWITCH_W / 2, cy, 46, K.C.glow, 0.34 * p * a);
+            cv.roundRect(x, cy - 4, kx - x, 8, 4, K.hex(K.C.rgb, p * a));
+        }
+        cv.circle(kx, cy, 14, off ? '#5b626d' : p > 0.5 ? W : '#a3abb7');
+        return SWITCH_W;
+    };
+    /* Choices side by side, their right edge at xr, the picked one over a line of light that slides: list [[value,
+     * words]]. Their width is returned; the row they stand in is the target. */
+    L.choice = (cv, th, xr, cy, list, picked, key, off) => {
+        const bw = Math.max(72, Math.min(104, Math.max(...list.map(([, s]) => cv.textWidth(s, 21, { font: 'bold' }) + 28)))), w = bw * list.length;
+        const i = list.findIndex(([v]) => v === picked), p = L.glide('ch-' + key, Math.max(0, i));
+        K.ramp(cv, xr - w, cy + 21, w, 1, K.R.pale, 0.4);
+        side(cv, xr - w, cy, bw, 44, list, i < 0 ? -1 : p, 21, off);
+        return w;
     };
     /* A right arrow, its tip at x. */
-    L.next = (cv, x, cy, c) => cv.polyline([[x - 8, cy - 8], [x, cy], [x - 8, cy + 8]], 2.6, c);
+    L.next = (cv, x, cy, c) => cv.polyline([[x - 8, cy - 9], [x, cy], [x - 8, cy + 9]], 2.8, c);
 
-    /* A row, h high: its icon, its name (note: { text, color } smaller under it), right(xr, cy) draws its end and returns
-     * the end's width; a tap anywhere on it runs run. */
+    /* An open row, h high: its icon, its name (note: { text, color } smaller under it), right(xr, cy) draws its end and
+     * returns the end's width; a tap anywhere on it runs run. The blade while the controller is on it, else a line under it. */
     L.row = (cv, th, x, y, w, h, o, i) => L.come(cv, i || 0, (dy) => {
-        const Y = y + dy, cy = Y + h / 2, off = !!o.off, fg = off ? withAlpha(th.text, 0.42) : th.text, t = Math.min(48, h - 18);
-        L.panel(cv, x, Y, w, h, 22);
-        cv.roundRect(x + 14, cy - t / 2, t, t, 15, off ? '#ffffff0c' : '#ffffff18');
-        icon(cv, o.icon, x + 14 + t / 2, cy, 26, off ? withAlpha('#ffffff', 0.4) : '#ffffff');
-        const end = o.right ? o.right(x + w - 18, cy) || 0 : 0, tx = x + 14 + t + 16, tw = x + w - 18 - end - 14 - tx;
+        const Y = y + dy, cy = Y + h / 2, off = !!o.off, on = !!o.key && L.on === o.key, a = off ? 0.42 : 1, c = K.white((on ? 1 : 0.92) * a);
+        if (on) K.blade(cv, x, Y + 2, w, h - 4, 1, 0); else K.hair(cv, x + 14, Y + h + 3, w - 20, 0.17);
+        icon(cv, o.icon, x + 36, cy, 32, K.white((on ? 1 : 0.8) * a));
+        const end = o.right ? o.right(x + w - 18, cy) || 0 : 0, tx = x + 72, tw = x + w - 18 - end - 16 - tx;
         if (o.note) {
-            L.words(cv, o.name, tx, cy - 2, 21, tw, fg);
-            L.words(cv, o.note.text, tx, cy + 19, 15, tw, o.note.color || th.dim, null, 13);
-        } else if (cv.textWidth(o.name, 17.5, { font: 'label' }) > tw) {
+            L.words(cv, o.name, tx, cy - 3, 25, tw, c);
+            L.words(cv, o.note.text, tx, cy + 22, 19, tw, o.note.color || K.DIM, null, 14);
+        } else if (cv.textWidth(o.name, 21, { font: 'label' }) > tw) {
             // two lines, a longer name three smaller ones; what is left over stands on the last, cut with dots
-            const two = [18, 16].find((z) => L.wrap(cv, o.name, z, tw).length <= 2), z = two || 15, max = two ? 2 : 3, step = z * 1.22;
+            const two = [22, 20, 18].find((z) => L.wrap(cv, o.name, z, tw).length <= 2), z = two || 17, max = two ? 2 : 3, step = z * 1.18;
             const all = L.wrap(cv, o.name, z, tw), lines = all.slice(0, max - 1).concat(all.slice(max - 1).join(' ')).filter(Boolean);
-            lines.forEach((s, n) => cv.text(L.fit(cv, s, z, tw, { font: 'label' }), tx, cy + z * 0.35 + (n - (lines.length - 1) / 2) * step, z, fg, { font: 'label' }));
-        } else L.words(cv, o.name, tx, cy + 8, 22, tw, fg, null, 17.5);
-        L.target(cv, x, y, w, h, off && !o.always ? null : o.run, o.key, 22);
+            lines.forEach((s, n) => cv.text(L.fit(cv, s, z, tw, { font: 'label' }), tx, cy + z * 0.35 + (n - (lines.length - 1) / 2) * step, z, c, { font: 'label' }));
+        } else L.words(cv, o.name, tx, cy + 9, 26, tw, c, null, 21);
+        L.target(cv, x, y, w, h, off && !o.always ? null : o.run, o.key, 'own');
     });
     /* What stands large over a column of rows: its name, on the right a switch (sw: { on, run, key, off }). back: a tap
      * on the name goes back. */
     L.title = (cv, th, x, y, w, h, s, sw, back) => {
-        const cy = y + h / 2;
-        let tx = x + 6;
+        const cy = y + h / 2, opt = { font: 'bold' };
+        let tx = x + 14;
         if (back) {
-            cv.roundRect(x, cy - 22, 44, 44, 22, '#ffffff18');
-            cv.polyline([[x + 26, cy - 9], [x + 17, cy], [x + 26, cy + 9]], 2.8, '#ffffff');
-            tx = x + 60;
-            L.target(cv, x, y, Math.min(w, 60 + cv.textWidth(s, 28, { font: 'bold' }) + 20), h, back, 'back', 22);
+            cv.polyline([[x + 24, cy - 11], [x + 13, cy], [x + 24, cy + 11]], 3.4, W);
+            tx = x + 48;
+            L.target(cv, x, y, Math.min(w, 48 + cv.textWidth(s, 36, opt) + 24), h, back, 'back');
         }
-        L.words(cv, s, tx, cy + 10, 28, x + w - tx - (sw ? 100 : 0), th.text, { font: 'bold' });
+        L.words(cv, s, tx, cy + 12, 36, x + w - tx - (sw ? 110 : 0), W, opt);
         if (sw) {
             L.toggle(cv, th, x + w - 18, cy, sw.on, sw.key, sw.off);
-            L.target(cv, x + w - 100, y, 100, h, sw.off ? null : sw.run, sw.key, 22);
+            L.target(cv, x + w - 100, y, 100, h, sw.off ? null : sw.run, sw.key);
         }
     };
-    /* The big buttons side by side, the one shown lit; the light slides: list [[id, icon, words]]. */
+    /* The parts of a page side by side, an icon over its words, the one shown lit from below; the light slides: list
+     * [[id, icon, words]]. */
     L.dock = (cv, th, x, y, w, h, list, picked, pick, key) => {
-        const gap = 12, bw = (w - gap * (list.length - 1)) / list.length, C = L.colour(th);
-        const i = Math.max(0, list.findIndex(([id]) => id === picked)), p = L.glide('dock-' + key, i), lx = x + p * (bw + gap);
-        list.forEach((_, j) => L.panel(cv, x + j * (bw + gap), y, bw, h, 24));
-        G.halo(cv, lx, y, bw, h, 24, C.S, 0.32, 20);
-        cv.card(lx, y, bw, h, 24, [[0, C.hi], [1, C.lo]]);
-        cv.strokeRoundRect(lx, y, bw, h, 24, 1, '#ffffff40');
+        const bw = w / list.length, p = L.glide('dock-' + key, Math.max(0, list.findIndex(([id]) => id === picked)));
+        cv.fillRect(x, y + h - 1, w, 1, K.white(0.14));
+        K.ramp(cv, x + p * bw, y, bw, h, K.R.red, 0.36);
+        under(cv, x + p * bw, y + h, bw, 0.95);
         list.forEach(([id, ic, s], j) => {
-            const bx = x + j * (bw + gap), on = Math.max(0, 1 - Math.abs(p - j)), c = on > 0.5 ? C.on : mix('#aeb6c3', '#ffffff', on);
-            icon(cv, ic, bx + bw / 2, y + h * 0.36, Math.min(40, h * 0.38), c);
-            L.words(cv, s, bx + bw / 2, y + h * 0.82, 18, bw - 16, c, { font: on > 0.5 ? 'bold' : 'label', align: 'center' }, 13);
-            L.target(cv, bx, y, bw, h, () => pick(id), 'dock-' + id, 24);
+            const on = Math.max(0, 1 - Math.abs(p - j)), bx = x + (j + 0.5) * bw, c = on > 0.5 ? W : K.SOFT;
+            icon(cv, ic, bx, y + h * 0.36, 38 + 4 * on, c);
+            L.words(cv, s, bx, y + h * 0.82, 23, bw - 14, c, { font: on > 0.5 ? 'bold' : 'label', align: 'center' }, 14);
+            L.target(cv, x + j * bw, y, bw, h, () => pick(id), 'dock-' + id);
         });
     };
-    /* Two or more sides to a page, the shown one a white pill: list [[id, words]]. */
-    L.sides = (cv, th, x, y, w, h, list, picked, pick, key) => {
-        const bw = (w - 8) / list.length, p = L.glide('sides-' + key, Math.max(0, list.findIndex(([id]) => id === picked)));
-        cv.roundRect(x, y, w, h, h / 2, '#ffffff12');
-        cv.strokeRoundRect(x, y, w, h, h / 2, 1, '#ffffff18');
-        cv.card(x + 4 + p * bw, y + 4, bw, h - 8, h / 2 - 4, [[0, '#ffffff'], [1, '#d9dde5']]);
-        list.forEach(([id, s, run], j) => {
-            const near = Math.abs(p - j) < 0.5;
-            L.words(cv, s, x + 4 + (j + 0.5) * bw, y + h / 2 + 7, 19, bw - 16, near ? '#0b0d11' : th.dim, { font: near ? 'bold' : 'label', align: 'center' }, 12);
-            L.target(cv, x + 4 + j * bw, y, bw, h, run || (() => pick(id)), key + '-' + id, h / 2);
-        });
+    /* Two or more sides to a page, the shown one over the line of light: list [[id, words, run]]. */
+    L.sides = (cv, th, x, y, w, h, list, picked, pick, key, size) => {
+        const bw = w / list.length;
+        cv.fillRect(x, y + h - 1, w, 1, K.white(0.12));
+        side(cv, x, y + h / 2, bw, h, list, L.glide('sides-' + key, Math.max(0, list.findIndex(([id]) => id === picked))), size || 24);
+        list.forEach(([id, , run], j) => L.target(cv, x + j * bw, y, bw, h, run || (() => pick(id)), key + '-' + id));
     };
-    /* A tile to pick, its number (n) in the corner while picked; own: the caller makes its target. */
+    /* A tile (a 0..1: how much it is the chosen one): a corner of light, the chosen one a blade. */
+    L.plate = (cv, x, y, w, h, a) => {
+        if (a < 1) K.tile(cv, x, y, w, h);
+        if (!(a > 0)) return;
+        K.ramp(cv, x, y, w, h, K.R.blade, (h > 120 ? 0.62 : 0.85) * a);
+        K.ramp(cv, x, y, w * 0.9, 1, K.R.edge, 0.6 * a); K.ramp(cv, x, y + h - 1, w * 0.9, 1, K.R.edge, 0.35 * a);
+        if (h < 120) K.glow(cv, x + 2, y + h / 2, 40, K.C.glow, 0.3 * a);
+        cv.roundRect(x - 1, y, 6, h, 3, K.hex(K.C.bar, a)); cv.roundRect(x + 1, y + 4, 2, h - 8, 1, K.hex(K.C.core, a));
+    };
+    /* A tile to pick, its number (n; true: a tick) in the corner while picked; own: the caller makes its target. */
     L.tile = (cv, th, x, y, w, h, o, i) => L.come(cv, i || 0, (dy) => {
-        const C = L.colour(th), Y = y + dy, on = L.glide('tile-' + o.key, o.on ? 1 : 0, 180);
-        if (on > 0) L.at(cv, on * (o.off ? 0.45 : 1), () => G.halo(cv, x, Y, w, h, 20, C.S, 0.3, 12));
-        cv.roundRect(x, Y, w, h, 20, th.bg);
-        L.panel(cv, x, Y, w, h, 20);
+        const Y = y + dy, on = L.glide('tile-' + o.key, o.on ? 1 : 0, 180);
+        L.plate(cv, x, Y, w, h, on * (o.off ? 0.45 : 1));
         if (o.draw) L.at(cv, o.off ? 0.4 : 1, () => o.draw(x, Y));
-        if (on > 0) {
-            L.at(cv, on * (o.off ? 0.45 : 1), () => {
-                cv.strokeRoundRect(x, Y, w, h, 20, 3, C.S);
-                if (o.n) {
-                    cv.circle(x + w - 20, Y + 20, 13, C.S);
-                    if (o.n !== true) cv.text(String(o.n), x + w - 20, Y + 26, 16, C.on, { font: 'bold', align: 'center' });
-                    else cv.polyline([[x + w - 26, Y + 20], [x + w - 21.5, Y + 25], [x + w - 14, Y + 15.5]], 2.6, C.on);
-                }
-            });
+        if (on > 0.5 && o.n) {
+            if (o.n === true) K.tick(cv, x + w - 24, Y + 22, 9, W, 3.4);
+            else cv.text(String(o.n), x + w - 14, Y + 32, 24, W, { font: 'bold', align: 'right', literal: true });
         }
-        if (!o.own) L.target(cv, x, y, w, h, o.off ? null : o.run, o.key, 20);
+        if (!o.own) L.target(cv, x, y, w, h, o.off ? null : o.run, o.key);
     });
-    /* A button: words, or a sign (glyph: minus, plus, up, down, left, right, centre); opts: { icon, red, busy, key,
-     * note (a smaller line under the words), confirm
+    /* A button: words over a line of light, or a sign (glyph: minus, plus, up, down, left, right, centre); opts: { icon,
+     * red (the main one, or on), busy, key, note (a smaller line under the words), confirm
      * (a second press within 5 s does it) }. */
     const armed = new Map();
     let onArmed = null;
     L.onArmed = (fn) => { onArmed = fn; };
     L.button = (cv, th, x, y, w, h, s, run, o) => {
         o = o || {};
-        const C = L.colour(th), r = Math.min(20, h / 2), key = o.key || s, t = now();
-        const live = o.confirm && armed.has(key) && t - armed.get(key) < 5000, red = (o.red || live) && !o.busy;
+        const key = o.key || s, t = now(), live = o.confirm && armed.has(key) && t - armed.get(key) < 5000, main = (o.red || live) && !o.busy;
         if (live) s = 'Confirm';
         if (!cv.own) return;
-        if (red) {
-            G.halo(cv, x, y, w, h, r, C.S, 0.28, 14);
-            cv.card(x, y, w, h, r, [[0, C.hi], [1, C.lo]]);
-            cv.strokeRoundRect(x, y, w, h, r, 1, '#ffffff40');
-        } else {
-            cv.card(x, y, w, h, r, o.busy ? [[0, '#ffffff10'], [1, '#ffffff08']] : [[0, '#ffffff24'], [1, '#ffffff12']]);
-            cv.strokeRoundRect(x, y, w, h, r, 1, o.busy ? '#ffffff10' : '#ffffff24');
-        }
-        const c = o.busy ? withAlpha(th.dim, 0.55) : red ? C.on : '#ffffff', cy = y + h / 2;
-        if (o.glyph) G.glyph(cv, o.glyph, x + w / 2, cy, h * 0.17, c);
+        K.ramp(cv, x, y, w, h, main ? K.R.red : K.R.pale, o.busy ? 0.04 : main ? 0.3 : 0.1);
+        K.ramp(cv, x, y + h - 3, w, 3, main ? K.R.redLine : K.R.pale, o.busy ? 0.16 : main ? 0.95 : 0.42);
+        if (main) K.glow(cv, x + w / 2, y + h, Math.min(76, w * 0.42), K.C.glow, 0.2);
+        const c = o.busy ? K.white(0.34) : main ? W : '#d5dde8', cy = y + h / 2;
+        if (o.glyph) G.glyph(cv, o.glyph, x + w / 2, cy, 11, c);
         else {
-            const size = Math.min(20, h * 0.36), opt = { font: 'bold' }, iw = o.icon && !live ? 34 : 0;
+            const size = Math.min(25, h * 0.46), opt = { font: 'bold' }, iw = o.icon && !live ? 38 : 0, up = o.note ? 10 : 0;
             let z = size;
-            while (z > 13 && cv.textWidth(s, z, opt) > w - 28 - iw) z -= 0.5;
-            const txt = L.fit(cv, s, z, w - 28 - iw, opt), tw = cv.textWidth(txt, z, opt), x0 = x + (w - tw - iw) / 2;
-            if (iw) icon(cv, o.icon, x0 + 12, cy, 24, c);
-            cv.text(txt, x0 + iw, cy + z * 0.36 - (o.note ? 9 : 0), z, c, opt);
-            if (o.note) L.words(cv, o.note, x + w / 2, cy + 22, 14, w - 28, o.noteColor || th.dim, { align: 'center' }, 11);
+            while (z > 14 && cv.textWidth(s, z, opt) > w - 20 - iw) z -= 0.5;
+            const txt = L.fit(cv, s, z, w - 20 - iw, opt), tw = cv.textWidth(txt, z, opt), x0 = x + (w - tw - iw) / 2;
+            if (iw) icon(cv, o.icon, x0 + 12, cy - up, 27, c);
+            cv.text(txt, x0 + iw, cy + z * 0.35 - up, z, c, opt);
+            if (o.note) L.words(cv, o.note, x + w / 2, cy + 25, 18, w - 20, o.noteColor || K.DIM, { align: 'center' }, 13);
         }
         L.target(cv, x, y, w, h, o.busy ? null : !o.confirm ? run : () => {
             if (armed.has(key) && now() - armed.get(key) < 5000) { armed.delete(key); if (onArmed) onArmed(); return run(); }
             armed.set(key, now());
             if (onArmed) { onArmed(); setTimeout(onArmed, 5050); }
             return null;
-        }, key, r);
+        }, key);
     };
     /* - value + : the three together end at xr; the width is returned. minus / plus: null while it can't. */
     L.stepper = (cv, th, xr, cy, value, minus, plus, key, vw) => {
         const b = 56, h = 48, V = vw || 86;
         L.button(cv, th, xr - 2 * b - V, cy - h / 2, b, h, '-', minus, { glyph: 'minus', busy: !minus, key: key + '-' });
-        L.words(cv, value, xr - b - V / 2, cy + 7, 20, V - 8, minus || plus ? th.text : th.dim, { font: 'bold', align: 'center' }, 13);
+        L.words(cv, value, xr - b - V / 2, cy + 8, 23, V - 8, minus || plus ? W : K.DIM, { font: 'bold', align: 'center' }, 14);
         L.button(cv, th, xr - b, cy - h / 2, b, h, '+', plus, { glyph: 'plus', busy: !plus, key: key + '+' });
         return 2 * b + V;
     };
     return L;
 };
-module.exports.mix = mix;

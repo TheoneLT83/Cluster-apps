@@ -22,7 +22,7 @@ const L = require(path.join(STAGE, 'look.js'))(), th = theme();
 const draw = (fn) => {
     const cv = new Recorder(1600, 560, { textScale: 1 });
     cv.own = true;
-    L.begin(cv);
+    L.begin(cv, th);
     fn(cv);
     return cv.targets;
 };
@@ -47,10 +47,16 @@ assert.deepStrictEqual(keys(row(true)), [], 'a row off: passed over');
 L.on = 'sw-a';
 assert.deepStrictEqual(keys(row(true)), ['sw-a'], 'a row off under the controller: it stays');
 
+// how each is marked: a row by its own blade (the kit draws nothing over it), the others by the kit's lines of light
+assert.deepStrictEqual(row(false).map((q) => q.look), ['own'], 'a row marks itself');
+assert.deepStrictEqual(stepper(run, run).map((q) => q.look), ['line', 'line'], 'a button: lines of light');
+const words = (on) => { L.on = on; const cv = new Recorder(1600, 560, { textScale: 1 }); cv.own = true; L.begin(cv, th); const n = cv.n; L.row(cv, th, 0, 0, 600, 74, { icon: 'moon', name: 'Speed', key: 'sw-a', run }); return cv.n - n; };
+assert(words('sw-a') > words(null), 'the row under the controller has its blade');
+
 // a tile whose caller makes its target: that one alone, the controller on it or not
 [null, 'reading-oil'].forEach((on) => {
     L.on = on;
-    const t = draw((cv) => { L.tile(cv, th, 0, 0, 200, 74, { key: 'reading-oil', own: true }); L.target(cv, 0, 0, 200, 74, run, 'reading-oil', 20); });
+    const t = draw((cv) => { L.tile(cv, th, 0, 0, 200, 74, { key: 'reading-oil', own: true }); L.target(cv, 0, 0, 200, 74, run, 'reading-oil'); });
     assert.deepStrictEqual(keys(t), ['reading-oil'], 'a tile of its own target: once');
     assert.strictEqual(t[0].run(), 'ran');
 });

@@ -6,7 +6,7 @@
  *
  * logPage(o): o { b (main.js background()), look, changed, version } -> { draw(cv, th), close() (the page left) }
  */
-const G = require('./kit/gauges');
+const G = require('./kit/gauges'), K = require('./kit/look');
 const { t } = require('./i18n.js');
 const qrcodegen = require('./qrcodegen.js');
 
@@ -44,34 +44,34 @@ module.exports = function logPage(o) {
             L.enter(open ? 'log-lines' : 'log');
             if (open) {
                 L.title(cv, th, LX, TOP, 1552, 52, t('Log'), null, () => { open = false; L.lead('lines'); changed(); });
-                L.panel(cv, LX, ROW0, 1552, B - ROW0, 24);
+                K.hair(cv, LX, ROW0 - 4, 1552, 0.3);
                 const now = Date.now();
                 if (!shown || now - shownAt >= LINES_MS) { shown = lines.slice(-60); shownAt = now; }
-                const n = Math.floor((B - ROW0 - 26) / 28), list = shown.slice(-n);
-                if (!list.length) cv.text(t('Nothing logged yet'), LX + 24, ROW0 + 44, 22, th.dim, { font: 'label' });
-                list.forEach((s, i) => cv.text(L.fit(cv, s, 20, 1504, { font: 'label' }), LX + 24, ROW0 + 34 + i * 28, 20, /WARN|ERROR/.test(s) ? th.warn : th.dim, { font: 'label' }));
+                const n = Math.floor((B - ROW0 - 16) / 28), list = shown.slice(-n);
+                if (!list.length) cv.text(t('Nothing logged yet'), LX + 14, ROW0 + 34, 24, K.SOFT, { font: 'label' });
+                list.forEach((s, i) => cv.text(L.fit(cv, s, 21, 1524, { font: 'label' }), LX + 14, ROW0 + 28 + i * 28, 21, /WARN|ERROR/.test(s) ? th.warn : K.SOFT, { font: 'label' }));
                 return;
             }
             shown = null;
             // the phone's way to the saved logs
             const url = logs.url(), h = B - ROW0, s = Math.min(330, h - 48);
             L.title(cv, th, LX, TOP, LW, 52, t('Saved logs'));
-            L.panel(cv, LX, ROW0, LW, h, 26);
+            L.panel(cv, LX, ROW0, LW, h);
             const x = LX + 24, y = ROW0 + (h - s) / 2, tx = x + s + 36, tw = LX + LW - 24 - tx;
             if (url) cv.blit(code(cv, url, s), x, Math.round(y));
             else {
-                cv.roundRect(x, y, s, s, 22, '#ffffff0e');
+                K.glow(cv, x + s / 2, y + s / 2, s * 0.5, K.C.glow, 0.16);
                 L.icon(cv, 'phone', x + s / 2, y + s / 2, 96, '#ffffff50');
             }
             let ty = y + 34;
             L.wrap(cv, url ? t('Scan on a phone on the hotspot') : logs.urlText(), 27, tw, { font: 'bold' }).slice(0, 3).forEach((l) => { cv.text(l, tx, ty, 27, th.text, { font: 'bold' }); ty += 36; });
-            if (url) { L.words(cv, url, tx, ty + 2, 20, tw, (th.sel || th.accent), null, 14); ty += 34; }
+            if (url) { L.words(cv, url, tx, ty + 2, 24, tw, '#ffffff', null, 15); ty += 34; }
             ty = Math.max(ty + 18, y + 170);
-            L.words(cv, logs.statusText(), tx, ty, 21, tw, th.text);
-            logs.rows().filter(Boolean).slice(0, 3).forEach((r, i) => L.words(cv, r, tx, ty + 34 + i * 30, 18, tw, th.dim, null, 13));
+            L.words(cv, logs.statusText(), tx, ty, 24, tw, th.text);
+            logs.rows().filter(Boolean).slice(0, 3).forEach((r, i) => L.words(cv, r, tx, ty + 36 + i * 32, 21, tw, K.SOFT, null, 14));
 
             L.title(cv, th, RX, TOP, RW, 52, t('Log'));
-            cv.text(version, RX + RW - 8, TOP + 34, 19, th.dim, { font: 'label', align: 'right' });
+            cv.text(version, RX + RW - 8, TOP + 34, 20, th.dim, { font: 'label', align: 'right' });
             L.button(cv, th, RX, ROW0, RW, ROW, t('Save logs'), () => logs.save(), { red: true, busy: !logs.canSave(), key: 'save', icon: 'save' });
             const next = (xr, cy) => { L.next(cv, xr - 4, cy, th.dim); return 16; };
             row(cv, th, 1, 'chip', t('CPU report'), cpu.statusText().replace(/^[^:：]*[:：]\s*/, ''), 'cpu', () => cpu.start(), next, cpu.busy());

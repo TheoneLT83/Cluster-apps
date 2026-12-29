@@ -20,7 +20,7 @@
  * right-to-left; their words show on the tile and the HMI's own screens.
  */
 const mgu = require('./kit/mgu');
-const G = require('./kit/gauges');
+const G = require('./kit/gauges'), K = require('./kit/look');
 const Car = require('./kit/car');
 const Engine = require('./kit/engine');
 const revs = require('./revs.js');
@@ -1234,7 +1234,7 @@ mgu.run({
         const pagesNow = () => (settings.get('fullEditor') === true ? PAGES.slice(0, -1).concat('Map editor', PAGES[PAGES.length - 1]) : PAGES);
         /* The app's own look (look.js) and its pages; their words are main.js's lists. */
         const L = look();
-        const small = (cv, th, s, x, y, w, color) => { if (s) L.words(cv, s, x, y, 21, w, color || th.text, null, 15); };
+        const small = (cv, th, s, x, y, w, color, size) => { if (s) L.words(cv, s, x, y, size, w, color || th.text, null, 15); };
         L.onArmed(changed);
         const display = displayPage({ ctx, b, look: L, changed, blink: () => blink, words: { SWITCH_NOTE, READING_NOTE, SPEED_CHOICES, SPEED_WORDS, CARD_CHOICES, CARD_WORDS, COLOUR_CHOICES, COLOUR_WORDS,
             HUD_ITEMS, FULL_ITEMS, EXPLAIN, gearText, fullItemOn } });
@@ -1242,9 +1242,9 @@ mgu.run({
         const logs2 = logPage({ b, look: L, changed, version: t('Cluster functions') + ' ' + ctx.spec.version });
         // a finger dragged on the Display page's readings scrolls them; the controller goes through them
         if (ctx.onScroll) ctx.onScroll((dy, at) => (pagesNow()[page] === 'Display' ? display.scroll(dy, at) : false));
-        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => { L.on = key; display.focus(pagesNow()[page] === 'Display' ? key : null); });
+        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => { if (key !== L.on) { L.on = key; changed(); } display.focus(pagesNow()[page] === 'Display' ? key : null); });
 
-        const editor = new MapEditor({ settings, changed, small, log: ctx.log });
+        const editor = new MapEditor({ settings, changed, look: L, log: ctx.log });
         /* Turn View (IterioDev's): on / off and what the tool says on the left, its calibration on the right. Words in
          * English in every language. */
         const TV_CAMERA = { decoding: ['Front camera', 'ok'], waiting: ['Waiting for the camera', ''], idle: ['Waiting for Map view', ''],
@@ -1255,15 +1255,13 @@ mgu.run({
             const st = tv.state, s = st && st.status, on = tv.enabled();
             const col = (k) => (k === 'ok' ? th.ok || th.text : k === 'warn' ? th.warn : k === 'crit' ? th.crit || th.warn : th.text);
             L.enter('turn-view');
-            const panel = (x, w, title) => { L.panel(cv, x, 40, w, G.pageBottom(cv) - 40, 26); L.words(cv, title, x + 24, 78, 26, w - 48, th.text, { font: 'bold' }); };
-            panel(24, 900, 'Turn View');
-            // the switch: one button, lit while Turn View is on
-            L.button(cv, th, 48, 106, 296, 52, on ? 'Turn View: On' : 'Turn View: Off', () => tv.enable(!on),
-                { red: on, key: 'tv-on', busy: !st });
-            // when it shows in Map view
-            L.sides(cv, th, 364, 108, 360, 48, [['near', 'Near a turn'], ['always', 'Always']], tv.show(), (v) => { if (st) tv.setShow(v); }, 'tv-show');
+            const note = (s, x, y, w, color) => L.words(cv, s, x, y, 21, w, color || K.DIM, null, 14);
+            // the switch by the name; when it shows in Map view
+            L.title(cv, th, 24, 40, 900, 52, 'Turn View', { on, key: 'tv-on', off: !st, run: () => tv.enable(!on) });
+            L.sides(cv, th, 24, 98, 900, 52, [['near', 'Near a turn'], ['always', 'Always']], tv.show(), (v) => { if (st) tv.setShow(v); }, 'tv-show');
             if (!st) {
-                small(cv, th, 'The Turn View tool is not running: install Turn View in the Store (Head-unit tools), then restart the head unit.', 48, 190, 850, th.warn);
+                L.wrap(cv, 'The Turn View tool is not running: install Turn View in the Store (Head-unit tools), then restart the head unit.', 26, 860)
+                    .forEach((l, i) => small(cv, th, l, 38, 204 + i * 34, 870, th.warn, 26));
             } else {
                 const cam = s && s.state === 'off' && !on ? ['Off', ''] : (s && TV_CAMERA[s.camera]) || [(s && s.camera) || '--', ''];
                 const nav = s && s.nav === 'no navigation data' ? ['No guidance: is navigation on?', 'warn'] : [(s && TV_ROUTE[s.route]) || (s && s.route) || '--', s && s.route === 'active' ? 'ok' : ''];
@@ -1272,33 +1270,34 @@ mgu.run({
                 [['Camera', cam], ['Route', nav], ['Navigation from', [(s && s.provider) || '--', '']],
                     ['Next turn', [m ? m.text + ' · ' + m.kind + (m.exit ? ' · exit ' + m.exit : '') : s && s.route === 'active' ? 'None ahead' : '--', '']],
                     ['Camera request', [cs.text.charAt(0).toUpperCase() + cs.text.slice(1), cs.state === 'on' ? 'ok' : cs.state === 'refused' || cs.state === 'rearonly' ? 'crit' : '']],
-                ].forEach(([k, v], i) => {
-                    small(cv, th, k, 48, 196 + i * 40 + 12, 240, th.dim);
-                    small(cv, th, v[0], 300, 196 + i * 40 + 12, 600, col(v[1]));
-                });
-                small(cv, th, 'Stays as you left it at the next start. Instrument cluster > Central display area: Map view.', 48, 420, 850, th.dim);
-                small(cv, th, on ? (hudOk() ? 'While it is on, the Waze map is on the HUD only.' : 'While it is on, the Waze map is off.')
-                    : (hudOk() ? 'Switched on, it moves the Waze map to the HUD; off, the map comes back.' : 'Switched on, it turns the Waze map off; off, the map comes back.'), 48, 452, 850, th.dim);
+                ].forEach(([k, v], i) => L.come(cv, i, (dy) => {
+                    const y = 160 + i * 50 + dy;
+                    small(cv, th, k, 38, y + 33, 250, K.DIM, 24);
+                    small(cv, th, v[0], 300, y + 33, 610, col(v[1]), 26);
+                    K.hair(cv, 38, y + 48, 880, 0.17);
+                }));
+                note('Stays as you left it at the next start. Instrument cluster > Central display area: Map view.', 38, 440, 880);
+                note(on ? (hudOk() ? 'While it is on, the Waze map is on the HUD only.' : 'While it is on, the Waze map is off.')
+                    : (hudOk() ? 'Switched on, it moves the Waze map to the HUD; off, the map comes back.' : 'Switched on, it turns the Waze map off; off, the map comes back.'), 38, 468, 880);
             }
-            small(cv, th, 'Turn View by IterioDev', 48, 492, 400, th.dim);
+            note('Turn View by IterioDev', 38, 500, 400);
 
-            panel(944, 632, 'Calibrate');
+            L.title(cv, th, 964, 40, 600, 52, 'Calibrate');
             if (!tv.calibrating) {
-                small(cv, th, 'Marks at 5, 10 and 20 m show on the camera: move them onto the road.', 968, 128, 590, th.dim);
-                L.button(cv, th, 968, 160, 260, 48, 'Calibrate', () => { L.lead('tv-h-'); tv.calib(true); }, { red: true, key: 'tv-calib', busy: !st });
+                L.wrap(cv, 'Marks at 5, 10 and 20 m show on the camera: move them onto the road.', 24, 580).forEach((l, i) => small(cv, th, l, 978, 130 + i * 32, 590, K.SOFT, 24));
+                L.button(cv, th, 978, 200, 300, 64, 'Calibrate', () => { L.lead('tv-h-'); tv.calib(true); }, { red: true, key: 'tv-calib', busy: !st });
                 return;
             }
             const d = tv.draft || {};
             Object.keys(TV_CAL).forEach((k, i) => {
-                const c = TV_CAL[k], y = 104 + i * 62, v = typeof d[k] === 'number' ? d[k].toFixed(c.decimals) + c.unit : '--';
-                small(cv, th, c.label, 968, y + 30, 260, th.text);
-                small(cv, th, v, 1236, y + 30, 120, th.text);
-                L.button(cv, th, 1380, y, 80, 44, '-', () => tv.nudge(k, -1), { key: 'tv-' + k + '-', glyph: 'minus' });
-                L.button(cv, th, 1472, y, 80, 44, '+', () => tv.nudge(k, 1), { key: 'tv-' + k + '+', glyph: 'plus' });
+                const c = TV_CAL[k], y = 98 + i * 64, v = typeof d[k] === 'number' ? d[k].toFixed(c.decimals) + c.unit : '--';
+                small(cv, th, c.label, 978, y + 38, 290, th.text, 25);
+                L.stepper(cv, th, 1564, y + 30, v, () => tv.nudge(k, -1), () => tv.nudge(k, 1), 'tv-' + k, 130);
+                K.hair(cv, 978, y + 62, 580, 0.17);
             });
-            L.button(cv, th, 968, 424, 170, 48, tv.saved ? 'Saved' : 'Save', () => tv.save(), { red: !tv.saved, key: 'tv-save' });
-            L.button(cv, th, 1150, 424, 170, 48, 'Reset', () => tv.reset(), { key: 'tv-reset', confirm: true });
-            L.button(cv, th, 1332, 424, 220, 48, 'Done', () => { L.lead('tv-calib'); tv.calib(false); }, { key: 'tv-done' });
+            L.button(cv, th, 978, 436, 180, 54, tv.saved ? 'Saved' : 'Save', () => tv.save(), { red: !tv.saved, key: 'tv-save' });
+            L.button(cv, th, 1174, 436, 180, 54, 'Reset', () => tv.reset(), { key: 'tv-reset', confirm: true });
+            L.button(cv, th, 1370, 436, 194, 54, 'Done', () => { L.lead('tv-calib'); tv.calib(false); }, { key: 'tv-done' });
         }
 
         let logsOpen = false, shown = false;
@@ -1316,8 +1315,8 @@ mgu.run({
             const want = pages[page] === 'Log';
             if (want !== logsOpen) { logsOpen = want; if (want) logs.open(); else { logs.close(); logs2.close(); } }
             const th = ctx.theme();
-            const cv = ctx.canvas(W, H).clear(th.bg);
-            L.begin(cv);
+            const cv = ctx.canvas(W, H);
+            L.begin(cv, th, pages[page] === 'Road');          // (the scene covers all of it)
             ({ Maps: maps.draw, Display: display.draw, 'Turn View': drawTurnView, Road: (c) => road.draw(c, Date.now()), 'Map editor': (c, th) => editor.draw(c, th), Log: logs2.draw })[pages[page]](cv, th);
             G.frame(cv, th, pages.map((p) => t(p)), page, []);
             await ui.image('MAIN_GFX', cv);

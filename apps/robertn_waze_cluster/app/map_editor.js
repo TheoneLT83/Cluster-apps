@@ -6,7 +6,7 @@
  * cluster, the lines to send for new defaults (full_map.js edgeCode, bitesCode). Draw: a finger draws lines on the
  * cluster (setting fullSketch, made round as full_map.js roundLine), shown over the fullscreen map with Show on cluster
  * (setting fullSketchShow), each written to the log to send in. */
-const G = require('./kit/gauges');
+const G = require('./kit/gauges'), K = require('./kit/look');
 const { t } = require('./i18n.js');
 const { mapGeom, offBites, defaultBites, mapFade, cleanBites, roundLine, BITES } = require('./full_map.js');
 
@@ -38,10 +38,11 @@ function sketchShown(settings) {
     return { sketch, sketchKey: sketch.length + ':' + sketch.reduce((a, l) => a + l.length, 0) + ':' + (last ? last.slice(0, 4).join(',') : '') };
 }
 
-/* opts: { settings, changed (the page drawn again), small (a line of text: cv, th, s, x, y, w, color), log }; ed.sel 0
+/* opts: { settings, changed (the page drawn again), look (look.js), log }; ed.sel 0
  * the edge, 1 to BITES that cut-out, DRAW drawing; ed.step the cut-outs' step (px); ed.line the line being drawn. */
 function MapEditor(opts) {
-    const { settings, changed, small, log } = opts;
+    const { settings, changed, look: L, log } = opts;
+    const small = (cv, th, s, x, y, w, color) => L.words(cv, s, x, y, 23, w, color, null, 15);
     const ed = { sel: 0, step: 10, line: null };
     const bitesNow = () => cleanBites(settings.get(bitesKey(settings))) || defaultBites(settings.get('mLook') === true).map((b) => b && Object.assign({}, b));
     const setBites = (list) => { settings.set(bitesKey(settings), list); };
@@ -67,10 +68,11 @@ function MapEditor(opts) {
     }
     function draw(cv, th) {
         const S = th.sel || th.accent, now = shapeOf(settings), g = mapGeom(now.cuts, now.edge, now.bites, now.m), hidden = offBites(now.cuts), k = EDIT_K;
-        G.panel(cv, th, 24, 44, 1000, 468, t('Map editor'));
+        L.enter('map-editor');
+        L.title(cv, th, 30, 40, 800, 52, t('Map editor'));
         // the cluster: the map where it shows (16 px cells), the dials' grid every 120 px, the map's rect, the cut-outs
         const X = (px) => EDIT_X + px * k, Y = (py) => EDIT_Y + py * k;
-        cv.fillRect(X(0), Y(0), 1920 * k, 720 * k, '#05080c');
+        cv.fillRect(X(0), Y(0), 1920 * k, 720 * k, '#000000');
         cellsOf(g).forEach((c) => cv.fillRect(X(c[0]), Y(c[1]), c[2] * k, 16 * k, c[3]));
         for (let px = 120; px < 1920; px += 120) cv.fillRect(X(px), Y(0), 1, 720 * k, '#ffffff22');
         for (let py = 120; py < 720; py += 120) cv.fillRect(X(0), Y(py), 1920 * k, 1, '#ffffff22');
@@ -92,29 +94,29 @@ function MapEditor(opts) {
         small(cv, th, g.code, 48, 484, 960, '#60ffff');
         small(cv, th, g.cuts, 48, 508, 960, '#ff8a00');
 
-        G.panel(cv, th, 1044, 44, 532, 468, ed.sel === DRAW ? t('Draw') : ed.sel ? t('Cut-out') + ' ' + ed.sel : t('Map edge'));
+        L.title(cv, th, 1054, 40, 510, 52, ed.sel === DRAW ? t('Draw') : ed.sel ? t('Cut-out') + ' ' + ed.sel : t('Map edge'));
         // Draw by the editor's title, on or off; the edge and the cut-outs chosen beside it
-        G.button(cv, th, 856, 54, 148, 38, t('Draw'), () => { ed.sel = ed.sel === DRAW ? 0 : DRAW; changed(); }, { primary: ed.sel === DRAW, key: 'ed-draw' });
-        G.segment(cv, th, 1068, 96, 484, 44, [t('Edge')].concat(Array.from({ length: BITES }, (_, i) => String(i + 1)))
-            .map((label, i) => ({ label, run: () => { ed.sel = i; changed(); }, on: ed.sel === i, key: 'ed-sel-' + i })));
+        L.button(cv, th, 856, 42, 148, 46, t('Draw'), () => { ed.sel = ed.sel === DRAW ? 0 : DRAW; changed(); }, { red: ed.sel === DRAW, key: 'ed-draw' });
+        L.sides(cv, th, 1068, 96, 484, 44, [t('Edge')].concat(Array.from({ length: BITES }, (_, i) => String(i + 1))).map((label, i) => [i, label]),
+            ed.sel === DRAW ? null : ed.sel, (i) => { ed.sel = i; changed(); }, 'ed-sel', 23);
         const row = (label, value, y, minus, plus, key) => {
             small(cv, th, label, 1068, y + 28, 180, th.text);
-            small(cv, th, value, 1256, y + 28, 110, th.dim);
-            G.button(cv, th, 1376, y, 80, 40, '-', minus, { key: key + '-', glyph: 'minus', round: true });
-            G.button(cv, th, 1468, y, 80, 40, '+', plus, { key: key + '+', glyph: 'plus', round: true });
+            small(cv, th, value, 1256, y + 28, 110, K.SOFT);
+            L.button(cv, th, 1376, y, 82, 39, '-', minus, { key: key + '-', glyph: 'minus' });
+            L.button(cv, th, 1470, y, 82, 39, '+', plus, { key: key + '+', glyph: 'plus' });
         };
-        const reset = () => G.button(cv, th, 1400, 460, 152, 40, t('Reset all'), () => {
+        const reset = () => L.button(cv, th, 1400, 460, 152, 40, t('Reset all'), () => {
             EDGE_ROWS.forEach(([key]) => settings.set(key, 0));
             settings.set(bitesKey(settings), null);
         }, { key: 'ed-reset', confirm: true });
         if (ed.sel === DRAW) {
             const lines = sketchOf(settings.get('fullSketch'));
-            small(cv, th, t('Draw on the cluster with a finger'), 1068, 186, 484, th.dim);
+            small(cv, th, t('Draw on the cluster with a finger'), 1068, 186, 484, K.SOFT);
             small(cv, th, t('Lines') + ': ' + lines.length, 1068, 222, 300, th.text);
-            G.button(cv, th, 1068, 250, 484, 48, shown ? t('Shown on cluster') : t('Show on cluster'),
-                () => settings.set('fullSketchShow', !shown), { primary: shown, key: 'ed-show' });
-            G.button(cv, th, 1068, 312, 236, 44, t('Undo'), () => settings.set('fullSketch', lines.slice(0, -1)), { key: 'ed-undo', busy: !lines.length });
-            G.button(cv, th, 1316, 312, 236, 44, t('Clear'), () => settings.set('fullSketch', []), { key: 'ed-clear', confirm: true, busy: !lines.length });
+            L.button(cv, th, 1068, 250, 484, 48, shown ? t('Shown on cluster') : t('Show on cluster'),
+                () => settings.set('fullSketchShow', !shown), { red: shown, key: 'ed-show' });
+            L.button(cv, th, 1068, 312, 236, 44, t('Undo'), () => settings.set('fullSketch', lines.slice(0, -1)), { key: 'ed-undo', busy: !lines.length });
+            L.button(cv, th, 1316, 312, 236, 44, t('Clear'), () => settings.set('fullSketch', []), { key: 'ed-clear', confirm: true, busy: !lines.length });
             return;
         }
         if (!ed.sel) {
@@ -127,23 +129,23 @@ function MapEditor(opts) {
         }
         const b = bitesNow()[ed.sel - 1];
         if (!b) {
-            small(cv, th, t('Not used'), 1068, 186, 300, th.dim);
-            G.button(cv, th, 1068, 206, 160, 44, t('Add'), () => {
+            small(cv, th, t('Not used'), 1068, 186, 300, K.SOFT);
+            L.button(cv, th, 1068, 206, 160, 44, t('Add'), () => {
                 const list = bitesNow(), own = defaultBites(settings.get('mLook') === true)[ed.sel - 1];
                 list[ed.sel - 1] = own ? Object.assign({}, own) : { x: 900, y: 520, w: 120, h: 60, r: 10 };
                 setBites(list);
-            }, { primary: true, key: 'ed-add' });
+            }, { red: true, key: 'ed-add' });
             reset();
             return;
         }
         const st = ed.step;
         [['left', -st, 0], ['up', 0, -st], ['down', 0, st], ['right', st, 0]].forEach(([dir, dx, dy], i) =>
-            G.button(cv, th, 1068 + i * 122, 152, 112, 40, ({ left: '<', up: '^', down: 'v', right: '>' })[dir],
+            L.button(cv, th, 1068 + i * 122, 152, 112, 40, ({ left: '<', up: '^', down: 'v', right: '>' })[dir],
                 () => biteEdit((c) => { c.x += dx; c.y += dy; }), { glyph: dir, key: 'ed-' + dir }));
         [['X', 'x'], ['Y', 'y'], [t('Width'), 'w'], [t('Height'), 'h'], [t('Corner'), 'r']].forEach(([label, f], i) =>
             row(label, b[f] + ' px', 202 + i * 43, () => biteEdit((c) => { c[f] -= st; }), () => biteEdit((c) => { c[f] += st; }), 'ed-' + f));
-        G.segment(cv, th, 1068, 418, 300, 36, EDIT_STEPS.map((v) => ({ label: v + ' px', run: () => { ed.step = v; changed(); }, on: st === v, key: 'ed-step-' + v })));
-        G.button(cv, th, 1068, 460, 152, 40, t('Remove'), () => {
+        L.sides(cv, th, 1068, 418, 300, 38, EDIT_STEPS.map((v) => [v, v + ' px']), st, (v) => { ed.step = v; changed(); }, 'ed-step', 21);
+        L.button(cv, th, 1068, 460, 152, 40, t('Remove'), () => {
             const list = bitesNow();
             list[ed.sel - 1] = null;
             setBites(list);

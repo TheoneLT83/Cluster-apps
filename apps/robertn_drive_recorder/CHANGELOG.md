@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.27
+
+- **New look**, the same as Cluster functions, Engine Config and Fault Scanner: a larger Save clip, the cameras and the
+  clips as open rows, a larger picture in a clip.
+- **Colour theme** in Settings, shared: picked in any app, the others follow.
+
 ## 1.0.26
 
 - A tap on its tile that the head unit refuses is tried again, up to three times.

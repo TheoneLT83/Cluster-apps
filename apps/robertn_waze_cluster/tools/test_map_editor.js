@@ -15,7 +15,7 @@ const HERE = path.join(__dirname, '..');
 const REPO = path.join(HERE, '..', '..');
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-editor-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['full_map.js', 'm_look.js', 'm_logo.js', 'map_editor.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js']
+['look.js', 'full_map.js', 'm_look.js', 'm_logo.js', 'map_editor.js', 'cpu_report.js', 'cluster_panel.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js']
     .forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 ['i18n.js', 'locales.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'src', f), path.join(STAGE, f)));
@@ -23,8 +23,7 @@ const F = require(path.join(STAGE, 'full_map.js'));
 const { MapEditor, sketchShown, sketchOf, EDIT_K, EDIT_X, EDIT_Y, DRAW } = require(path.join(STAGE, 'map_editor.js'));
 const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
 const themes = require(path.join(STAGE, 'kit', 'themes'));
-// a panel's box: the GPU renderer's (kit/gauges.js keeps it as a recorded layer, not drawn on a plain canvas)
-require(path.join(STAGE, 'kit', 'gauges')).panel = (cv, t, x, y) => y + 52;
+const look = require(path.join(STAGE, 'look.js'))();
 
 let checks = 0;
 const eq = (a, b, msg) => { checks++; assert.deepStrictEqual(a, b, msg); };
@@ -34,9 +33,8 @@ const vals = {};
 schema.forEach((s) => { vals[s.key] = s.default; });
 let changes = 0;
 const settings = { get: (k) => vals[k], set: (k, v) => { vals[k] = v; changes++; }, item: (k) => schema.find((s) => s.key === k) };
-const small = () => {};
 const logged = [];
-const ed = MapEditor({ settings, changed: () => { changes++; }, small, log: { info: (m) => logged.push(m) } });
+const ed = MapEditor({ settings, changed: () => { changes++; }, look, log: { info: (m) => logged.push(m) } });
 // a press of target key on the page as drawn now
 const press = (key) => {
     const cv = new Canvas(1600, 520), targets = [];

@@ -172,6 +172,7 @@ jobs:
       - run: node apps/robertn_waze_cluster/tools/test_i18n.js
       - run: node apps/robertn_waze_cluster/tools/test_main.js
       - run: node apps/robertn_waze_cluster/tools/test_controller.js
+      - run: node kit/tools/test_theme_share.js
       - run: node apps/robertn_waze_cluster/tools/test_gear.js
       - run: node apps/robertn_waze_cluster/tools/test_revs.js
       - run: node apps/robertn_waze_cluster/tools/test_green_light.js

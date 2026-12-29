@@ -30,6 +30,8 @@ const isSocket = (p) => { try { return fs.statSync(p).isSocket(); } catch (e) { 
 const M = { HELLO: 1, PLACE: 2, SHOW: 3, ATLAS: 4, RAMP: 5, LAYER: 6, FRAME: 7, DROP_LAYER: 8, IMAGE: 9, GRAB: 10 };
 // IterioDev's numbers, which mgu-render/1 uses for videos (PROTOCOL.md "Video")
 const VIDEO = 13, DROP_VIDEO = 14;
+// pictures (native): an upload and a drop; the renderer holds 64 / 32 MB an app, we drop the least recently drawn before
+const PICTURE = 10, DROP_PICTURE = 11, PICTURES_MAX = 48, PICTURE_BYTES = 24 << 20;
 const E = { READY: 101, TICK: 102, ERROR: 103, STATS: 104, CCU: 105 };
 // touch (mgu-render, IterioDev's mgu-renderd): message 9 is CLAIM there; 105 and 106 come back as TOUCH and CLOSED
 const CLAIM = 9, TOUCH = 105, CLOSED = 106;
@@ -60,7 +62,7 @@ class RenderClient extends EventEmitter {
         this.placement = null;
         this.visible = false;
         this.inbuf = Buffer.alloc(0);
-        this.sent = { atlas: new Set(), ramp: new Set(), layer: new Set(), image: new Map(), video: new Map() };
+        this.sent = { atlas: new Set(), ramp: new Set(), layer: new Set(), image: new Map(), picture: new Map(), video: new Map() };
         this.stats = null;
         this.waiting = false;        // a frame was sent, no tick back yet
         this.retry = null;
@@ -171,7 +173,7 @@ class RenderClient extends EventEmitter {
         if (this.sock) this.sock.destroy();
         if (this.fd !== null) { fs.closeSync(this.fd); this.fd = null; }
     }
-    _reset() { this.sent.atlas.clear(); this.sent.ramp.clear(); this.sent.layer.clear(); this.sent.image.clear(); this.sent.video.clear(); this.waiting = false; }
+    _reset() { this.sent.atlas.clear(); this.sent.ramp.clear(); this.sent.layer.clear(); this.sent.image.clear(); this.sent.picture.clear(); this.sent.video.clear(); this.waiting = false; }
     _write(b) {
         if (this.fd !== null) { fs.writeSync(this.fd, b); return true; }
         return this.sock && this.connected ? this.sock.write(b) : false;
@@ -321,6 +323,7 @@ class RenderClient extends EventEmitter {
     }
     /** upload a pixel image when this connection hasn't got its current version */
     _ensureImage(id) {
+        if (rec.isPicture(id)) { this._ensurePicture(id); return; }
         if (this.native) { if (!this.imgWarned) { this.imgWarned = true; this.log.warn('renderd: pixel images need the upstream dialect'); } return; }
         const im = rec.imageById.get(id);
         if (!im || !im.data) return;
@@ -331,6 +334,29 @@ class RenderClient extends EventEmitter {
         Buffer.from(im.data.buffer, im.data.byteOffset, n).copy(b, 20);
         this._write(b);
         this.sent.image.set(id, im.ver);
+    }
+    /** upload a picture this connection hasn't got; the ones not drawn for longest make room (never one of this frame) */
+    _ensurePicture(id) {
+        if (!this.native) return;
+        const held = this.sent.picture, has = held.get(id);
+        if (has) { has.at = this.frames; return; }
+        const p = rec.imageById.get(id), n = p ? p.w * p.h * 4 : 0;
+        if (!p || !n) return;
+        let bytes = n;
+        held.forEach((q) => { bytes += q.n; });
+        while (held.size && (bytes > PICTURE_BYTES || held.size >= PICTURES_MAX)) {
+            let old = null;
+            held.forEach((q, k) => { if (q.at !== this.frames && (!old || q.at < old.at)) old = { k, at: q.at, n: q.n }; });
+            if (!old) break;
+            this._write(this._u32msg(DROP_PICTURE, [old.k]));
+            held.delete(old.k); bytes -= old.n;
+        }
+        const px = p.soft || p.load(), b = Buffer.allocUnsafe(20 + n);
+        b.writeUInt32LE(PICTURE, 0); b.writeUInt32LE(12 + n, 4);
+        b.writeUInt32LE(id, 8); b.writeUInt32LE(p.w, 12); b.writeUInt32LE(p.h, 16);
+        Buffer.from(px.buffer, px.byteOffset, n).copy(b, 20);
+        this._write(b);
+        held.set(id, { n, at: this.frames });
     }
     _ensureLayer(id) {
         if (this.sent.layer.has(id)) return;
@@ -349,6 +375,7 @@ class RenderClient extends EventEmitter {
     /** Send a recorded frame (record.js Recorder). Returns false if not connected. */
     frame(r) {
         if (!this.ready || !this.placement) return false;
+        this.frames = (this.frames || 0) + 1;
         this._ensureRes(r);
         this.waiting = true;
         return this._write(msg(M.FRAME, words(r.words())));

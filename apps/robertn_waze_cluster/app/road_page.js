@@ -184,8 +184,8 @@ class RoadPage {
         this._pace(Date.now() - t0, now);
         if (this.wrongSince && now - this.wrongSince >= WRONG_MS) this._wrongWay(cv);
         const line = this._mapLine();
-        if (line) cv.text(line, 24, cv.h - 14, 16, [190, 198, 210, 220], { literal: true });
-        if (this.busy()) cv.text('Fullscreen map on: this page can be slow', cv.w - 24, cv.h - 14, 16, [190, 198, 210, 220], { literal: true, align: 'right' });
+        if (line) cv.text(line, 24, cv.h - 14, 21, [195, 204, 216, 235], { literal: true });
+        if (this.busy()) cv.text('Fullscreen map on: this page can be slow', cv.w - 24, cv.h - 14, 21, [195, 204, 216, 235], { literal: true, align: 'right' });
     }
 
     /* the time a picture takes, over PACE_MS: the models simpler while it is long, finer again once it is short */
@@ -210,7 +210,7 @@ class RoadPage {
     /* Wrong way on a motorway (light_map.js wrongWay): the no-entry sign and the words, over the top of the picture. */
     _wrongWay(cv) {
         const cx = cv.w / 2, cy = 70;
-        cv.roundRect(cx - 230, cy - 46, 460, 92, 18, [120, 10, 10, 230]);
+        cv.fillRect(cx - 230, cy - 46, 460, 92, [70, 6, 10, 235]); cv.fillRect(cx - 230, cy + 43, 460, 4, [255, 58, 62, 255]);
         cv.circle(cx - 168, cy, 34, [255, 255, 255, 255]); cv.circle(cx - 168, cy, 31, [210, 20, 20, 255]);
         cv.fillRect(cx - 190, cy - 7, 44, 14, [255, 255, 255, 255]);
         cv.text('Wrong way', cx + 30, cy + 13, 38, [255, 255, 255, 255], { align: 'center', font: 'bold' });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0
+
+- **New look**, the same as Engine Config and Fault Scanner: open rows in place of grey cards, the row the controller is
+  on lit in the theme's colour, no filled buttons, larger words. On every page: Maps, Display, Turn View, Road, Map
+  editor and Log.
+- **One colour theme for every app**: picked in any app's settings, the others follow.
+- The controller stays on a button while it can't be pressed on the Map editor page too.
+
 ## 0.15.6
 
 - Opening Cluster functions from its tile: when the head unit refuses the page, the app asks again by itself instead of
