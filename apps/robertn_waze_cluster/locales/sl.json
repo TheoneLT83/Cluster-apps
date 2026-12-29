@@ -155,6 +155,7 @@
     "Song name": "Naslov skladbe",
     "Road": "Cesta",
     "Not supported on this head unit": "Ta enota ni podprta",
+    "Head unit software too old, update needed": "Programska oprema enote je prestara, potrebna je posodobitev",
     "Not supported — no cluster display": "Ni podprto — brez zaslona armature",
     "Not supported — this cluster": "Ni podprto — ta armatura",
     "Built in": "Vgrajeno",

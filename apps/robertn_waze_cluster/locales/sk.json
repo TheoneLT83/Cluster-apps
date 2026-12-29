@@ -155,6 +155,7 @@
     "Song name": "Názov skladby",
     "Road": "Cesta",
     "Not supported on this head unit": "Táto jednotka nie je podporovaná",
+    "Head unit software too old, update needed": "Softvér jednotky je príliš starý, potrebná aktualizácia",
     "Not supported — no cluster display": "Nepodporované — bez displeja prístrojov",
     "Not supported — this cluster": "Nepodporované — tento prístrojový panel",
     "Built in": "Vstavané",

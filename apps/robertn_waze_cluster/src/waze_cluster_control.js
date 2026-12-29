@@ -311,6 +311,12 @@ function headUnitRefused(conflict) {
     return /^not supported on this car \(head unit:/.test(conflict || '');
 }
 
+/* A head unit whose software is older than the cluster map: its CarPlay or
+ * Android Auto has no cluster display, or it has no vsomeip 3. */
+function tooOld(conflict) {
+    return /^not patchable: .*codingToInternal string not found/.test(conflict || '') || /head unit: software without vsomeip 3/.test(conflict || '');
+}
+
 /* Older tools signal a native map only through the patch conflict. */
 function builtIn(ps) {
     return !!(ps && (ps.built_in || /^built in on this cluster/.test(ps.conflict || '')));
@@ -1070,11 +1076,16 @@ class WazeClusterControl extends EventEmitter {
         return t('Status: {0}', this._carplayState());
     }
 
-    /* Why CarPlay's (or Android Auto's: aa) patch cannot be applied, as patchd says it (English, for the log and
-     * the line under the status), or '' when nothing keeps it. */
+    /* Why CarPlay's (or Android Auto's: aa) patch cannot be applied, as patchd says it (English, for the log), or '' when nothing keeps it. */
     conflictDetail(aa) {
         const ps = this.patchStatus, s = aa ? this.aa() : ps;
         return this.patch.link === 'up' && s && s.conflict ? String(s.conflict) : '';
+    }
+
+    /* The same for the line under the status: a head unit too old for the map in plain words. */
+    conflictShown(aa) {
+        const c = this.conflictDetail(aa);
+        return tooOld(c) ? t('Head unit software too old, update needed') : c.replace(/^not supported on this car \((.*)\)$/, '$1');
     }
 
     /* CarPlay's patch, in the words both sections use. */

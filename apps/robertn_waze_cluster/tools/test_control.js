@@ -1034,6 +1034,18 @@ test('head-unit software without vsomeip 3: not supported in both sections, no P
     patch.aa = { state: 'original', density: 180, densities: [150, 400, 10], conflict: NOT };
     patch.announce('original', null, null);
     await until('not supported', () => c.statusText() === 'Status: Not supported on this head unit' && c.aaStatusText() === 'Status: Not supported on this head unit');
+    const OLD = 'Head unit software too old, update needed';
+    assert.deepStrictEqual([c.conflictShown(false), c.conflictShown(true)], [OLD, OLD]);
+    assert.strictEqual(c.conflictDetail(false), NOT, 'the log keeps the reason');
+    // a CarPlay and Android Auto from before the cluster map
+    patch.conflict = 'not patchable: variant: codingToInternal string not found (+3 more)';
+    patch.aa = { state: 'original', density: 180, densities: [150, 400, 10], conflict: 'not patchable: variant: codingToInternal string not found' };
+    patch.announce('original', null, null);
+    await until('too old', () => c.conflictShown(false) === OLD && c.conflictShown(true) === OLD && /codingToInternal/.test(c.conflictDetail(false)));
+    // any other build that is not recognised keeps its reason
+    patch.conflict = 'not patchable: sink: not found';
+    patch.announce('original', null, null);
+    await until('another reason', () => c.conflictShown(false) === 'not patchable: sink: not found');
     assert.deepStrictEqual([c.canEnable(), c.canDisable(), c.canEnableAa(), c.canDisableAa()], [false, false, false, false]);
     assert.strictEqual(c.mapText(), 'Cluster map: Off');
     c.close();

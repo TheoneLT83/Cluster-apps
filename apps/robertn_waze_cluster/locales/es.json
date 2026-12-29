@@ -155,6 +155,7 @@
     "Song name": "Nombre de la canción",
     "Road": "Carretera",
     "Not supported on this head unit": "No compatible con esta unidad principal",
+    "Head unit software too old, update needed": "Software de la unidad principal muy antiguo, hay que actualizarlo",
     "Not supported — no cluster display": "No compatible — sin pantalla de instrumentos",
     "Not supported — this cluster": "No compatible — este cuadro de instrumentos",
     "Built in": "Integrado",

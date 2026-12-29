@@ -155,6 +155,7 @@
     "Song name": "Kappaleen nimi",
     "Road": "Tie",
     "Not supported on this head unit": "Ei tuettu tässä pääyksikössä",
+    "Head unit software too old, update needed": "Pääyksikön ohjelmisto on liian vanha, päivitys tarvitaan",
     "Not supported — no cluster display": "Ei tuettu — ei mittaristonäyttöä",
     "Not supported — this cluster": "Ei tuettu — tämä mittaristo",
     "Built in": "Sisäänrakennettu",

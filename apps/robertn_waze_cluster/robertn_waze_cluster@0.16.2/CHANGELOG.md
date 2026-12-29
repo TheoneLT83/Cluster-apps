@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.2
+
+- A head unit whose software is too old for the cluster map says so on the Maps page, "Head unit software too old, update
+  needed", in place of the technical reason, which stays in the log.
+
 ## 0.16.1
 
 - **Settings in the new look**: open rows on the left, what the chosen setting can be on the right. A switch, a list and

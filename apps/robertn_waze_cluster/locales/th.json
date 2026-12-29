@@ -155,6 +155,7 @@
     "Song name": "ชื่อเพลง",
     "Road": "ถนน",
     "Not supported on this head unit": "ไม่รองรับเฮดยูนิตนี้",
+    "Head unit software too old, update needed": "ซอฟต์แวร์เฮดยูนิตเก่าเกินไป ต้องอัปเดต",
     "Not supported — no cluster display": "ไม่รองรับ — ไม่มีจอแสดงผลหน้าปัด",
     "Not supported — this cluster": "ไม่รองรับ — หน้าปัดนี้",
     "Built in": "มีในตัว",

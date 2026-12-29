@@ -155,6 +155,7 @@
     "Song name": "Sangtitel",
     "Road": "Vej",
     "Not supported on this head unit": "Understøttes ikke af denne hovedenhed",
+    "Head unit software too old, update needed": "Hovedenhedens software er for gammel, skal opdateres",
     "Not supported — no cluster display": "Understøttes ikke — intet instrumentdisplay",
     "Not supported — this cluster": "Understøttes ikke — dette instrumentpanel",
     "Built in": "Indbygget",

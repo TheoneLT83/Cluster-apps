@@ -130,7 +130,7 @@ module.exports = function mapsPage(o) {
                 noteColor: rs === 'failed' ? th.warn : th.dim });
 
             const h = (B - TOP - 12) / 2, dot = (st, pending) => (pending ? th.warn : st === 'patched' ? OK : th.dim);
-            const why = (android) => ctl.conflictDetail(android).replace(/^not supported on this car \((.*)\)$/, '$1');
+            const why = (android) => ctl.conflictShown(android);
             phone(cv, th, TOP, h, 0, { key: 'cp-', name: 'CarPlay', state: ctl._carplayState(), dot: dot(ps && ps.state, ctl.pending()), why: why(false), zoom: ctl.cpZoomText(),
                 out: ctl.canZoomCp(-1) ? () => ctl.zoomCp(-1) : null, in: ctl.canZoomCp(1) ? () => ctl.zoomCp(1) : null,
                 more: (x, cy, mw) => L.wrap(cv, ctl.wifiText(), 21, mw).slice(0, 2).forEach((s, n, a) => cv.text(s, x, cy + 6 + (n - (a.length - 1) / 2) * 25, 21, K.SOFT, { font: 'label' })),
