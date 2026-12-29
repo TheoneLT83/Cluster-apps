@@ -13,8 +13,6 @@
  *
  * Drawn in the look Cluster functions, Engine Config and Fault Scanner share (kit/look.js).
  *
- * A 1-8 button with the tile stored on it saves a clip without opening the app (bookmark).
- *
  * Recording runs with the car (app.json autostart: background). The picture only while the car stands still.
  */
 const fs = require('fs');
@@ -26,6 +24,7 @@ const themes = require('./kit/themes');
 const recorder = require('./recorder');
 const { Player } = require('./player');
 const meta = require('./meta');
+const probe = require('./bookmark_probe');
 
 const W = 1600, H = 520;
 const GO = K.GREEN, REC = '#e1001a';
@@ -111,25 +110,20 @@ function playerWhy() {
     return ['Player waiting', why];
 }
 
-/* A 1-8 button with the app's tile on it: a clip saved, the app left closed. Not saved: false, the app opens and its
- * Record page says why. A second press during a save changes nothing. */
-let pressed = false;
-function bookmark(ctx) {
-    const rec = ctx.background && ctx.background.rec;
-    if (!rec) return false;
-    if (pressed || rec.status().lastState === 'saving') { ctx.log.info('1-8 button: a clip is being saved already'); return true; }
-    pressed = true;
-    ctx.log.info('1-8 button: save clip');
-    const end = (ok) => { pressed = false; return ok; };
-    return rec.save().then(end, (e) => { end(); throw e; });
-}
-
 mgu.run({
     background,
-    bookmark,
     async start(ctx) {
         const { ui, log } = ctx;
         const { rec, player, settings, speed } = ctx.background || await background(ctx);
+        // what this unit says about storing Save clip on a 1-8 button (bookmark_probe.js), a few seconds after the page
+        // is first shown
+        probe.events(log, 'app', ctx.app); probe.events(log, 'hmi', ui.rhmi); probe.events(log, 'page', ui.comp('MAIN'));
+        let looked = false;
+        ui.onVisible((name, on) => {
+            if (!on || looked) return;
+            looked = true;
+            setTimeout(() => probe.look(log).catch((e) => log.warn('1-8 look: ' + e)), 5000);
+        });
         let page = 0, open = null, copying = false, top = 0, metaOf = { id: null, m: null };
         const parked = () => typeof speed.kmh === 'number' && speed.kmh < PARKED_KMH;
         const clipOf = (id) => player.clips.find((c) => c.id === id) || null;
