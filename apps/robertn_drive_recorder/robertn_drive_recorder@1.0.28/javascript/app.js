@@ -13,6 +13,8 @@
  *
  * Drawn in the look Cluster functions, Engine Config and Fault Scanner share (kit/look.js).
  *
+ * A 1-8 button with the tile stored on it saves a clip without opening the app (bookmark).
+ *
  * Recording runs with the car (app.json autostart: background). The picture only while the car stands still.
  */
 const fs = require('fs');
@@ -109,8 +111,22 @@ function playerWhy() {
     return ['Player waiting', why];
 }
 
+/* A 1-8 button with the app's tile on it: a clip saved, the app left closed. Not saved: false, the app opens and its
+ * Record page says why. A second press during a save changes nothing. */
+let pressed = false;
+function bookmark(ctx) {
+    const rec = ctx.background && ctx.background.rec;
+    if (!rec) return false;
+    if (pressed || rec.status().lastState === 'saving') { ctx.log.info('1-8 button: a clip is being saved already'); return true; }
+    pressed = true;
+    ctx.log.info('1-8 button: save clip');
+    const end = (ok) => { pressed = false; return ok; };
+    return rec.save().then(end, (e) => { end(); throw e; });
+}
+
 mgu.run({
     background,
+    bookmark,
     async start(ctx) {
         const { ui, log } = ctx;
         const { rec, player, settings, speed } = ctx.background || await background(ctx);

@@ -32,4 +32,37 @@ function opener(o) {
     return open;
 }
 
-module.exports = { opener };
+/**
+ * What one press means, for an app whose 1-8 button does something of its own (o.bookmark).
+ *
+ * MainApp reports a press as two events, milliseconds apart and in either order: a tap on the tile
+ * as UNSPECIFIED and ENTRY_POINT, a 1-8 button as BOOKMARK and ENTRY_POINT. The ENTRY_POINT beside
+ * a BOOKMARK opens nothing; one that comes first waits `WAIT_MS` for the event beside it.
+ *
+ * o: open(uuid), bookmark(uuid) (a promise; false: open the app instead), log. Returns on(uuid, reason).
+ */
+const PAIR_MS = 2000, WAIT_MS = 400;
+function presses(o) {
+    const pair = o.pairMs || PAIR_MS;
+    let marked = 0, waiting = null;
+    const stop = () => { clearTimeout(waiting); waiting = null; };
+    return (uuid, reason) => {
+        const why = String(reason);
+        if (!o.bookmark) return o.open(uuid);
+        if (why === 'BOOKMARK') {
+            // its ENTRY_POINT came first (waiting), or is still to come
+            marked = waiting ? 0 : Date.now();
+            stop();
+            return Promise.resolve().then(() => o.bookmark(uuid))
+                .catch((e) => { o.log.error('1-8 button', e); return false; })
+                .then((ok) => (ok === false ? o.open(uuid) : undefined));
+        }
+        if (why !== 'ENTRY_POINT') { stop(); return o.open(uuid); }
+        if (marked && Date.now() - marked < pair) { marked = 0; return undefined; }
+        stop();
+        waiting = setTimeout(() => { waiting = null; o.open(uuid); }, o.waitMs || WAIT_MS);
+        return undefined;
+    };
+}
+
+module.exports = { opener, presses };

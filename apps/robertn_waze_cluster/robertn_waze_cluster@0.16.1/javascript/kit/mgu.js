@@ -28,7 +28,7 @@ const { ThemeShare } = require('./theme_share');
 const { Display } = require('./display');
 const { HmiText } = require('./hmi-text');
 const { listSheet } = require('./sheet');
-const { opener } = require('./entry');
+const { opener, presses } = require('./entry');
 
 const sdkLog = logging.getSDKLogger();
 const SPEC = JSON.parse(fs.readFileSync(path.join(__dirname, 'spec.json'), 'utf8'));
@@ -728,9 +728,16 @@ async function runInner(impl) {
     });
     // a tap on the home-screen widget opens the app
     widget.onTap(() => { if (entryUuids[0]) openEntry(entryUuids[0], 3); });
+    // impl.bookmark(ctx): what a 1-8 button with the app's tile on it does while the app runs,
+    // instead of opening it; false (or a promise of it) opens the app
+    const press = presses({
+        log,
+        open: (uuid) => openEntry(uuid, 3),
+        bookmark: impl && impl.bookmark ? () => impl.bookmark(ctx) : null,
+    });
     app.on('entryPointExecute', (uuid, reason, name) => {
         log.info('entry point ' + name + ' (' + reason + ')');
-        openEntry(uuid, 3);
+        press(uuid, reason);
     });
 
     // never let a UI call that the HMI does not answer block the app start:

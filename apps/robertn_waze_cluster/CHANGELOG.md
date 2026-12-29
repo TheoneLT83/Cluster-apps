@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- The shared page code of Drive recorder 1.0.28 (an app can give a 1-8 button its own action); nothing changes in
+  Cluster functions.
+
 ## 0.16.0
 
 - **New look**, the same as Engine Config and Fault Scanner: open rows in place of grey cards, the row the controller is

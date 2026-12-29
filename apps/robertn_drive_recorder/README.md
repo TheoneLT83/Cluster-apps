@@ -5,6 +5,9 @@ after). **Clips** lists them newest first; open one to watch it (only while the 
 lock it, delete it or copy it to a USB stick (as recorded, or one camera as an MP4). **Settings** has the clip length,
 Start with the car and the storage used (over 4 GB the oldest unlocked clips are replaced).
 
+**Save a clip with a 1-8 button**: highlight the Drive recorder tile and hold one of BMW's 1-8 buttons to store it
+there. A press then saves a clip and the app stays closed; if the clip can't be saved, the app opens and says why.
+
 The Store installs IterioDev's **Drive Recorder player** (`iteriodev-drplay`) with it.
 
 ## Credits

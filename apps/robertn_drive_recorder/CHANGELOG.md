@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.28
+
+- **Save a clip with a 1-8 button**: with the Drive recorder tile stored on one of BMW's 1-8 buttons, a press saves a
+  clip and the app stays closed. If the clip can't be saved, the app opens and says why. A tap on the tile opens the
+  app.
+
 ## 1.0.27
 
 - **New look**, the same as Cluster functions, Engine Config and Fault Scanner: a larger Save clip, the cameras and the
