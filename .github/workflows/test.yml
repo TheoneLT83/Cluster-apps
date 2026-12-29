@@ -195,7 +195,6 @@ jobs:
       - run: node apps/robertn_waze_cluster/tools/test_camreq.js
       - run: node apps/robertn_waze_cluster/tools/test_dest_info.js
       - run: node apps/robertn_drive_recorder/tools/test_recorder.js
-      - run: node apps/robertn_drive_recorder/tools/test_bookmark_probe.js
       - run: node apps/robertn_drive_recorder/tools/test_quick.js
       - run: node apps/robertn_drive_recorder/tools/stage.js && git diff --exit-code -- apps/robertn_drive_recorder
 

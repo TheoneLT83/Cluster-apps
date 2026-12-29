@@ -24,7 +24,6 @@ const themes = require('./kit/themes');
 const recorder = require('./recorder');
 const { Player } = require('./player');
 const meta = require('./meta');
-const probe = require('./bookmark_probe');
 const { quick } = require('./quick');
 
 const W = 1600, H = 520;
@@ -116,15 +115,6 @@ mgu.run({
     async start(ctx) {
         const { ui, log } = ctx;
         const { rec, player, settings, speed } = ctx.background || await background(ctx);
-        // what this unit says about storing Save clip on a 1-8 button (bookmark_probe.js), a few seconds after the page
-        // is first shown
-        probe.events(log, 'app', ctx.app); probe.events(log, 'hmi', ui.rhmi); probe.events(log, 'page', ui.comp('MAIN'));
-        let looked = false;
-        ui.onVisible((name, on) => {
-            if (!on || looked) return;
-            looked = true;
-            setTimeout(() => probe.look(log, { roots: ['/usr/lib/oap-mainapp', path.resolve(__dirname, '..', '..')] }).catch((e) => log.warn('1-8 look: ' + e)), 5000);
-        });
         let page = 0, open = null, copying = false, top = 0, metaOf = { id: null, m: null };
         const parked = () => typeof speed.kmh === 'number' && speed.kmh < PARKED_KMH;
         const clipOf = (id) => player.clips.find((c) => c.id === id) || null;
@@ -134,9 +124,9 @@ mgu.run({
         /* ---- the parts of a page ---- */
         // the target the controller is on: its row is the blade
         let on = null;
-        // Save clip can be stored on a 1-8 button from here (quick.js)
-        const store = quick({ app: ctx.app, log, save: () => { rec.save(); render(); } });
-        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => { if (key === 'save') store.offer(); if (key !== on) { on = key; render(); } });
+        // the Save clip row of the app list, and the 1-8 button it is stored on (quick.js)
+        quick({ app: ctx.app, log, save: () => { rec.save(); page = 0; setImmediate(render); } });
+        if (ctx.onFocusTarget) ctx.onFocusTarget((key) => { if (key !== on) { on = key; render(); } });
         /* o: main (lit), busy, key, confirm (a second press within 5 s does it) */
         const armed = {};
         const button = (cv, x, y, w, h, label, run, o) => {

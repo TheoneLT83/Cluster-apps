@@ -540,6 +540,15 @@ def build(app_id, language='en', preview_only=False, sdk=True):
             }],
         },
     }
+    # "entries": [{ "name", "title", "icon" }]: more of the app's own rows in the app list, after its first (the app tells
+    # them apart by the uuid of 'entryPointExecute')
+    entry_icons = []
+    for n, e in enumerate(spec.get('entries', [])):
+        first = app_json['application']['entryPoints'][0]
+        strings[sid(app_id, 'ENTRY_' + e['name'])] = e['title']
+        entry_icons.append((e['icon'], '%s_%s' % (app_id, e['icon'])))
+        app_json['application']['entryPoints'].append(dict(first, name=app_id.upper() + '_' + e['name'], uuid=u(app_id, 'entry-' + e['name']),
+                                                           textId=sid(app_id, 'ENTRY_' + e['name']), icon=entry_icons[-1][1], insertionOrder=n + 1))
     pr = os.path.join(src, 'rhmiData')
     os.makedirs(os.path.join(pr, 'uiDescriptions', 'ID7'))
     os.makedirs(os.path.join(pr, 'variantGroups', 'Common', 'texts'))
@@ -555,6 +564,8 @@ def build(app_id, language='en', preview_only=False, sdk=True):
     for lang in LANGS:
         json.dump(strings, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     make_icon(spec, os.path.join(pr, 'variantGroups', 'Common', 'images', icon))
+    for name, out in entry_icons:
+        shutil.copy(os.path.join(APPS, app_id, name), os.path.join(pr, 'variantGroups', 'Common', 'images', out))
 
     ir = os.path.join(stage, 'rhmiData')
     os.makedirs(os.path.join(ir, 'uiDescription'))
@@ -571,7 +582,8 @@ def build(app_id, language='en', preview_only=False, sdk=True):
     json.dump(uidesc, open(os.path.join(ir, 'uiDescription', 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     for lang in LANGS:
         json.dump(strings, open(os.path.join(ir, 'strings', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
-    shutil.copy(os.path.join(pr, 'variantGroups', 'Common', 'images', icon), os.path.join(ir, 'resources', icon))
+    for name in [icon] + [out for _, out in entry_icons]:
+        shutil.copy(os.path.join(pr, 'variantGroups', 'Common', 'images', name), os.path.join(ir, 'resources', name))
     if spec.get('startWidget'):
         info = build_start_widget(spec, app_id, os.path.join(ir, 'resources', icon), os.path.join(stage, 'rhmiDataStartWidget'),
                                   os.path.join(src, 'rhmiDataStartWidget'))

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.31
+
+- **Save clip in the app list**, beside Drive recorder: it saves a clip and opens the app. Hold a 1-8 button on it to store
+  it there; the button then saves a clip. Drive recorder stored on a button opens the app, as before.
+- The app no longer looks through the head unit's files for how to store a button of its page.
+
 ## 1.0.30
 
 - **Save clip on a 1-8 button, first try**: with the controller on Save clip the app now registers it with the head unit,

@@ -7,6 +7,9 @@ Start with the car and the storage used (over 4 GB the oldest unlocked clips are
 
 The Store installs IterioDev's **Drive Recorder player** (`iteriodev-drplay`) with it.
 
+**Save clip** is also in the car's app list. Hold a 1-8 button on it to store it: that button then saves a clip and opens the
+app.
+
 ## Credits
 
 The recording, the clips and the playback are **IterioDev's Drive Recorder**
