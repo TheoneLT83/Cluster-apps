@@ -71,7 +71,8 @@ async function watch(iface, instance, handlers, log, opts) {
             try {
                 await nativeTick(() => p.subscribe({ name: f, onReceive: (v) => { try { handlers[f](v); } catch (e) { if (log) log.warn(iface + '.' + f + ': ' + e); } } }));
             } catch (e) {
-                if (log) log.warn('subscribe ' + iface + '.' + f + ': ' + e);
+                // a signal this firmware does not have is normal: the app goes on without it
+                if (log) log[/Unknown event/.test(String(e)) ? 'info' : 'warn']('subscribe ' + iface + '.' + f + ': ' + e);
             }
         }
         if (p.isAvailable && p.isAvailable()) { res.available = true; fetchAll(); }

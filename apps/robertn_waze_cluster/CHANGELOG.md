@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.6
+
+- Opening Cluster functions from its tile: when the head unit refuses the page, the app asks again by itself instead of
+  needing a second tap.
+
 ## 0.15.5
 
 - **M setup** is switched in Display, Fullscreen map, Widgets, which opens while the fullscreen map is on.

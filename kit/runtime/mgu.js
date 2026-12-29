@@ -27,6 +27,7 @@ const themes = require('./themes');
 const { Display } = require('./display');
 const { HmiText } = require('./hmi-text');
 const { listSheet } = require('./sheet');
+const { opener } = require('./entry');
 
 const sdkLog = logging.getSDKLogger();
 const SPEC = JSON.parse(fs.readFileSync(path.join(__dirname, 'spec.json'), 'utf8'));
@@ -711,32 +712,19 @@ async function runInner(impl) {
     await Promise.all(entryUuids.map((uuid) => ui.rhmi.mapEntryState(uuid, mainState)
         .then(() => { mapped[uuid] = true; log.info('mapped entry ' + uuid + ' -> ' + mainName); })
         .catch((e) => log.error('map entry state', e))));
-    let opening = null;
-    // tries: right after a tap started the app the HMI can still refuse the state (INVALID_UUID /
-    // INVALID_COMPONENTID) - then it is asked again, 0.8 s apart, instead of needing a second tap
-    const openEntry = (uuid, tries) => {
-        if (opening) return opening;   // MainApp can send the same tap twice
-        let again = false;
-        const map = mapped[uuid] ? Promise.resolve() : ui.rhmi.mapEntryState(uuid, mainState).then(() => { mapped[uuid] = true; });
-        opening = map
-            .then(() => (mainState && mainState.updateResources ? mainState.updateResources().catch(() => {}) : null))
+    const openEntry = opener({
+        log,
+        isShown: () => ui.isVisible(mainName),
+        map: (uuid) => (mapped[uuid] ? null : ui.rhmi.mapEntryState(uuid, mainState).then(() => { mapped[uuid] = true; })),
+        show: (uuid) => Promise.resolve(mainState && mainState.updateResources ? mainState.updateResources().catch(() => {}) : null)
             .then(() => ui.rhmi.openEntryState(uuid))
-            .then(() => ui._setVisible(mainName, true))
-            .catch((e) => {
-                if ((tries || 1) > 1 && /INVALID/.test(String(e && e.message ? e.message : e) + ' ' + JSON.stringify(e || {}))) again = true;
-                else log.error('open entry state', e);
-            })
-            .then(() => {
-                opening = null;
-                if (again) setTimeout(() => openEntry(uuid, tries - 1), 800);
-            });
-        return opening;
-    };
+            .then(() => ui._setVisible(mainName, true)),
+    });
     // a tap on the home-screen widget opens the app
-    widget.onTap(() => { if (entryUuids[0]) openEntry(entryUuids[0]); });
+    widget.onTap(() => { if (entryUuids[0]) openEntry(entryUuids[0], 3); });
     app.on('entryPointExecute', (uuid, reason, name) => {
         log.info('entry point ' + name + ' (' + reason + ')');
-        openEntry(uuid);
+        openEntry(uuid, 3);
     });
 
     // never let a UI call that the HMI does not answer block the app start:
