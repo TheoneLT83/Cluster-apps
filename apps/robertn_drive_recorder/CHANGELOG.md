@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.26
+
+- A tap on its tile that the head unit refuses is tried again, up to three times.
+- A car signal this firmware doesn't have is no longer logged as a warning.
+
 ## 1.0.25
 
 - **Records again after the car slept**: the camera request ends when the car is locked and left; it is now made again
