@@ -536,9 +536,19 @@ void pack_part(const uint8_t *atlas, uint32_t w, uint32_t h, uint32_t bx0, uint3
 
 /* Block rows by0 .. by1 - 1. */
 void pack_rows(const uint8_t *atlas, uint32_t w, uint32_t h, uint32_t by0, uint32_t by1, uint8_t *out, bool simd,
-               PackScratch *scratch)
+               PackScratch *scratch, const BlockSpan *spans = nullptr)
 {
     const uint32_t bw = w / 4;
+    if (spans) {
+        for (uint32_t by = by0; by < by1; by++) {
+            uint8_t *row = out + (size_t)by * bw * 8;
+            const uint32_t x1 = std::min(spans[by].x1, bw), x0 = std::min(spans[by].x0, x1);
+            std::memset(row, 0, (size_t)x0 * 8);
+            pack_part(atlas, w, h, x0, x1, by, by + 1, row + (size_t)x0 * 8, bw, simd, scratch);
+            std::memset(row + (size_t)x1 * 8, 0, (size_t)(bw - x1) * 8);
+        }
+        return;
+    }
     pack_part(atlas, w, h, 0, bw, by0, by1, out + (size_t)by0 * bw * 8, bw, simd, scratch);
 }
 
@@ -565,7 +575,9 @@ public:
             t.join();
     }
 
-    void run(const uint8_t *atlas, uint32_t w, uint32_t h, uint8_t *out, uint32_t n, uint64_t *cpu_ns)
+    /* Block rows first .. first + rows - 1. */
+    void run(const uint8_t *atlas, uint32_t w, uint32_t h, uint8_t *out, uint32_t n, uint64_t *cpu_ns,
+             const BlockSpan *spans, uint32_t first, uint32_t rows)
     {
         std::lock_guard<std::mutex> call_lock(call_mu_);
         const uint32_t want = n - 1;
@@ -579,9 +591,8 @@ public:
         }
         const uint32_t active_workers = std::min<uint32_t>(want, (uint32_t)workers_.size());
         const uint32_t parts = active_workers + 1;
-        const uint32_t rows = h / 4;
         if (active_workers == 0) {
-            pack_rows(atlas, w, h, 0, rows, out, true, &caller_scratch_);
+            pack_rows(atlas, w, h, first, first + rows, out, true, &caller_scratch_, spans);
             if (cpu_ns)
                 *cpu_ns = 0;
             return;
@@ -593,6 +604,8 @@ public:
             h_ = h;
             out_ = out;
             rows_ = rows;
+            first_ = first;
+            spans_ = spans;
             parts_ = parts;
             active_workers_ = active_workers;
             remaining_ = active_workers;
@@ -601,7 +614,7 @@ public:
             gen_++;
         }
         cv_work_.notify_all();
-        pack_rows(atlas, w, h, 0, rows / parts, out, true, &caller_scratch_);
+        pack_rows(atlas, w, h, first, first + rows / parts, out, true, &caller_scratch_, spans);
         std::unique_lock<std::mutex> lock(mu_);
         cv_done_.wait(lock, [this] { return remaining_ == 0; });
         if (cpu_ns)
@@ -616,6 +629,7 @@ private:
         for (;;) {
             const uint8_t *atlas = nullptr;
             uint8_t *out = nullptr;
+            const BlockSpan *spans = nullptr;
             uint32_t w = 0, h = 0, by0 = 0, by1 = 0;
             bool timed = false;
             {
@@ -631,12 +645,13 @@ private:
                 h = h_;
                 out = out_;
                 const uint32_t t = idx + 1;
-                by0 = rows_ * t / parts_;
-                by1 = rows_ * (t + 1) / parts_;
+                by0 = first_ + rows_ * t / parts_;
+                by1 = first_ + rows_ * (t + 1) / parts_;
+                spans = spans_;
                 timed = timed_;
             }
             const int64_t cpu0 = timed ? thread_cpu_ns() : 0;
-            pack_rows(atlas, w, h, by0, by1, out, true, &scratch);
+            pack_rows(atlas, w, h, by0, by1, out, true, &scratch, spans);
             const int64_t spent = timed ? std::max<int64_t>(0, thread_cpu_ns() - cpu0) : 0;
             std::lock_guard<std::mutex> lock(mu_);
             workers_cpu_ns_ += (uint64_t)spent;
@@ -653,7 +668,8 @@ private:
     PackScratch caller_scratch_;
     const uint8_t *atlas_ = nullptr;
     uint8_t *out_ = nullptr;
-    uint32_t w_ = 0, h_ = 0, rows_ = 0, parts_ = 1, active_workers_ = 0, remaining_ = 0;
+    const BlockSpan *spans_ = nullptr;
+    uint32_t w_ = 0, h_ = 0, first_ = 0, rows_ = 0, parts_ = 1, active_workers_ = 0, remaining_ = 0;
     uint64_t gen_ = 0;
     uint64_t workers_cpu_ns_ = 0;   /* the workers' CPU time on the call, when timed_ */
     bool stop_ = false, timed_ = false;
@@ -688,17 +704,29 @@ void pack_blocks_scalar(const uint8_t *atlas, uint32_t w, uint32_t h, uint8_t *o
     pack_rows(atlas, w, h, 0, h / 4, out, false, &local_scratch());
 }
 
-void pack_blocks(const uint8_t *atlas, uint32_t w, uint32_t h, uint8_t *out, unsigned threads, uint64_t *cpu_ns)
+void pack_blocks(const uint8_t *atlas, uint32_t w, uint32_t h, uint8_t *out, unsigned threads, uint64_t *cpu_ns,
+                 const BlockSpan *spans)
 {
-    const uint32_t rows = h / 4;
+    /* The threads share the rows that have blocks to pack. */
+    uint32_t first = 0, last = h / 4;
+    if (spans) {
+        while (first < last && spans[first].x0 >= spans[first].x1)
+            first++;
+        while (last > first && spans[last - 1].x0 >= spans[last - 1].x1)
+            last--;
+        const size_t row = (size_t)(w / 4) * 8;
+        std::memset(out, 0, first * row);
+        std::memset(out + last * row, 0, (h / 4 - last) * row);
+    }
+    const uint32_t rows = last - first;
     const uint32_t n = std::max(1u, std::min(threads, rows));
     if (n <= 1) {
-        pack_rows(atlas, w, h, 0, rows, out, true, &local_scratch());
+        pack_rows(atlas, w, h, first, last, out, true, &local_scratch(), spans);
         if (cpu_ns)
             *cpu_ns = 0;
         return;
     }
-    pack_pool().run(atlas, w, h, out, n, cpu_ns);
+    pack_pool().run(atlas, w, h, out, n, cpu_ns, spans, first, rows);
 }
 
 void pack_block_rect(const uint8_t *atlas, uint32_t w, uint32_t h, uint32_t bx0, uint32_t by0, uint32_t bx1,

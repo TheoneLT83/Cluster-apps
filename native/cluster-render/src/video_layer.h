@@ -61,6 +61,7 @@
 
 #include <memory>
 
+#include "../kit/block_pack.h"
 #include "layer.h"
 #include "map_upload.h"
 #include "occlusion.h"
@@ -128,6 +129,10 @@ struct VideoEdge {
     }
     bool operator!=(const VideoEdge &o) const { return !(*this == o); }
 };
+/* The blocks of a w x h picture drawn over rect that a shaped host (e.shaped()) shows, one span for each block row, a
+ * block more on every side; the rest is outside its shape, where nothing is drawn (block_pack.cpp shape_fade). The
+ * bites are taken as shown. Empty: all of them. */
+std::vector<crk::BlockSpan> seen_blocks(const Rect &rect, const VideoEdge &e, uint32_t w, uint32_t h);
 /* The edge quads' effects: the atlas's colour and the packed blocks'. */
 extern const char *const kEdgeAtlasFragmentShader;
 std::string edge_block_shader(bool indexed);
@@ -295,11 +300,14 @@ private:
         size_t raw = 0, accepted = 0;
         int64_t offered_ms = 0;   /* when its frame was offered */
         std::vector<crk::PixelRect> rects;
+        std::vector<crk::BlockSpan> seen;   /* the blocks a packed bank holds (empty: all) */
     };
 
     Stage stage_write(int64_t now_ms, bool paced);
     Stage stage_exact(int64_t now_ms, bool fresh);
     Stage stage_blocks(int64_t now_ms, bool fresh);
+    /* seen_ brought up to date with the rect and the host's shape. */
+    void look();
     bool ensure_block_resources();
     size_t write_packed(const std::vector<crk::PixelRect> &rects, bool whole, bool fill, bool *written);
     void show_blocks(bool on);
@@ -309,6 +317,13 @@ private:
     bool held_differ();
     /* After a plan with the tiles hidden_: what the buffer will hold. */
     void planned_hidden(bool whole);
+
+    /* The blocks its host's shape shows now (seen_blocks), and those the bank shown was packed with: the others in it
+     * are black. unpacked_: seen_ has some the bank shown lacks, so the picture is packed again. */
+    std::vector<crk::BlockSpan> seen_, bank_seen_;
+    Rect seen_rect_;
+    VideoEdge seen_edge_;
+    bool seen_known_ = false, seen_turn_ = false, unpacked_ = false;
 
     size_t atlas_bytes_;
     uint32_t atlas_h_;

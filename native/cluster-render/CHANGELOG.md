@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.11.9
+
+- Less processor time for the fullscreen map: while the map moves, its parts hidden behind the rounded corners and the
+  edges are no longer prepared and sent.
+
 ## 0.11.8
 
 - On iDrive 7, BMW's widgets on the cluster come back sooner (0.4 s, not 3 s) after the last app's layer over the

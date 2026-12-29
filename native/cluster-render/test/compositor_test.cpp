@@ -561,6 +561,105 @@ static void map_pan()
        !packed && view.atlas && view.atlas->px == a);
 }
 
+/* shape_fade's inside, for the blocks a shaped host shows. */
+static bool inside_shape(const VideoEdge &e, double x, double y)
+{
+    const double hx = e.shape.w * 0.5, hy = e.shape.h * 0.5, cx = e.shape.x + hx, cy = e.shape.y + hy;
+    double rx = e.radius, ry = e.radius_y ? e.radius_y : e.radius;
+    if (e.radius_bottom && y > cy) {
+        rx = e.radius_bottom;
+        ry = e.radius_bottom_y ? e.radius_bottom_y : e.radius_bottom;
+    } else if (e.radius_right && y <= cy && x > cx) {
+        rx = e.radius_right;
+        ry = e.radius_right_y ? e.radius_right_y : e.radius_right;
+    }
+    rx = std::max(0.5, std::min(rx, hx));
+    ry = std::max(0.5, std::min(ry, hy));
+    const double qx = std::fabs(x - cx) - hx + rx, qy = std::fabs(y - cy) - hy + ry;
+    return qx > 0 && qy > 0 ? qx * qx / (rx * rx) + qy * qy / (ry * ry) < 1 : qx < rx && qy < ry;
+}
+
+static VideoEdge oval_edge(Rect shape)
+{
+    VideoEdge e;
+    e.feather = 24;
+    e.shape = shape;
+    e.radius = 300; e.radius_y = 150;
+    e.radius_right = 220; e.radius_right_y = 140;
+    e.radius_bottom = 260; e.radius_bottom_y = 120;
+    return e;
+}
+
+/* The packed bank shown holds every block a pixel of the shape falls in; how many blocks of it are black. */
+static bool bank_covers(FakeGraph *g, const std::vector<uint8_t> &whole, const VideoEdge &e, size_t *black)
+{
+    const VideoView v = video_view(g);
+    if (!v.block_quad || !g->shown.quads.at(v.block_quad).visible)
+        return false;
+    const std::vector<uint8_t> &px = g->shown.buffers.at(g->shown.quads.at(v.block_quad).textures.at("u_image")).px;
+    const uint8_t none[8] = {0};
+    bool all = true;
+    *black = 0;
+    for (uint32_t i = 0; i < W / 4 * (H / 4); i++) {
+        const uint32_t bx = i % (W / 4), by = i / (W / 4);
+        *black += !std::memcmp(px.data() + i * 8, none, 8);
+        bool seen = false;
+        for (int k = 0; k < 16; k++)
+            seen = seen || !e.shaped() || inside_shape(e, bx * 4 + k % 4 + 0.5, by * 4 + k / 4 + 0.5);
+        all = all && (!seen || !std::memcmp(px.data() + i * 8, whole.data() + i * 8, 8));
+    }
+    return all;
+}
+
+/* A shaped host's packed picture: only what its shape shows is packed, and a shape that grows shows no block the bank
+ * lacks, in the very flush that grows it. */
+static void shaped_blocks()
+{
+    bool safe = true;
+    for (const Rect &rect : {R(0, 0, W, H), R(225, 116, 1472, 500), R(-40, 30, 700, 300)}) {
+        VideoEdge e = oval_edge(R(rect.x + 20, rect.y + 60, rect.w - 60, rect.h - 100));
+        for (int c = 0; c < 2; c++, e.radius_bottom = e.radius_right = 0) {
+            const std::vector<crk::BlockSpan> s = seen_blocks(rect, e, W, H);
+            safe = safe && s.size() == H / 4;
+            for (uint32_t y = 0; safe && y < H; y++)
+                for (uint32_t x = 0; x < W; x++)
+                    if (inside_shape(e, rect.x + (x + 0.5) * rect.w / W, rect.y + (y + 0.5) * rect.h / H))
+                        safe = safe && x / 4 >= s[y / 4].x0 && x / 4 < s[y / 4].x1;
+        }
+    }
+    ok("a shaped host: every pixel inside its shape is in the blocks taken as seen", safe);
+    ok("no shape: every block is seen", seen_blocks(R(0, 0, W, H), VideoEdge(), W, H).empty());
+
+    Rig r(1000 * 1024);
+    std::string err;
+    VideoParams vp;
+    const uint32_t id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+    VideoLayer *vl = static_cast<VideoLayer *>(r.comp->layer(1, id));
+    const VideoEdge small = oval_edge(R(150, 90, 780, 300)), big = oval_edge(R(20, 20, 1040, 440));
+    vl->offer(frame(2).data(), r.now);
+    r.step(10);
+    r.step(10);
+    vl->set_edge(small, 0, 0);   /* as its host's arranging does */
+    FakeGraph *g = r.g("map");
+    const std::vector<uint8_t> b = frame(30);
+    vl->offer(b.data(), r.now);
+    for (int i = 0; i < 150 && g->flushes < 2; i++)
+        r.step(10);
+    std::vector<uint8_t> whole(crk::block_bytes(W, H));
+    crk::pack_blocks(rounded(b).data(), W, H, whole.data(), 1);
+    size_t black = 0;
+    const bool cut = bank_covers(g, whole, small, &black);
+    ok("a shaped host's packed picture: whole inside the shape, black outside", cut && black > W / 4 * (H / 4) / 3);
+    const uint64_t f0 = g->flushes;
+    vl->set_edge(big, 0, 0);
+    r.step(1);
+    const bool grown = g->flushes == f0 + 1 && bank_covers(g, whole, big, &black);
+    vl->set_edge(VideoEdge(), 0, 0);
+    r.step(1);
+    ok("the shape grown, then gone: the first flush of each has every block it shows",
+       grown && bank_covers(g, whole, VideoEdge(), &black));
+}
+
 static void packed_motion()
 {
     Rig r(1000 * 1024);   /* 1000 KB/s: a whole atlas (783,360 B) is 0.77 s of budget */
@@ -4186,6 +4285,7 @@ int main()
     share_hud();
     video_basics();
     packed_motion();
+    shaped_blocks();
     map_uploads();
     map_stream();
     map_pan();

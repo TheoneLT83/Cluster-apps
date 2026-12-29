@@ -48,9 +48,15 @@ inline size_t block_bytes(uint32_t w, uint32_t h) { return (size_t)w / 4 * (h / 
  * (block_bytes(w, h)), its block rows split between `threads` threads (the
  * caller's and threads - 1 started for the call; the caller's packs the
  * rows of any that cannot start). cpu_ns, when given: the CPU time the
- * other threads spent packing, summed (0 when the caller's packed alone). */
+ * other threads spent packing, summed (0 when the caller's packed alone).
+ * spans, when given: one for each block row, the only blocks packed; the
+ * others are 8 zero bytes (black). */
+struct BlockSpan {
+    uint32_t x0 = 0, x1 = 0;   /* blocks x0 .. x1 - 1; none when x0 >= x1 */
+    bool operator==(const BlockSpan &o) const { return x0 == o.x0 && x1 == o.x1; }
+};
 void pack_blocks(const uint8_t *atlas, uint32_t w, uint32_t h, uint8_t *out, unsigned threads,
-                 uint64_t *cpu_ns = nullptr);
+                 uint64_t *cpu_ns = nullptr, const BlockSpan *spans = nullptr);
 /* The same on one thread without SSE2, which pack_blocks equals byte for
  * byte. */
 void pack_blocks_scalar(const uint8_t *atlas, uint32_t w, uint32_t h, uint8_t *out);

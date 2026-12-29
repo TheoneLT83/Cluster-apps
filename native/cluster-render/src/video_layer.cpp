@@ -3,7 +3,7 @@
 #include "video_layer.h"
 
 #include <algorithm>
-
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -687,11 +687,70 @@ void VideoLayer::place()
     set_opacity();
 }
 
+std::vector<crk::BlockSpan> seen_blocks(const Rect &rect, const VideoEdge &e, uint32_t w, uint32_t h)
+{
+    std::vector<crk::BlockSpan> out;
+    if (!e.shaped() || e.on() || !rect.w || !rect.h || !e.shape.w || !e.shape.h)
+        return out;
+    const uint32_t bw = w / 4, bh = h / 4;
+    out.resize(bh);
+    /* in the target's pixels: the shape's middle and half its size, a block of the picture */
+    const double hx = e.shape.w * 0.5, hy = e.shape.h * 0.5, cx = e.shape.x + hx, cy = e.shape.y + hy;
+    const double px = 4.0 * rect.w / w, py = 4.0 * rect.h / h;
+    for (uint32_t by = 0; by < bh; by++) {
+        /* the row, a block more above and below: its line nearest the middle is where the shape is widest */
+        const double y0 = rect.y + (by - 1.0) * py, y1 = rect.y + (by + 2.0) * py;
+        const double y = std::min(std::max(cy, y0), y1);
+        if (std::fabs(y - cy) >= hy)
+            continue;
+        /* the edge at that line, from the corner's ellipse (shape_fade's corners) */
+        auto half = [&](double rx, double ry) {
+            rx = std::min(std::max(rx, 0.5), hx);
+            ry = std::min(std::max(ry, 0.5), hy);
+            const double q = std::fabs(y - cy) - (hy - ry);
+            return q <= 0 ? hx : hx - rx + rx * std::sqrt(std::max(0.0, 1.0 - q * q / (ry * ry)));
+        };
+        const double ry = e.radius_y ? e.radius_y : e.radius;
+        double left = half(e.radius, ry), right = left;
+        if (y > cy && e.radius_bottom)
+            left = right = half(e.radius_bottom, e.radius_bottom_y ? e.radius_bottom_y : e.radius_bottom);
+        else if (y <= cy && e.radius_right)
+            right = half(e.radius_right, e.radius_right_y ? e.radius_right_y : e.radius_right);
+        const double x0 = std::floor((cx - left - rect.x) / px) - 1, x1 = std::ceil((cx + right - rect.x) / px) + 1;
+        out[by].x0 = (uint32_t)std::min<double>(bw, std::max(0.0, x0));
+        out[by].x1 = (uint32_t)std::min<double>(bw, std::max(0.0, x1));
+    }
+    return out;
+}
+
+void VideoLayer::look()
+{
+    const LayerParams &dp = drawn_params();
+    const bool turned = dp.rotate != 0 || dp.sx != 1 || dp.sy != 1;
+    if (!seen_known_ || dp.rect != seen_rect_ || edge_ != seen_edge_ || turned != seen_turn_) {
+        seen_known_ = true;
+        seen_rect_ = dp.rect;
+        seen_edge_ = edge_;
+        seen_turn_ = turned;
+        seen_.clear();
+        if (!p_.always_packed && !turned)   /* a turned picture's rows are not the shape's */
+            seen_ = seen_blocks(dp.rect, edge_, p_.w, p_.h);
+    }
+    unpacked_ = false;
+    if (!blocks_shown_ || p_.always_packed || bank_seen_.empty())
+        return;
+    for (size_t by = 0; by < bank_seen_.size() && !unpacked_; by++) {
+        const crk::BlockSpan all{0, p_.w / 4}, &s = seen_.empty() ? all : seen_[by], &b = bank_seen_[by];
+        unpacked_ = s.x0 < s.x1 && (s.x0 < b.x0 || s.x1 > b.x1);
+    }
+}
+
 Stage VideoLayer::stage(int64_t now_ms)
 {
     staged_ = Staged();
     if (!g_ || !drawn_)
         return Stage::Idle;
+    look();
     /* On screen again: the frame from before waits for a newer one, unless
      * the target waits on this layer (tiles a change uncovers, a buffer left
      * half written): then it goes, so only this frame is ever held. */
@@ -710,15 +769,15 @@ Stage VideoLayer::stage(int64_t now_ms)
     /* Held tiles no longer hidden go now, whatever the frame clock. */
     const bool uncover = uncovering();
     const bool due = clock_.due(now_ms) && now_ms >= spacing_due_ms_;
-    if (!(front_pending_ || settle || refine || uncover) || (!due && !parked_ && !uncover))
+    if (!(front_pending_ || settle || refine || uncover || unpacked_) || (!due && !parked_ && !uncover && !unpacked_))
         return Stage::Idle;
     const bool paced = pacer_.ready(now_ms);
-    if (!paced && !(force_ && uncover)) {
+    if (!paced && !(force_ && uncover) && !unpacked_) {
         held_budget_++;
         return Stage::Idle;
     }
     const StageTimes::Mark m = step_start();
-    const Stage s = stage_write(now_ms, paced);
+    const Stage s = stage_write(now_ms, paced || unpacked_);
     step_end(Step::Stage, m);
     return s;
 }
@@ -745,6 +804,8 @@ Stage VideoLayer::stage_write(int64_t now_ms, bool paced)
         if (p_.pan_blocks && !first_ && !p_.always_packed)
             return stage_blocks(now_ms, front_pending_);
     }
+    if (unpacked_)   /* the bank shown lacks blocks that show now: packed again, the exact atlas later */
+        return stage_blocks(now_ms, front_pending_);
     return stage_exact(now_ms, front_pending_);
 }
 
@@ -1047,9 +1108,13 @@ Stage VideoLayer::stage_blocks(int64_t, bool fresh)
         refused_++;
         return Stage::Failed;
     }
+    /* A shape that grew may grow again before the next picture: this one goes whole. */
+    if (!unpacked_)
+        staged_.seen = seen_;
     const StageTimes::Mark pack_mark = step_start();
     uint64_t helpers_ns = 0;
-    crk::pack_blocks(front_.data(), p_.w, p_.h, packed_.data(), kPackThreads, times_ ? &helpers_ns : nullptr);
+    crk::pack_blocks(front_.data(), p_.w, p_.h, packed_.data(), kPackThreads, times_ ? &helpers_ns : nullptr,
+                     staged_.seen.empty() ? nullptr : staged_.seen.data());
     step_end(Step::Pack, pack_mark, helpers_ns);
     staged_.kind = Kind::Blocks;
     staged_.fresh = fresh;
@@ -1162,6 +1227,7 @@ void VideoLayer::committed(bool ok, int64_t now_ms)
     refined_rows_ = 0;
     if (s.kind == Kind::Blocks) {
         block_bank_ = s.next_bank;
+        bank_seen_ = s.seen;
         if (p_.map_updates)
             packed_front_ = true;
         else

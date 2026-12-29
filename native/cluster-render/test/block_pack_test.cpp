@@ -244,6 +244,26 @@ static void test_rect_and_differs()
         pool_same = pool_same && out == scalar;
     }
     ok("persistent worker pool matches scalar across varying thread counts", pool_same);
+    /* spans: rows of an oval, none at the top and bottom */
+    std::vector<BlockSpan> oval(H / 4);
+    std::vector<uint8_t> cut(block_bytes(W, H), 0);
+    for (uint32_t by = 9; by < H / 4 - 14; by++) {
+        oval[by].x0 = by % 2 ? 0 : 3 + by;
+        oval[by].x1 = by % 5 ? bw - by : bw;
+        const size_t at = (size_t)by * bw * 8;
+        std::copy(scalar.begin() + at + oval[by].x0 * 8, scalar.begin() + at + oval[by].x1 * 8,
+                  cut.begin() + at + oval[by].x0 * 8);
+    }
+    bool spans_same = true;
+    for (unsigned t : {1u, 3u, 4u}) {
+        std::vector<uint8_t> out(block_bytes(W, H), 0xa5);
+        pack_blocks(a.data(), W, H, out.data(), t, nullptr, oval.data());
+        spans_same = spans_same && out == cut;
+        const std::vector<BlockSpan> none(H / 4);
+        pack_blocks(a.data(), W, H, out.data(), t, nullptr, none.data());
+        spans_same = spans_same && out == std::vector<uint8_t>(out.size(), 0);
+    }
+    ok("spans: their blocks as in a whole packing, every other one black, on any number of threads", spans_same);
     std::vector<uint8_t> b = a;
     b[(size_t)41 * W + 101] ^= 1;   /* a luma pixel of block (25, 10) */
     ok("block_differs: the block of a changed luma pixel, not its neighbour",
