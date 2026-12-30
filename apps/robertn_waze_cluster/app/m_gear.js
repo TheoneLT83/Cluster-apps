@@ -55,7 +55,9 @@ class Drivelogic {
         if (s === this.stage) return;
         this.stage = s;
         if (this.log) this.log.info('gearbox stage: ' + s + ' (' + from + ')');
-        if (this.file) fs.writeFile(this.file, JSON.stringify({ stage: s }), (e) => e && this.log && this.log.warn('gearbox stage: ' + e.message));
+        if (!this.file) return;
+        // at once: of two writes under way together, the older could end last
+        try { fs.writeFileSync(this.file, JSON.stringify({ stage: s })); } catch (e) { if (this.log) this.log.warn('gearbox stage: ' + e.message); }
     }
 }
 

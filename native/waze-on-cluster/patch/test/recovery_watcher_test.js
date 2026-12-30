@@ -612,8 +612,8 @@ test('a start due while patchd holds the remount lock waits for it', async (w) =
 async function starterDiesWithWatcher(impl) {
     const w = world(impl, {});
     const fake = w.p('fake-recovery.js'), pidFile = w.p('starter.pid'), term = w.p('starter.term');
-    fs.writeFileSync(fake, 'var fs = require("fs"); fs.writeFileSync(' + JSON.stringify(pidFile) + ', String(process.pid));\n' +
-        'process.on("SIGTERM", function () { fs.writeFileSync(' + JSON.stringify(term) + ', "term"); process.exit(0); });\nsetTimeout(function () {}, 30000);\n');
+    fs.writeFileSync(fake, 'var fs = require("fs");\nprocess.on("SIGTERM", function () { fs.writeFileSync(' + JSON.stringify(term) + ', "term"); process.exit(0); });\n' +
+        'fs.writeFileSync(' + JSON.stringify(pidFile) + ', String(process.pid));\nsetTimeout(function () {}, 30000);\n');
     const c = impl.command(w.env);
     c.env.WOC_RECOVERY_JS = fake;
     const child = cp.spawn(c.file, c.args, { env: c.env, stdio: 'ignore' });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.2
+
+- **M car: the gearbox's bars after a start** are always the last shift speed chosen; one changed quickly could come back
+  as an earlier one.
+
 ## 0.18.1
 
 - **M car: the real speed on the head-up display stands further left**, close to the speed limit sign and clear of BMW's own

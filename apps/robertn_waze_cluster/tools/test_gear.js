@@ -72,9 +72,7 @@ assert(Math.max(...bars.map((b) => Math.max(...b[0].map((q) => q[0])))) <= 10 + 
     const u = new Units({}); u._other = () => ({ maxPower: set });
     assert.strictEqual(u.maxPower(car), want, `Max power ${set}, car ${car}`);
 });
-setTimeout(() => {
-    assert.strictEqual(new Drivelogic({ dataDir: dir }).stage, 2, 'kept for the next start');
-    fs.rmSync(dir, { recursive: true, force: true });
-}, 200);
+assert.strictEqual(new Drivelogic({ dataDir: dir }).stage, 2, 'kept for the next start');
+fs.rmSync(dir, { recursive: true, force: true });
 
 console.log(`gear: ${cases.length + 6 + auto.length + battery.length} checks pass`);
