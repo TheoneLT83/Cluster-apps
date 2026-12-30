@@ -79,4 +79,11 @@ class Units {
     }
 }
 
-module.exports = { Units, othersSettings, BOOST_MAX_BAR };
+/* The end of a power or torque scale, in the unit shown (f of it a kW or Nm): the car's own (car; 0: never sent), up to
+ * the next 5; past it, or without one, the most shown (most) or the least (least), up to the next 50. */
+function scaleTop(car, most, least, f) {
+    const up = (v, by) => Math.ceil(v * f / by - 1e-6) * by;
+    return car > 0 && most <= car ? up(car, 5) : up(Math.max(most, car > 0 ? car : least), 50);
+}
+
+module.exports = { Units, scaleTop, othersSettings, BOOST_MAX_BAR };

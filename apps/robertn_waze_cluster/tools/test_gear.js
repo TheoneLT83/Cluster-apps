@@ -4,12 +4,14 @@
  * The HUD's gear text (app/main.js gearText): D1 ... D9, S1 ... S8 in sport, M1 ... M8 in manual, P / R / N, from
  * the gear, the selector stage and the programme (MDrive's, else the gearbox status's mode); an M car's
  * sequential S1 ... S8. Its gearbox stage (app/m_gear.js) and the bars drawn for it.
+ * The ends of the power and torque dials (app/units.js scaleTop).
  *
  *   node tools/test_gear.js
  */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { scaleTop } = require('../app/units.js');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'main.js'), 'utf8');
 const code = src.match(/const PROGRAMS[\s\S]*?\nfunction gearText[\s\S]*?\n}\n/)[0];
@@ -60,6 +62,9 @@ const bars = [];
 drawBars({ quad: (pts, c) => bars.push([pts, c]) }, 10, 40, 20, 2);
 assert.deepStrictEqual([bars.length, bars[0][1] === bars[1][1], bars[1][1] === bars[2][1]], [3, true, false], 'two of three lit');
 assert(Math.max(...bars.map((b) => Math.max(...b[0].map((q) => q[0])))) <= 10 + barsWidth(20) + 1e-9, 'within their width');
+// the power and torque dials' ends: each car's own, a higher peak, a car that sent none
+[[215, 0, 1, 215], [450, 420, 1, 450], [850, 700, 1, 850], [300, 0, 1.35962, 410], [450, 470, 1, 500], [0, 0, 1, 250], [0, 310, 1, 350]]
+    .forEach(([car, most, f, want]) => assert.strictEqual(scaleTop(car, most, 250, f), want, `dial end: car ${car}, most ${most}`));
 setTimeout(() => {
     assert.strictEqual(new Drivelogic({ dataDir: dir }).stage, 2, 'kept for the next start');
     fs.rmSync(dir, { recursive: true, force: true });

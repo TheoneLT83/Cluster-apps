@@ -43,7 +43,7 @@ const { HudClaim } = require('./kit/hud_claim');
 const { GreenLight } = require('./green_light.js');
 const { LightMap } = require('./light_map.js');
 const { Store } = require('./road_mapstore.js');
-const { Units } = require('./units.js');
+const { Units, scaleTop } = require('./units.js');
 const { TurnSignals } = require('./turn_signals.js');
 const { BlinkClock } = require('./blink_clock.js');
 const { ClusterRestart } = require('./cluster_restart.js');
@@ -87,9 +87,10 @@ const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
  * button press counts once in BC_MS; one held BC_LONG_MS or longer (BMW's trip reset) is no press. */
 const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40, BC_LONG_MS = 1000;
 /* Power & torque: the peak's mark held this long, then it follows the value again; each scale's top the one
- * the car gives its sport display (statusVehicleDynamicEngineMaxValue; SCALE_TOP, in the units shown, on a car without one), or the most this car has shown where it is more (kept in the
- * data folder, PEAK_FILE), in steps of 50. */
-const PEAK_HOLD_MS = 3000, PEAK_FILE = 'power_top.json', SCALE_TOP = { power: 400, torque: 640 };
+ * the car itself gives for its sport display (statusVehicleDynamicEngineMaxValue: 215 kW on one car, 450 kW on another),
+ * or the most this car has shown where it is more (units.js scaleTop). Both are kept in the data folder (PEAK_FILE), so
+ * the scales are right before the car has sent it again. SCALE_TOP, kW and Nm: the least on a car that never sent one. */
+const PEAK_HOLD_MS = 3000, PEAK_FILE = 'power_top.json', SCALE_TOP = { power: 250, torque: 400 };
 /* The sport display's power counts this long after it came (the car sends it while the engine runs). */
 const SPORT_MS = 2000;
 /* The Road page's scene (the car's sensors send about 10 to 25 a second): up to ROAD_FPS frames a second, down to
@@ -323,8 +324,6 @@ async function background(bg) {
         && (settings.get('clusterFull') === true || settings.get('clusterPanel') !== false);
     const mView = () => mLook() && mMode.active();
     let boost = null, program = null, sportPct = null, sportAt = 0;
-    // the ends of the sport display's scales as the car gives them, kW and Nm (0: none sent)
-    const sportTop = { kw: 0, nm: 0 };
     const drivelogic = new Drivelogic({ log, dataDir: bg.dataDir });
     // petrol or diesel (kit/engine.js): the engine speed's scale and zones (revs.js)
     const engine = new Engine({ settings, dataDir: bg.dataDir, log });
@@ -337,7 +336,7 @@ async function background(bg) {
             statusVehicleDynamicEngine: (v) => { const r = v && v.displaySportEnginePower; sportPct = G.isNum(r) && r !== 255 ? r : null; sportAt = Date.now(); },
             statusVehicleDynamicEngineMaxValue: (v) => {
                 const kw = sportEnd(v && v.displayMaximumValuePower), nm = sportEnd(v && v.displayMaximumValueTorque);
-                if ((kw || nm) && (kw !== sportTop.kw || nm !== sportTop.nm)) { sportTop.kw = kw; sportTop.nm = nm; log.info('sport display: up to ' + kw + ' kW, ' + nm + ' Nm'); }
+                sportNote(kw, nm);
             },
         },
         // S or M beside the gear, as the cluster shows it
@@ -616,16 +615,32 @@ async function background(bg) {
      * needs is read only while it shows: the album art once a song, the fuel used (fuel_use.js). */
     const full = { map: null, since: 0, page: null, bc: null, bcBase: null, bcAt: 0, fuel: null, art: new CoverArt({ log }), artKey: null, pic: null,
         picN: 0, peak: { kw: 0, nm: 0, kwAt: 0, nmAt: 0 }, top: null, topSaved: null, tick: null, alert: null, dismissed: {} };
+    // the ends of the sport display's scales as the car gives them, kW and Nm (0: never sent)
+    const sportTop = { kw: 0, nm: 0 };
     // the most this car has shown, read once from the data folder; written again when it grew by a tenth
     const topFile = bg.dataDir ? path.join(bg.dataDir, PEAK_FILE) : null;
     const peakTop = () => {
         if (!full.top) {
-            let t = {};
-            try { t = topFile ? JSON.parse(fs.readFileSync(topFile, 'utf8')) : {}; } catch (e) { t = {}; }
+            let t = null;
+            try { t = topFile ? JSON.parse(fs.readFileSync(topFile, 'utf8')) : null; } catch (e) { t = null; }
+            t = t || {};
+            sportTop.kw = sportTop.kw || sportEnd(t.carKw); sportTop.nm = sportTop.nm || sportEnd(t.carNm);
             full.top = { kw: G.isNum(t.kw) ? t.kw : 0, nm: G.isNum(t.nm) ? t.nm : 0 };
             full.topSaved = Object.assign({}, full.top);
         }
         return full.top;
+    };
+    const topSave = () => {
+        const t = full.top;
+        full.topSaved = { kw: t.kw, nm: t.nm };
+        if (topFile) fs.writeFile(topFile, JSON.stringify({ kw: Math.round(t.kw), nm: Math.round(t.nm), carKw: sportTop.kw, carNm: sportTop.nm }), (e) => e && log.warn('power top: ' + e.message));
+    };
+    const sportNote = (kw, nm) => {
+        peakTop();
+        if ((!kw || kw === sportTop.kw) && (!nm || nm === sportTop.nm)) return;
+        sportTop.kw = kw || sportTop.kw; sportTop.nm = nm || sportTop.nm;
+        log.info('sport display: up to ' + sportTop.kw + ' kW, ' + sportTop.nm + ' Nm');
+        topSave();
     };
     // the peak's mark: a new most at once, held PEAK_HOLD_MS, then the value again
     const peakNote = (k, v) => {
@@ -634,10 +649,7 @@ async function background(bg) {
         if (v >= full.peak[k] || now - full.peak[k + 'At'] > PEAK_HOLD_MS) { if (v >= full.peak[k]) full.peak[k + 'At'] = now; full.peak[k] = v; }
         if (v > t[k]) {
             t[k] = v;
-            if (topFile && v > full.topSaved[k] * 1.1) {
-                full.topSaved = Object.assign({}, t);
-                fs.writeFile(topFile, JSON.stringify({ kw: Math.round(t.kw), nm: Math.round(t.nm) }), (e) => e && log.warn('power top: ' + e.message));
-            }
+            if (v > full.topSaved[k] * 1.1) topSave();
         }
     };
     // the pages the BC button goes through, the map alone ('none') always last
@@ -755,11 +767,10 @@ async function background(bg) {
         }
         if (page === 'power') {
             const p = units.power(G.isNum(full.kw) ? full.kw : NaN), q = units.torque(G.isNum(full.nm) ? full.nm : NaN), pf = units.power(1).value, qf = units.torque(1).value;
-            // each scale's top in the units shown: the sport display's, or the most this car has shown, in steps of 50
-            const top = (v, floor) => Math.ceil(Math.max(floor, v) / 50) * 50;
             const rpm = G.isNum(real.rpm) ? Math.round(real.rpm / 50) * 50 : null;
-            const t = peakTop(), kwTop = top(Math.max(t.kw, units.maxPower() || 0, sportTop.kw) * pf, sportTop.kw ? 0 : SCALE_TOP.power),
-                nmTop = top(Math.max(t.nm, sportTop.nm) * qf, sportTop.nm ? 0 : SCALE_TOP.torque);
+            // each scale's top in the units shown; a car that never sent one: M Vitals' maximum power, or SCALE_TOP
+            const t = peakTop(), kwTop = scaleTop(sportTop.kw, t.kw, units.maxPower() || SCALE_TOP.power, pf),
+                nmTop = scaleTop(sportTop.nm, t.nm, SCALE_TOP.torque, qf);
             const data = { power: p.value, powerUnit: p.unit, powerMax: kwTop, powerPeak: full.peak.kw * pf,
                 torque: q.value, torqueUnit: q.unit, torqueMax: nmTop, torquePeak: full.peak.nm * qf, rpm };
             // the bars, the peaks and the values move between draws of the page (full_map.js): only the scales and units draw it again

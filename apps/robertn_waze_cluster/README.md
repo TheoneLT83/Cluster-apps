@@ -130,7 +130,7 @@ an app draws there.
   its `data/signals.json` `fuelK`; the board computer's average, `KombiIF` `statusBordcomputerAverage`; the fuel
   range, the gearbox oil, the drive time and a hybrid's electric range) and **Power and torque** (two curved bands along
   the rev dial's inner edge in its colours, power outside and torque inside with a space between them, filling
-  upwards to the car's own maximum, FES `statusVehicleDynamicEngineMaxValue`, or the most so far when that is higher,
+  upwards to the car's own maximum, FES `statusVehicleDynamicEngineMaxValue`, remembered, or the most so far when that is higher,
   a white mark at the most so far; each value right of
   its band at the fill's top, POWER kW and TORQUE Nm under the bands); every widget on by default, and after them
   the map alone (always).
