@@ -135,8 +135,7 @@ an app draws there.
   a white mark at the most so far; each value right of
   its band at the fill's top, POWER kW and TORQUE Nm under the bands); every widget on by default, and after them
   the map alone (always). **Average** picks the board computer's average (`KombiIF` `statusBordcomputerAverage`) or this drive's,
-  counted by the app from the injection counter and the speed while the car drives at 5 km/h or more;
-  over 15 litres or more it is fitted to what leaves the tank (`app/tank_scale.js`, `KombiIF` `statusRangeTankStatus`).
+  counted by the app from the injection counter and the speed while the car drives at 5 km/h or more.
 
 A tyre under its target (red at 0.5 bar under it or under 1.5 bar) or the gearbox oil at 120 °C shows its alert in
 place of the widget until the BC button dismisses it; a new one shows again.

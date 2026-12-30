@@ -738,9 +738,7 @@ async function background(bg) {
         log.info('fullscreen map: BC button (' + from + '), ' + full.page);
         toFull();
     }
-    const fuel = new FuelUse({ signals: bg.signals, log, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; },
-        tank: () => more.tank(), file: bg.dataDir ? path.join(bg.dataDir, 'fuel.json') : null });
-    process.on('exit', () => fuel.save());
+    const fuel = new FuelUse({ signals: bg.signals, log, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; } });
     /* This drive's average is chosen for a page of the fullscreen map: the drive is counted the whole way. */
     const tripWanted = () => settings.get('clusterFull') === true && settings.get('fullAverage') === 'trip' && kind() !== 'bev' && !more.left()
         && ['fullFuel', 'fullTrip'].some((k) => fullItemOn(settings, k));

@@ -25,7 +25,7 @@ const REPO = path.join(HERE, '..', '..');
 // the app's modules as the package has them: javascript/ with kit/ beside them
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-full-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['full_map.js', 'm_look.js', 'm_logo.js', 'cpu_report.js', 'cluster_panel.js', 'm_gear.js', 'fuel_use.js', 'tank_scale.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
+['full_map.js', 'm_look.js', 'm_logo.js', 'cpu_report.js', 'cluster_panel.js', 'm_gear.js', 'fuel_use.js', 'cover_art.js', 'jpeg_decoder.js', 'now_playing.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.copyFileSync(path.join(REPO, 'native', 'cluster-render', 'js', 'cluster_render_client.js'), path.join(STAGE, 'cluster_render_client.js'));
 const F = require(path.join(STAGE, 'full_map.js'));
 const ML = require(path.join(STAGE, 'm_look.js'));
@@ -370,7 +370,6 @@ async function fuelUse() {
     eq(fu.now(t).value, null, 'standing: no distance'); near(fu.now(t).lph, 1.4, 'standing: l/h');
     kmh = 60; go(5, 0);
     ok(fu.now(t).coast && fu.now(t).value === 0, 'rolling with no fuel used');
-    fu.save();
     const before = fu.average(true).value, two = make();
     two.need({ trip: true }); ok(Math.abs(two.average(true).value - before) < 0.3, 'an app restart goes on with the drive');
     two.need({});
@@ -382,21 +381,6 @@ async function fuelUse() {
     t += 6 * 60000; fu.tick(t); eq(fu.average(true), null, 'over 10 minutes off: a new drive');
     fu.need({}); await sleep(0); eq(up(), [], 'not wanted: nothing watched');
     fu.need({ trip: true }); fu.tick(t); eq(fu.average(true), null, 'an old drive is not taken up again');
-    {
-        // the tank: 10 % more leaves it than is counted; its level in whole litres, a litre up and down on the way
-        const { TankScale } = require(path.join(STAGE, 'tank_scale.js'));
-        const said = [];
-        let s = new TankScale(null), level = 60, n = 0;
-        const burn = (l, per) => { for (let i = 0; i < l * 100; i++) { level -= 0.01 * per; const w = s.feed(0.01, Math.round(level) + (++n % 37 === 0 ? 1 : 0)); if (w) said.push(w); } };
-        burn(10, 1.1); eq(s.k, 1, 'under 15 litres: not yet');
-        s = new TankScale(JSON.parse(JSON.stringify(s)));
-        burn(15, 1.1); ok(Math.abs(s.k - 1.1) < 0.03, `over 15 litres, an app restart between: the tank's (${s.k})`);
-        level = 62; burn(30, 1.1); ok(Math.abs(s.k - 1.1) < 0.03, `after filling it: goes on (${s.k})`);
-        ok(said.some((w) => /^tank filled: /.test(w)) && said.length > 40, 'a line a litre for the log');
-        const was = s.k; level -= 6; burn(1, 1.1); ok(Math.abs(s.k - was) < 0.03, 'fuel used uncounted: not in it');
-        s = new TankScale(null); level = 60; burn(20, 3); eq(s.k, 1, 'far off: not believed');
-        s = new TankScale({ low: 'x', tank: -4 }); eq([s.k, s.low], [1, null], 'a damaged file: from the start');
-    }
     // the words and the bar
     eq([F.fuelText(null), F.fuelText({ value: null, unit: 'l/100km', lph: 1.42 }), F.fuelText({ value: 7.96, unit: 'l/100km', lph: 8 })], ['-- l/100km', '1.4 l/h', '8.0 l/100km'], 'the words');
     eq([F.fuelLit(null), F.fuelLit({ value: null, unit: 'l/100km', lph: 1.4 }), F.fuelLit({ value: 15, unit: 'l/100km', lph: 9 }), F.fuelLit({ value: 0, unit: 'l/100km', lph: 0, coast: true })], [0, 1, 0.5, 0], 'the bar');

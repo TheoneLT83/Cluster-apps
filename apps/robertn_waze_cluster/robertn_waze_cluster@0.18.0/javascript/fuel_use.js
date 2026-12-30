@@ -12,21 +12,18 @@
  * A drive, as Live Data's trip computer (idrive7-apps) has it: from the engine's start or the first movement until the
  * engine is off and the car standing for END_MS; its distance is the speed over time, its fuel the counter's, both only while
  * the car drives (SLOW_KMH and faster): standing with the engine on leaves the average as it is. It counts while need() says
- * trip, and is kept in file, so an app restart goes on with it. Meanwhile the litres a count are fitted to what leaves the
- * tank (tank_scale.js).
+ * trip, and is kept in KEPT (tmpfs), so an app restart goes on with it.
  *
  * The unit is the car's (statusUnitOfMeasurementConsumptionBC): l/100km, mpg (UK or US gallons) or km/l.
  *
- *   const f = new FuelUse({ signals, log, speed: () => km/h or null, tank: () => litres or null, file });
+ *   const f = new FuelUse({ signals, log, speed: () => km/h or null });
  *   f.need({ page, trip });   // page: a page that shows it is up; trip: count the drive
  *   f.tick();                 // once a second
- *   f.save();                 // the app ends
  */
 const fs = require('fs');
-const { TankScale } = require('./tank_scale.js');
 
 const CDS2 = 'de.bmw.infotainment.vehicle.CDS2', KOMBI = 'de.bmw.infotainment.KombiIF';
-const KEEP_MS = 60000;
+const KEPT = '/dev/shm/robertn_waze_cluster-trip', KEEP_MS = 10000;
 const RATE_MS = 1000, STOPPED_MS = 3000, GAP_MS = 5000, SLOW_KMH = 5, NONE_LPH = 0.1, MIN_KM = 1, END_MS = 10 * 60000;
 /* Litres a count: about a microlitre, measured against the engine unit's own consumption (Live Data on a DME8FF:
  * 0.00376 and 0.00372 l/h per count a second). */
@@ -43,9 +40,7 @@ class FuelUse {
         this.signals = o.signals;
         this.log = o.log;
         this.speed = o.speed || (() => null);
-        this.level = o.tank || (() => null);
-        this.file = o.file || null;
-        this.scale = new TankScale(this._read().tank);
+        this.file = o.file || KEPT;
         this.subs = {};
         this.unit = 1;
         this.avg = null;
@@ -58,7 +53,6 @@ class FuelUse {
     need(w) {
         const trip = !!w.trip, page = !!w.page;
         if (trip !== !!this.counting) {
-            if (!trip) this.save();
             this.counting = trip;
             this.trip = trip ? this._kept() : null;
             this.tickAt = null;
@@ -93,11 +87,7 @@ class FuelUse {
             // a gap or a reset: start again
             if (dt > GAP_MS || d > 40000) { this.acc = 0; this.accT = 0; } else {
                 this.acc += d; this.accT += dt;
-                if (this.counting) {
-                    if (this.trip && this._drives()) this.trip.l += d * LITRES * this.scale.k;
-                    const said = this.scale.feed(d * LITRES, this.level());
-                    if (said) this.log.info('fuel: ' + said);
-                }
+                if (this.trip && this._drives()) this.trip.l += d * LITRES;
                 if (this.accT >= RATE_MS) { this.rate = this.acc / this.accT * 1000; this.acc = 0; this.accT = 0; }
             }
         }
@@ -110,7 +100,7 @@ class FuelUse {
     _lph(at) {
         if (!this.last) return null;
         if (at - this.last.t > STOPPED_MS) return 0;
-        return this.rate === null ? null : this.rate * LITRES * this.scale.k * 3600;
+        return this.rate === null ? null : this.rate * LITRES * 3600;
     }
 
     tick(now) {
@@ -125,27 +115,18 @@ class FuelUse {
         if (this._drives() && dt > 0 && dt <= GAP_MS) this.trip.km += kmh * dt / 3600000;
         if (!this.keptAt || Math.abs(at - this.keptAt) >= KEEP_MS) {
             this.keptAt = at;
-            this.save();
+            try { fs.writeFileSync(this.file, JSON.stringify(this.trip)); } catch (e) { /* an app restart starts a new drive */ }
         }
-    }
-
-    save() {
-        if (!this.file || !this.counting) return;
-        try {
-            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ trip: this.trip, tank: this.scale }));
-            fs.renameSync(this.file + '.tmp', this.file);
-        } catch (e) { this.log.warn('fuel: ' + e); }
-    }
-
-    _read() {
-        try { return (this.file && JSON.parse(fs.readFileSync(this.file, 'utf8'))) || {}; } catch (e) { return {}; }    // none yet
     }
 
     _say(what) { this.log.info('fuel: the drive ' + what + ', ' + this.trip.km.toFixed(1) + ' km, ' + this.trip.l.toFixed(2) + ' l'); }
 
     _kept() {
-        const t = this._read().trip;
-        return t && isNum(t.km) && isNum(t.l) && isNum(t.end) ? { km: t.km, l: t.l, end: t.end } : null;
+        try {
+            const t = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+            if (t && isNum(t.km) && isNum(t.l) && isNum(t.end)) return { km: t.km, l: t.l, end: t.end };
+        } catch (e) { /* none yet */ }
+        return null;
     }
 
     /* l/100 km in the car's unit. */

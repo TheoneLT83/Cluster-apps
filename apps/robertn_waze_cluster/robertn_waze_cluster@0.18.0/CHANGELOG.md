@@ -1,10 +1,5 @@
 # Changelog
 
-## 0.18.1
-
-- **This drive's consumption fits your tank**: with Average on Trip, the fuel counted is compared with what leaves the tank,
-  over 15 litres or more, and both the live and the average consumption follow it. The log has a line for each litre.
-
 ## 0.18.0
 
 - **Live consumption**, a new widget of the fullscreen map after Now playing: the fuel used now over a bar as BMW's own,
