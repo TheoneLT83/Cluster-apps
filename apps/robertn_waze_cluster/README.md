@@ -104,7 +104,8 @@ an app draws there.
 - **M car** (Map; off unless switched on) is for a car with the M cluster (`app/m_look.js`): the map between the M dials'
   numbers with a cut-out for the speed limit, the real speed over a line at BMW's place, orange and red in place of blue
   in the widgets and the info bar, the info bar lower, the gear as an info bar
-  and HUD reading (HUD content has it nowhere else), and **M setup**, a switch among the widgets: engine, chassis and
+  and HUD reading (HUD content has it nowhere else; D1 to D8 and S1 to S8, with the gearbox's three bars for the shift
+  speed chosen, from `MDrive` `statusMDriveTwo` or the gearbox display, `app/m_gear.js`), and **M setup**, a switch among the widgets: engine, chassis and
   steering as the car reports them, small under the speed. With BMW's M MODE in Sport or Track the cluster is BMW's own:
   no fullscreen map and no info bar (`app/m_mode.js`);
 - **Turn card** at
@@ -129,7 +130,8 @@ an app draws there.
   its `data/signals.json` `fuelK`; the board computer's average, `KombiIF` `statusBordcomputerAverage`; the fuel
   range, the gearbox oil, the drive time and a hybrid's electric range) and **Power and torque** (two curved bands along
   the rev dial's inner edge in its colours, power outside and torque inside with a space between them, filling
-  upwards to the most this drive, at least 150 kW and 300 Nm, a white mark at the most so far; each value right of
+  upwards to the car's own maximum, FES `statusVehicleDynamicEngineMaxValue`, or the most so far when that is higher,
+  a white mark at the most so far; each value right of
   its band at the fill's top, POWER kW and TORQUE Nm under the bands); every widget on by default, and after them
   the map alone (always).
 

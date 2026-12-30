@@ -405,8 +405,8 @@ module.exports = function displayPage(o) {
     const said = () => {
         const part = tab[which];
         if (hl && /^reading-/.test(hl)) {
-            const k = hl.slice(8);
-            return hasData(which, k) === false ? t('Not sent by this car') : t(READING_NOTE[which === 'hud' && k === 'power' ? 'hudPower' : k] || '');
+            const k = hl.slice(8), note = which === 'hud' && k === 'power' ? 'hudPower' : k === 'gear' && mLook() ? 'gearM' : k;
+            return hasData(which, k) === false ? t('Not sent by this car') : t(READING_NOTE[note] || '');
         }
         if (hl && /^card-/.test(hl)) return t(EXPLAIN['turnCard:' + hl.slice(5)] || '');
         if (hl && /^sw-/.test(hl)) {

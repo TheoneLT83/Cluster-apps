@@ -2,7 +2,7 @@
   "id": "robertn_waze_cluster",
   "title": "Cluster functions",
   "description": "The phone's map on the instrument cluster and the HUD (CarPlay and Android Auto), with the HUD map's size, place and brightness; turn signals, the gear, the real speed and readings on the HUD and the cluster: electric range, oil and coolant, boost, power and torque, engine speed, tyre pressures, gearbox oil, fuel range, the clock and the drive time",
-  "version": "0.16.2",
+  "version": "0.17.0",
   "vendor": "Robert Nisipeanu",
   "loggingId": "WOCA",
   "memoryKB": 196608,
@@ -44,13 +44,15 @@
       "statusActualValueTorque2": "rs",
       "statusSwitchDriveDynamicSport2": "rs",
       "statusVehicleDynamicEngine": "rs",
+      "statusVehicleDynamicEngineMaxValue": "rs",
       "statusFESVehicleDynamicSwitchHMI": "rs",
       "_optional": "boost, power and torque on the HUD; the driving mode, to tell a plug-in hybrid"
     },
     "de.bmw.infotainment.misc.MDrive": {
       "dataDisplayGearbox": "s",
       "controlDisplayMSystems": "rs",
-      "_optional": "S or M beside the gear on the HUD; an M car's setup on the fullscreen map"
+      "statusMDriveTwo": "rs",
+      "_optional": "S or M beside the gear on the HUD; an M car's setup on the fullscreen map and its gearbox stage"
     },
     "de.bmw.body.Light": {
       "_instances": "1",

@@ -48,7 +48,7 @@ const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report',
     'Hybrid battery, % charged', 'Distance left on the battery', 'Engine oil temperature, °C',
     'Engine coolant temperature, °C', 'Turbo pressure', 'Revs, coloured from the shift point', 'Engine torque now',
     'The car\'s speed, without the speedometer\'s margin', 'The four tyres, bar', 'Gearbox oil temperature, °C',
-    'Distance left in the tank', 'Time of day', 'Time since the engine started', 'P, R, N, D1-D8, S1-S8, M1-M8', 'Engine power now', 'Oil',
+    'Distance left in the tank', 'Time of day', 'Time since the engine started', 'P, R, N, D1-D8, S1-S8, M1-M8', 'P, R, N, D1-D8, S1-S8', 'Engine power now', 'Oil',
     'Turbo cool-down', 'COOL DOWN', 'Stopped after hard driving: seconds to let the turbo cool',
     'Keep map during calls', 'The map stays; no call card on the cluster',
     'Coolant', 'Power', 'Torque',
@@ -69,7 +69,7 @@ const DYNAMIC = {
     // (the match ends at the first ')': HUD_STATES[hud.state()] reads as its start)
     'main.js': ['t(s._en.label)', 't(s._en.group)', 't(s._en.options[i])', "t(found ? 'Yes' : 'No')", 't(p)'],
     'page_display.js': ['t(COLOUR_WORDS[c])', 't(CARD_WORDS[v])', 't(CARD_WORDS.none)', 't(text)', 't(SPEED_WORDS[c])', 't(text)', 't(text)', 't(text)',
-        "t(READING_NOTE[which === 'hud' && k === 'power' ? 'hudPower' : k] || '')", "t(EXPLAIN['turnCard:' + hl.slice(5)", "t(EXPLAIN[key + ':' + v] || EXPLAIN[key] || SWITCH_NOTE[key] || '')", 't(text)'],
+        "t(READING_NOTE[note] || '')", "t(EXPLAIN['turnCard:' + hl.slice(5)", "t(EXPLAIN[key + ':' + v] || EXPLAIN[key] || SWITCH_NOTE[key] || '')", 't(text)'],
     'page_maps.js': ['t(text)']
 };
 const MODULES = ['src/waze_cluster_control.js', 'src/logs_control.js', 'app/main.js', 'app/page_display.js', 'app/page_maps.js', 'app/page_log.js', 'app/map_editor.js'];

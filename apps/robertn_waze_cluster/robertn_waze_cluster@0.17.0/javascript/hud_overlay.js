@@ -33,6 +33,7 @@
  */
 const { ClusterRender } = require('./cluster_render_client.js');
 const PANEL = require('./cluster_panel.js');
+const { barsWidth, drawBars } = require('./m_gear.js');
 const { Canvas, withAlpha } = require('./kit/canvas');
 const { count } = require('./cpu_report.js');
 const { BlinkClock } = require('./blink_clock.js');
@@ -163,14 +164,14 @@ function dataRect(map, arrowSize) {
  * ending at the right one, a single one in the middle. What does not fit is left out from the end. An item:
  * { kind: 'slider', value, min, max, text, green, color } a track from min to max (a mark at 0 when it is inside) and
  * a knob at the value with text in it, green when green is set, the track lit in color from zero; or
- * { kind: 'value', label, text } a small label over its value. */
+ * { kind: 'value', label, text } a small label over its value; stage (0 to 3): an M gearbox's three bars after it. */
 function drawData(cv, x, y, w, items, k) {
     k = k || 1;
     // the largest text all of them fit at (one reading alone: big), else the smallest with what does not fit left out
     const SIZES = [[28, 14], [26, 14], [24, 13], [22, 12], [20, 12]];
     const GAP = 6 * k, MIN_TW = 40 * k;
     const fit = (size) => {
-        const width = (it) => (it.kind === 'slider' ? 0 : Math.max(cv.textWidth(it.text, size[0] * k, { font: 'bold' }), cv.textWidth(it.label, size[1] * k, { font: 'bold' })));
+        const width = (it) => (it.kind === 'slider' ? 0 : Math.max(cv.textWidth(it.text, size[0] * k, { font: 'bold' }) + stageW(it, size[0] * k), cv.textWidth(it.label, size[1] * k, { font: 'bold' })));
         const all = (items || []).map((it) => ({ it, w: width(it) }));
         const need = () => all.reduce((a, v) => a + (v.it.kind === 'slider' ? MIN_TW : v.w), 0) + GAP * Math.max(0, all.length - 1);
         return { all, need };
@@ -245,8 +246,19 @@ function cutTo(cv, s, size, w) {
     return s.replace(/\s+$/, '') + '…';
 }
 
+/* the room an M gearbox's bars take after a value of size px: BAR_GAP and the bars, as tall as its capitals */
+const CAP = 0.73, BAR_GAP = 0.24;
+const stageW = (it, size) => (it.stage === undefined ? 0 : size * BAR_GAP + barsWidth(size * CAP));
+
 function drawValue(cv, at, y, it, k, size, align) {
     cv.text(it.label, at, y + size[1] * k, size[1] * k, DIM, { font: 'bold', align });
+    if (it.stage !== undefined) {
+        const px = size[0] * k, tw = cv.textWidth(it.text, px, { font: 'bold' }), base = y + (ROW_H - 6) * k;
+        const x = align === 'center' ? at - (tw + stageW(it, px)) / 2 : at;
+        cv.text(it.text, x, base, px, WHITE, { font: 'bold' });
+        drawBars(cv, x + tw + px * BAR_GAP, base, px * CAP, it.stage);
+        return;
+    }
     cv.text(it.text, at, y + (ROW_H - 6) * k, size[0] * k, it.warn ? '#ff4d4d' : it.cold ? '#5ab8ff' : WHITE, { font: 'bold', align });
 }
 

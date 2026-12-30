@@ -13,7 +13,7 @@ const HERE = path.join(__dirname, '..');
 const REPO = path.join(HERE, '..', '..');
 const STAGE = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-panel-'));
 fs.cpSync(path.join(REPO, 'kit', 'runtime'), path.join(STAGE, 'kit'), { recursive: true });
-['cluster_panel.js', 'hv_data.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
+['cluster_panel.js', 'm_gear.js', 'hv_data.js'].forEach((f) => fs.copyFileSync(path.join(HERE, 'app', f), path.join(STAGE, f)));
 fs.readdirSync(path.join(HERE, 'fonts')).forEach((f) => fs.copyFileSync(path.join(HERE, 'fonts', f), path.join(STAGE, 'kit', 'fonts', f)));
 const P = require(path.join(STAGE, 'cluster_panel.js'));
 const { HvData } = require(path.join(STAGE, 'hv_data.js'));

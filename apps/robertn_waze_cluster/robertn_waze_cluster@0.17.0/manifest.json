@@ -170,6 +170,7 @@
         "statusActualValueTorque2": "rs",
         "statusSwitchDriveDynamicSport2": "rs",
         "statusVehicleDynamicEngine": "rs",
+        "statusVehicleDynamicEngineMaxValue": "rs",
         "statusFESVehicleDynamicSwitchHMI": "rs"
       }
     },
@@ -177,7 +178,8 @@
       "instances": "1",
       "attributes": {
         "dataDisplayGearbox": "s",
-        "controlDisplayMSystems": "rs"
+        "controlDisplayMSystems": "rs",
+        "statusMDriveTwo": "rs"
       }
     },
     "de.bmw.body.Light": {

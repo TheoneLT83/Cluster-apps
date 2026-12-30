@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17.0
+
+- **M car: the gear with the gearbox's three bars** on the info bar and the head-up display: which shift speed is chosen,
+  first, second fastest or third fastest. The gears read D1 to D8 and S1 to S8. The bars follow the setup the car puts
+  on (Road, M1 or M2); they stay dark until the car has said which.
+- **The power and torque dials end at the car's own maximum**, the one BMW's sport display uses, in place of 400 kW and
+  640 Nm. A higher peak reached while driving still moves the end up.
+- Save logs holds what the car's gearbox display reports.
+
 ## 0.16.2
 
 - A head unit whose software is too old for the cluster map says so on the Maps page, "Head unit software too old, update

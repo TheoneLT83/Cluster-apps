@@ -17,11 +17,13 @@
  * the engine speed's dashes and value amber from it.amberFrom, red from it.redFrom, else blue then purple past half.
  * A value warming up (warming: oil or coolant cold while the engine runs) has a small arrow up after it; one too hot
  * (hot) is red, its cell lit red while it pulses (pulse: the first seconds, alternating). A value
+ * with a stage (0 to 3) is an M car's gear: its gearbox's three bars after it. A value
  * shown cold (oil or coolant under COLD_C) is blue, a warning one (warn) red. The tyres: four pressures in bar as the
  * car has them (front over rear), a low one red. A low tyre's warning: one line, "Low tyre pressure: RL: 2.4 BAR",
  * each low wheel's pressure in red.
  */
 const { Canvas, withAlpha } = require('./kit/canvas');
+const { barsWidth, drawBars } = require('./m_gear.js');
 
 const TARGET = { w: 1088, h: 480 };
 const H = 96, PAD = 12, POWER_W = 200, GAUGE_W = 200, VALUE_W = 92, TYRES_W = 124;
@@ -100,16 +102,19 @@ function drawBar(cv, x, y, w, h, kw, lim) {
 }
 
 /* A value and its unit (a trailing % or kW) smaller and dimmer, centred on cx, baseline y, shrunk to fit w. */
-function drawValue(cv, cx, y, w, num, unit, col, arrow) {
+function drawValue(cv, cx, y, w, num, unit, col, arrow, stage) {
     let size = VALUE_SIZE;
-    const aw = (sz) => (arrow ? Math.round(sz * 0.3) + 4 : 0);
+    const aw = (sz) => (stage !== undefined ? sz * BAR_GAP + barsWidth(sz * CAP) : arrow ? Math.round(sz * 0.3) + 4 : 0);
     const width = (sz) => cv.textWidth(num, sz, NUM_FONT) + (unit ? 2 + cv.textWidth(unit, sz * UNIT_K, UNIT_FONT) : 0) + aw(sz);
     while (size > 22 && width(size) > w) size -= 2;
     let x = cx - width(size) / 2;
     x += cv.text(num, x, y, size, col, NUM_FONT);
     if (unit) x += 2 + cv.text(unit, x + 2, y, size * UNIT_K, LABEL, UNIT_FONT);
+    if (stage !== undefined) drawBars(cv, x + size * BAR_GAP, y, size * CAP, stage);
     if (arrow) drawArrow(cv, x + 4, y, Math.round(size * 0.3), col);
 }
+/* an M gearbox's bars after the gear: as tall as its capitals, this far from it (of its size) */
+const CAP = 0.73, BAR_GAP = 0.2;
 /* a small arrow up, w wide, its foot on baseline y: warming up */
 function drawArrow(cv, x, y, w, col) {
     const top = y - w * 2.1;
@@ -173,7 +178,7 @@ function drawPanel(cv, x, y, items) {
         } else {
             const [num, unit] = splitUnit(it.text);
             if (it.pulse) cv.roundRect(cx + 3, y + 6, VALUE_W - 6, s.h - 12, 14, HOT_CELL);
-            drawValue(cv, cx + VALUE_W / 2, valueY, VALUE_W - 10, num, unit, it.warn || it.hot ? RED : it.cold ? COLD : it.text === '--' ? LABEL : WHITE, !!it.warming);
+            drawValue(cv, cx + VALUE_W / 2, valueY, VALUE_W - (it.stage === undefined ? 10 : 22), num, unit, it.warn || it.hot ? RED : it.cold ? COLD : it.text === '--' ? LABEL : WHITE, !!it.warming, it.stage);
             drawLabel(cv, cx + VALUE_W / 2, labelY, VALUE_W - 8, it.label);
             cx += VALUE_W;
         }

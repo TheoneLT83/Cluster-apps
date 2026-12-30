@@ -62,6 +62,7 @@ const mLogo = require('./m_logo.js');
 const { MapEditor, shapeOf, sketchShown } = require('./map_editor.js');
 const look = require('./look.js');
 const M_LOOK = require('./m_look.js');
+const { Drivelogic } = require('./m_gear.js');
 const displayPage = require('./page_display.js');
 const mapsPage = require('./page_maps.js');
 const logPage = require('./page_log.js');
@@ -85,8 +86,8 @@ const FULL_RED_UNDER = 0.8, FULL_RED_BAR = 1.5;
 /* The fullscreen map stays FULL_HOLD_MS after the map stops showing (a moment's gap: no flicker of BMW's gauges); a BC
  * button press counts once in BC_MS; one held BC_LONG_MS or longer (BMW's trip reset) is no press. */
 const FULL_HOLD_MS = 4000, BC_MS = 220, BC_BIT = 0x40, BC_LONG_MS = 1000;
-/* Power & torque: the peak's mark held this long, then it follows the value again; each scale's top BMW's own (SCALE_TOP,
- * in the units shown, as the car's sport display has them), or the most this car has shown where it is more (kept in the
+/* Power & torque: the peak's mark held this long, then it follows the value again; each scale's top the one
+ * the car gives its sport display (statusVehicleDynamicEngineMaxValue; SCALE_TOP, in the units shown, on a car without one), or the most this car has shown where it is more (kept in the
  * data folder, PEAK_FILE), in steps of 50. */
 const PEAK_HOLD_MS = 3000, PEAK_FILE = 'power_top.json', SCALE_TOP = { power: 400, torque: 640 };
 /* The sport display's power counts this long after it came (the car sends it while the engine runs). */
@@ -212,6 +213,7 @@ const READING_NOTE = { power: 'Hybrid battery, in and out, kW', kw: 'Hybrid batt
     rpm: 'Revs, coloured from the shift point', torque: 'Engine torque now', speed: 'The car\'s speed, without the speedometer\'s margin',
     tyres: 'The four tyres, bar', gearbox: 'Gearbox oil temperature, °C', fuel: 'Distance left in the tank', clock: 'Time of day',
     drive: 'Time since the engine started', gear: 'P, R, N, D1-D8, S1-S8, M1-M8',
+    gearM: 'P, R, N, D1-D8, S1-S8',
     turbo: 'Stopped after hard driving: seconds to let the turbo cool', hudPower: 'Engine power now' };
 const LOG_LINES = 60;
 const HMI_CONTEXT = ['de.bmw.infotainment.hmi.hmicontext.HMIContext', 'HMI_CID'];
@@ -231,16 +233,20 @@ function useFonts(code) {
 const PROGRAMS = { S_MINUS_PROGRAMM: 'S', M_MINUS_PROGRAMM: 'M', 1: 'S', 2: 'M' };
 
 /* P / R / N / D, D1 ... D9, S1 ... S8 (sport), M1 ... M8 (manual) from car.js's data: its gear (-1 R, 0 N/P, 1...),
- * the selector stage and the programme (program: the cluster's, else the gearbox status's mode). */
+ * the selector stage and the programme (program: the cluster's, else the gearbox status's mode). An M car (mCar) shifts
+ * by hand in its sequential mode, S1 ... S8. */
 function gearText(d) {
     if (!d) return null;
-    const p = d.program || (d.mode === 'S' || d.mode === 'M' ? d.mode : null);
+    const q = d.program || (d.mode === 'S' || d.mode === 'M' ? d.mode : null), p = d.mCar && q === 'M' ? 'S' : q;
     const ahead = (g) => (p || 'D') + (G.isNum(g) && g > 0 ? g : '');
     if (d.stage === 'D') return ahead(d.gear);
     if (d.stage) return d.stage;
     if (!G.isNum(d.gear)) return p;
     return d.gear < 0 ? 'R' : d.gear === 0 ? p || 'N' : ahead(d.gear);
 }
+
+/* An end of the sport display's scales as sent, kW or Nm: 0 for none (65535) or no such engine. */
+const sportEnd = (v) => (G.isNum(v) && v >= 50 && v <= 2500 ? v : 0);
 
 /* The settings' labels and choices in the display language: the English ones kept, the schema's translated. HUD installed's
  * Auto says what was found (hud_found.js): Auto (Yes), Auto (No); Auto alone while not known. */
@@ -317,7 +323,9 @@ async function background(bg) {
         && (settings.get('clusterFull') === true || settings.get('clusterPanel') !== false);
     const mView = () => mLook() && mMode.active();
     let boost = null, program = null, sportPct = null, sportAt = 0;
-    const programSeen = [];
+    // the ends of the sport display's scales as the car gives them, kW and Nm (0: none sent)
+    const sportTop = { kw: 0, nm: 0 };
+    const drivelogic = new Drivelogic({ log, dataDir: bg.dataDir });
     // petrol or diesel (kit/engine.js): the engine speed's scale and zones (revs.js)
     const engine = new Engine({ settings, dataDir: bg.dataDir, log });
     const car = new Car(Object.assign({}, bg, { log }), ['gear', 'speed', 'rpm', 'temps', 'torque'], {
@@ -327,14 +335,18 @@ async function background(bg) {
             // the driving mode: a plug-in hybrid's own modes say what drives the car (vehicle_kind.js)
             statusFESVehicleDynamicSwitchHMI: (v) => vehicle.mode(v && v.actualValueModeDrivingExperience),
             statusVehicleDynamicEngine: (v) => { const r = v && v.displaySportEnginePower; sportPct = G.isNum(r) && r !== 255 ? r : null; sportAt = Date.now(); },
+            statusVehicleDynamicEngineMaxValue: (v) => {
+                const kw = sportEnd(v && v.displayMaximumValuePower), nm = sportEnd(v && v.displayMaximumValueTorque);
+                if ((kw || nm) && (kw !== sportTop.kw || nm !== sportTop.nm)) { sportTop.kw = kw; sportTop.nm = nm; log.info('sport display: up to ' + kw + ' kW, ' + nm + ' Nm'); }
+            },
         },
         // S or M beside the gear, as the cluster shows it
         'de.bmw.infotainment.misc.MDrive': {
             dataDisplayGearbox: (v) => {
-                const raw = v && v.displayProgramGearbox;
-                if (programSeen.length < 12 && programSeen.indexOf(String(raw)) < 0) { programSeen.push(String(raw)); log.info('gear programme: ' + JSON.stringify(raw)); }
-                program = PROGRAMS[raw] || null;
+                program = PROGRAMS[v && v.displayProgramGearbox] || null;
+                drivelogic.gearbox(v);
             },
+            statusMDriveTwo: (v) => drivelogic.drive(v),
             controlDisplayMSystems: (v) => {
                 mMode.signal(v);
                 mSetup = M_LOOK.setupOf(v);
@@ -581,7 +593,7 @@ async function background(bg) {
             if (k === 'fuel') { const r = inUnit(slow('fuel', () => more.range())); return val(t('RANGE'), r, String(Math.round(r))); }
             if (k === 'clock') return { kind: 'value', label: t('TIME'), text: slow('clock', () => more.clock()) };
             if (k === 'drive') return { kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) };
-            if (k === 'gear') return { kind: 'value', label: t('GEAR'), text: gearNow() || '--' };
+            if (k === 'gear') return gearItem();
             if (k === 'turbo') return turboItem();
             if (k === 'boost') {
                 const b = units.boost(G.isNum(boost) && !(d && d.demo) ? boost : NaN);
@@ -743,10 +755,11 @@ async function background(bg) {
         }
         if (page === 'power') {
             const p = units.power(G.isNum(full.kw) ? full.kw : NaN), q = units.torque(G.isNum(full.nm) ? full.nm : NaN), pf = units.power(1).value, qf = units.torque(1).value;
-            // each scale's top in the units shown: BMW's, or the most this car has shown, in steps of 50
+            // each scale's top in the units shown: the sport display's, or the most this car has shown, in steps of 50
             const top = (v, floor) => Math.ceil(Math.max(floor, v) / 50) * 50;
             const rpm = G.isNum(real.rpm) ? Math.round(real.rpm / 50) * 50 : null;
-            const t = peakTop(), kwTop = top(Math.max(t.kw, units.maxPower() || 0) * pf, SCALE_TOP.power), nmTop = top(t.nm * qf, SCALE_TOP.torque);
+            const t = peakTop(), kwTop = top(Math.max(t.kw, units.maxPower() || 0, sportTop.kw) * pf, sportTop.kw ? 0 : SCALE_TOP.power),
+                nmTop = top(Math.max(t.nm, sportTop.nm) * qf, sportTop.nm ? 0 : SCALE_TOP.torque);
             const data = { power: p.value, powerUnit: p.unit, powerMax: kwTop, powerPeak: full.peak.kw * pf,
                 torque: q.value, torqueUnit: q.unit, torqueMax: nmTop, torquePeak: full.peak.nm * qf, rpm };
             // the bars, the peaks and the values move between draws of the page (full_map.js): only the scales and units draw it again
@@ -889,7 +902,9 @@ async function background(bg) {
     // the engine speed's stage (revs.js): the HUD's engine speed slider red from the shift point, flashing near the redline
     const revStage = () => { const d = car.data(); return d && !d.demo && G.isNum(d.rpm) ? revs.stage(d.rpm, revZones(d)) : 'white'; };
     // the gear on the HUD and the info bar: the car's own, never demo data
-    const gearNow = () => { const d = car.data(); return d && !d.demo ? gearText(Object.assign({}, d, { program })) : null; };
+    const gearNow = () => { const d = car.data(); return d && !d.demo ? gearText(Object.assign({}, d, { program, mCar: mLook() })) : null; };
+    // among the readings; an M car's with its Drivelogic bars (m_gear.js), none lit while the stage is not known
+    const gearItem = () => Object.assign({ kind: 'value', label: t('GEAR'), text: gearNow() || '--' }, mLook() ? { stage: drivelogic.stage || 0 } : {});
     /* The data under the map (hud_overlay.js drawData), the car's own only; preview: every chosen one, '--' for
      * a value not known; list: these instead of the chosen. */
     const dataNow = (preview, list) => {
@@ -945,7 +960,7 @@ async function background(bg) {
             } else if (c === 'drive') {
                 out.push({ kind: 'value', label: t('DRIVE'), text: slow('drive', () => more.driveTime()) });
             } else if (c === 'gear') {
-                out.push({ kind: 'value', label: t('GEAR'), text: gearNow() || '--' });
+                out.push(gearItem());
             } else if (c === 'turbo') {
                 out.push(turboItem());
             }
@@ -1095,8 +1110,11 @@ async function background(bg) {
             gear: screenShown || mapsShown || gear,
             statusSwitchDriveDynamicSport2: screenShown || has('boost', 'turbo') || auto,
             statusVehicleDynamicEngine: screenShown || power,
+            statusVehicleDynamicEngineMaxValue: fullPage('power'),
             dataDisplayGearbox: screenShown || gear,
             controlDisplayMSystems: mModeWanted(),
+            // sent only when a setup is put on: watched from the car's start while the gear is among the readings chosen
+            statusMDriveTwo: mLook() && !more.left() && ['hud', 'cluster'].some((w) => orderOf(w).indexOf('gear') >= 0),
             statusVehiclePartType: true,
         };
         car.need(Object.keys(want).filter((k) => want[k]));
