@@ -66,10 +66,13 @@ class Units {
 
     torque(nm) { const [f, unit] = this._unit('torqueUnit', TORQUE); return { value: nm * f, unit }; }
 
-    /* The car's maximum power in kW (100% on the sport display): M Vitals' setting, unless it works the power out itself. */
-    maxPower() {
+    /* The car's maximum power in kW (100% on the sport display): M Vitals' setting, on Auto (0; 215, its default in
+     * 2.28 and older, counts as Auto) the car's own (car; 0: not sent yet); null without M Vitals or when it works the
+     * power out itself. */
+    maxPower(car) {
         const o = this._other(), kw = parseFloat(o.maxPower);
-        return o.powerSource !== 'calc' && kw > 0 ? kw : null;
+        if (o.powerSource === 'calc' || !(kw >= 0)) return null;
+        return kw > 0 && !(kw === 215 && car > 0) ? kw : car || null;
     }
 
     boost(bar) {

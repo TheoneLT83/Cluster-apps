@@ -359,7 +359,8 @@ async function background(bg) {
      * sport display)" (units.maxPower()) while the car sends it (SPORT_MS); else the engine's (torque x rpm) and on a hybrid
      * what the battery gives the motor (eDrive's), so electric driving shows. d: the car's readings (not the demo's). */
     const powerKw = (d) => {
-        const max = units.maxPower();
+        peakTop();       // (reads the car's maximum kept from the last drive)
+        const max = units.maxPower(sportTop.kw);
         if (max && G.isNum(sportPct) && Date.now() - sportAt < SPORT_MS) return sportPct / 100 * max;
         const nm = d.torque, rpm = d.rpm, engine = G.isNum(nm) && G.isNum(rpm) ? Math.max(0, nm * rpm / 9549) : null, kwB = hv.power();
         return engine === null && !G.isNum(kwB) ? null : (engine || 0) + (G.isNum(kwB) ? Math.max(0, kwB) : 0);
@@ -1121,7 +1122,7 @@ async function background(bg) {
             gear: screenShown || mapsShown || gear,
             statusSwitchDriveDynamicSport2: screenShown || has('boost', 'turbo') || auto,
             statusVehicleDynamicEngine: screenShown || power,
-            statusVehicleDynamicEngineMaxValue: fullPage('power'),
+            statusVehicleDynamicEngineMaxValue: power,
             dataDisplayGearbox: screenShown || gear,
             controlDisplayMSystems: mModeWanted(),
             // sent only when a setup is put on: watched from the car's start while the gear is among the readings chosen

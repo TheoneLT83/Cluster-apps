@@ -11,7 +11,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { scaleTop } = require('../app/units.js');
+const { Units, scaleTop } = require('../app/units.js');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'main.js'), 'utf8');
 const code = src.match(/const PROGRAMS[\s\S]*?\nfunction gearText[\s\S]*?\n}\n/)[0];
@@ -65,6 +65,11 @@ assert(Math.max(...bars.map((b) => Math.max(...b[0].map((q) => q[0])))) <= 10 + 
 // the power and torque dials' ends: each car's own, a higher peak, a car that sent none
 [[215, 0, 1, 215], [450, 420, 1, 450], [850, 700, 1, 850], [300, 0, 1.35962, 410], [450, 470, 1, 500], [0, 0, 1, 250], [0, 310, 1, 350]]
     .forEach(([car, most, f, want]) => assert.strictEqual(scaleTop(car, most, 250, f), want, `dial end: car ${car}, most ${most}`));
+// 100 % of the sport display: M Vitals' number, on Auto (0, or its old default) the car's own, none without M Vitals
+[[0, 450, 450], [215, 450, 450], [215, 0, 215], [600, 450, 600], [0, 0, null], [undefined, 450, null]].forEach(([set, car, want]) => {
+    const u = new Units({}); u._other = () => ({ maxPower: set });
+    assert.strictEqual(u.maxPower(car), want, `Max power ${set}, car ${car}`);
+});
 setTimeout(() => {
     assert.strictEqual(new Drivelogic({ dataDir: dir }).stage, 2, 'kept for the next start');
     fs.rmSync(dir, { recursive: true, force: true });

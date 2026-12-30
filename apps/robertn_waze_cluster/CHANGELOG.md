@@ -8,6 +8,7 @@
 - **The power and torque dials find each car's own maximum**: the one the car gives BMW's sport display, such as 215 kW
   and 420 Nm or 450 kW and 850 Nm, in place of 400 kW and 640 Nm on every car. It is remembered between drives. A higher
   peak reached while driving still moves the end up.
+- The power reading follows M Vitals' Max power on Auto: the car's own maximum.
 - Save logs holds what the car's gearbox display reports.
 
 ## 0.16.2
