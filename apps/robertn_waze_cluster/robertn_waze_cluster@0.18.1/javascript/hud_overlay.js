@@ -52,18 +52,23 @@ const GEAR_RECT = { x: 304, y: 352, w: 56, h: 26 };
 const GEAR_W = GEAR_RECT.w, GEAR_H = GEAR_RECT.h;
 /* The real speed, left of BMW's own speed and right of its speed-limit sign (the same photo), right-aligned. */
 const SPEED_RECT = { x: 200, y: 328, w: 70, h: 52 }, SPEED_SIZE = 40;
+/* An M car's: BMW's own digits are wider, so further left, close to the sign (a photo of an X3 M's HUD: the sign ends at
+ * x 207); 100 and over smaller to fit. */
+const M_SPEED_RECT = { x: 208, y: 328, w: 51, h: 52 }, M_WIDE_SIZE = 34;
+const speedRect = () => (PANEL.isM() ? M_SPEED_RECT : SPEED_RECT);
 const WIDE_SQUEEZE = 0.9;   // 100 and over: this share of the width they would have
 const MAX_KW = 60;
-/* The real speed in a SPEED_RECT canvas, right-aligned at SPEED_SIZE: where the font's digits are wider than the rect
+/* The real speed in a speedRect() canvas, right-aligned at SPEED_SIZE: where the font's digits are wider than the rect
  * (the car's own font from 100 km/h), drawn full size and squeezed across to fit, its height kept, so it stays clear of
  * the speed-limit sign on its left. 100 and over are squeezed to WIDE_SQUEEZE of that width; up to 99 as they are. */
 function drawSpeed(cv, speed) {
-    const txt = String(speed), opt = { font: 'bold', align: 'right' }, room = SPEED_RECT.w - 4, x = SPEED_RECT.w - 2, y = SPEED_RECT.h - 8;
-    const tw = Math.ceil(cv.textWidth(txt, SPEED_SIZE, opt));
-    const fit = txt.length >= 3 ? Math.round(Math.min(tw, room) * WIDE_SQUEEZE) : room;
-    if (tw <= fit) { cv.text(txt, x, y, SPEED_SIZE, WHITE, opt); return; }
+    const txt = String(speed), opt = { font: 'bold', align: 'right' }, R = speedRect(), room = R.w - 4, x = R.w - 2, y = R.h - 8;
+    const size = PANEL.isM() && txt.length >= 3 ? M_WIDE_SIZE : SPEED_SIZE;
+    const tw = Math.ceil(cv.textWidth(txt, size, opt));
+    const fit = txt.length >= 3 ? Math.round(Math.min(tw, room) * (PANEL.isM() ? 1 : WIDE_SQUEEZE)) : room;
+    if (tw <= fit) { cv.text(txt, x, y, size, WHITE, opt); return; }
     const W = tw + 4, H = cv.h, wide = new Canvas(W, H).clear([0, 0, 0, 0]);
-    wide.text(txt, W - 2, y, SPEED_SIZE, WHITE, opt);
+    wide.text(txt, W - 2, y, size, WHITE, opt);
     // each target column the average of the wide columns it covers (premultiplied, so the edges stay clean)
     const k = W / fit, x0 = x - fit;
     for (let px = 0; px < fit; px++) {
@@ -472,7 +477,7 @@ class HudOverlay {
             this._drop('gear');
         }
         if (typeof w.speed === 'number') {
-            this._layer('speed', SPEED_RECT, (cv) => drawSpeed(cv, w.speed), 's' + w.speed);
+            this._layer('speed', speedRect(), (cv) => drawSpeed(cv, w.speed), (PANEL.isM() ? 'M' : 's') + w.speed);
         } else {
             this._drop('speed');
         }
@@ -493,4 +498,4 @@ class HudOverlay {
 }
 
 module.exports = { PANEL_BAR, WIDE_SQUEEZE, HudOverlay, drawLight, lightRect, GO_H, LIGHT_HUD, LIGHT_CLUSTER, mapRect, anchorRect, rowRect, gearRect, arrowRect, dataRect, drawArrow, drawGear, drawData, HUD_W, HUD_H, ARROW, GEAR_W, GEAR_H,
-    GEAR_RECT, LEFT_ARROW_X, RIGHT_END, DATA_X, ROW_H, SPEED_RECT, SPEED_SIZE, drawSpeed, MAX_KW, GREEN, WHITE, AMBER, DIM };
+    GEAR_RECT, LEFT_ARROW_X, RIGHT_END, DATA_X, ROW_H, SPEED_RECT, M_SPEED_RECT, speedRect, SPEED_SIZE, drawSpeed, MAX_KW, GREEN, WHITE, AMBER, DIM };

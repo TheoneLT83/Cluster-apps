@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.1
+
+- **M car: the real speed on the head-up display stands further left**, close to the speed limit sign and clear of BMW's own
+  wide digits.
+- **Average** is this drive's from the start: the fuel used while standing is not in it.
+
 ## 0.18.0
 
 - **Live consumption**, a new widget of the fullscreen map after Now playing: the fuel used now over a bar as BMW's own,

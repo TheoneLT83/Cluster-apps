@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.18.0",
+ "version": "0.18.1",
  "screens": [
   {
    "name": "MAIN",
@@ -326,7 +326,7 @@
    "key": "fullAverage",
    "label": "Average",
    "type": "choice",
-   "default": "car",
+   "default": "trip",
    "options": [
     [
      "car",

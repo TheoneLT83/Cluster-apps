@@ -92,6 +92,19 @@ ok(lines.filter((l) => / made in /.test(l)).length === made, 'from the cache the
     H.drawSpeed(drawn, '88');
     ok(Buffer.compare(Buffer.from(plain.d), Buffer.from(drawn.d)) === 0, 'HUD real speed 88: drawn as it is, not squeezed');
     ok(new Canvas(1, 1).textWidth('188', H.SPEED_SIZE, { font: 'bold' }) > R.w, 'the wide font\'s 188 at full size would not fit');
+    // an M car's: right of the sign (x 207), further left than the others', all of it in its rect
+    const P = require(path.join(js, 'cluster_panel.js')), M = H.M_SPEED_RECT;
+    P.setM(true);
+    ok(H.speedRect() === M && M.x > 207 && M.x + M.w < R.x + R.w, 'an M car: closer to the sign');
+    ['9', '49', '88', '106', '188', '250'].forEach((n) => {
+        const cv = new Canvas(M.w, M.h).clear([0, 0, 0, 0]);
+        H.drawSpeed(cv, n);
+        let left = M.w, right = 0;
+        for (let i = 3; i < cv.d.length; i += 4) if (cv.d[i] > 0) { const at = ((i - 3) / 4) % M.w; left = Math.min(left, at); right = Math.max(right, at); }
+        ok(left >= 1 && right < M.w - 1, 'an M car\'s ' + n + ': whole (' + left + ' to ' + right + ')');
+    });
+    P.setM(false);
+    ok(H.speedRect() === R, 'any other car: its own place');
 }
 
 carFont.hook(fonts, {});

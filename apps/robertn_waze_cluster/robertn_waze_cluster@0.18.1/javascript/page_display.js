@@ -16,7 +16,7 @@ const { t } = require('./i18n.js');
 const PANEL = require('./cluster_panel.js');
 const mLogo = require('./m_logo.js');
 const { HUD_SIZE_STEPS } = require('./waze_cluster_control.js');
-const { arrowRect, gearRect, dataRect, drawArrow, drawData, drawGear, drawLight, HUD_W, HUD_H, ARROW, GREEN, SPEED_RECT } = require('./hud_overlay.js');
+const { arrowRect, gearRect, dataRect, drawArrow, drawData, drawGear, drawLight, HUD_W, HUD_H, ARROW, GREEN, speedRect } = require('./hud_overlay.js');
 
 /* The left column, the right one (px of the page). */
 /* The cluster's black, its ends fading into the page. */
@@ -195,7 +195,7 @@ module.exports = function displayPage(o) {
                 if (settings.get('hudGear') && !mLook()) drawGear(cv, gearNow() || gearText(car.data()) || 'D', { k, x: ox + g.x * k, y: oy + g.y * k });
                 if (settings.get('realSpeed')) {
                     const v = real().speed, sp = G.isNum(v) ? Math.round(v / (settings.get('fullSpeed') === 'mph' ? 1.609344 : 1)) : null;
-                    cv.text(sp === null ? '--' : String(sp), ox + (SPEED_RECT.x + SPEED_RECT.w) * k, oy + (SPEED_RECT.y + SPEED_RECT.h - 8) * k, 40 * k, '#f2f5f8', { font: 'bold', align: 'right', literal: true });
+                    cv.text(sp === null ? '--' : String(sp), ox + (speedRect().x + speedRect().w) * k, oy + (speedRect().y + speedRect().h - 8) * k, 40 * k, '#f2f5f8', { font: 'bold', align: 'right', literal: true });
                 }
             });
             const dr = dataChoices().length ? dataRect(m) : null;

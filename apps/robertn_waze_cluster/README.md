@@ -68,7 +68,7 @@ HUD has no room under it, within its sides), following the map's size and place:
   130 °C, coolant from 115 °C, gearbox oil from 120 °C; it shows again if it clears and comes back (**Warnings take
   over**, on unless switched off);
 - with **Real speed on HUD**, the car's own speed (`Vehicle2` `statusCarSpeed2`, which a mileage blocker leaves
-  alone) left of BMW's speed reading, right of its speed-limit sign.
+  alone) left of BMW's speed reading, right of its speed-limit sign (an M car's further left: BMW's digits are wider there).
 
 The electric range and the eDrive power come from idrive7-apps' eDrive, which reads the battery unit; two apps
 reading it at once disturb each other, so this app does not: eDrive writes its power and its real range once a second
