@@ -35,7 +35,7 @@
  *                       {"cmd":"revert"}
  *                       {"cmd":"aa-apply"} | {"cmd":"aa-revert"}
  *                       {"cmd":"aa-density","value":n} | {"cmd":"aa-card","value":"shown"|"hidden"}
- *                       {"cmd":"cp-zoom","value":100|125|150}
+ *                       {"cmd":"cp-zoom","value":100|133|176}
  *                       {"cmd":"carplay-view","colours":"auto"|"day"|"night"} (applied at once) |
  *                       {"cmd":"carplay-view","same_view":0|1} (from the phone's next connection)
  *                       {"cmd":"reboot"}  activate a deferred change, CarPlay's or

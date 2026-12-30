@@ -43,12 +43,18 @@ function loadConfig(iface) {
     throw new Error('no SOME/IP config for ' + iface + ' (add it to app.json "signals")');
 }
 
+const holds = new Set();
+/** The re-reads of every watch (opts.pollMs) wait while fn() is true. */
+const holdPolls = (fn) => { holds.add(fn); };
+const pollsHeld = () => Array.from(holds).some((fn) => fn());
+
 /**
  * Build a proxy and subscribe to fields. handlers = { fieldName: fn(value) }.
  * Also does an initial getValue() for fields that have a getter, so values
  * show up without waiting for the next change.
  * opts.pollMs: also re-read those fields that often while the provider is available - for
- * fields a car may not notify (BMW's x_call only ever reads TPMS, it never subscribes).
+ * fields a car may not notify (BMW's x_call only ever reads TPMS, it never subscribes). Not while
+ * holdPolls holds them.
  */
 async function watch(iface, instance, handlers, log, opts) {
     const res = { iface, available: false, proxy: null, error: null, shutdown: () => Promise.resolve() };
@@ -76,7 +82,7 @@ async function watch(iface, instance, handlers, log, opts) {
             }
         }
         if (p.isAvailable && p.isAvailable()) { res.available = true; fetchAll(); }
-        if (opts && opts.pollMs) setInterval(() => { if (res.available) setImmediate(fetchAll); }, opts.pollMs);
+        if (opts && opts.pollMs) setInterval(() => { if (res.available && !pollsHeld()) setImmediate(fetchAll); }, opts.pollMs);
     } catch (e) {
         res.error = String(e);
         if (log) log.warn('signals ' + iface + ': ' + e);
@@ -117,4 +123,4 @@ function onAvailable(p, fn) {
         .then(() => { if (p.isAvailable && p.isAvailable()) fn(true); });
 }
 
-module.exports = { watch, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };
+module.exports = { watch, holdPolls, proxy, call, set, on, onAvailable, loadConfig, hasNative: () => !!someip };

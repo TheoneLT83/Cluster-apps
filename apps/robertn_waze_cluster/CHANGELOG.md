@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.1
+
+- With the car locked and left, the tyre pressures are no longer asked for every 10 seconds, so the car can sleep.
+
 ## 0.17.0
 
 - **M car: the gear with the gearbox's three bars** on the info bar and the head-up display: which shift speed is chosen,

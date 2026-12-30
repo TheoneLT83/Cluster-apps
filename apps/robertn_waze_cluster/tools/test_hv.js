@@ -30,6 +30,10 @@ function inUse() {
   hs.VehicleCondition({statusConditionVehicle:10}); assert.strictEqual(n,0,'first state: no inUse');
   hs.VehicleCondition({statusConditionVehicle:2}); hs.VehicleCondition({statusConditionVehicle:10}); hs.VehicleCondition({statusConditionVehicle:8});
   assert.strictEqual(n,1,'inUse once after locked and left');
+  let held=null; const m2=new MoreData({signals:Object.assign({ holdPolls:(fn)=>{ held=fn; } }, signals)}); m2.start();
+  assert.strictEqual(held(),false,'tyre pressures asked while the car is in use');
+  hs.VehicleCondition({statusConditionVehicle:2}); assert.strictEqual(held(),true,'not once it is locked and left');
+  hs.VehicleCondition({statusConditionVehicle:5}); assert.strictEqual(held(),false,'again with someone in it');
   gearbox();
 }
 

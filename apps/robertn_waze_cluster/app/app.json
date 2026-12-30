@@ -2,7 +2,7 @@
   "id": "robertn_waze_cluster",
   "title": "Cluster functions",
   "description": "The phone's map on the instrument cluster and the HUD (CarPlay and Android Auto), with the HUD map's size, place and brightness; turn signals, the gear, the real speed and readings on the HUD and the cluster: electric range, oil and coolant, boost, power and torque, engine speed, tyre pressures, gearbox oil, fuel range, the clock and the drive time",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "vendor": "Robert Nisipeanu",
   "loggingId": "WOCA",
   "memoryKB": 196608,
@@ -101,7 +101,7 @@
       "statusBordcomputerAverage": "rs"
     },
     "de.bmw.infrastructure.VehicleCondition": {
-      "_optional": "the car locked and left: the gearbox unit not asked, so the car can sleep",
+      "_optional": "the car locked and left: the gearbox unit and the tyre pressures not asked, so the car can sleep",
       "VehicleCondition": "s"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {

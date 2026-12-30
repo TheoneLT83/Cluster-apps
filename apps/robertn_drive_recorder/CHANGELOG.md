@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.32
+
+- The cameras' state and the car's speed are asked for every second or two only while the app is on the screen. They were
+  asked for all the time, with the car locked too.
+
 ## 1.0.31
 
 - **Save clip in the app list**, beside Drive recorder: it saves a clip and opens the app. Hold a 1-8 button on it to store

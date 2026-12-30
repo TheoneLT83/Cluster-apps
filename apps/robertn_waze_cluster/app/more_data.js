@@ -82,7 +82,8 @@ class MoreData extends EventEmitter {
             Object.keys(WHEELS).forEach((w) => { out[w] = bar(v && v[f + WHEELS[w]]); });
             return Object.keys(out).some((w) => out[w] !== null) ? out : null;
         };
-        // a car that stands may not send its pressures again: asked every 10 s
+        // a car that stands may not send its pressures again: asked every 10 s, not while it is locked and left
+        if (this.signals.holdPolls) this.signals.holdPolls(() => !!this._left);
         watch(TPMS, {
             statusTyrePressure: (v) => {
                 // pressures in psi (raw x 0.1 between 6 and 60): its temperatures come in deg F
@@ -101,14 +102,14 @@ class MoreData extends EventEmitter {
             },
             statusTargetTyrePressure: (v) => { this._set('_t', wheels(v, 'targetPressureTyre')); },
         }, { pollMs: 10000 });
-        // the car locked and left (its own state: parked or standby, nobody in it): the gearbox unit is not asked, so
-        // the car can sleep (with the car off its broadcast stops, which is when the unit would be asked)
+        // the car locked and left (its own state: parked or standby, nobody in it): the gearbox unit and the
+        // tyre pressures are not asked, so the car can sleep (with the car off its broadcast stops, which is when the unit would be asked)
         watch(CONDITION, {
             VehicleCondition: (v) => {
                 const raw = v && v.statusConditionVehicle, n = typeof raw === 'number' ? raw : CONDITIONS[raw];
                 if (!(n >= 1 && n <= 12) || this._left === (n <= 3)) return;
                 this._left = n <= 3;
-                this.log.info(this._left ? 'the car is locked and left: the gearbox unit is not asked, so it can sleep'
+                this.log.info(this._left ? 'the car is locked and left: the gearbox unit and the tyre pressures are not asked, so it can sleep'
                     : 'the car is in use again');
                 if (!this._left) this.emit('inUse');
                 this.emit('change');
