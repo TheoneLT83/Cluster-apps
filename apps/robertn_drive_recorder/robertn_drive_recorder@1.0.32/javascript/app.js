@@ -25,6 +25,7 @@ const recorder = require('./recorder');
 const { Player } = require('./player');
 const meta = require('./meta');
 const { quick } = require('./quick');
+const { watchInUse } = require('./in_use');
 
 const W = 1600, H = 520;
 const GO = K.GREEN, REC = '#e1001a';
@@ -71,6 +72,7 @@ async function background(bg) {
     const speed = { kmh: null };
     const view = { shown: () => false };        // the app's page on the screen (start)
     bg.signals.holdPolls(() => !view.shown());
+    const inUse = watchInUse(bg.signals, log);
     player.on('up', () => { rec.tool = { up: true, full: player.full }; });
     player.on('down', () => { rec.tool = { up: false, full: false }; });
     player.on('clips', () => { rec.tool = { up: true, full: player.full }; });
@@ -90,7 +92,7 @@ async function background(bg) {
     bg.signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
         statusCarSpeed2: (v) => { const k = v && v.speedVehicleCentreOfGravity; speed.kmh = typeof k === 'number' && k !== 65535 ? k / 64 : null; },
     }, log, { pollMs: 1000 }).catch((e) => say('speed:', e));
-    return { rec, player, settings, saveSettings, speed, view };
+    return { rec, player, settings, saveSettings, speed, view, inUse };
 }
 
 /* Why the player tool is not up, as its start script says (the tool's start-state; none: not installed or not started),
@@ -116,7 +118,7 @@ mgu.run({
     background,
     async start(ctx) {
         const { ui, log } = ctx;
-        const { rec, player, settings, speed, view } = ctx.background || await background(ctx);
+        const { rec, player, settings, speed, view, inUse } = ctx.background || await background(ctx);
         view.shown = () => ui.isVisible('MAIN');
         let page = 0, open = null, copying = false, top = 0, metaOf = { id: null, m: null };
         const parked = () => typeof speed.kmh === 'number' && speed.kmh < PARKED_KMH;
@@ -322,7 +324,8 @@ mgu.run({
                 const g = gpu();
                 if (g) { if (open && parked()) g.video(VIDEO_ID, VIDEO_FILE); else g.dropVideo(VIDEO_ID); }
                 if (open && !parked() && player.state.state === 'playing') player.pause();
-                rec.active = view.shown();
+                // the cameras' state tells when a parking view had them, which bounds the clip
+                rec.active = view.shown() || inUse();
                 if ((copying || copyNow) && Date.now() - usbAt >= 3000) {
                     usbAt = Date.now();
                     try { fs.writeFileSync(USB_FLAG, usbAt + '\n'); } catch (e) { /* another uid's file */ }

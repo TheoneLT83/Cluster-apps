@@ -119,6 +119,12 @@
         "statusCarSpeed2": "rs"
       }
     },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "instances": "1",
+      "attributes": {
+        "VehicleCondition": "s"
+      }
+    },
     "de.bmw.dass.svsrecorder.svsrecordercontrol.SvsRecorderControlCoordinator": "*",
     "de.bmw.dass.svsrecorder.svsrecorderdata.SvsRecorderData": "*",
     "de.bmw.infotainment.video.cameraproxy.ICAM2Proxy": "*",

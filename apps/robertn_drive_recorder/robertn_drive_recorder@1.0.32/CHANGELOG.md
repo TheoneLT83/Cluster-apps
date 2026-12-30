@@ -2,8 +2,9 @@
 
 ## 1.0.32
 
-- The cameras' state and the car's speed are asked for every second or two only while the app is on the screen. They were
-  asked for all the time, with the car locked too.
+- With the car locked and left, the cameras' state is no longer read every 2 seconds, so the car can sleep. While the
+  car is in use it is read as before.
+- The car's speed is asked for every second only while the app is on the screen.
 
 ## 1.0.31
 

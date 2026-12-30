@@ -18,6 +18,10 @@
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
     },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car locked and left: the cameras' state not read, so the car can sleep",
+      "VehicleCondition": "s"
+    },
     "de.bmw.dass.svsrecorder.svsrecordercontrol.SvsRecorderControlCoordinator": "*",
     "de.bmw.dass.svsrecorder.svsrecorderdata.SvsRecorderData": "*",
     "de.bmw.infotainment.telematic.provisioning.Provisioning": "*",
