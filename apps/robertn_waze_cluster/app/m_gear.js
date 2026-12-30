@@ -4,7 +4,8 @@
  * m_gear - an M car's gear reading: the gear with its three Drivelogic bars.
  *
  * The stage (1 to 3, how fast the gearbox shifts), from BMW's MDrive:
- *   - dataDisplayGearbox, what the cluster shows beside the gear: a stage in it, where the car sends one, counts first
+ *   - dataDisplayGearbox, what the cluster shows beside the gear: a stage in it, where the car sends one,
+ *     counts first (displayDriveLogicGearbox _1 to _3)
  *   - statusMDriveTwo.statusMDrive2StageGearbox STUFE_1 to STUFE_3, sent when a setup is put on (M1, M2, back to Road,
  *     the car locked: statusMDrive2 M_MINUS_DRIVE_EIN), then KEINE_AENDERUNG: the last one stays. With M_MINUS_DRIVE_AUS
  *     it is what M1 or M2 has saved, not what is on.
@@ -16,11 +17,11 @@ const path = require('path');
 const FILE = 'drivelogic.json';
 const STAGE_KEY = /stage|stufe|drivelogic/i, ON = ['M_MINUS_DRIVE_EIN', 1], SEEN_MAX = 12;
 
-/* STUFE_1 ... STUFE_3 or 1 ... 3 as a number, else null. */
+/* STUFE_1 ... STUFE_3, _1 ... _3 or 1 ... 3 as a number, else null. */
 function stageOf(v) {
     const raw = v && typeof v === 'object' ? (v.name !== undefined ? v.name : v.value) : v;
     if (raw === 1 || raw === 2 || raw === 3) return raw;
-    const m = typeof raw === 'string' ? /^STUFE_([123])$/.exec(raw) : null;
+    const m = typeof raw === 'string' ? /^(?:STUFE)?_([123])$/.exec(raw) : null;
     return m ? Number(m[1]) : null;
 }
 

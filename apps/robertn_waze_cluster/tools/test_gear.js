@@ -58,6 +58,8 @@ g.gearbox({ displayProgramGearbox: 'M_MINUS_PROGRAMM' });
 assert.strictEqual(sent(on, 'STUFE_1'), 1, 'gearbox data without a stage: the setup counts');
 g.gearbox({ displayProgramGearbox: 'M_MINUS_PROGRAMM', displayStageGearbox: 'STUFE_2' });
 assert.deepStrictEqual([g.stage, sent(on, 'STUFE_3')], [2, 2], 'the gearbox\'s own stage first');
+const shownAs = (displayDriveLogicGearbox) => { g.gearbox({ displayProgramGearbox: 'DUNKELSCHALTUNG', displayDriveLogicGearbox }); return g.stage; };
+assert.deepStrictEqual(['_1', '_3', 'SIGNAL_UNGUELTIG', '_2'].map(shownAs), [1, 3, 3, 2], 'the stage as the cluster gets it');
 const bars = [];
 drawBars({ quad: (pts, c) => bars.push([pts, c]) }, 10, 40, 20, 2);
 assert.deepStrictEqual([bars.length, bars[0][1] === bars[1][1], bars[1][1] === bars[2][1]], [3, true, false], 'two of three lit');

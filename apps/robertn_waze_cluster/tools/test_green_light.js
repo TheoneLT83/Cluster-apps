@@ -40,7 +40,7 @@ eq([foresightColour('AMPEL_ROT'), foresightColour(13), foresightColour('AMPEL_GE
         watch: async (i, inst, h) => { foresight = h.displayForesight; return {}; },
         proxy: async () => ({}),
         on: async (p, name, fn) => { camera = fn; },
-        call: async (p, m, v) => { gongs.push([m, v.identifier]); },
+        call: async (p, m, v) => { gongs.push([m, v.identifier, v.duration, v.type]); },
     };
     const g = new GreenLight({ signals, log, speed: () => kmh, now: () => t, codes: () => 'a' });
     // a light the camera reports steadily (every 100 ms) for CAM_CONFIRM_MS
@@ -67,7 +67,7 @@ eq([foresightColour('AMPEL_ROT'), foresightColour(13), foresightColour('AMPEL_GE
     kmh = 0; t += 20000; foresight({ dispForesightEvent: 'AMPEL_ROT_GELB' });
     eq(shown[shown.length - 1], 'redyellow', 'red and yellow');
     foresight({ dispForesightEvent: 'AMPEL_GRUEN' });
-    eq([shown.slice(-1), gongs], [['green GO'], [['requestGong', 208]]], 'green after red: GO and the gong');
+    eq([shown.slice(-1), gongs], [['green GO'], [['requestGong', 208, 'SINGLE', 'SAMPLE_GONG']]], 'green after red: GO and the gong');
     t += GO_MS + 1; kmh = 6; g.tick();
     eq(shown[shown.length - 1], 'green', 'rolling off at 6 km/h after the GO: green');
     kmh = 12; t += 500; g.tick();

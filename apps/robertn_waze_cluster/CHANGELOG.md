@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.2
+
+- **M car: the gearbox's three bars light up** and follow the shift speed as it is changed: the way the car names it is
+  now understood.
+- **Green light**: the request for BMW's gong names its length and kind the way the car's interface expects them; the car
+  refused it before.
+
 ## 0.17.1
 
 - With the car locked and left, the tyre pressures are no longer asked for every 10 seconds, so the car can sleep.

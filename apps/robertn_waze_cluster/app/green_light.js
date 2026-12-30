@@ -70,8 +70,8 @@ const LOOK_MS = 30000;
 const TICK_MS = 500;
 const PASSED_MS = 10000;           // over SLOW_KMH this long: driven past the light
 const MOVED_KMH = 3;
-// duration: 64 bits, which the car's interface takes as text
-const GONG_CALL = { location: 0, identifier: 208, duration: '0', type: 16, distance: 0, angle: 0 };
+// duration and type: enums, which the car's interface takes by name
+const GONG_CALL = { location: 0, identifier: 208, duration: 'SINGLE', type: 'SAMPLE_GONG', distance: 0, angle: 0 };
 
 /* An enum as the signal gives it (number, name, numeric text or { value }) -> its number, or null. */
 function num(v, names) {
