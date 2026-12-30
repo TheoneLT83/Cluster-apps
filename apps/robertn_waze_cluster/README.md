@@ -124,16 +124,18 @@ an app draws there.
   **Now playing** (the album art over a blurred backdrop of it, the title and the artist: CarPlay's `COVER_FILE`, a
   JPEG or PNG read and decoded once a song, `app/cover_art.js`, read again until CarPlay has written it; under it the
   time left over a slanted bar, from `HmiMediaState` `trackProgress` or CarPlay's `currentItemTime` and
-  `playerState`, counted on while it plays), **Tyre pressure and alerts** (as BMW's own widget: each tyre's
-  pressure over its temperature round the car, a low one's target, `TPMS` `statusTargetTyrePressure`), **Trip and powertrain** (`app/fuel_use.js`: the fuel used
-  now from the engine's injection counter, `CDS2` `statusInjectionVolume`, times the litres a count Live Data learned,
-  its `data/signals.json` `fuelK`; the board computer's average, `KombiIF` `statusBordcomputerAverage`; the fuel
-  range, the gearbox oil, the drive time and a hybrid's electric range) and **Power and torque** (two curved bands along
+  `playerState`, counted on while it plays), **Live consumption** (`app/fuel_use.js`, as BMW's own
+  widget: the fuel used now from the engine's injection counter, `CDS2` `statusInjectionVolume`, over a bar from 0 to 30 l/100 km,
+  its left end blue while the car rolls with no fuel used; standing, litres an hour; and the average), **Tyre pressure and alerts** (as BMW's own widget: each tyre's
+  pressure over its temperature round the car, a low one's target, `TPMS` `statusTargetTyrePressure`), **Trip and powertrain** (the
+  oil, coolant and gearbox oil temperatures, blue while cold: oil and coolant under 70 °C, gearbox oil under 50 °C; the average and
+  the fuel used now, the range and a hybrid's electric range) and **Power and torque** (two curved bands along
   the rev dial's inner edge in its colours, power outside and torque inside with a space between them, filling
   upwards to the car's own maximum, FES `statusVehicleDynamicEngineMaxValue`, remembered, or the most so far when that is higher,
   a white mark at the most so far; each value right of
   its band at the fill's top, POWER kW and TORQUE Nm under the bands); every widget on by default, and after them
-  the map alone (always).
+  the map alone (always). **Average** picks the board computer's average (`KombiIF` `statusBordcomputerAverage`) or this drive's,
+  counted by the app from the injection counter and the speed while the car drives at 5 km/h or more.
 
 A tyre under its target (red at 0.5 bar under it or under 1.5 bar) or the gearbox oil at 120 °C shows its alert in
 place of the widget until the BC button dismisses it; a new one shows again.

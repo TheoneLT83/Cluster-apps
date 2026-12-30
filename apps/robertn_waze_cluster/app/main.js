@@ -57,7 +57,7 @@ const { MMode } = require('./m_mode.js');
 const { NowPlaying } = require('./now_playing.js');
 const { Parts } = require('./parts.js');
 const { RoadPage } = require('./road_page.js');
-const { FullMap, WIDGETS, MAP_FEATURES } = require('./full_map.js');
+const { FullMap, WIDGETS, MAP_FEATURES, fuelText, fuelLit } = require('./full_map.js');
 const mLogo = require('./m_logo.js');
 const { MapEditor, shapeOf, sketchShown } = require('./map_editor.js');
 const look = require('./look.js');
@@ -77,7 +77,7 @@ const PAGES = ['Maps', 'Display', 'Turn View', 'Road', 'Log'];
 const HUD_ITEMS = [['hudOn', 'Displays on HUD'], ['hudTurn', 'Turn signals'], ['hudGear', 'Gear'], ['realSpeed', 'Real speed on HUD'],
     ['greenLightHud', 'Green light alert'], ['hudNight', 'Dimmer at night'], ['hudWarn', 'Warnings take over'], ['hudSong', 'Song name']];
 /* The fullscreen map's pages (full_map.js WIDGETS), each with its switch; the BC button goes to the next one on. */
-const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
+const FULL_ITEMS = [['media', 'fullMedia', 'Now playing'], ['fuel', 'fullFuel', 'Live consumption'], ['tyres', 'fullTyres', 'Tyre pressure and alerts'], ['trip', 'fullTrip', 'Trip and powertrain'],
     ['power', 'fullPower', 'Power and torque']];
 /* A page's switch: each on until switched off. */
 const fullItemOn = (settings, key) => settings.get(key) !== false;
@@ -178,7 +178,7 @@ const SWITCH_NOTE = { map: 'CarPlay or Android Auto map', guide: 'The roundel ov
     realSpeed: 'Without the speedometer\'s margin', greenLightHud: 'Tells you when the light turns green', hudNight: 'The map darker at night',
     hudWarn: 'Low tyres and hot oil in place of the readings', hudSong: 'A new song\'s title for 10 s', hudKeep: 'Calls and lists leave the map shown',
     clusterFull: 'BMW\'s own dials around the map: Map view in the car', fullMedia: 'Album art with CarPlay; the BC button shows the next',
-    fullPower: 'Bars up to the most this drive', fullTrip: 'Oil, coolant, gearbox; average and range', fullCorner: 'Bottom left corner',
+    fullPower: 'Bars up to the most this drive', fullFuel: 'Fuel used now and on average', fullTrip: 'Oil, coolant, gearbox; fuel used and range', fullCorner: 'Bottom left corner',
     fullSpeed: 'In place of BMW\'s, left', fullSigns: 'Off: the map covers it', fullEdrive: 'Off: the map covers it', mSetup: 'Engine, chassis and steering, under the speed',
     fullLogo: 'On the map, under the driver camera', fullCalls: 'The map stays; no call card on the cluster' };
 /* A highlighted switch's explanation, in English like the notes: per setting, or per its value. */
@@ -206,6 +206,7 @@ const EXPLAIN = {
     mLook: 'For BMW M cars: the speed, tyres, music and map edge as on the M cluster, in red and orange, with the M setup under the speed and the gear among the HUD readings.',
     cuts: 'Room in the map for BMW\'s own signs. Off: the map covers them.',
     pages: 'What the right dial shows on the fullscreen map; the BC button on the stalk goes to the next one.',
+    fullAverage: 'The average fuel use on the fullscreen map: the car\'s own since its reset, or this drive\'s, counted by the app from 1 km, without the time standing.',
     fullLogo: 'A logo on the fullscreen map, top middle. Press to pick one from the list. A turn card at the top takes its place during a route.'
 };
 /* What each reading is, under its name on the Display page (cluster and HUD alike, by the reading). */
@@ -469,7 +470,7 @@ async function background(bg) {
         const d = car.data(), real = d && !d.demo ? d : {}, now = Date.now();
         const st = G.isNum(real.rpm) ? revs.stage(real.rpm, revZones(real)) : 'white';
         const pick = st !== 'white' ? 'rev'
-            : (G.isNum(real.oil) && real.oil < PANEL.COLD_C) || (G.isNum(real.coolant) && real.coolant < PANEL.COLD_C) ? 'cold'
+            : (G.isNum(real.oil) && real.oil < PANEL.COLD_C.oil) || (G.isNum(real.coolant) && real.coolant < PANEL.COLD_C.coolant) ? 'cold'
             : onBattery(hv, real.rpm) ? 'ev' : 'manual';
         if (autoNow === null || (pick !== autoNow && (AUTO_ORDER.indexOf(pick) < AUTO_ORDER.indexOf(autoNow) || now - autoSince >= AUTO_HOLD_MS))) {
             if (pick !== autoNow) { autoNow = pick; autoSince = now; }
@@ -566,7 +567,7 @@ async function background(bg) {
         const val = (label, v, text, cold) => ({ kind: 'value', label, text: G.isNum(v) ? text : '--', cold: G.isNum(v) && !!cold });
         // a temperature: cold (an arrow up while the engine runs: warming up), or too hot (red, pulsing a moment)
         const temp = (key, label, v) => {
-            const it = val(label, v, Math.round(v) + '°', v < PANEL.COLD_C);
+            const it = val(label, v, Math.round(v) + '°', v < PANEL.COLD_C[key]);
             if (it.cold && G.isNum(real.rpm) && real.rpm > 0) it.warming = true;
             if (G.isNum(v) && v >= HOT[key]) {
                 if (hotAt[key] === undefined) hotAt[key] = now;
@@ -656,7 +657,7 @@ async function background(bg) {
     // the pages the BC button goes through, the map alone ('none') always last
     // the M logo on the fullscreen map (setting fullLogo): a route's turn card at the top takes its place
     const mLogoShows = () => mLogo.isLogo(settings.get('fullLogo')) && (['none', 'bottom'].indexOf(ctl.turnCard()) >= 0 || !dest.now(false)) ? settings.get('fullLogo') : null;
-    const fullPages = () => FULL_ITEMS.filter(([, key]) => fullItemOn(settings, key)).map(([p]) => p).concat(['none']);
+    const fullPages = () => FULL_ITEMS.filter(([p, key]) => fullItemOn(settings, key) && (p !== 'fuel' || kind() !== 'bev')).map(([p]) => p).concat(['none']);
     // every page on, once (mark _fullAll), whatever was switched off before
     if (!settings.get('_fullAll')) { FULL_ITEMS.forEach(([, key]) => settings.set(key, true)); settings.set('_fullAll', 1); }
     /* Turn View's or Side view's camera: the fullscreen map stays on, the camera in a window in its middle
@@ -737,11 +738,20 @@ async function background(bg) {
         log.info('fullscreen map: BC button (' + from + '), ' + full.page);
         toFull();
     }
-    const fuelWatch = (on) => {
-        if (on && !full.fuel) {
-            full.fuel = new FuelUse({ signals: bg.signals, log, appRoot: bg.dataDir && path.dirname(bg.dataDir), speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; } });
-            full.fuel.start();
-        } else if (!on && full.fuel) { full.fuel.stop(); full.fuel = null; }
+    const fuel = new FuelUse({ signals: bg.signals, log, speed: () => { const d = car.data(); return d && !d.demo ? d.speed : null; } });
+    /* This drive's average is chosen for a page of the fullscreen map: the drive is counted the whole way. */
+    const tripWanted = () => settings.get('clusterFull') === true && settings.get('fullAverage') === 'trip' && kind() !== 'bev' && !more.left()
+        && ['fullFuel', 'fullTrip'].some((k) => fullItemOn(settings, k));
+    const fuelPage = () => !!full.map && !full.alert && (full.page === 'fuel' || full.page === 'trip');
+    const fuelWanted = () => {
+        fuel.need({ page: fuelPage(), trip: tripWanted() });
+        fuel.tick();
+        if (fuelPage()) toFull();
+    };
+    /* The fuel used now and on average (setting fullAverage: the car's own or this drive's), and its key. */
+    const fuelNow = () => {
+        const now = fuel.now(), average = fuel.average(settings.get('fullAverage') === 'trip');
+        return { fuel: { now, average }, key: [fuelText(now), Math.round(fuelLit(now) * 100), !!(now && now.coast), fuelText(average)] };
     };
     /* The page's values and their key (drawn again only when it changes): in the steps shown. */
     const fullWidget = (page, real) => {
@@ -777,11 +787,12 @@ async function background(bg) {
             // the bars, the peaks and the values move between draws of the page (full_map.js): only the scales and units draw it again
             return { data: { power: data }, key: [kwTop, nmTop, p.unit, q.unit] };
         }
+        if (page === 'fuel') { const { fuel: use, key } = fuelNow(); return { data: { fuel: use }, key }; }
         if (page === 'trip') {
-            const f = full.fuel, now = f && f.now(), average = f && f.average(), r1 = (v) => (G.isNum(v) ? Math.round(v * 10) / 10 : null), r = (v) => (G.isNum(v) ? Math.round(v) : null);
-            const trip = { fuel: { now, learned: !!(f && f.k), average }, oil: real.oil, coolant: real.coolant, gearbox: more.gearbox(), range: more.range(),
+            const { fuel: use, key: fuelKey } = fuelNow(), r = (v) => (G.isNum(v) ? Math.round(v) : null);
+            const trip = { fuel: use, oil: real.oil, coolant: real.coolant, gearbox: more.gearbox(), range: more.range(),
                 hybrid: hv.installed() && kind() !== 'ice', kind: kind(), evRange: hv.range(), soc: hv.soc(), miles: miles() };
-            return { data: { trip }, key: [average, r(trip.oil), r(trip.coolant), r(trip.gearbox), r(trip.range), trip.hybrid, r(trip.evRange), trip.kind, r(trip.soc),
+            return { data: { trip }, key: [fuelKey, r(trip.oil), r(trip.coolant), r(trip.gearbox), r(trip.range), trip.hybrid, r(trip.evRange), trip.kind, r(trip.soc),
                 trip.miles] };
         }
         return { data: null, key: null };
@@ -838,7 +849,6 @@ async function background(bg) {
         call.watch(settings.get('clusterFull') === true && callsYield() && !more.left());
         dest.watch(on);
         if (!on) {
-            fuelWatch(false);
             if (full.tick) { clearInterval(full.tick); full.tick = null; }
             tvSlot(false);
             if (full.map) { full.map.close(); full.map = null; full.artKey = null; full.pic = null; log.info('fullscreen map: off (' + fullWhy() + ')'); }
@@ -851,7 +861,6 @@ async function background(bg) {
         if (!full.map) { full.map = new FullMap({ log, onShown: () => toPanel(), onProblem: () => changed() }); full.map.cr.on('quarantine', onQuarantine('the fullscreen map')); ctl.mapFeatures(MAP_FEATURES); log.info('fullscreen map: on'); }
         tvSlot(true);
         if (pages.indexOf(full.page) < 0) full.page = pages[0] || null;
-        fuelWatch(full.page === 'trip');
         const d = car.data(), real = d && !d.demo ? d : {};
         full.alert = fullAlert();
         // the power as the HUD's (powerKw), the car's crankshaft torque; the most this drive
@@ -928,7 +937,7 @@ async function background(bg) {
         if (song) return [{ kind: 'value', label: song.artist, text: song.title || song.artist, centre: true }];
         const d = car.data(), real = d && !d.demo ? d : {}, out = [];
         // cold: blue under PANEL.COLD_C, as the cluster's info bar (oil, coolant, gearbox oil)
-        const value = (label, v, unit, cold) => { if (G.isNum(v) || preview) out.push({ kind: 'value', label, text: G.isNum(v) ? Math.round(v) + unit : '--', cold: !!cold && G.isNum(v) && v < PANEL.COLD_C }); };
+        const value = (label, v, unit, cold) => { if (G.isNum(v) || preview) out.push({ kind: 'value', label, text: G.isNum(v) ? Math.round(v) + unit : '--', cold: !!cold && G.isNum(v) && v < PANEL.COLD_C[cold] }); };
         // a slider's place in 1 % steps of its range: drawn again only when it moves that far
         const slider = (v, min, max, text, green, color) => { if (G.isNum(v) || preview) out.push({ kind: 'slider', value: G.isNum(v) ? min + Math.round((v - min) / (max - min) * 100) / 100 * (max - min) : null, min, max, text, green, color }); };
         (list || dataChoices()).forEach((c) => {
@@ -956,15 +965,15 @@ async function background(bg) {
                 slider(eased('rpm', real.rpm), 0, engine.scaleMax(), G.isNum(real.rpm) ? Math.round(real.rpm / 10) * 10 : '', false,
                     G.isNum(real.rpm) ? revs.colour(revs.stage(real.rpm, revZones(real)), revs.flashOn(Date.now())) : null);
             } else if (c === 'oil') {
-                value(t('OIL'), slow('oil', () => real.oil), '°', true);
+                value(t('OIL'), slow('oil', () => real.oil), '°', 'oil');
             } else if (c === 'coolant') {
-                value(t('COOLANT'), slow('coolant', () => real.coolant), '°', true);
+                value(t('COOLANT'), slow('coolant', () => real.coolant), '°', 'coolant');
             } else if (c === 'tyres') {
                 // the lowest tyre, red while one is low
                 const p = slow('tyres', () => more.tyres()), lows = p ? Object.keys(p).map((w) => p[w]).filter(G.isNum) : [];
                 if (lows.length || preview) out.push({ kind: 'value', label: t('TYRES'), text: lows.length ? Math.min.apply(null, lows).toFixed(1) + ' bar' : '--', warn: more.lowTyre().length > 0 });
             } else if (c === 'gearbox') {
-                value(t('GEARBOX'), slow('gearbox', () => more.gearbox()), '°', true);
+                value(t('GEARBOX'), slow('gearbox', () => more.gearbox()), '°', 'gearbox');
             } else if (c === 'fuel') {
                 value(t('RANGE'), inUnit(slow('fuel', () => more.range())), miles() ? ' mi' : ' km');
             } else if (c === 'clock') {
@@ -1117,7 +1126,7 @@ async function background(bg) {
             rpm: screenShown || has('rpm', 'turbo') || power || guess || auto,
             temps: screenShown || has('oil', 'coolant') || warn || auto || (!!full.map && settings.get('fullCorner') !== false) || fullPage('trip'),
             torque: screenShown || has('torque', 'turbo') || power,
-            speed: screenShown || mapsShown || hudFound.asking() || has('speed', 'turbo') || guess || fullSpeed || fullPage('trip') || (hudOn && !!settings.get('realSpeed')) ||
+            speed: screenShown || mapsShown || hudFound.asking() || has('speed', 'turbo') || guess || fullSpeed || fullPage('trip') || fullPage('fuel') || tripWanted() || (hudOn && !!settings.get('realSpeed')) ||
                 settings.get('greenLightHud') !== false || settings.get('greenLightCluster') !== false,
             gear: screenShown || mapsShown || gear,
             statusSwitchDriveDynamicSport2: screenShown || has('boost', 'turbo') || auto,
@@ -1135,7 +1144,7 @@ async function background(bg) {
     };
     hvWanted();
     carWanted();
-    setInterval(() => { hvWanted(); gearWanted(); carWanted(); mMode.tick(mModeWanted()); }, 1000);
+    setInterval(() => { hvWanted(); gearWanted(); carWanted(); fuelWanted(); mMode.tick(mModeWanted()); }, 1000);
     // the car in use again: a running eDrive is asked for the charge again, as after a start
     more.on('inUse', () => hv.probe());
 

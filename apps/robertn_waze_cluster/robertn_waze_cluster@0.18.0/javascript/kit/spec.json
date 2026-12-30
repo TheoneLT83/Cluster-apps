@@ -1,7 +1,7 @@
 {
  "id": "robertn_waze_cluster",
  "title": "Cluster functions",
- "version": "0.17.2",
+ "version": "0.18.0",
  "screens": [
   {
    "name": "MAIN",
@@ -313,6 +313,30 @@
    "label": "Now playing",
    "type": "bool",
    "default": true,
+   "hidden": true
+  },
+  {
+   "key": "fullFuel",
+   "label": "Live consumption",
+   "type": "bool",
+   "default": true,
+   "hidden": true
+  },
+  {
+   "key": "fullAverage",
+   "label": "Average",
+   "type": "choice",
+   "default": "car",
+   "options": [
+    [
+     "car",
+     "Car"
+    ],
+    [
+     "trip",
+     "Trip"
+    ]
+   ],
    "hidden": true
   },
   {

@@ -17,9 +17,9 @@
  *   mlogo      the model's logo over the map, top middle, under the driver camera's window (MLOGO_RECT)
  *   widget     in the engine speed's dial on the right, one of the pages chosen (WIDGETS), the BC button going to the
  *              next: Now Playing (the album art, the title, the artist; its timeline a layer of
- *              its own), Tyre pressure & alerts (the four tyres against their targets; while a tyre is low or the
+ *              its own), Live consumption (the fuel used now and on average), Tyre pressure & alerts (the four tyres against their targets; while a tyre is low or the
  *              gearbox hot, that alert in their place until the BC button dismisses it), Trip & powertrain (fuel used
- *              on average, the engine oil and coolant, the gearbox oil, the fuel range, a hybrid's electric range), Power & torque (two bars filling up)
+ *              now and on average, the engine oil and coolant, the gearbox oil, the fuel range, a hybrid's electric range), Power & torque (two bars filling up)
  *
  * With `m` (setting mLook) all of it is drawn as an M car's cluster has it (m_look.js), with the M setup over the speed
  * (`setup`: { engine, chassis, steering }).
@@ -36,6 +36,7 @@ const { Canvas } = require('./kit/canvas');
 const { count } = require('./cpu_report.js');
 const mLogo = require('./m_logo.js'), { isLogo } = mLogo;
 const MLOOK = require('./m_look.js');
+const { COLD_C } = require('./cluster_panel.js');
 
 const W = 1920, H = 720;
 /* The speed left in the map, as BMW's Map view has it: BMW's line (LINE: its row, height, the gap's start, its end)
@@ -400,9 +401,10 @@ let M = false;
 function setM(on) { M = !!on; Object.assign(COL, COL_OWN, M ? MLOOK.COL : null); }
 const glowRgb = () => (M ? MLOOK.GLOW : [56, 178, 246]);
 /* The pages the BC button goes through, in this order (each on with its setting, main.js). */
-const WIDGETS = ['media', 'tyres', 'trip', 'power'];
-/* Engine oil colder than this: blue (not warmed up); hotter than OIL_HOT: amber. Coolant hotter than COOLANT_HOT: red. */
-const OIL_COLD = 70, OIL_HOT = 118, COOLANT_HOT = 108, GEARBOX_HOT = 105;
+const WIDGETS = ['media', 'fuel', 'tyres', 'trip', 'power'];
+/* Colder than COLD_C: blue (not warmed up). Engine oil hotter than OIL_HOT, gearbox oil than GEARBOX_HOT: amber; coolant
+ * than COOLANT_HOT: red. */
+const OIL_HOT = 118, COOLANT_HOT = 108, GEARBOX_HOT = 105;
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -760,7 +762,7 @@ function drawLogoCover(cv) {
 }
 /* The engine oil over the coolant, bottom left. */
 function drawCorner(cv, c) {
-    const oilCol = !isNum(c.oil) ? COL.grey : c.oil < OIL_COLD ? COL.icy : c.oil >= OIL_HOT ? COL.amber : COL.white;
+    const oilCol = !isNum(c.oil) ? COL.grey : c.oil < COLD_C.oil ? COL.icy : c.oil >= OIL_HOT ? COL.amber : COL.white;
     outlined(cv, 'OIL ' + deg(c.oil), 3, 24, 22, oilCol, { font: 'bold' });
     outlined(cv, 'CL ' + deg(c.coolant), 3, 53, 22, isNum(c.coolant) && c.coolant >= COOLANT_HOT ? COL.red : COL.soft, { font: 'bold' });
 }
@@ -896,24 +898,61 @@ function drawTyres(cv, t, alert) {
 
 /* Trip & powertrain: two narrow columns of readings, three rows down, under a header (Cluster+'s Trip & Powertrain; three
  * columns ran the average into the range, 2026-12-04). */
-function drawTrip(cv, p) {
-    const w = widgetParts('trip', { trip: p });
+function drawParts(cv, page, data) {
+    const w = widgetParts(page, data);
     w.base(cv);
     w.parts.forEach((q) => q.draw(cv));
 }
-/* A reading of Trip & powertrain: its name, its value, a temperature's level in a thin bar under it (40 to 130 °C, in
- * its colour). */
-function tripCell(cv, label, text, x, y, align, col, level) {
+/* A reading of Trip & powertrain: its name over its value, the unit after a space smaller. */
+function tripCell(cv, label, text, x, y, align, col) {
+    const c = col || COL.white, num = { font: 'num', align }, small = { font: 'label', align }, [v, unit] = text.split(' ');
+    const wide = (s, size, o) => cv.textWidth(s, size, face(s, Object.assign({ literal: true }, o)));
     outlined(cv, label, x, y, 15, COL.tag, { font: 'bold', align });
-    outlined(cv, text, x, y + 30, 28, col || COL.white, { font: 'num', align });
-    if (isNum(level)) {
-        const w = 84, bx = align === 'right' ? x - w : x, f = clamp((level - 40) / 90, 0.04, 1);
-        cv.roundRect(bx, y + 37, w, 4, 2, COL.track);
-        cv.roundRect(align === 'right' ? bx + w - w * f : bx, y + 37, w * f, 4, 2, !col || col === COL.white ? COL.soft : col);
+    if (!unit) { outlined(cv, v, x, y + 30, 28, c, num); return; }
+    outlined(cv, v, align === 'right' ? x - wide(unit, 18, small) - 5 : x, y + 30, 28, c, num);
+    outlined(cv, unit, align === 'right' ? x : x + wide(v, 28, num) + 5, y + 30, 18, c, small);
+}
+/* An average or the fuel used now as words. Now, standing: litres an hour. */
+const fuelText = (v) => (v && isNum(v.value) ? v.value.toFixed(1) + ' ' + v.unit : v && isNum(v.lph) ? v.lph.toFixed(1) + ' l/h' : '-- ' + ((v && v.unit) || 'l/100km'));
+
+/* Live consumption, as BMW's own consumption widget: the fuel used now, a bar of it from 0 to FUEL_TOP in four parts,
+ * left of 0 a blue part lit while the car rolls with no fuel used, BMW's battery under it; this trip's average below.
+ * FUEL: the bar's places in the page (its left end, 0, its right end, its top). */
+const FUEL = { x: 70, zero: 122, end: 318, y: 256, h: 10, thin: 5, slant: 4 }, FUEL_TOP = { 'l/100km': 30, mpg: 60, 'km/l': 20 };
+/* How far the bar is lit (0 to 1). Standing with the engine on: all of it in l/100 km, none in distance per fuel. */
+function fuelLit(now) {
+    if (!now || now.coast) return 0;
+    if (!isNum(now.value)) return now.unit === 'l/100km' && now.lph >= 0.1 ? 1 : 0;
+    return clamp(now.value / (FUEL_TOP[now.unit] || 30), 0, 1);
+}
+function drawFuelBar(cv, now) {
+    const B = FUEL, len = B.end - B.zero, lit = B.zero + Math.round(fuelLit(now) * len), coast = !!(now && now.coast);
+    const part = (x0, x1, h, col) => cv.convex([[x0, B.y], [x1, B.y], [x1 + B.slant * h / B.h, B.y + h], [x0 + B.slant * h / B.h, B.y + h]], col);
+    const both = (x0, x1, h, col) => { cv.convex([[x0 - 1, B.y - 1], [x1 + 1, B.y - 1], [x1 + 2 + B.slant, B.y + h + 1], [x0 - 1, B.y + h + 1]], COL.outline); part(x0, x1, h, col); };
+    both(B.x, B.zero - 3, coast ? B.h : B.thin, coast ? '#2a7de1' : '#b9babd');
+    for (let i = 0; i < 4; i++) {
+        const x0 = B.zero + len * i / 4, x1 = B.zero + len * (i + 1) / 4 - 3, to = Math.min(x1, lit);
+        both(x0, x1, B.thin, '#b9babd');
+        if (to > x0) part(x0, to, B.h, '#ffffff');
     }
+    // past the scale's end: a pointed end
+    if (lit >= B.end) cv.convex([[B.end - 3, B.y], [B.end + 4, B.y], [B.end + 11, B.y + B.h / 2], [B.end + 5, B.y + B.h], [B.end - 3 + B.slant, B.y + B.h]], '#ffffff');
+}
+/* What does not change with the values: the marks under the bar, their numbers, the battery. */
+function drawFuelBase(cv, unit) {
+    const B = FUEL, top = FUEL_TOP[unit] || 30, y = B.y + B.h + 3, ice = '#8fd6ea';
+    [0, 0.25, 0.5, 0.75, 1].forEach((f) => {
+        const x = B.zero + (B.end - B.zero) * f;
+        cv.convex([[x, y], [x + 2.4, y], [x + 5.4, y + 7], [x + 3, y + 7]], '#d6d7da');
+        if (f * 2 % 1 === 0) outlined(cv, String(top * f), x + 3, y + 28, 21, '#e4e5e8', { font: 'label', align: 'center' });
+    });
+    const x = B.x + 4, by = y + 9;
+    cv.strokeRoundRect(x, by + 4, 34, 21, 3, 2.4, ice);
+    cv.fillRect(x + 5, by, 7, 4, ice); cv.fillRect(x + 22, by, 7, 4, ice);
+    cv.fillRect(x + 6, by + 13, 8, 2, ice); cv.fillRect(x + 20, by + 13, 8, 2, ice); cv.fillRect(x + 23, by + 10, 2, 8, ice);
 }
 
-/* The trip and tyre pages as a base drawn once a layout and parts, each with its key and its rect (apart from the
+/* The fuel, trip and tyre pages as a base drawn once a layout and parts, each with its key and its rect (apart from the
  * others'), so that a value that changes draws its part again over the base and nothing else (FullMap._widget).
  * Drawn whole, base then every part, they are the page. null for the other pages and an alert. */
 function widgetParts(page, data) {
@@ -922,25 +961,41 @@ function widgetParts(page, data) {
         const p = d.trip || {}, f = p.fuel || {}, mx = 194, lx = 82, rx = 306;
         // a range in miles with the speed in mph, else in km
         const dist = (km) => (isNum(km) ? Math.round(p.miles ? km / 1.609344 : km) : '--') + (p.miles ? ' mi' : ' km');
-        const cell = (id, label, text, x, y, align, col, level) => ({ id, key: JSON.stringify([label, text, col || null, isNum(level) ? level : null]),
+        const cell = (id, label, text, x, y, align, col) => ({ id, key: JSON.stringify([label, text, col || null]),
             rect: { x: align === 'left' ? 0 : mx, y: y - 18, w: align === 'left' ? mx : WIDGET_RECT.w - mx, h: 61 },
-            draw: (cv) => tripCell(cv, label, text, x, y, align, col, level) });
+            draw: (cv) => tripCell(cv, label, text, x, y, align, col) });
+        // a temperature: blue while cold, hotCol from hot
+        const temp = (v, cold, hot, hotCol) => (!isNum(v) ? COL.white : v < cold ? COL.icy : v >= hot ? hotCol : COL.white), short = (v) => fuelText(v).replace('100km', '100');
         const parts = p.kind === 'bev' ? [
             // an electric car (vehicle_kind.js): no engine, gearbox oil or fuel; its range and charge
             cell('evRange', 'EV RANGE', dist(p.evRange), lx, 164, 'left', COL.cyan),
             cell('soc', 'CHARGE', isNum(p.soc) ? Math.round(p.soc) + '%' : '--%', rx, 164, 'right')
         ] : [
-            // oil and coolant; the gearbox and the average; the range and a hybrid's electric range
-            cell('oil', 'OIL', deg(p.oil), lx, 164, 'left', !isNum(p.oil) ? COL.white : p.oil < OIL_COLD ? COL.icy : p.oil >= OIL_HOT ? COL.amber : COL.white, p.oil),
-            cell('coolant', 'COOLANT', deg(p.coolant), rx, 164, 'right', isNum(p.coolant) && p.coolant >= COOLANT_HOT ? COL.red : COL.white, p.coolant),
-            cell('gearbox', 'GEARBOX', deg(p.gearbox), lx, 226, 'left', isNum(p.gearbox) && p.gearbox >= GEARBOX_HOT ? COL.amber : COL.white, p.gearbox),
-            cell('average', 'AVERAGE', f.average && isNum(f.average.value) ? f.average.value.toFixed(1) + ' ' + f.average.unit.replace('100km', '100') : '--', rx, 226, 'right'),
-            cell('range', 'RANGE', dist(p.range), lx, 288, 'left')
-        ].concat(p.hybrid ? [cell('evRange', 'EV RANGE', dist(p.evRange), rx, 288, 'right', COL.cyan)] : []);
+            // oil and coolant; the gearbox and the average; the range and the fuel used now; a hybrid's electric range
+            cell('oil', 'OIL', deg(p.oil), lx, 164, 'left', temp(p.oil, COLD_C.oil, OIL_HOT, COL.amber)),
+            cell('coolant', 'COOLANT', deg(p.coolant), rx, 164, 'right', temp(p.coolant, COLD_C.coolant, COOLANT_HOT, COL.red)),
+            cell('gearbox', 'GEARBOX', deg(p.gearbox), lx, 226, 'left', temp(p.gearbox, COLD_C.gearbox, GEARBOX_HOT, COL.amber)),
+            cell('average', 'AVERAGE', short(f.average), rx, 226, 'right'),
+            cell('range', 'RANGE', dist(p.range), lx, 288, 'left'),
+            cell('now', 'LIVE', short(f.now), rx, 288, 'right')
+        ].concat(p.hybrid ? [cell('evRange', 'EV RANGE', dist(p.evRange), lx, 350, 'left', COL.cyan)] : []);
         return { key: 'trip/' + p.kind + '/' + !!p.hybrid, parts, base: (cv) => {
             outlined(cv, 'TRIP & POWERTRAIN', mx, 122, 17, COL.grey, { font: 'bold', align: 'center' });
             rule(cv, lx, 134, rx - lx);
         } };
+    }
+    if (page === 'fuel') {
+        const f = d.fuel || {}, now = f.now || null, unit = (now && now.unit) || (f.average && f.average.unit) || 'l/100km', text = fuelText(now || { unit }), W = WIDGET_RECT.w;
+        const parts = [
+            { id: 'now', key: text, rect: { x: 0, y: 176, w: W, h: 60 }, draw: (cv) => {
+                const [v, u] = text.split(' '), o = { font: 'num' };
+                outlined(cv, v, FUEL.x, 222, 42, COL.white, o);
+                outlined(cv, u, FUEL.x + cv.textWidth(v, 42, face(v, { font: 'num', literal: true })) + 9, 222, 28, '#d6d7da', { font: 'label' });
+            } },
+            { id: 'bar', key: Math.round(fuelLit(now) * (FUEL.end - FUEL.zero)) + '/' + !!(now && now.coast), rect: { x: 0, y: FUEL.y - 2, w: W, h: FUEL.h + 4 }, draw: (cv) => drawFuelBar(cv, now) },
+            { id: 'average', key: fuelText(f.average), rect: { x: 0, y: 322, w: W, h: 61 }, draw: (cv) => tripCell(cv, 'AVERAGE', fuelText(f.average || { unit }), FUEL.x, 340, 'left') }
+        ];
+        return { key: 'fuel/' + unit, parts, base: (cv) => drawFuelBase(cv, unit) };
     }
     if (page === 'tyres') {
         const t = d.tyres || {}, none = !Object.keys(t.bar || {}).length, keys = Object.keys(MLOOK.CORNERS), { x: mx, y: my } = MLOOK.MID;
@@ -1012,12 +1067,14 @@ function drawPowerValues(cv, p) {
 function shadeShape(page, data, alert) {
     const d = data || {}, wide = (v, w) => (v === undefined || v === null ? v : w);
     const each = (o, w) => (o ? Object.keys(o).reduce((m, k) => { m[k] = wide(o[k], w); return m; }, {}) : o);
+    const wideFuel = (f) => { const v = { value: 88.8, unit: ((f.now || f.average) && (f.now || f.average).unit) || 'l/100km' }; return { now: v, average: v }; };
     if (alert) return null;
     if (page === 'trip') {
         const p = d.trip || {}, f = p.fuel || {};
         return { trip: { kind: p.kind, hybrid: p.hybrid, oil: 130, coolant: 130, gearbox: 130, range: 8888, evRange: 888, soc: 100,
-            fuel: { average: { value: 88.8, unit: f.average && f.average.unit || 'l/100km' } } } };
+            fuel: wideFuel(f) } };
     }
+    if (page === 'fuel') return { fuel: wideFuel(d.fuel || {}) };
     if (page === 'tyres') {
         const t = d.tyres || {};
         return { tyres: { unit: t.unit, low: t.low, bar: each(t.bar, 88.8), target: each(t.target, 88.8), temp: each(t.temp, 188) } };
@@ -1031,7 +1088,7 @@ function drawWidget(cv, page, data, alert) {
     if (alert) drawTyres(cv, d.tyres || {}, alert);
     else if (page === 'media') drawMedia(cv, d.media);
     else if (page === 'tyres') drawTyres(cv, d.tyres || {}, null);
-    else if (page === 'trip') drawTrip(cv, d.trip || {});
+    else if (page === 'trip' || page === 'fuel') drawParts(cv, page, d);
     else if (page === 'power') drawPower(cv, d.power || {});
 }
 
@@ -1463,7 +1520,7 @@ class FullMap {
                 .concat(page === 'media' && w.song && w.song.total > 0 ? [TIMELINE] : []).concat(this.layers.title ? [TITLE_RECT] : []);
             // the page's pixels read again only when it was drawn again or what is counted in changed
             const gk = extra.map((r) => r.x + ',' + r.y).join(';');
-            // the trip and tyre pages: the shade from their layout drawn with the widest values, worked out once a layout
+            // the fuel, trip and tyre pages: the shade from their layout drawn with the widest values, worked out once a layout
             const shape = shadeShape(page, w.widget, w.alert), sk = shape && page + JSON.stringify(shape);
             if (sk ? !this.glow || this.glow.sk !== sk || this.glow.gk !== gk : !this.glow || this.glow.cv !== this.drawn || this.glow.gk !== gk) {
                 let from = this.drawn;
@@ -1514,5 +1571,5 @@ class FullMap {
     }
 }
 
-module.exports = { rectCells, SPEED_GLOW, READY_MS, REVEAL_MS, RETRY_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, drawTrip, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
-    drawCorner, drawLogoCover, MLOGO_RECT, MLOGO_H, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawTrip, drawPower };
+module.exports = { rectCells, SPEED_GLOW, READY_MS, REVEAL_MS, RETRY_MS, TITLE_RECT, TITLE_W, titleKeys, titlePicture, shadeShape, widgetParts, copyRect, CCM_WINDOW, speedDark, changedBox, boxPixels, KEEP_OUT, GEAR_WIN, keepOutOf, GRID_RECT, WIDGET_SHADE_RECT, SPEED_SHADE_RECT, FullMap, glowCells, cellsKey, outlineShade, mapFade, WIDGETS, W, H, MAP_HOST, MAP_SRC, MAP_FEATHER, MAP_SHAPE, mapGeom, LIMIT_BITES, EDRIVE_BITES, offBites, defaultBites, setM, edgeCode, bitesCode, roundLine, drawSketch, cleanBites, DEFAULT_BITES, BITES, MAP_FEATURES, LINE, BAND, BANDS, bandAt, bandBox, bandFs, rimX, drawPowerValues, powerBars, drawAssist, drawDest, DEST_RECT, ASSIST_UP, speedFonts, drawSpeedBase, ASSIST_RECT, POWER_VALUES, SPEED_RECT, CORNER_RECT, SOC_RECT, LOGO_RECT, LOGO_CORE, LOGO_SLANT, WIDGET_RECT, TIMELINE, drawSpeed,
+    drawCorner, drawLogoCover, MLOGO_RECT, MLOGO_H, drawSoc, drawWidget, shade, drawTimeline, drawMedia, drawTyres, drawPower, fuelText, fuelLit };

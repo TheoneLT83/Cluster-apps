@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.0
+
+- **Live consumption**, a new widget of the fullscreen map after Now playing: the fuel used now over a bar as BMW's own,
+  blue while the car rolls with no fuel used, litres an hour while standing, and the average. Trip and powertrain has it too.
+- **Average** in the fullscreen map's settings: the car's own average or this drive's, which the app counts itself
+  and only while the car drives at 5 km/h or more: standing with the engine on does not raise it.
+- **Oil and coolant are blue under 70 °C, the gearbox oil under 50 °C**, then white, on the info bar, the head-up display
+  and Trip and powertrain, which has no bars under the temperatures.
+- Trip and powertrain: an average of two digits before the point is no longer cut off.
+
 ## 0.17.2
 
 - **M car: the gearbox's three bars light up** and follow the shift speed as it is changed: the way the car names it is

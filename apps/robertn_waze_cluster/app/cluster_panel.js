@@ -18,7 +18,7 @@
  * A value warming up (warming: oil or coolant cold while the engine runs) has a small arrow up after it; one too hot
  * (hot) is red, its cell lit red while it pulses (pulse: the first seconds, alternating). A value
  * with a stage (0 to 3) is an M car's gear: its gearbox's three bars after it. A value
- * shown cold (oil or coolant under COLD_C) is blue, a warning one (warn) red. The tyres: four pressures in bar as the
+ * shown cold (oil, coolant or gearbox oil under COLD_C) is blue, a warning one (warn) red. The tyres: four pressures in bar as the
  * car has them (front over rear), a low one red. A low tyre's warning: one line, "Low tyre pressure: RL: 2.4 BAR",
  * each low wheel's pressure in red.
  */
@@ -31,7 +31,8 @@ const HOT_CELL = [255, 60, 60, 70], PILL = [10, 12, 18, 190], EDGE = [255, 255, 
 const WHITE = '#f2f5f8', YELLOW = '#ffd21f', LABEL = '#8d96a8';
 const RED = '#ff4d4d', BLUE = '#2f86ff', PURPLE = '#b35cff', M_ORANGE = '#ff8a1f', M_RED = '#e0202a', GREEN = '#2fd27a', AMBER = '#ffb020', COLD = '#5ab8ff', TRACK = '#22262e';
 const AMBER_KW = 60, MAX_OUT_DEFAULT = 100, MAX_IN_DEFAULT = 60;
-const COLD_C = 70;
+/* Colder than this, °C: not warmed up yet, shown blue (the info bar, the HUD, the fullscreen map). */
+const COLD_C = { oil: 70, coolant: 70, gearbox: 50 };
 /* The values thin (Inter Light), their labels small letter-spaced capitals (Inter SemiBold): fonts/woc-panel*.json. */
 const NUM_FONT = { font: 'woc-panel', literal: true }, UNIT_FONT = NUM_FONT, CAPS_FONT = { font: 'woc-panel-caps', spacing: 1.5, literal: true };
 const VALUE_SIZE = 36, UNIT_K = 0.5, LABEL_SIZE = 12;

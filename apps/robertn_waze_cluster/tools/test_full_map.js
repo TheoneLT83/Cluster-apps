@@ -32,7 +32,7 @@ const ML = require(path.join(STAGE, 'm_look.js'));
 const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
 const logos = require(path.join(STAGE, 'm_logo.js'));
 const { ClusterRender } = require(path.join(STAGE, 'cluster_render_client.js'));
-const { FuelUse, learnedK } = require(path.join(STAGE, 'fuel_use.js'));
+const { FuelUse, LITRES } = require(path.join(STAGE, 'fuel_use.js'));
 const { decode, SIZE, CoverArt } = require(path.join(STAGE, 'cover_art.js'));
 const { fromCarPlay } = require(path.join(STAGE, 'now_playing.js'));
 
@@ -196,7 +196,7 @@ function offline() {
         eq(cuts, [['panel', F.CCM_WINDOW], ['panel', null]], 'check control: opened once, closed once');
         ok(inside(F.CCM_WINDOW, { x: 0, y: 0, w: F.W, h: F.H }) && !overlap(F.CCM_WINDOW, F.SPEED_RECT) && !overlap(F.CCM_WINDOW, F.WIDGET_RECT), 'check control: bottom middle, clear of the speed and the page');
     }
-    eq(F.WIDGETS, ['media', 'tyres', 'trip', 'power'], 'the BC button\'s order');
+    eq(F.WIDGETS, ['media', 'fuel', 'tyres', 'trip', 'power'], 'the BC button\'s order');
     {
         // the ranges in miles with the speed in mph (miles), else in km
         const key = (trip, id) => JSON.parse(F.widgetParts('trip', { trip }).parts.find((q) => q.id === id).key)[1];
@@ -214,9 +214,11 @@ function offline() {
         const pick = (a) => a[Math.floor(rnd() * a.length)];
         const maybe = (v) => (rnd() < 0.15 ? null : v);
         const bar = { unit: { fmt: (v) => v.toFixed(1), name: 'bar' } };
+        const live = () => pick([null, { value: null, unit: 'l/100km', lph: rnd() * 3 }, { value: 0, unit: 'l/100km', lph: 0, coast: true }, { value: rnd() * 99, unit: 'l/100km', lph: 9 }]);
         const pages = [
             () => ({ page: 'trip', widget: { trip: { kind: pick(['ice', 'phev']), hybrid: rnd() < 0.5, oil: maybe(20 + rnd() * 120), coolant: maybe(20 + rnd() * 110),
-                gearbox: maybe(20 + rnd() * 120), range: maybe(rnd() * 1200), evRange: maybe(rnd() * 90), fuel: { average: { value: rnd() * 30, unit: 'l/100km' } } } } }),
+                gearbox: maybe(20 + rnd() * 120), range: maybe(rnd() * 1200), evRange: maybe(rnd() * 90), fuel: { now: live(), average: { value: rnd() * 99, unit: 'l/100km' } } } } }),
+            () => ({ page: 'fuel', widget: { fuel: { now: live(), average: maybe(1) && { value: rnd() * 99, unit: 'l/100km' } } } }),
             () => ({ page: 'trip', widget: { trip: { kind: 'bev', evRange: maybe(rnd() * 600), soc: maybe(rnd() * 100) } } }),
             () => {
                 const k = ['FL', 'FR', 'RL', 'RR'], v = (lo, hi) => k.reduce((o, c) => { if (rnd() > 0.1) o[c] = lo + rnd() * (hi - lo); return o; }, {});
@@ -225,12 +227,12 @@ function offline() {
             }
         ];
         let same = 0, parts = 0, page = pages[0];
-        for (let n = 0; n < 240; n++) {
+        for (let n = 0; n < 320; n++) {
             if (n % 40 === 0) page = pages[(n / 40) % pages.length];
             const w = page();
             if (rnd() < 0.6 && m.wlast) {
                 // one value changes
-                const t = w.widget.trip || w.widget.tyres;
+                const t = w.widget.trip || w.widget.tyres || w.widget.fuel;
                 if (t) Object.keys(t).forEach((key) => { if (rnd() < 0.7 && key !== 'unit') delete t[key]; });
             }
             const cv = cvs[turn = 1 - turn].clear([0, 0, 0, 0]);
@@ -241,37 +243,34 @@ function offline() {
             F.drawWidget(whole, w.page, w.widget, null);
             if (Buffer.compare(Buffer.from(whole.d), Buffer.from(cv.d)) === 0) same++;
         }
-        eq(same, 240, 'drawn in parts, every page as drawn whole');
+        eq(same, 320, 'drawn in parts, every page as drawn whole');
         ok(parts > 100, `most draws only the parts that changed (${parts})`);
-        [pages[0](), pages[1](), pages[2]()].forEach((w) => {
+        [pages[0](), pages[1](), pages[2](), pages[3]()].forEach((w) => {
             const rs = F.widgetParts(w.page, w.widget).parts.map((q) => q.rect);
             ok(rs.every((r) => inside(r, { x: 0, y: 0, w: F.WIDGET_RECT.w, h: F.WIDGET_RECT.h })), w.page + ': the parts on the page');
             ok(rs.every((a, i) => rs.every((b, j) => i === j || !overlap(a, b))), w.page + ': no part over another');
         });
     }
 
-    // the fuel used now: counts a second times Live Data's litres a count; the 16-bit counter wraps
-    const fu = new FuelUse({ signals: null, log: quiet, speed: () => 100 });
-    fu.k = 0.002;
-    let t = 0;
-    [65000, 65200, 65400, 64, 264, 464].forEach((v) => { fu.feed(v, t); t += 250; });
-    const now = fu.now(t - 250);
-    ok(Math.abs(now.lph - 1.6) < 1e-9, 'across the wrap: 800 counts a second x 0.002 = 1.6 l/h');
-    ok(Math.abs(now.per100 - 1.6) < 1e-9, 'at 100 km/h: l/h is l/100 km');
-    eq(fu.now(t + 4000).lph, 0, 'no count for over 3 s: standing');
-    fu.feed(30000, t + 10000);
-    ok(fu.now(t + 10000).lph >= 0, 'a gap: no rate from the jump');
-    // Live Data's figure, from the app folder beside this one
-    const apps = fs.mkdtempSync(path.join(os.tmpdir(), 'woc-apps-'));
-    const ld = path.join(apps, 'oap_7'), me = path.join(apps, 'oap_3');
-    fs.mkdirSync(path.join(ld, 'source', 'javascript', 'kit'), { recursive: true });
-    fs.mkdirSync(path.join(ld, 'data'));
-    fs.mkdirSync(me);
-    fs.writeFileSync(path.join(ld, 'source', 'javascript', 'kit', 'app-spec.json'), JSON.stringify({ id: 'live_data' }));
-    eq(learnedK(me), null, 'Live Data has not learned it: none');
-    fs.writeFileSync(path.join(ld, 'data', 'signals.json'), JSON.stringify({ fuelK: 0.0021 }));
-    eq(learnedK(me), 0.0021, 'Live Data\'s fuelK');
-    fs.rmSync(apps, { recursive: true, force: true });
+    {
+        // cold: oil and coolant blue under 70 °C, gearbox oil under 50 °C, then white
+        const col = (id, v) => JSON.parse(F.widgetParts('trip', { trip: { [id]: v } }).parts.find((q) => q.id === id).key)[2];
+        const blue = col('oil', 20), white = col('oil', 90);
+        ok(blue !== white, 'cold oil: another colour');
+        eq([col('oil', 69), col('oil', 70), col('coolant', 69), col('coolant', 70), col('gearbox', 49), col('gearbox', 50)], [blue, white, blue, white, blue, white], 'blue until 70, 70 and 50 °C');
+        // the readings stand beside each other whole: the widest left of the widest right
+        const { Canvas } = require(path.join(STAGE, 'kit', 'canvas')), cv = new Canvas(F.WIDGET_RECT.w, F.WIDGET_RECT.h);
+        const p = F.widgetParts('trip', { trip: { range: 1999, fuel: { now: { value: 88.8, unit: 'l/100km' }, average: { value: 88.8, unit: 'l/100km' } } } }).parts;
+        p.forEach((q) => {
+            // drawn alone: nothing of it out of its rectangle, so nothing is cut
+            q.draw(cv.clear([0, 0, 0, 0]));
+            let out = 0;
+            for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) {
+                if (cv.d[(y * cv.w + x) * 4 + 3] > 40 && !(x >= q.rect.x && x < q.rect.x + q.rect.w && y >= q.rect.y && y < q.rect.y + q.rect.h)) out++;
+            }
+            eq(out, 0, q.id + ': whole, nothing cut');
+        });
+    }
 
     // the album art: a PNG cut to its middle square and scaled to SIZE
     const pic = decode(png(400, 300, (x) => (x < 50 || x >= 350 ? [255, 0, 0] : [0, 0, 255])));
@@ -284,10 +283,10 @@ function offline() {
 
     // each page drawn without throwing, with values and without
     const { Canvas } = require(path.join(STAGE, 'kit', 'canvas'));
-    const draws = [['media', { media: { title: 'A song with a very long title that does not fit', artist: 'Artist', art: pic } }], ['media', {}],
+    const draws = [['fuel', {}], ['fuel', { fuel: { now: { lph: 9, value: 45, unit: 'l/100km' }, average: { value: 8.1, unit: 'l/100km' } } }], ['media', { media: { title: 'A song with a very long title that does not fit', artist: 'Artist', art: pic } }], ['media', {}],
         ['tyres', { tyres: { bar: { FL: 2.4, FR: 2.5, RL: 2.1, RR: 2.6 }, target: { FL: 2.5, FR: 2.5, RL: 2.7, RR: 2.7 }, low: ['RL'] } }], ['tyres', {}],
         ['power', { power: { power: 180, powerMax: 250, powerPeak: 210, torque: 420, torqueMax: 500, torquePeak: 450, rpm: 4310 } }], ['power', {}],
-        ['trip', { trip: { fuel: { now: { lph: 9, per100: 7.5 }, learned: true, average: { value: 8.1, unit: 'l/100km' } }, range: 420, gearbox: 84, drive: '1:12', hybrid: true, evRange: 31 } }],
+        ['trip', { trip: { fuel: { now: { lph: 9, value: 7.5, unit: 'l/100km' }, average: { value: 8.1, unit: 'l/100km' } }, range: 420, gearbox: 84, drive: '1:12', hybrid: true, evRange: 31 } }],
         ['trip', {}]];
     const blank = () => new Canvas(F.WIDGET_RECT.w, F.WIDGET_RECT.h).clear([0, 0, 0, 0]);
     const lit = (cv) => { let n = 0; for (let i = 3; i < cv.d.length; i += 4) if (cv.d[i]) n++; return n; };
@@ -344,6 +343,49 @@ async function coverLater() {
     fs.rmSync(dir, { recursive: true, force: true });
 }
 
+/* The fuel used now and on this drive; the 16-bit counter wraps. */
+async function fuelUse() {
+    const file = path.join(STAGE, 'trip.json');
+    let kmh = 100, t = 0, raw = 65000;
+    const watched = [], signals = { watch: (i, n, h) => { const w = { i, h, on: true }; watched.push(w); return Promise.resolve({ shutdown: () => { w.on = false; } }); } };
+    const make = () => new FuelUse({ signals, log: quiet, speed: () => kmh, file });
+    const fu = make(), up = () => watched.filter((w) => w.on).map((w) => w.i.split('.').pop());
+    // secs seconds at lph litres an hour
+    const go = (secs, lph) => { for (let i = 0; i < secs * 4; i++) { t += 250; raw += lph / 3600 / 4 / LITRES; fu.feed(Math.floor(raw) % 65536, t); if (i % 4 === 3) fu.tick(t); } };
+    const near = (a, b, msg) => ok(Math.abs(a - b) <= b * 0.02, `${msg} (${a})`);
+    fu.need({ page: true }); eq(up(), ['CDS2', 'KombiIF'], 'a page that shows it: the counter and the board computer watched');
+    eq([fu.now(1), fu.average(true), fu.average(false)], [null, null, null], 'nothing sent yet: none');
+    fu.need({ trip: true }); await sleep(0); eq(up(), ['CDS2'], 'the drive counted: the counter alone');
+    go(30, 8);
+    near(fu.now(t).lph, 8, 'l/h, across the wrap'); near(fu.now(t).value, 8, 'at 100 km/h: l/h is l/100 km');
+    eq(fu.average(true), null, 'under 1 km: no average');
+    go(90, 8); near(fu.average(true).value, 8, 'this drive\'s average');
+    go(120, 16); near(fu.average(true).value, 12, 'the drive over both halves');
+    const drove = fu.average(true).value;
+    kmh = 0; go(600, 1.4);
+    ok(Math.abs(fu.average(true).value - drove) < 0.05, 'ten minutes standing with the engine on: the average stays');
+    kmh = 4; go(60, 2);
+    ok(Math.abs(fu.average(true).value - drove) < 0.05, 'under 5 km/h: the average stays');
+    kmh = 0; go(60, 1.4);
+    eq(fu.now(t).value, null, 'standing: no distance'); near(fu.now(t).lph, 1.4, 'standing: l/h');
+    kmh = 60; go(5, 0);
+    ok(fu.now(t).coast && fu.now(t).value === 0, 'rolling with no fuel used');
+    const before = fu.average(true).value, two = make();
+    two.need({ trip: true }); ok(Math.abs(two.average(true).value - before) < 0.3, 'an app restart goes on with the drive');
+    two.need({});
+    fu.board({ consumptionAverage1BC1: 655, statusUnitOfMeasurementConsumptionBC: { name: 'VERBRAUCH_IN_L_S_100KM' } });
+    eq(fu.average(false), { value: 65.5, unit: 'l/100km' }, 'the board computer\'s');
+    fu.board({ consumptionAverage1BC1: 300, statusUnitOfMeasurementConsumptionBC: 2 });
+    near(fu.average(true).value, 282.481 / before, 'in the car\'s unit: mpg');
+    kmh = 0; t += 5 * 60000; fu.tick(t); ok(fu.average(true), 'a stop of 5 minutes: the same drive');
+    t += 6 * 60000; fu.tick(t); eq(fu.average(true), null, 'over 10 minutes off: a new drive');
+    fu.need({}); await sleep(0); eq(up(), [], 'not wanted: nothing watched');
+    fu.need({ trip: true }); fu.tick(t); eq(fu.average(true), null, 'an old drive is not taken up again');
+    // the words and the bar
+    eq([F.fuelText(null), F.fuelText({ value: null, unit: 'l/100km', lph: 1.42 }), F.fuelText({ value: 7.96, unit: 'l/100km', lph: 8 })], ['-- l/100km', '1.4 l/h', '8.0 l/100km'], 'the words');
+    eq([F.fuelLit(null), F.fuelLit({ value: null, unit: 'l/100km', lph: 1.4 }), F.fuelLit({ value: 15, unit: 'l/100km', lph: 9 }), F.fuelLit({ value: 0, unit: 'l/100km', lph: 0, coast: true })], [0, 1, 0.5, 0], 'the bar');
+}
+
 async function main() {
     await glide();
     await reveal();
@@ -351,6 +393,7 @@ async function main() {
     await question();
     offline();
     await coverLater();
+    await fuelUse();
     const bin = process.argv[2] || path.join(REPO, 'native', 'cluster-render', 'build', 'host', 'host_service');
     const sock = path.join(os.tmpdir(), `woc-full-${process.pid}.sock`);
     const svc = spawn(bin, [sock], { stdio: ['pipe', 'pipe', 'ignore'] });

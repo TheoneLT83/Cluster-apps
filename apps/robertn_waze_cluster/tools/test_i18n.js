@@ -33,7 +33,7 @@ function EXPLAIN_WORDS() {
     return Object.values(Function(`return ${m[1]};`)());
 }
 /* Words shown in English in every language (the owner's choice: no translations for them). */
-const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report', 'Developer options', 'Grid layer', 'Oil, coolant, gearbox; average and range', 'map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Camera codes: learned on the car', 'Camera codes: learning', 'Camera codes learned: green', 'red', 'Side view', 'Off while Turn View is on', 'No side camera given', 'Side view: no side camera given', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
+const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report', 'Developer options', 'Grid layer', 'Oil, coolant, gearbox; fuel used and range', 'Fuel used now and on average', 'Live consumption', 'Average', 'Car', 'Trip', 'map', 'Camera codes: green 3', 'Camera codes: green 2, red 0', 'Camera codes: learned on the car', 'Camera codes: learning', 'Camera codes learned: green', 'red', 'Side view', 'Off while Turn View is on', 'No side camera given', 'Side view: no side camera given', 'Update Waze on cluster', 'Tyre pressures', 'Gearbox oil', 'Fuel range', 'Clock and drive time', 'Clock', 'Drive time',
     'GEARBOX', 'RANGE', 'TIME', 'DRIVE', 'TYRES', 'Low tyre pressure', 'Turn View',
     // the fullscreen map's speed
     'Speed', 'Off', 'Km/h', 'Mph', 'In place of BMW\'s, left',
@@ -55,7 +55,7 @@ const ENGLISH_ONLY = [].concat(EXPLAIN_WORDS(), ['OEM', 'BATTERY', 'CPU report',
     // the fullscreen map's switches
     'Fullscreen map', 'Now playing', 'Tyre pressure and alerts', 'Trip and powertrain', 'Power and torque',
     'BMW\'s own dials around the map: Map view in the car', 'Album art with CarPlay; the BC button shows the next',
-    'Bars up to the most this drive', 'Fuel now with Live Data\'s learned figure', 'Bottom left corner',
+    'Bars up to the most this drive', 'Bottom left corner',
     'Turn card', 'Cut-outs', 'Speed limit', 'Speed limit cut-out', 'eDRIVE / READY', 'M car', 'M setup', 'ACTIVE', 'Off: the map covers it', 'Engine, chassis and steering, under the speed', 'Logo', 'On the map, under the driver camera', 'Map editor page', 'Map editor', 'Cut-out', 'Map edge', 'Edge', 'Reset all', 'All', 'Left', 'Right', 'Top', 'Bottom', 'Corner left', 'Corner right', 'Not used', 'Add', 'Width', 'Height', 'Corner', 'Remove', 'Draw', 'Draw on the cluster with a finger', 'Lines', 'Show on cluster', 'Shown on cluster', 'Undo', 'Clear', 'Map edge: all', 'Map edge: left', 'Map edge: right', 'Map edge: top', 'Map edge: bottom', 'Map corner: left', 'Map corner: right', 'Off: the map covers them']);
 
 /* ---- the words the app shows ---- */
