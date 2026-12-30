@@ -15,6 +15,7 @@
  *              car can sleep). Its answer wins for EGS_FRESH_MS; after EGS_TRIES rounds without one, the broadcast's
  *              value stays and the unit is not asked again.
  *   range()    km left in the tank, or null           KombiIF.statusRangeTankStatus range
+ *   tank()     the fuel in the tank, whole litres, or null   its fluidLevelFuelTank
  *   checkControl() true while the cluster lists a Check Control message (KombiIF.statusMenuCCMessage
  *              numberCheckControlMessage1-3: 1-65533), so its pop-up may show; one that stays listed after its pop-up
  *              (CC_LASTING, seen by james10424's Custom Cluster) counts CC_LASTING_MS; one that leaves the list before
@@ -70,7 +71,7 @@ class MoreData extends EventEmitter {
         this.signals = o.signals; this.log = o.log || { info() {}, warn() {} };
         this.now = o.now || (() => new Date());
         this.started = this.now().getTime();
-        this._p = null; this._t = null; this._temps = null; this._psi = false; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null; this._cc = false; this._ccKey = ''; this._ccIds = []; this._ccT = 0; this._ccEnd = null;
+        this._p = null; this._t = null; this._temps = null; this._psi = false; this._basic = null; this._egsC = null; this._egsT = 0; this._egsFails = 0; this._range = null; this._tank = null; this._cc = false; this._ccKey = ''; this._ccIds = []; this._ccT = 0; this._ccEnd = null;
         this.diag = o.diag || null; this._egs = null; this._wantGear = false; this._basicT = 0; this._left = false; this._offset = null; this._zoneLogged = false;
     }
 
@@ -149,6 +150,8 @@ class MoreData extends EventEmitter {
             statusRangeTankStatus: (v) => {
                 const r = v && v.range;
                 this._set('_range', isNum(r) && r < 4095 ? r : null);
+                const l = v && v.fluidLevelFuelTank;
+                this._tank = isNum(l) && l < 255 ? l : null;
             },
         });
         setInterval(() => this._askEgs(), EGS_MS);
@@ -198,6 +201,7 @@ class MoreData extends EventEmitter {
         return isNum(this._basic) ? this._basic : isNum(this._egsC) ? this._egsC : null;
     }
     range() { return this._range; }
+    tank() { return this._tank; }
     checkControl() { return this._cc; }
     clock() {
         const d = this.now();
