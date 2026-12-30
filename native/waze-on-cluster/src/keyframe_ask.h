@@ -1,34 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* Asking the phone for a keyframe while the cluster map's picture is lost or torn
- * (PATCH.md "Keyframe cadence").
+/* Asking the phone for a keyframe while the cluster map's picture is lost
+ * or damaged (PATCH.md "Keyframe cadence").
  *
- * The phone sends SPS, PPS and an IDR only when its stream starts. A render
- * that missed the start, or whose decoder gave up its sequence, decodes
- * nothing until the phone sends another: the stream is lost
- * (StreamHealth::lost), or the keyframe wait's stall (keyframe_wait.h) has
- * reached StreamHealth::kLostMs. While that lasts and CarPlay's cluster
- * stream is connected (AltScreen), the render
+ * The phone sends SPS, PPS and an IDR only when its stream starts or when
+ * asked. After lost packets the map decodes on from a damaged picture until
+ * a keyframe (StreamHealth::damaged). A render that missed the start, or
+ * whose decoder gave up its sequence, decodes nothing until the phone sends
+ * another: the stream is lost (StreamHealth::lost), or the keyframe wait's
+ * stall (keyframe_wait.h) has reached StreamHealth::kLostMs. While either
+ * lasts and CarPlay's cluster stream is connected (AltScreen), the render
  * asks carplay to request one from the phone: libwocpatch.so in carplay
  * watches the request file's folder and calls Cinemo's ForceKeyframe with
  * the cluster display's uuid.
  *
  * Each request costs the phone about a second of heavy frames, so they are
  * spaced: the first at once, the next 2, 4 and 8 s after the one before,
- * then one every 15 s while the picture stays lost, never two within
- * kMinGapMs (across episodes too). From kShowUiAfterMs into an episode a
- * request also sends the cluster display's ShowUI again (the URL carplay
- * gave it), at most kShowUiMax times an episode, kShowUiGapMs apart. Nothing
- * is asked while a picture decodes or the stream is not CarPlay's; the
- * episode ends there. An episode that starts within kSettleMs of the last
+ * then one every 15 s while the picture stays lost or damaged, never two
+ * within kMinGapMs (across episodes too). From kShowUiAfterMs into an
+ * episode a request for a lost picture also sends the cluster display's
+ * ShowUI again (the URL carplay gave it), at most kShowUiMax times an
+ * episode, kShowUiGapMs apart. Nothing is asked while a whole picture
+ * decodes or the stream is not CarPlay's; the episode ends there. An episode that starts within kSettleMs of the last
  * one ending with a picture carries on with that one's spacing and counts
  * (a picture that keeps breaking up does not restart the requests at
  * once), and logs nothing at its start or end.
- *
- * Packets lost while the decoder carries on leave a torn picture
- * (StreamHealth::torn): wrong colours and smudges that only a keyframe
- * clears for sure. It is asked for the same way, without ShowUI, and after
- * kTornAsks requests every kTornGapMs.
  *
  * A connected stream that never brings its first picture is not lost: the
  * decoder has nothing to give up. While an output wants the map, ShowUI is
@@ -53,18 +49,15 @@ public:
     static const unsigned kShowUiMax = 2;
     static const int64_t kSettleMs = 60000;
     static const int64_t kFirstFrameWaitMs = 15000;
-    static const unsigned kTornAsks = 4;
-    static const int64_t kTornGapMs = 60000;
 
     /* Sampled about once a second: whether the picture is lost, whether
-     * CarPlay's cluster stream is connected, and when the last frame
+     * it is damaged, whether CarPlay's cluster stream is connected, and when the last frame
      * decoded (-1: none; the same clock as now_ms). What to ask now; *line,
      * when not empty, is a line to log (an episode's first request, a
      * ShowUI, the episode's end after a request). wants_map: an output shows
-     * the map, so a connection's first frame is waited for. torn: packets
-     * were lost and no keyframe came since. */
-    Ask sample(int64_t now_ms, bool lost, bool carplay, int64_t last_frame_ms, std::string *line,
-               bool wants_map = false, bool torn = false);
+     * the map, so a connection's first frame is waited for. */
+    Ask sample(int64_t now_ms, bool lost, bool damaged, bool carplay, int64_t last_frame_ms, std::string *line,
+               bool wants_map = false);
     /* Requests made this episode (with the one it carries on); 0 outside
      * one. */
     unsigned asks() const { return episode_ ? asks_ : 0; }
@@ -77,7 +70,7 @@ private:
     int64_t connected_ms_ = -1, disconnected_frame_ms_ = -1, first_showui_ms_ = -1;
     unsigned first_showuis_ = 0;
     bool first_frame_seen_ = false;
-    bool episode_ = false, resumed_ = false, was_lost_ = false;
+    bool episode_ = false, resumed_ = false;
     /* start_ms_: of the episode the requests count from (an earlier one
      * when resumed); episode_ms_: of this one; back_ms_: when the last one
      * ended with a picture (-1: it did not) */

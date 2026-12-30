@@ -490,10 +490,6 @@ void VideoProducer::on_nal(const uint8_t *data, size_t len, bool end_of_au)
             }
             queue_log(true, std::move(line));
         }
-        if ((data[0] & 0x1f) == 5 && gaps_.after_loss()) {
-            std::lock_guard<std::mutex> lock(frame_mutex_);
-            health_.keyframe();
-        }
     } else {
         gaps_.au_end();   /* decode() below delivers its frame */
     }
@@ -671,7 +667,7 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
         {
             std::lock_guard<std::mutex> lock(frame_mutex_);
             timing_.frame(f.held);
-            line = health_.frame(now_ms, f.corrupted, gaps_.after_loss());
+            line = health_.frame(now_ms, f.corrupted, gaps_.after_loss(), gaps_.keyframe_after_loss());
             if (catching_up_)
                 backlog_.skipped();
             if (sized)
@@ -702,7 +698,7 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
         std::lock_guard<std::mutex> lock(frame_mutex_);
         if (!late) {   /* a late picture's frame was counted when it was decoded */
             timing_.frame(f.held);
-            health_line = health_.frame(now_ms, f.corrupted, gaps_.after_loss());
+            health_line = health_.frame(now_ms, f.corrupted, gaps_.after_loss(), gaps_.keyframe_after_loss());
         }
         const uint64_t frame_id = late ? decoded_total_.load() : decoded_total_.fetch_add(1) + 1;
         if (!f.atlas)
@@ -845,16 +841,16 @@ std::string VideoProducer::stream_detail() const
     return health_.detail();
 }
 
-bool VideoProducer::stream_torn() const
-{
-    std::lock_guard<std::mutex> lock(frame_mutex_);
-    return health_.torn();
-}
-
 bool VideoProducer::stream_lost() const
 {
     std::lock_guard<std::mutex> lock(frame_mutex_);
     return health_.lost();
+}
+
+bool VideoProducer::stream_damaged() const
+{
+    std::lock_guard<std::mutex> lock(frame_mutex_);
+    return health_.damaged();
 }
 
 void VideoProducer::track_keyframe_wait(int64_t now_ms)

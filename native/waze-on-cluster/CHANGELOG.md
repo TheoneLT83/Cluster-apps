@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.21.8
+
+robertnisipeanu/idrive-apps' 0.21.7 and 0.21.8 (their numbering):
+- Adding a stop to a route in BMW's navigation keeps BMW's map on the cluster and the HUD while the route is recalculated.
+- CarPlay's map after a drop in the phone's video: the phone is asked for a fresh picture until a whole one has come,
+  every 15 seconds at the longest.
+- On iDrive 8, install the Cluster renderer update too: the map returns to the HUD after a list or another display from
+  the steering wheel buttons closes.
+
 ## 0.21.7
 
 - Wrong colours or smudges in CarPlay's map after a drop in the phone's video clear within seconds: the phone is asked

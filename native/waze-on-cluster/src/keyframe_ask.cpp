@@ -55,17 +55,14 @@ KeyframeAsk::Ask KeyframeAsk::first_frame(int64_t now_ms, bool carplay, int64_t 
     return ShowUi;
 }
 
-KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool carplay, int64_t last_frame_ms, std::string *line,
-                                    bool wants_map, bool torn)
+KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool damaged, bool carplay, int64_t last_frame_ms,
+                                     std::string *line, bool wants_map)
 {
     line->clear();
     const Ask startup = first_frame(now_ms, carplay, last_frame_ms, wants_map && !lost, line);
-    if (lost && !was_lost_ && episode_)
-        next_ms_ = std::min(next_ms_, now_ms + kMinGapMs);   /* torn until now */
-    was_lost_ = lost;
-    if (!(lost || torn) || !carplay) {
+    if ((!lost && !damaged) || !carplay) {
         if (episode_) {
-            const bool back = last_frame_ms >= episode_ms_;
+            const bool back = carplay && last_frame_ms >= episode_ms_;
             if (asks_ && !resumed_ && line->empty()) {
                 char l[160];
                 std::snprintf(l, sizeof l, "waze: %s %lld s after the first of %u keyframe requests",
@@ -73,7 +70,7 @@ KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool carplay, in
                               (long long)((now_ms - start_ms_) / 1000), asks_);
                 *line = l;
             }
-            back_ms_ = back && carplay ? now_ms : -1;
+            back_ms_ = back ? now_ms : -1;
         }
         episode_ = false;
         return startup;
@@ -97,11 +94,11 @@ KeyframeAsk::Ask KeyframeAsk::sample(int64_t now_ms, bool lost, bool carplay, in
         showuis_++;
         showui_ms_ = now_ms;
     }
-    next_ms_ = now_ms + (!lost && asks_ + 1 >= kTornAsks ? kTornGapMs : asks_ < sizeof kBackoffMs / sizeof kBackoffMs[0] ? kBackoffMs[asks_] : kSteadyMs);
+    next_ms_ = now_ms + (asks_ < sizeof kBackoffMs / sizeof kBackoffMs[0] ? kBackoffMs[asks_] : kSteadyMs);
     asks_++;
     last_ms_ = now_ms;
     if (asks_ == 1)
-        *line = std::string("waze: ") + (lost ? "the picture is lost" : "packets were lost") +
+        *line = std::string("waze: the picture is ") + (lost ? "lost" : "damaged") +
                 " on CarPlay's cluster stream: asking the phone for a keyframe";
     else if (a == ShowUi)
         *line = "waze: no picture " + std::to_string((now_ms - start_ms_) / 1000) + " s after " +

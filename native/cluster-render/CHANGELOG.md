@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.11.10
+
+robertnisipeanu/idrive-apps' 0.11.7 and 0.11.8 (their numbering):
+- With Hide BMW's turn box on, the box stays hidden when the renderer has to show the map again after the cluster hid it.
+- On iDrive 8, the map returns to the HUD, or to the middle of the cluster, after a list or another display from the
+  steering wheel buttons closes.
+
 ## 0.11.9
 
 - Less processor time for the fullscreen map: while the map moves, its parts hidden behind the rounded corners and the
