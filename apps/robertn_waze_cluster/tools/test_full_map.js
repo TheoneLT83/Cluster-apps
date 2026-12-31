@@ -371,9 +371,21 @@ async function fuelUse() {
     kmh = 60; go(5, 0);
     ok(fu.now(t).coast && fu.now(t).value === 0, 'rolling with no fuel used');
     go(10, 8);
-    ok(fu.now(t + 600).lph > 0 && !fu.now(t + 600).coast, 'a value a little late: still used');
-    ok(fu.now(t + 900).coast && fu.now(t + 900).value === 0, 'the pedal let go, the counter quiet: none within a second');
-    t += 3200; go(0.75, 8); near(fu.now(t).lph, 8, 'the pedal pressed again: the rate now, the quiet time not in it');
+    near(fu.now(t + 700).lph, 8, 'a value a little late: the same');
+    ok(fu.now(t + 1100).lph < 8 && fu.now(t + 1600).coast && fu.now(t + 1600).value === 0, 'the pedal let go, the counter quiet: down, and none after a second and a half');
+    t += 3200; go(2, 8); near(fu.now(t).lph, 8, 'the pedal pressed again: the rate now, the quiet time not in it');
+    // a busy head unit: the values of 700 ms at once
+    let lo = 99, hi = 0;
+    for (let i = 0; i < 20; i++) {
+        for (let j = 0; j < 7; j++) { raw += 8 / 36000 / LITRES; fu.feed(Math.floor(raw) % 65536, t + 700 + j); }
+        for (let j = 0; j < 7; j++) { const v = fu.now(t + 710 + j * 100).lph; if (i > 3) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+        t += 700;
+    }
+    ok(lo > 7.5 && hi < 8.5, `values several at once: steady (${lo} to ${hi})`);
+    const used = fu.trip.l;
+    fu.feed(65535, t += 100); fu.feed((Math.floor(raw) + 40000) % 65536, t += 100); raw += 8 * 200 / 3600000 / LITRES; fu.feed(Math.floor(raw) % 65536, t += 10);
+    ok(fu.now(t).lph < 10 && fu.trip.l - used < 0.001, 'a value that is no reading: left out, of the drive too');
+    go(3, 8);
     const before = fu.average(true).value, two = make();
     two.need({ trip: true }); ok(Math.abs(two.average(true).value - before) < 0.3, 'an app restart goes on with the drive');
     two.need({});
@@ -636,7 +648,11 @@ async function main() {
         eq(Math.abs(g.src.src_w * k - g.host.w) <= 4 && Math.abs(g.src.src_h * k - g.host.h) <= 4, true, 'M: the map\'s scale kept');
         [ML.SPEED_RECT, ML.DEST_RECT, ML.ASSIST_RECT, ML.SETUP_RECT, ML.SHADE_RECT].forEach((r) => eq(F.keepOutOf(r), null, 'M: no layer over the gear'));
         eq(ML.DEST_RECT.x + ML.DEST_RECT.w < ML.SPEED_RECT.x + ML.NUM_RIGHT - 3 * 46, true, 'M: the route\'s end left of three digits');
-        eq(ML.ASSIST_RECT.x + ML.ASSIST_RECT.w <= ML.SETUP_RECT.x && ML.SPEED_RECT.y + ML.LINE.y < Math.min(ML.ASSIST_RECT.y, ML.SETUP_RECT.y), true, 'M: under the line the assistance left, the M setup right');
+        const lineY = ML.SPEED_RECT.y + ML.LINE.y, foot = (r) => r.y + r.h;
+        eq([foot(ML.ASSIST_RECT) <= lineY, ML.SETUP_RECT.y > lineY, ML.ASSIST_RECT.x + ML.ASSIST_RECT.w < ML.SPEED_RECT.x + ML.NUM_RIGHT - 3 * 46, foot(ML.ASSIST_UP) <= ML.DEST_RECT.y + 8], [true, true, true, true],
+            'M: over the line the assistance, left of three digits and over the route\'s end; under it the M setup');
+        // the SET left of the upper speed limit sign
+        [[null, F.mapGeom(true, null)], ['M', g]].forEach(([m, q]) => eq([F.mapFade(473, 558, q), F.mapFade(473, 500, q)], [0, 1], (m || 'not M') + ': clear of SET, the map over it'));
         // the shades fade out inside their layers: no edge seen in the map
         [[false, F.SPEED_SHADE_RECT, [F.speedDark(3)]], [true, ML.SHADE_RECT, ML.darks(ML.SPEED_RECT.x + 200, true, true)]].forEach(([m, R, rects]) => {
             const cv = new Canvas(R.w, R.h).clear([0, 0, 0, 0]);
@@ -696,7 +712,7 @@ async function main() {
         // the cut-outs (the Map editor page, setting fullBites): the defaults as saved, one moved, one removed
         const d = F.mapGeom(true, null), same = F.mapGeom(true, null, F.DEFAULT_BITES.map((b) => b && Object.assign({}, b)));
         eq([same.key, same.shape], [d.key, F.MAP_SHAPE], 'the default cut-outs saved: the same shape');
-        eq(d.cuts, 'CUT 1:495,528,94,220,40 2:495,554,176,200,20 3:150,582,345,100,10 4:1660,300,200,38,34 5:1411,567,160,70,30', 'the default cut-outs\' code');
+        eq(d.cuts, 'CUT 1:430,528,159,220,40 2:495,554,176,200,20 3:150,582,345,100,10 4:1660,300,200,38,34 5:1411,567,160,70,30', 'the default cut-outs\' code');
         const list = F.cleanBites(F.DEFAULT_BITES);
         list[3] = null;
         list[5] = { x: 900, y: 300, w: 100, h: 60, r: 0 };

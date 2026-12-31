@@ -247,8 +247,9 @@ const BITE_FEATHER = 24;
 // (from x 233, y 268 to x 423, y 135; within about 14 px).
 const MAP_SHAPE = { radius: 548, radius_y: 256, radius_right: 420, radius_right_y: 256, radius_bottom: 230, radius_bottom_y: 256,
     bite_feather: BITE_FEATHER, bite_radius: 40,
-    // stepped round BMW's speed limit signs: the edge at y 528 over x 495-589, at y 554 to x 671
-    bite_x: 495, bite_y: 528, bite_w: 94, bite_h: 220,
+    // stepped round BMW's speed limit signs: the edge at y 528 over x 430-589 (the SET left of the upper one
+    // too, over the speedometer's 0), at y 554 to x 671
+    bite_x: 430, bite_y: 528, bite_w: 159, bite_h: 220,
     bite2_x: 495, bite2_y: 554, bite2_w: 176, bite2_h: 200, bite2_radius: 20,
     // the bottom left at y 582, clear of the speedometer's 20 and 0
     bite3_x: 150, bite3_y: 582, bite3_w: 345, bite3_h: 100, bite3_radius: 10,
@@ -663,7 +664,7 @@ function drawDistance(cv, x, y, w, h, n, col) {
 /* What BMW shows of the assistance (assist_state.js state()), where BMW shows it: the cruise control's speedometer, or the
  * limiter's with LIM; its set speed; the distance bars; the steering wheel. */
 function drawAssist(cv, a) {
-    const k = M ? MLOOK.ASSIST_K : 1, w = (M ? MLOOK.ASSIST_RECT : ASSIST_RECT).w, cy = M ? MLOOK.ASSIST_Y : 36, size = Math.round(25 * k);
+    const k = assistK(cv, a), w = (M ? MLOOK.ASSIST_RECT : ASSIST_RECT).w, cy = M ? MLOOK.ASSIST_Y : 36, size = Math.round(25 * k);
     let x = 3;
     const words = (s, col) => { outlined(cv, s, x, cy + 9 * k, size, col, { font: 'bold' }); x += cv.textWidth(s, size, face(s, { font: 'bold', literal: true })) + 9 * k; };
     if (a.cruise || a.limiter) {
@@ -682,6 +683,13 @@ function drawAssist(cv, a) {
         const col = a.wheel === 'green' ? ASSIST_COL.green : a.wheel === 'warning' ? ASSIST_COL.red : ASSIST_COL.grey;
         drawWheel(cv, Math.min(x + 19 * k, w - 19 * k), cy, col, a.wheel === 'green', k);
     }
+}
+/* The symbols' size: BMW's; an M car's larger, less where the set speed is beside them. */
+function assistK(cv, a) {
+    if (!M) return 1;
+    const word = (s) => cv.textWidth(s, 25, face(s, { font: 'bold', literal: true })) + 9, rest = a.cruise || a.limiter;
+    const w = (rest ? 38 + (a.cruise ? 0 : word('LIM')) + (isNum(a.speed) ? word(String(a.speed)) : 0) : 0) + (a.distance ? 55 : 0) + (a.wheel ? 38 : 0);
+    return Math.min(MLOOK.ASSIST_K, (MLOOK.ASSIST_RECT.w - 6) / w);
 }
 /* The route's end (dest_info.js now()) in a line from the speed's left: its arrival time, then the time and the distance left. */
 function drawDest(cv, d) {
@@ -1486,10 +1494,9 @@ class FullMap {
         else this._drop('sketch');
         if (dest) this._layer('dest', M ? MLOOK.DEST_RECT : DEST_RECT, JSON.stringify(dest), (cv) => drawDest(cv, dest), 11);
         else this._drop('dest');
-        // under an M car's line there is always room for it
-        const a = w.assist, up = !!dest && !M, an = up ? 'assistup' : 'assist';
+        const a = w.assist, up = !!dest, an = up ? 'assistup' : 'assist';
         this._drop(up ? 'assist' : 'assistup');
-        if (a && (a.cruise || a.limiter || a.wheel)) this._layer(an, up ? ASSIST_UP : M ? MLOOK.ASSIST_RECT : ASSIST_RECT, JSON.stringify(a), (cv) => drawAssist(cv, a), 11);
+        if (a && (a.cruise || a.limiter || a.wheel)) this._layer(an, (M ? MLOOK : { ASSIST_UP, ASSIST_RECT })[up ? 'ASSIST_UP' : 'ASSIST_RECT'], JSON.stringify(a), (cv) => drawAssist(cv, a), 11);
         else this._drop(an);
         // under the map (cluster-render's under_host): black where the map fades out, never over it
         if (w.hideLogo) this._layer('logo', LOGO_RECT, '1', drawLogoCover, 8, true);
