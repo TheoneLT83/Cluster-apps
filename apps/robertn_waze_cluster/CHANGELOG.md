@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.4
+
+- **Live consumption is steady**: with the head unit busy it dropped to 0 or jumped. It is worked out over the last second
+  and a half, and a value that is no reading is left out.
+- **M car: the driving assistance's symbols stand over the line**, left of the speed; the M setup's are larger, its bars along
+  the whole line.
+- **M car: the real speed on the head-up display is close to the digit under BMW's km/h**, three digits at full size.
+- Fullscreen map: the cut-out for the speed limit signs has room for the SET left of the upper one.
+
 ## 0.18.3
 
 - **Live consumption follows the pedal**: it reads 0 within about a second of letting go of it, and is looked at four times a

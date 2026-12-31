@@ -4,9 +4,11 @@
  * fuel_use - the fuel used now and on average, for the fullscreen map's pages. Read only, from what the car sends by itself:
  *
  *   now()          { value, unit, lph, coast } or null: the engine's fuel injection counter (CDS2.statusInjectionVolume, 16
- *                  bit, it wraps), its rate over at least RATE_MS. value: per distance in the car's unit (null below
- *                  SLOW_KMH: standing), lph litres an hour, coast: rolling with no fuel used. The car sends the counter only
- *                  while it counts: quiet for QUIET times its usual pause (QUIET_MIN_MS to STOPPED_MS), no fuel is used
+ *                  bit, it wraps), what it counted over the last WINDOW_MS. value: per distance driven meanwhile, in the
+ *                  car's unit (null below SLOW_KMH: standing), lph litres an hour, coast: rolling with no fuel used. The
+ *                  car sends the counter only while it counts, and its values can arrive late and several at once: quiet
+ *                  for longer than QUIET_MS (or QUIET times its usual pause), the figure falls, and is 0 once the window
+ *                  has none. A value that is no reading (NONE_RAW, or more than an engine can use: MAX_LPH) is left out
  *   average(trip)  { value, unit } or null: with trip, this drive's (null under MIN_KM), else the board computer's since its
  *                  reset (KombiIF.statusBordcomputerAverage consumptionAverage1BC1, 0.1 a step)
  *
@@ -25,7 +27,7 @@ const fs = require('fs');
 
 const CDS2 = 'de.bmw.infotainment.vehicle.CDS2', KOMBI = 'de.bmw.infotainment.KombiIF';
 const KEPT = '/dev/shm/robertn_waze_cluster-trip', KEEP_MS = 10000;
-const RATE_MS = 500, STOPPED_MS = 3000, QUIET = 2.5, QUIET_MIN_MS = 700, SAY_MS = 5 * 60000, GAP_MS = 5000, SLOW_KMH = 5, NONE_LPH = 0.1, MIN_KM = 1, END_MS = 10 * 60000;
+const WINDOW_MS = 1500, SAME_MS = 40, QUIET = 2.5, QUIET_MS = 800, NONE_RAW = 65535, MAX_LPH = 200, SAY_MS = 5 * 60000, GAP_MS = 5000, SLOW_KMH = 5, NONE_LPH = 0.1, MIN_KM = 1, END_MS = 10 * 60000;
 /* Litres a count: about a microlitre, measured against the engine unit's own consumption (Live Data on a DME8FF:
  * 0.00376 and 0.00372 l/h per count a second). */
 const LITRES = 0.00374 / 3600;
@@ -47,10 +49,14 @@ class FuelUse {
         this.avg = null;
         this.trip = null;           // { km, l, end }: the drive going on
         this.pause = null;          // the counter's usual time between two values, ms
+        this.longest = 0;           // the longest one while driving since the last line in the log
+        this.left = 0;              // values left out since then
         this._fresh();
     }
 
-    _fresh() { this.last = null; this.acc = 0; this.accT = 0; this.rate = null; }
+    /* seen: the values of the window and the one before it, oldest first: { t, l, km } with l the litres, km the way driven up
+     * to it; last: the counter's last value. */
+    _fresh() { this.last = null; this.seen = []; }
 
     need(w) {
         const trip = !!w.trip, page = !!w.page;
@@ -84,32 +90,46 @@ class FuelUse {
 
     feed(raw, t) {
         if (!isNum(raw)) return;
-        if (this.last && t > this.last.t) {
-            const d = (raw - this.last.raw + 65536) % 65536, dt = t - this.last.t;
-            // a gap or a reset: start again
-            if (dt > GAP_MS || d > 40000) { this.acc = 0; this.accT = 0; } else {
-                if (this.trip && this._drives()) this.trip.l += d * LITRES;
-                // the first value after a quiet time: the rate from here on
-                if (dt > this._quiet()) { this.acc = 0; this.accT = 0; this.rate = 0; } else { this.acc += d; this.accT += dt; }
-                const p = Math.min(dt, STOPPED_MS);
-                this.pause = this.pause === null ? p : this.pause + (p - this.pause) * 0.1;
-                if (this.accT >= RATE_MS) { this.rate = this.acc / this.accT * 1000; this.acc = 0; this.accT = 0; }
-            }
+        if (raw === NONE_RAW) { this.left++; return; }
+        const last = this.last, dt = last ? t - last.t : 0;
+        if (!last || dt < 0 || dt > GAP_MS) { this.last = { raw, t, odd: 0 }; this.seen = [{ t, l: 0, km: 0 }]; return; }
+        const l = (raw - last.raw + 65536) % 65536 * LITRES;
+        // more than an engine uses: left out; a second one running, the counter began again: on from there
+        if (l > MAX_LPH * (dt + 200) / 3600000) {
+            this.left++;
+            if (last.odd) { this.last = null; this.feed(raw, t); } else last.odd = 1;
+            return;
         }
-        this.last = { raw, t };
+        const drives = this._drives(), end = this.seen[this.seen.length - 1];
+        if (this.trip && drives) this.trip.l += l;
+        if (drives) this.longest = Math.max(this.longest, dt);
+        this.last = { raw, t, odd: 0 };
+        // several at once: one
+        if (dt < SAME_MS && this.seen.length > 1) { end.l += l; return; }
+        this.pause = this.pause === null ? dt : this.pause + (Math.min(dt, WINDOW_MS) - this.pause) * 0.1;
+        this.seen.push({ t, l: end.l + l, km: end.km + (this.speed() || 0) * dt / 3600000 });
+        while (this.seen.length > 2 && this.seen[1].t <= t - WINDOW_MS) this.seen.shift();
     }
 
-    /* How long without a value means no fuel used. */
-    _quiet() { return this.pause === null ? STOPPED_MS : Math.min(STOPPED_MS, Math.max(QUIET_MIN_MS, this.pause * QUIET)); }
+    /* The litres used and the way driven over the last WINDOW_MS, in ms; null before there is one. */
+    _window(at) {
+        const n = this.seen.length;
+        if (n < 2) return null;
+        const end = this.seen[n - 1], late = at - end.t;
+        // a value due soon is not awaited: up to the last one; overdue: up to now
+        const over = late > Math.max(QUIET_MS, (this.pause || 0) * QUIET) ? late : 0, from = end.t + over - WINDOW_MS;
+        let i = 0;
+        while (i < n - 1 && this.seen[i + 1].t <= from) i++;
+        const a = this.seen[i], b = this.seen[i + 1];
+        if (!b) return { l: 0, km: 0, ms: WINDOW_MS };
+        const f = from > a.t ? (from - a.t) / (b.t - a.t) : 0, start = Math.max(from, a.t);
+        return { l: end.l - a.l - (b.l - a.l) * f, km: end.km - a.km - (b.km - a.km) * f + (this.speed() || 0) * over / 3600000, ms: end.t + over - start };
+    }
 
     _drives() { const kmh = this.speed(); return isNum(kmh) && kmh >= SLOW_KMH; }
 
     /* Litres an hour now, or null; none once the counter stands still. */
-    _lph(at) {
-        if (!this.last) return null;
-        if (at - this.last.t > this._quiet()) return 0;
-        return this.rate === null ? null : this.rate * LITRES * 3600;
-    }
+    _lph(at) { const w = this._window(at); return w && w.ms >= WINDOW_MS / 3 ? w.l / w.ms * 3600000 : null; }
 
     tick(now) {
         if (!this.counting) return;
@@ -128,9 +148,12 @@ class FuelUse {
         }
     }
 
-    _say(what) { this.log.info('fuel: the drive ' + what + ', ' + this.trip.km.toFixed(1) + ' km, ' + this.trip.l.toFixed(2) + ' l'
+    _say(what) {
+        this.log.info('fuel: the drive ' + what + ', ' + this.trip.km.toFixed(1) + ' km, ' + this.trip.l.toFixed(2) + ' l'
         + (this.trip.km >= MIN_KM ? ' (' + (this.trip.l / this.trip.km * 100).toFixed(1) + ' l/100 km)' : '')
-        + (this.pause === null ? '' : ', the counter every ' + Math.round(this.pause) + ' ms')); }
+        + (this.pause === null ? '' : ', the counter every ' + Math.round(this.pause) + ' ms, at most ' + this.longest + ' ms, ' + this.left + ' left out'));
+        this.longest = 0; this.left = 0;
+    }
 
     _kept() {
         try {
@@ -147,9 +170,10 @@ class FuelUse {
     }
 
     now(at) {
-        const lph = this._lph(at || Date.now()), kmh = this.speed(), rolls = this._drives();
+        const t = at || Date.now(), lph = this._lph(t), rolls = this._drives();
         if (lph === null) return null;
-        return Object.assign(rolls ? this._shown(lph / kmh * 100) : { value: null, unit: SCALE[this.unit][0] }, { lph, coast: rolls && lph < NONE_LPH });
+        const w = this._window(t), km = w.km || this.speed() * w.ms / 3600000;
+        return Object.assign(rolls ? this._shown(w.l / km * 100) : { value: null, unit: SCALE[this.unit][0] }, { lph, coast: rolls && lph < NONE_LPH });
     }
 
     average(trip) {

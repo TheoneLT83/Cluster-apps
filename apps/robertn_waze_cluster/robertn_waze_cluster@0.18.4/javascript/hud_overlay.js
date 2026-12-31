@@ -52,9 +52,9 @@ const GEAR_RECT = { x: 304, y: 352, w: 56, h: 26 };
 const GEAR_W = GEAR_RECT.w, GEAR_H = GEAR_RECT.h;
 /* The real speed, left of BMW's own speed and right of its speed-limit sign (the same photo), right-aligned. */
 const SPEED_RECT = { x: 200, y: 328, w: 70, h: 52 }, SPEED_SIZE = 40;
-/* An M car's: BMW's own digits are wider, so further left, close to the sign (a photo of an X3 M's HUD: the sign ends at
- * x 207); 100 and over smaller to fit. */
-const M_SPEED_RECT = { x: 208, y: 328, w: 51, h: 52 }, M_WIDE_SIZE = 34;
+/* An M car's: close to the wide digit under BMW's km/h (a photo of an X3 M's HUD: the sign ends at x 207, the digit starts
+ * at x 310), three digits at full size. */
+const M_SPEED_RECT = { x: 212, y: 328, w: 90, h: 52 };
 const speedRect = () => (PANEL.isM() ? M_SPEED_RECT : SPEED_RECT);
 const WIDE_SQUEEZE = 0.9;   // 100 and over: this share of the width they would have
 const MAX_KW = 60;
@@ -63,12 +63,11 @@ const MAX_KW = 60;
  * the speed-limit sign on its left. 100 and over are squeezed to WIDE_SQUEEZE of that width; up to 99 as they are. */
 function drawSpeed(cv, speed) {
     const txt = String(speed), opt = { font: 'bold', align: 'right' }, R = speedRect(), room = R.w - 4, x = R.w - 2, y = R.h - 8;
-    const size = PANEL.isM() && txt.length >= 3 ? M_WIDE_SIZE : SPEED_SIZE;
-    const tw = Math.ceil(cv.textWidth(txt, size, opt));
+    const tw = Math.ceil(cv.textWidth(txt, SPEED_SIZE, opt));
     const fit = txt.length >= 3 ? Math.round(Math.min(tw, room) * (PANEL.isM() ? 1 : WIDE_SQUEEZE)) : room;
-    if (tw <= fit) { cv.text(txt, x, y, size, WHITE, opt); return; }
+    if (tw <= fit) { cv.text(txt, x, y, SPEED_SIZE, WHITE, opt); return; }
     const W = tw + 4, H = cv.h, wide = new Canvas(W, H).clear([0, 0, 0, 0]);
-    wide.text(txt, W - 2, y, size, WHITE, opt);
+    wide.text(txt, W - 2, y, SPEED_SIZE, WHITE, opt);
     // each target column the average of the wide columns it covers (premultiplied, so the edges stay clean)
     const k = W / fit, x0 = x - fit;
     for (let px = 0; px < fit; px++) {

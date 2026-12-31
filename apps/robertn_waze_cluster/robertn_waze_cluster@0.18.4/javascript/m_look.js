@@ -6,9 +6,10 @@
  *
  *   speed      the number standing on BMW's M line, the unit small and grey after it on the same baseline; the line
  *              starts in a striped pointer by the dial (SPEED_RECT, LINE); the route's end on the line left of the
- *              number (DEST_RECT); the assistance's symbols under the line, on the left (ASSIST_RECT)
- *   setup      the M setup under the line, on the right: engine, chassis and steering in a row, each its symbol over its
- *              level as three short bars (SETUP_RECT)
+ *              number (DEST_RECT); the assistance's symbols there too, just over the line (ASSIST_RECT), over the route's
+ *              end while it shows (ASSIST_UP)
+ *   setup      the M setup under the line, along all of it: engine, chassis and steering in a row, each its symbol over its
+ *              level as three bars (SETUP_RECT)
  *   tyres      BMW's tyre widget, every car's: a cross with the car in its middle, each tyre's pressure over its temperature
  *   timeline   the song's bar red, slanted at both ends, the rest a thinner grey one
  *   map        its edge inside the M dials' numbers (HOST, SHAPE, BITES)
@@ -20,11 +21,11 @@ const RED = '#e2101c', ORANGE = '#ff7a1a', GREY = '#a3a4a6', TRACK = '#a9a7a5';
 const COL = { cyan: '#ff5a2c', soft: '#d3cdc8', tag: '#b9b2ad', divider: [190, 70, 50, 120], track: [70, 40, 38, 175], tile: [36, 20, 20, 235], rim: [170, 70, 58, 180] };
 const GLOW = [214, 44, 30];
 
-/* The map between the M dials: its rect, the corners' radii and the cut-outs (1 and 2 the speed limit signs, 3 the
+/* The map between the M dials: its rect, the corners' radii and the cut-outs (1 and 2 the speed limit signs and the SET left of the upper one, 3 the
  * speedometer's 30 and 0, 5 the rev dial's 0; an M car has no eDRIVE: no 4). */
 const HOST = { x: 225, y: 116, w: 1472, h: 500 };
 const SHAPE = { radius: 548, radius_y: 256, radius_right: 470, radius_right_y: 256, radius_bottom: 340, radius_bottom_y: 256 };
-const BITES = [{ x: 495, y: 528, w: 94, h: 220, r: 40 }, { x: 495, y: 554, w: 176, h: 200, r: 20 }, { x: 150, y: 570, w: 345, h: 100, r: 10 }, null,
+const BITES = [{ x: 430, y: 528, w: 159, h: 220, r: 40 }, { x: 495, y: 554, w: 176, h: 200, r: 20 }, { x: 150, y: 570, w: 345, h: 100, r: 10 }, null,
     { x: 1470, y: 538, w: 160, h: 100, r: 20 }, null];
 
 /* The speed: its layer (the pointer and the line, the number, the unit), in it the number's right end and baseline, the
@@ -34,12 +35,13 @@ const LINE = { y: 114, h: 3, from: 76, end: 446 };
 const POINTER = { x: 6, h: 9, w: 70 };
 /* The route's end: on the line, from the pointer to where a number of three digits starts. */
 const DEST_RECT = { x: 280, y: 364, w: 190, h: 70 };
-/* The assistance's symbols: the layer, their size, their middle's height in it. */
-const ASSIST_RECT = { x: 288, y: 446, w: 250, h: 58 }, ASSIST_K = 1.3, ASSIST_Y = 29;
+/* The assistance's symbols: the layer, left of three digits; their largest size, their middle's height in it. */
+const ASSIST_RECT = { x: 280, y: 376, w: 190, h: 58 }, ASSIST_K = 1.3, ASSIST_Y = 29;
+const ASSIST_UP = Object.assign({}, ASSIST_RECT, { y: DEST_RECT.y + 6 - ASSIST_RECT.h });
 // wide enough for the shade to fade out under the M setup too (test_full_map.js)
 const SHADE_RECT = { x: 200, y: 120, w: 720, h: 472 };
-const SETUP_RECT = { x: 538, y: 446, w: 186, h: 58 };
-const SETUP_STEP = 60, SETUP_K = 1; // from one to the next; the symbols' size
+const SETUP_RECT = { x: 288, y: 446, w: 436, h: 70 };
+const SETUP_STEP = 146, SETUP_K = 1.3; // from one to the next; the symbols' size
 /* What is dark under the speed, the route's end (end) and the M setup (the panel's px): the number from its first digit (numX; 0, none)
  * to the unit's end, the line under it. */
 function darks(numX, setup, end) {
@@ -99,16 +101,16 @@ function icon(cv, what, x, y, col) {
     }
 }
 /* s: { engine, chassis, steering }, each 1 to 3; one the car has not sent is left out. Each its symbol over its level: three
- * short bars, as many of them red. */
+ * bars, as many of them red. */
 const SETUP = ['engine', 'chassis', 'steering'];
 function setup(cv, s, d) {
     SETUP.filter((k) => s[k]).forEach((k, i) => {
-        const x = 33 + i * SETUP_STEP, y = 23;
+        const x = 71 + i * SETUP_STEP, y = 27;
         icon(cv, k, x + 1, y + 1, [2, 6, 12, 120]);
         icon(cv, k, x, y, [235, 236, 238, 255]);
         for (let j = 0; j < 3; j++) {
-            slanted(cv, x - 25 + j * 16, y + 21, 17, 10, 5, d.COL.outline);
-            slanted(cv, x - 24 + j * 16, y + 22, 13, 8, 4, j < s[k] ? RED : TRACK);
+            slanted(cv, x - 59 + j * 39, y + 26, 36, 12, 6, d.COL.outline);
+            slanted(cv, x - 58 + j * 39, y + 27, 33, 10, 5, j < s[k] ? RED : TRACK);
         }
     });
 }
@@ -182,5 +184,5 @@ function tyre(cv, t, k, my, hot, d) {
     else d.outlined(cv, num(tc) ? Math.round(tc) + '°' : '--', x, top + 31, 27, num(tc) ? '#dcdcde' : GREY, { font: 'label', align: 'center' });
 }
 
-module.exports = { RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
+module.exports = { RED, ORANGE, GREY, TRACK, COL, GLOW, HOST, SHAPE, BITES, SPEED_RECT, NUM_RIGHT, BASE, LINE, DEST_RECT, ASSIST_RECT, ASSIST_UP, ASSIST_K, ASSIST_Y, SHADE_RECT, SETUP_RECT,
     darks, slanted, speedBase, dest, setup, setupOf, timeBar, MID, CORNERS, tyreRect, wheelRect, tyreBase, tyre, wheel };
