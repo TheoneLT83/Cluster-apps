@@ -92,10 +92,10 @@ ok(lines.filter((l) => / made in /.test(l)).length === made, 'from the cache the
     H.drawSpeed(drawn, '88');
     ok(Buffer.compare(Buffer.from(plain.d), Buffer.from(drawn.d)) === 0, 'HUD real speed 88: drawn as it is, not squeezed');
     ok(new Canvas(1, 1).textWidth('188', H.SPEED_SIZE, { font: 'bold' }) > R.w, 'the wide font\'s 188 at full size would not fit');
-    // an M car's: right of the sign (x 207), further left than the others', all of it in its rect
+    // an M car's: right of the sign (x 207), up to the wide digit under BMW's km/h (x 310), all of it in its rect
     const P = require(path.join(js, 'cluster_panel.js')), M = H.M_SPEED_RECT;
     P.setM(true);
-    ok(H.speedRect() === M && M.x > 207 && M.x + M.w < R.x + R.w, 'an M car: closer to the sign');
+    ok(H.speedRect() === M && M.x > 207 && M.x + M.w > 296 && M.x + M.w < 310, 'an M car: beside the digit, clear of it');
     ['9', '49', '88', '106', '188', '250'].forEach((n) => {
         const cv = new Canvas(M.w, M.h).clear([0, 0, 0, 0]);
         H.drawSpeed(cv, n);
