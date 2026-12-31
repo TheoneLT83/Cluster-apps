@@ -370,6 +370,10 @@ async function fuelUse() {
     eq(fu.now(t).value, null, 'standing: no distance'); near(fu.now(t).lph, 1.4, 'standing: l/h');
     kmh = 60; go(5, 0);
     ok(fu.now(t).coast && fu.now(t).value === 0, 'rolling with no fuel used');
+    go(10, 8);
+    ok(fu.now(t + 600).lph > 0 && !fu.now(t + 600).coast, 'a value a little late: still used');
+    ok(fu.now(t + 900).coast && fu.now(t + 900).value === 0, 'the pedal let go, the counter quiet: none within a second');
+    t += 3200; go(0.75, 8); near(fu.now(t).lph, 8, 'the pedal pressed again: the rate now, the quiet time not in it');
     const before = fu.average(true).value, two = make();
     two.need({ trip: true }); ok(Math.abs(two.average(true).value - before) < 0.3, 'an app restart goes on with the drive');
     two.need({});

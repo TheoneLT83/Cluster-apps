@@ -5,7 +5,8 @@
  *
  *   now()          { value, unit, lph, coast } or null: the engine's fuel injection counter (CDS2.statusInjectionVolume, 16
  *                  bit, it wraps), its rate over at least RATE_MS. value: per distance in the car's unit (null below
- *                  SLOW_KMH: standing), lph litres an hour, coast: rolling with no fuel used
+ *                  SLOW_KMH: standing), lph litres an hour, coast: rolling with no fuel used. The car sends the counter only
+ *                  while it counts: quiet for QUIET times its usual pause (QUIET_MIN_MS to STOPPED_MS), no fuel is used
  *   average(trip)  { value, unit } or null: with trip, this drive's (null under MIN_KM), else the board computer's since its
  *                  reset (KombiIF.statusBordcomputerAverage consumptionAverage1BC1, 0.1 a step)
  *
@@ -18,13 +19,13 @@
  *
  *   const f = new FuelUse({ signals, log, speed: () => km/h or null });
  *   f.need({ page, trip });   // page: a page that shows it is up; trip: count the drive
- *   f.tick();                 // once a second
+ *   f.tick();                 // once a second; the drive's figures in the log every SAY_MS
  */
 const fs = require('fs');
 
 const CDS2 = 'de.bmw.infotainment.vehicle.CDS2', KOMBI = 'de.bmw.infotainment.KombiIF';
 const KEPT = '/dev/shm/robertn_waze_cluster-trip', KEEP_MS = 10000;
-const RATE_MS = 1000, STOPPED_MS = 3000, GAP_MS = 5000, SLOW_KMH = 5, NONE_LPH = 0.1, MIN_KM = 1, END_MS = 10 * 60000;
+const RATE_MS = 500, STOPPED_MS = 3000, QUIET = 2.5, QUIET_MIN_MS = 700, SAY_MS = 5 * 60000, GAP_MS = 5000, SLOW_KMH = 5, NONE_LPH = 0.1, MIN_KM = 1, END_MS = 10 * 60000;
 /* Litres a count: about a microlitre, measured against the engine unit's own consumption (Live Data on a DME8FF:
  * 0.00376 and 0.00372 l/h per count a second). */
 const LITRES = 0.00374 / 3600;
@@ -45,6 +46,7 @@ class FuelUse {
         this.unit = 1;
         this.avg = null;
         this.trip = null;           // { km, l, end }: the drive going on
+        this.pause = null;          // the counter's usual time between two values, ms
         this._fresh();
     }
 
@@ -86,20 +88,26 @@ class FuelUse {
             const d = (raw - this.last.raw + 65536) % 65536, dt = t - this.last.t;
             // a gap or a reset: start again
             if (dt > GAP_MS || d > 40000) { this.acc = 0; this.accT = 0; } else {
-                this.acc += d; this.accT += dt;
                 if (this.trip && this._drives()) this.trip.l += d * LITRES;
+                // the first value after a quiet time: the rate from here on
+                if (dt > this._quiet()) { this.acc = 0; this.accT = 0; this.rate = 0; } else { this.acc += d; this.accT += dt; }
+                const p = Math.min(dt, STOPPED_MS);
+                this.pause = this.pause === null ? p : this.pause + (p - this.pause) * 0.1;
                 if (this.accT >= RATE_MS) { this.rate = this.acc / this.accT * 1000; this.acc = 0; this.accT = 0; }
             }
         }
         this.last = { raw, t };
     }
 
+    /* How long without a value means no fuel used. */
+    _quiet() { return this.pause === null ? STOPPED_MS : Math.min(STOPPED_MS, Math.max(QUIET_MIN_MS, this.pause * QUIET)); }
+
     _drives() { const kmh = this.speed(); return isNum(kmh) && kmh >= SLOW_KMH; }
 
     /* Litres an hour now, or null; none once the counter stands still. */
     _lph(at) {
         if (!this.last) return null;
-        if (at - this.last.t > STOPPED_MS) return 0;
+        if (at - this.last.t > this._quiet()) return 0;
         return this.rate === null ? null : this.rate * LITRES * 3600;
     }
 
@@ -111,6 +119,7 @@ class FuelUse {
         if (this.trip && at - this.trip.end > END_MS) { this._say('ended'); this.trip = null; }
         if (!alive) return;
         if (!this.trip) this.trip = { km: 0, l: 0, end: at };
+        if (!this.saidAt || Math.abs(at - this.saidAt) >= SAY_MS) { this.saidAt = at; this._say('so far'); }
         this.trip.end = at;
         if (this._drives() && dt > 0 && dt <= GAP_MS) this.trip.km += kmh * dt / 3600000;
         if (!this.keptAt || Math.abs(at - this.keptAt) >= KEEP_MS) {
@@ -119,7 +128,9 @@ class FuelUse {
         }
     }
 
-    _say(what) { this.log.info('fuel: the drive ' + what + ', ' + this.trip.km.toFixed(1) + ' km, ' + this.trip.l.toFixed(2) + ' l'); }
+    _say(what) { this.log.info('fuel: the drive ' + what + ', ' + this.trip.km.toFixed(1) + ' km, ' + this.trip.l.toFixed(2) + ' l'
+        + (this.trip.km >= MIN_KM ? ' (' + (this.trip.l / this.trip.km * 100).toFixed(1) + ' l/100 km)' : '')
+        + (this.pause === null ? '' : ', the counter every ' + Math.round(this.pause) + ' ms')); }
 
     _kept() {
         try {

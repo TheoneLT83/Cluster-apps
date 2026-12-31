@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.3
+
+- **Live consumption follows the pedal**: it reads 0 within about a second of letting go of it, and is looked at four times a
+  second.
+- The log has this drive's distance, fuel and average every five minutes.
+
 ## 0.18.2
 
 - **M car: the gearbox's bars after a start** are always the last shift speed chosen; one changed quickly could come back

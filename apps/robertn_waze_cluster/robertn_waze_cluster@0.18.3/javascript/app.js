@@ -113,7 +113,7 @@ const HUD_DATA_MAX = 4;
  * too hot, deg C (a low tyre: more_data.js lowTyre). */
 /* The info bar alone on the cluster (the map on the HUD only) stays this long after the HUD map last showed. */
 const BAR_ALONE_HOLD_MS = 10000;
-const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 75;  // the HUD's values and the fullscreen map's speed looked at again 12.5 times a second, the info bar's 5
+const HUD_MS = 80, PANEL_MS = 200, POWER_MS = 75, FUEL_MS = 250;  // the HUD's values and the fullscreen map's speed looked at again 12.5 times a second, the info bar's 5
 /* With nothing fast shown (engine speed, boost, power, torque, the speed, the gear), the HUD and the info bar are looked
  * at again every SLOW_TICK_MS; slow readings (temperatures, the battery's charge and range, tyres, fuel, the clock) are
  * taken again every SLOW_MS. */
@@ -1096,6 +1096,11 @@ async function background(bg) {
     }, PANEL_MS);
     // Power & torque on the fullscreen map: its bars follow the car every POWER_MS (each a layer moved, nothing drawn)
     setInterval(() => { if (full.map && full.page === 'power' && !full.alert) toFull(); }, POWER_MS);
+    // the fuel used now: looked at every FUEL_MS, after the car's values that wait to be read, drawn when it changed
+    let fuelKey = '';
+    setInterval(() => {
+        if (fuelPage()) setImmediate(() => { const key = JSON.stringify(fuelNow().key); if (key !== fuelKey) { fuelKey = key; toFull(); } });
+    }, FUEL_MS);
     const claims = () => {
         HudClaim.standing('robertn_waze_cluster', settings.get('hudOn') !== false && hudOk());
         const now = hudOk() ? HudClaim.others('robertn_waze_cluster') : [];
