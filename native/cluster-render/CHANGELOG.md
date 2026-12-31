@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.11.12
+
+- Less processor time for the fullscreen map with every update packed (`always_packed`): only the parts that changed
+  are prepared, and finding them is faster. The picture and its frame rate are the same.
+
 ## 0.11.11
 
 - Less processor time for the fullscreen map with every update packed (`always_packed`): its parts hidden behind the

@@ -837,10 +837,8 @@ size_t VideoLayer::write_packed(const std::vector<PixelRect> &rects, bool whole,
         for (uint32_t by = by0; by < by1; by++) {
             const uint32_t x0 = seen.empty() ? bx0 : std::max(bx0, seen[by].x0);
             const uint32_t x1 = seen.empty() ? bx1 : std::min(bx1, seen[by].x1);
-            for (uint32_t bx = x0; bx < x1; bx++) {
-                uint8_t &m = block_mask_[(size_t)by * bw + bx];
-                m = m || crk::block_differs(front_.data(), shown_.data(), p_.w, p_.h, bx, by);
-            }
+            if (x0 < x1)
+                crk::mark_differing(front_.data(), shown_.data(), p_.w, p_.h, by, x0, x1, block_mask_.data() + (size_t)by * bw);
         }
     };
     for (const PixelRect &r : rects) {
@@ -874,6 +872,7 @@ size_t VideoLayer::write_packed(const std::vector<PixelRect> &rects, bool whole,
      * 2, then 4, 8 ... blocks a side with a mark is marked whole. */
     std::vector<PixelRect> &out = packed_out_;
     std::vector<size_t> &open = packed_open_, &next = packed_next_;
+    bool widened = false;
     for (uint32_t s = 2;; s *= 2) {
         out.clear();
         open.clear();
@@ -902,6 +901,9 @@ size_t VideoLayer::write_packed(const std::vector<PixelRect> &rects, bool whole,
         }
         if (out.size() <= kPackedRects)
             break;
+        if (!widened)
+            block_differ_ = block_mask_;
+        widened = true;
         for (uint32_t cy = 0; cy < bh; cy += s)
             for (uint32_t cx = 0; cx < bw; cx += s) {
                 const uint32_t x1 = std::min(bw, cx + s), y1 = std::min(bh, cy + s);
@@ -915,20 +917,14 @@ size_t VideoLayer::write_packed(const std::vector<PixelRect> &rects, bool whole,
             }
     }
     /* Into packed_: all of it on the packing threads, else each row's
-     * marked blocks from the first to the last, its rows converted once. */
+     * blocks that differ (those that only go with them are packed already). */
     if (out.size() == 1 && out[0].w == bw && out[0].h == bh) {
         crk::pack_blocks(src, p_.w, p_.h, packed_.data(), kPackThreads, times_ ? &helpers_ns : nullptr,
                          seen.empty() ? nullptr : seen.data());
     } else {
+        const std::vector<uint8_t> &marks = widened ? block_differ_ : block_mask_;
         for (uint32_t by = 0; by < bh; by++) {
-            const uint8_t *row = block_mask_.data() + (size_t)by * bw;
-            uint32_t x0 = 0, x1 = bw;
-            while (x0 < bw && !row[x0])
-                x0++;
-            while (x1 > x0 && !row[x1 - 1])
-                x1--;
-            if (x0 < x1)
-                crk::pack_block_rect(src, p_.w, p_.h, x0, by, x1, by + 1, packed_.data() + ((size_t)by * bw + x0) * 8);
+            crk::pack_block_marks(src, p_.w, p_.h, by, 0, bw, marks.data() + (size_t)by * bw, packed_.data());
         }
     }
     step_end(Step::Pack, pack_mark, helpers_ns);

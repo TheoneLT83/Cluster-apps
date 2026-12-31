@@ -5,6 +5,7 @@
  * its CPU twin); that a flat block and a two-level block come back within
  * the RGB565 step; how close a busy synthetic map frame comes back; and how
  * long a 1088x480 frame takes to pack on this machine. */
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -274,6 +275,36 @@ static void test_rect_and_differs()
     ok("block_differs: a changed chroma sample's blocks and the one to its left it reaches",
        block_differs(a.data(), b.data(), W, H, 25, 10) && block_differs(a.data(), b.data(), W, H, 24, 10) &&
            !block_differs(a.data(), b.data(), W, H, 26, 10) && !block_differs(a.data(), b.data(), W, H, 25, 12));
+    /* single bytes all over, luma and chroma, the edges and corners too */
+    b = a;
+    uint32_t at = 7;
+    for (int i = 0; i < 900; i++) {
+        at = at * 1103515245u + 12345u;
+        b[(at >> 8) % b.size()] ^= 1;
+    }
+    for (size_t i : {(size_t)0, (size_t)W - 1, (size_t)(H - 1) * W, (size_t)H * W - 1, (size_t)H * W, (size_t)H * W + W / 2 - 1,
+                     (size_t)H * W + W / 2, b.size() - 1})
+        b[i] ^= 1;
+    bool marks_same = true;
+    size_t marked = 0;
+    std::vector<uint8_t> marks(bw * (H / 4), 0), kept(block_bytes(W, H), 0xa5), want = kept, now(block_bytes(W, H));
+    pack_blocks_scalar(b.data(), W, H, now.data());
+    for (uint32_t by = 0; by < H / 4; by++) {
+        const uint32_t x0 = by % 3 ? by % 11 : 0, x1 = bw - (by % 4 ? by % 13 : 0);   /* odd starts and ends */
+        uint8_t *row = marks.data() + (size_t)by * bw;
+        row[x0 + 5] = 1;   /* a mark that is there stays */
+        mark_differing(a.data(), b.data(), W, H, by, x0, x1, row);
+        for (uint32_t bx = 0; bx < bw; bx++) {
+            const bool is = bx == x0 + 5 || (bx >= x0 && bx < x1 && block_differs(a.data(), b.data(), W, H, bx, by));
+            marks_same = marks_same && row[bx] == (is ? 1 : 0);
+            marked += is;
+            if (is)
+                std::copy_n(now.begin() + ((size_t)by * bw + bx) * 8, 8, want.begin() + ((size_t)by * bw + bx) * 8);
+        }
+        pack_block_marks(b.data(), W, H, by, 0, bw, row, kept.data());
+    }
+    ok("mark_differing marks the blocks block_differs finds, and no other", marks_same && marked > 500 && marked < marks.size());
+    ok("pack_block_marks packs the marked blocks as pack_blocks does, the others left as they were", kept == want);
 }
 
 int main()

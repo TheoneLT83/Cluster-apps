@@ -475,9 +475,11 @@ void fit_block(const Block &p, uint8_t *out, bool simd)
             n0[c] = 3 * (B * P[c] - C * Q);
             n1[c] = 3 * (A * Q - C * P[c]);
         }
+        const uint16_t f0 = q0, f1 = q1;
         q0 = (uint16_t)(q(n0[0], 31) << 11 | q(n0[1], 63) << 5 | q(n0[2], 31));
         q1 = (uint16_t)(q(n1[0], 31) << 11 | q(n1[1], 63) << 5 | q(n1[2], 31));
-        counts(p, q0, q1, cnt, simd);
+        if (q0 != f0 || q1 != f1)   /* the same endpoints: the same counts */
+            counts(p, q0, q1, cnt, simd);
     }
     out[0] = (uint8_t)q0;
     out[1] = (uint8_t)(q0 >> 8);
@@ -507,9 +509,10 @@ struct PackScratch {
 
 /* Blocks bx0 .. bx1 - 1 of block rows by0 .. by1 - 1, block (bx, by) at
  * out + ((by - by0) * stride + bx - bx0) * 8. Converts only the horizontal
- * column span [bx0 * 4, bx1 * 4) using reusable scratch. */
+ * column span [bx0 * 4, bx1 * 4) using reusable scratch. marks, when given:
+ * one for each column from bx0, a block of a column marked 0 left as it is. */
 void pack_part(const uint8_t *atlas, uint32_t w, uint32_t h, uint32_t bx0, uint32_t bx1, uint32_t by0, uint32_t by1,
-               uint8_t *out, size_t stride, bool simd, PackScratch *scratch)
+               uint8_t *out, size_t stride, bool simd, PackScratch *scratch, const uint8_t *marks = nullptr)
 {
     if (bx0 >= bx1 || by0 >= by1)
         return;
@@ -524,6 +527,8 @@ void pack_part(const uint8_t *atlas, uint32_t w, uint32_t h, uint32_t bx0, uint3
             rgb_row_span(atlas, w, h, by * 4 + j, bx0 * 2, bx1 * 2, cu, cv, r, r + plane, r + 2 * plane, simd);
         }
         for (uint32_t bx = bx0; bx < bx1; bx++) {
+            if (marks && !marks[bx - bx0])
+                continue;
             Block p;
             const size_t xoff = (size_t)(bx - bx0) * 4;
             for (int c = 0; c < 3; c++)
@@ -735,6 +740,26 @@ void pack_block_rect(const uint8_t *atlas, uint32_t w, uint32_t h, uint32_t bx0,
     pack_part(atlas, w, h, bx0, bx1, by0, by1, out, bx1 - bx0, true, &local_scratch());
 }
 
+void pack_block_marks(const uint8_t *atlas, uint32_t w, uint32_t h, uint32_t by, uint32_t bx0, uint32_t bx1,
+                      const uint8_t *marks, uint8_t *out)
+{
+    const uint32_t kGap = 4;   /* fewer unmarked blocks than this are converted with the marked ones round them */
+    const uint32_t bw = w / 4;
+    uint8_t *row = out + (size_t)by * bw * 8;
+    for (uint32_t bx = bx0; bx < bx1;) {
+        if (!marks[bx]) {
+            bx++;
+            continue;
+        }
+        uint32_t end = bx + 1;
+        for (uint32_t i = end; i < bx1 && i < end + kGap; i++)
+            if (marks[i])
+                end = i + 1;
+        pack_part(atlas, w, h, bx, end, by, by + 1, row + (size_t)bx * 8, bw, true, &local_scratch(), marks + bx);
+        bx = end;
+    }
+}
+
 bool block_differs(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, uint32_t bx, uint32_t by)
 {
     for (uint32_t y = 4 * by; y < 4 * by + 4; y++) {
@@ -761,6 +786,45 @@ bool block_differs(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, u
             return true;
     }
     return false;
+}
+
+void mark_differing(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, uint32_t by, uint32_t bx0,
+                    uint32_t bx1, uint8_t *marks)
+{
+    uint32_t bx = bx0;
+#if defined(__SSE2__)
+    /* 8 blocks at a time, as block_differs reads them: 32 columns of luma, 18 of each chroma, the last two
+     * the next block's (so the picture's last blocks go one by one). */
+    const uint32_t cw = w / 2, ch = h / 2;
+    const uint32_t r0 = by ? 2 * by - 1 : 0, r1 = std::min(2 * by + 2, ch - 1);
+    const __m128i zero = _mm_setzero_si128(), even = _mm_set1_epi16(0xff);
+    auto diff = [a, b](size_t off) {
+        return _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i *>(a + off)),
+                             _mm_loadu_si128(reinterpret_cast<const __m128i *>(b + off)));
+    };
+    for (; bx + 8 <= bx1 && 2 * bx + 18 <= cw; bx += 8) {
+        __m128i l0 = zero, l1 = zero, c = zero;
+        for (uint32_t y = 4 * by; y < 4 * by + 4; y++) {
+            const size_t off = (size_t)y * w + 4 * bx;
+            l0 = _mm_or_si128(l0, diff(off));
+            l1 = _mm_or_si128(l1, diff(off + 16));
+        }
+        for (uint32_t r = r0; r <= r1; r++) {
+            const size_t u = (size_t)(h + r) * w + 2 * bx, v = u + cw;
+            c = _mm_or_si128(c, _mm_or_si128(diff(u), diff(v)));
+            c = _mm_or_si128(c, _mm_and_si128(_mm_or_si128(diff(u + 2), diff(v + 2)), even));
+        }
+        /* a word a block, all ones where neither differs; then a byte */
+        const __m128i luma = _mm_packs_epi32(_mm_cmpeq_epi32(l0, zero), _mm_cmpeq_epi32(l1, zero));
+        const __m128i same = _mm_and_si128(luma, _mm_cmpeq_epi16(c, zero));
+        const __m128i one = _mm_andnot_si128(_mm_packs_epi16(same, same), _mm_set1_epi8(1));
+        __m128i *m = reinterpret_cast<__m128i *>(marks + bx);
+        _mm_storel_epi64(m, _mm_or_si128(_mm_loadl_epi64(m), one));
+    }
+#endif
+    for (; bx < bx1; bx++)
+        if (!marks[bx] && block_differs(a, b, w, h, bx, by))
+            marks[bx] = 1;
 }
 
 void block_rgb(const uint8_t *packed, uint32_t w, uint32_t x, uint32_t y, uint8_t rgb[3])

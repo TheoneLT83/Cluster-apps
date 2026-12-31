@@ -367,6 +367,7 @@ private:
     bool map_banks() const { return p_.map_updates && p_.w == 1088 && p_.h == 480; }
     std::vector<uint8_t> block_src_, packed_;
     std::vector<uint8_t> block_mask_, block_scratch_;   /* always_packed's blocks to write, packed */
+    std::vector<uint8_t> block_differ_;                /* those of them that differ, where others go with them */
     std::vector<crk::PixelRect> packed_out_;
     std::vector<size_t> packed_open_, packed_next_;
     /* hidden_: the tiles hidden this tick (hiding_: any is). held_: tiles a
