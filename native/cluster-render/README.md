@@ -298,7 +298,8 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   `dirty_threshold`, `settle_ms`), and only the blocks in them that changed
   are written, in place, in at most 64 rects. The whole packed buffer goes
   with the layer's first write in a scene and after a failed write; a still
-  picture writes nothing. waze-on-cluster's `always_packed` key uses it
+  picture writes nothing. Blocks a host's shape hides are neither packed nor
+  written until the shape shows them. waze-on-cluster's `always_packed` key uses it
   (its README, "Experimental: hosted_vpp_scale and always_packed"). Layers
   without it write as above.
 - **Bandwidth for a layer.** A layer sent with `others_fps` (PROTOCOL.md

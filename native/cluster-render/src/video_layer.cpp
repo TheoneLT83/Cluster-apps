@@ -733,11 +733,11 @@ void VideoLayer::look()
         seen_edge_ = edge_;
         seen_turn_ = turned;
         seen_.clear();
-        if (!p_.always_packed && !turned)   /* a turned picture's rows are not the shape's */
+        if (!turned)   /* a turned picture's rows are not the shape's */
             seen_ = seen_blocks(dp.rect, edge_, p_.w, p_.h);
     }
     unpacked_ = false;
-    if (!blocks_shown_ || p_.always_packed || bank_seen_.empty())
+    if (!blocks_shown_ || bank_seen_.empty())
         return;
     for (size_t by = 0; by < bank_seen_.size() && !unpacked_; by++) {
         const crk::BlockSpan all{0, p_.w / 4}, &s = seen_.empty() ? all : seen_[by], &b = bank_seen_[by];
@@ -804,8 +804,15 @@ Stage VideoLayer::stage_write(int64_t now_ms, bool paced)
         if (p_.pan_blocks && !first_ && !p_.always_packed)
             return stage_blocks(now_ms, front_pending_);
     }
-    if (unpacked_)   /* the bank shown lacks blocks that show now: packed again, the exact atlas later */
-        return stage_blocks(now_ms, front_pending_);
+    if (unpacked_) {   /* the bank shown lacks blocks that show now: packed again, the exact atlas later */
+        if (!p_.always_packed)
+            return stage_blocks(now_ms, front_pending_);
+        if (front_stale_) {
+            front_ = shown_;   /* a whole write swapped the newest frame there */
+            front_stale_ = false;
+        }
+        buffer_stale_ = true;
+    }
     return stage_exact(now_ms, front_pending_);
 }
 
@@ -814,22 +821,27 @@ Stage VideoLayer::stage_write(int64_t now_ms, bool paced)
  * from front_ than from shown_, packed into the packed buffer in place, in
  * as few rects as their rows give and at most kPackedRects; fill: every
  * block. They are packed from shown_ with the rects copied in (whole: from
- * front_), so the packed buffer stays shown_'s packing. The bytes written;
- * *written false on a refusal. */
+ * front_), so the packed buffer stays shown_'s packing. Blocks the host's
+ * shape hides (staged_.seen) are not looked at: what the buffer has of them
+ * is old, or black. The bytes written; *written false on a refusal. */
 size_t VideoLayer::write_packed(const std::vector<PixelRect> &rects, bool whole, bool fill, bool *written)
 {
     const StageTimes::Mark pack_mark = step_start();
     uint64_t helpers_ns = 0;
     const uint32_t bw = p_.w / 4, bh = p_.h / 4, cw = p_.w / 2;
     block_mask_.assign((size_t)bw * bh, fill ? 1 : 0);
+    const std::vector<crk::BlockSpan> &seen = staged_.seen;
     auto mark = [&](uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1) {   /* a picture rect */
         const uint32_t bx0 = x0 / 4 ? x0 / 4 - 1 : 0, by0 = y0 / 4 ? y0 / 4 - 1 : 0;
         const uint32_t bx1 = std::min(bw, (x1 + 3) / 4 + 1), by1 = std::min(bh, (y1 + 3) / 4 + 1);
-        for (uint32_t by = by0; by < by1; by++)
-            for (uint32_t bx = bx0; bx < bx1; bx++) {
+        for (uint32_t by = by0; by < by1; by++) {
+            const uint32_t x0 = seen.empty() ? bx0 : std::max(bx0, seen[by].x0);
+            const uint32_t x1 = seen.empty() ? bx1 : std::min(bx1, seen[by].x1);
+            for (uint32_t bx = x0; bx < x1; bx++) {
                 uint8_t &m = block_mask_[(size_t)by * bw + bx];
                 m = m || crk::block_differs(front_.data(), shown_.data(), p_.w, p_.h, bx, by);
             }
+        }
     };
     for (const PixelRect &r : rects) {
         if (fill)
@@ -843,6 +855,16 @@ size_t VideoLayer::write_packed(const std::vector<PixelRect> &rects, bool whole,
             if (r.x + r.w > cw)
                 mark(2 * (std::max(r.x, cw) - cw), y0, 2 * (r.x + r.w - cw), y1);
         }
+    }
+    /* every block seen changed: the whole buffer, in one rect */
+    if (!fill && !seen.empty()) {
+        bool all = true;
+        for (uint32_t by = 0; by < bh && all; by++) {
+            const uint8_t *row = block_mask_.data() + (size_t)by * bw;
+            all = seen[by].x0 >= seen[by].x1 || std::find(row + seen[by].x0, row + seen[by].x1, 0) == row + seen[by].x1;
+        }
+        if (all)
+            std::fill(block_mask_.begin(), block_mask_.end(), 1);
     }
     if (!whole)
         crk::copy_rects(shown_.data(), front_.data(), p_.w, 1, rects);
@@ -895,7 +917,8 @@ size_t VideoLayer::write_packed(const std::vector<PixelRect> &rects, bool whole,
     /* Into packed_: all of it on the packing threads, else each row's
      * marked blocks from the first to the last, its rows converted once. */
     if (out.size() == 1 && out[0].w == bw && out[0].h == bh) {
-        crk::pack_blocks(src, p_.w, p_.h, packed_.data(), kPackThreads, times_ ? &helpers_ns : nullptr);
+        crk::pack_blocks(src, p_.w, p_.h, packed_.data(), kPackThreads, times_ ? &helpers_ns : nullptr,
+                         seen.empty() ? nullptr : seen.data());
     } else {
         for (uint32_t by = 0; by < bh; by++) {
             const uint8_t *row = block_mask_.data() + (size_t)by * bw;
@@ -1070,6 +1093,8 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
     if (p_.always_packed) {
         /* the blocks that changed, the buffer whole when stale */
         staged_.packed = true;
+        if (!unpacked_)   /* a shape that grew may grow again: the whole picture */
+            staged_.seen = seen_;
         staged_.raw = staged_.accepted = write_packed(staged_.rects, whole, buffer_stale_, &written);
     } else {
         const StageTimes::Mark m = step_start();
@@ -1258,6 +1283,7 @@ void VideoLayer::committed(bool ok, int64_t now_ms)
     }
     if (s.packed) {   /* always_packed: shown_ is what the packed buffer holds */
         packed_writes_++;
+        bank_seen_ = s.seen;
     } else {
         (s.whole ? whole_writes_ : partial_writes_)++;
         rects_ += s.rects.size();

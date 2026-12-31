@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.11.11
+
+- Less processor time for the fullscreen map with every update packed (`always_packed`): its parts hidden behind the
+  rounded corners and the edges are not prepared or sent.
+
 ## 0.11.10
 
 robertnisipeanu/idrive-apps' 0.11.7 and 0.11.8 (their numbering):

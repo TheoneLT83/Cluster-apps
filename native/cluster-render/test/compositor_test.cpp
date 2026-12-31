@@ -660,6 +660,68 @@ static void shaped_blocks()
        grown && bank_covers(g, whole, VideoEdge(), &black));
 }
 
+/* The same with always_packed: small changes and whole ones pack only what the shape shows, a change
+ * hidden behind it goes nowhere, and a shape that shrank and grew back shows nothing old. */
+static void shaped_always_packed()
+{
+    Rig r(8000 * 1024);
+    std::string err;
+    VideoParams vp;
+    vp.always_packed = true;
+    vp.pan_blocks = true;
+    const uint32_t id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+    VideoLayer *vl = static_cast<VideoLayer *>(r.comp->layer(1, id));
+    const VideoEdge small = oval_edge(R(150, 90, 780, 300)), big = oval_edge(R(20, 20, 1040, 440));
+    std::vector<uint8_t> whole(crk::block_bytes(W, H));
+    size_t black = 0;
+    auto show = [&](const std::vector<uint8_t> &px) {
+        vl->offer(px.data(), r.now);
+        for (int i = 0; i < 20; i++)
+            r.step(10);
+        crk::pack_blocks(rounded(px).data(), W, H, whole.data(), 1);
+    };
+    std::vector<uint8_t> a = frame(2);
+    show(a);
+    vl->set_edge(small, 0, 0);   /* as its host's arranging does */
+    FakeGraph *g = r.g("map");
+    ok("always_packed: the first picture shown whole", g && bank_covers(g, whole, VideoEdge(), &black));
+    a = frame(30);
+    for (uint8_t &v : a)
+        v ^= 0x40;   /* every block another */
+    show(a);
+    ok("always_packed, a shaped host: a new picture whole inside the shape, black outside",
+       bank_covers(g, whole, small, &black) && black > W / 4 * (H / 4) / 3);
+    vl->set_edge(big, 0, 0);
+    r.step(1);
+    ok("always_packed: the shape grown after a whole write: that picture, not the one before", bank_covers(g, whole, big, &black));
+    vl->set_edge(small, 0, 0);
+    r.step(10);
+    auto patch = [&](uint32_t x0, uint32_t y0, uint8_t v) {
+        for (uint32_t y = y0; y < y0 + 32; y++)
+            std::memset(a.data() + (size_t)y * W + x0, v, 32);
+        show(a);
+    };
+    patch(512, 224, 250);
+    ok("always_packed, a shaped host: a small change inside the shape is shown", bank_covers(g, whole, small, &black));
+    const uint64_t b0 = g->flushed_bytes;
+    patch(0, 0, 250);
+    ok("always_packed, a shaped host: a change behind the shape sends nothing", g->flushed_bytes == b0);
+    vl->set_edge(big, 0, 0);
+    r.step(1);
+    ok("always_packed: the shape grown: the first flush has every block it shows", bank_covers(g, whole, big, &black));
+    r.step(10);
+    vl->set_edge(small, 0, 0);
+    r.step(10);
+    patch(64, 224, 20);   /* in big, not in small */
+    patch(512, 224, 30);
+    vl->set_edge(big, 0, 0);
+    r.step(1);
+    ok("always_packed: the shape shrunk, then grown again: nothing old shows", bank_covers(g, whole, big, &black));
+    vl->set_edge(VideoEdge(), 0, 0);
+    r.step(1);
+    ok("always_packed: the shape gone: the whole picture", bank_covers(g, whole, VideoEdge(), &black));
+}
+
 static void packed_motion()
 {
     Rig r(1000 * 1024);   /* 1000 KB/s: a whole atlas (783,360 B) is 0.77 s of budget */
@@ -4286,6 +4348,7 @@ int main()
     video_basics();
     packed_motion();
     shaped_blocks();
+    shaped_always_packed();
     map_uploads();
     map_stream();
     map_pan();
