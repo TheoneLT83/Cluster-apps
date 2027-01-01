@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.7
+
+- M car: the speed, its line and the symbols over and under it stand at the height of BMW's own, by the speedometer's 90.
+
 ## 0.18.6
 
 - No changes on the head unit: the package goes with Cluster renderer 0.11.15.

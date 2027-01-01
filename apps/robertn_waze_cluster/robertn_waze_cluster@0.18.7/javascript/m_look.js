@@ -30,17 +30,17 @@ const BITES = [{ x: 430, y: 528, w: 159, h: 220, r: 40 }, { x: 495, y: 554, w: 1
 
 /* The speed: its layer (the pointer and the line, the number, the unit), in it the number's right end and baseline, the
  * unit's start, the line. */
-const SPEED_RECT = { x: 268, y: 327, w: 456, h: 126 }, NUM_RIGHT = 362, BASE = 100, UNIT_X = 377, UNIT_SIZE = 33;
+const SPEED_RECT = { x: 268, y: 296, w: 456, h: 126 }, NUM_RIGHT = 362, BASE = 100, UNIT_X = 377, UNIT_SIZE = 33;
 const LINE = { y: 114, h: 3, from: 76, end: 446 };
 const POINTER = { x: 6, h: 9, w: 70 };
 /* The route's end: on the line, from the pointer to where a number of three digits starts. */
-const DEST_RECT = { x: 280, y: 364, w: 190, h: 70 };
+const DEST_RECT = { x: 280, y: 333, w: 190, h: 70 };
 /* The assistance's symbols: the layer, left of three digits; their largest size, their middle's height in it. */
-const ASSIST_RECT = { x: 280, y: 376, w: 190, h: 58 }, ASSIST_K = 1.3, ASSIST_Y = 29;
+const ASSIST_RECT = { x: 280, y: 345, w: 190, h: 58 }, ASSIST_K = 1.3, ASSIST_Y = 29;
 const ASSIST_UP = Object.assign({}, ASSIST_RECT, { y: DEST_RECT.y + 6 - ASSIST_RECT.h });
 // wide enough for the shade to fade out under the M setup too (test_full_map.js)
 const SHADE_RECT = { x: 200, y: 120, w: 720, h: 472 };
-const SETUP_RECT = { x: 330, y: 446, w: 372, h: 62 };
+const SETUP_RECT = { x: 330, y: 415, w: 372, h: 62 };
 const SETUP_STEP = 122, SETUP_K = 1.1; // from one to the next; the symbols' size
 /* What is dark under the speed, the route's end (end) and the M setup (the panel's px): the number from its first digit (numX; 0, none)
  * to the unit's end, the line under it. */
