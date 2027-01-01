@@ -40,8 +40,8 @@ const ASSIST_RECT = { x: 280, y: 376, w: 190, h: 58 }, ASSIST_K = 1.3, ASSIST_Y 
 const ASSIST_UP = Object.assign({}, ASSIST_RECT, { y: DEST_RECT.y + 6 - ASSIST_RECT.h });
 // wide enough for the shade to fade out under the M setup too (test_full_map.js)
 const SHADE_RECT = { x: 200, y: 120, w: 720, h: 472 };
-const SETUP_RECT = { x: 288, y: 446, w: 436, h: 70 };
-const SETUP_STEP = 146, SETUP_K = 1.3; // from one to the next; the symbols' size
+const SETUP_RECT = { x: 330, y: 446, w: 372, h: 62 };
+const SETUP_STEP = 122, SETUP_K = 1.1; // from one to the next; the symbols' size
 /* What is dark under the speed, the route's end (end) and the M setup (the panel's px): the number from its first digit (numX; 0, none)
  * to the unit's end, the line under it. */
 function darks(numX, setup, end) {
@@ -105,12 +105,12 @@ function icon(cv, what, x, y, col) {
 const SETUP = ['engine', 'chassis', 'steering'];
 function setup(cv, s, d) {
     SETUP.filter((k) => s[k]).forEach((k, i) => {
-        const x = 71 + i * SETUP_STEP, y = 27;
+        const x = 64 + i * SETUP_STEP, y = 24;
         icon(cv, k, x + 1, y + 1, [2, 6, 12, 120]);
         icon(cv, k, x, y, [235, 236, 238, 255]);
         for (let j = 0; j < 3; j++) {
-            slanted(cv, x - 59 + j * 39, y + 26, 36, 12, 6, d.COL.outline);
-            slanted(cv, x - 58 + j * 39, y + 27, 33, 10, 5, j < s[k] ? RED : TRACK);
+            slanted(cv, x - 49 + j * 32, y + 22, 30, 11, 5, d.COL.outline);
+            slanted(cv, x - 48 + j * 32, y + 23, 27, 9, 4, j < s[k] ? RED : TRACK);
         }
     });
 }

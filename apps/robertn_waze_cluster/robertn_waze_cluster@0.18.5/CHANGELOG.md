@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.5
+
+- M car: the M setup under the speed is a little smaller and stands clear of the speedometer's 60.
+
 ## 0.18.4
 
 - **Live consumption is steady**: with the head unit busy it dropped to 0 or jumped. It is worked out over the last second
