@@ -187,12 +187,12 @@ size_t TileUpload::free_runs(uint32_t need)
     return fit;
 }
 
-size_t TileUpload::pick(size_t limit, bool any)
+size_t TileUpload::pick(size_t limit, bool any, bool finish)
 {
     const std::vector<uint32_t> &shown = table_[bank_], &next = table_[next_bank()];
     const bool whole = !filled_[bank_];
     /* The most this write's data can take. */
-    size_t need = whole || !any ? tiles() : marked();
+    size_t need = whole || !any || finish ? tiles() : marked();
     need = std::min(std::min(limit, crk::tile_data_max(w_, h_)), need * kMostTileTexels * 4) / 4;
     const size_t free = free_runs((uint32_t)need);
     run_ = run_used_ = 0;
@@ -205,7 +205,7 @@ size_t TileUpload::pick(size_t limit, bool any)
         bool c = whole || changed_[t];
         if (!c) {
             const uint32_t n = crk::tile_data_bytes(shown[t]);
-            c = any && n && (crk::tile_data_at(shown[t]) + size - from) % size < way;
+            c = any && !finish && n && (crk::tile_data_at(shown[t]) + size - from) % size < way;
             kept += c ? 0 : n;
         }
         if (c)
@@ -245,14 +245,14 @@ void TileUpload::placed(size_t data, size_t head)
     bytes_ = data + head;
 }
 
-bool TileUpload::plan(const uint8_t *atlas, size_t limit)
+bool TileUpload::plan(const uint8_t *atlas, size_t limit, bool finish)
 {
     coded_.clear();
     bytes_ = 0;
     if (!behind_ && !any_marked())
         return false;
     const bool any = !filled_[bank_] || any_marked();
-    const size_t room = pick(limit, any);
+    const size_t room = pick(limit, any, finish);
     coder_.clear(any);
     for (uint32_t t : picked_)
         coder_.add(atlas, t);

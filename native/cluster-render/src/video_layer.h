@@ -323,7 +323,11 @@ private:
      * what the budget then held, which with what came in since is the bytes
      * the next may take. */
     int64_t tiles_ms_ = -1, tiles_left_ = 0;
-    size_t tile_limit() const;
+    size_t tile_limit(int64_t now_ms) const;
+    /* always_packed: the next tiles are the first after a rest. Meanwhile the
+     * budget has refilled, or a HUD's share has taken it: they have all of
+     * it, and wait for enough for a whole picture. */
+    bool rested(int64_t now_ms) const { return p_.always_packed && tiles_ms_ >= 0 && now_ms - tiles_ms_ > kMostWaitMs; }
     /* Milliseconds until a new picture's tiles go; 0: now. Past the frame
      * clock a picture waits until the bytes saved up make it a fair one
      * (TileUpload::kFairPrice), or from kFullWaitMs after the last on one of
@@ -340,7 +344,7 @@ private:
     bool unfinished() const { return tiles_ && (tiles_->behind() || leftover_); }
     static const int kFullWaitMs = 1000 / 15 - 1, kMostWaitMs = 125;
     /* Whether a new picture whose exact write takes raw bytes goes packed. */
-    bool goes_packed(size_t raw) const;
+    bool goes_packed(size_t raw, int64_t now_ms) const;
     bool make_block_buffers(Graph *g);
     enum class Kind { None, Exact, Blocks, Refining };
     /* A write staged into the scene, awaiting the flush's outcome. */

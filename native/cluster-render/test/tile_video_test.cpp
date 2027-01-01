@@ -12,7 +12,9 @@
  * - a map of any size moves again after it came to rest, at the least
  *   budget, and one that waits for bytes sleeps meanwhile;
  * - always_packed: only the tiles that changed go, a still picture's coarse
- *   ones are coded again, then nothing;
+ *   ones are coded again, then nothing,
+ *   beside a marker that goes on moving too, and the first picture after a
+ *   rest waits for the bytes of a fair one;
  * - levels drawn exact while differences the noise filter drops write
  *   nothing;
  * - the compositor: every size a video may have, several videos in one, and
@@ -101,7 +103,7 @@ static void test_upload(uint32_t w, uint32_t h)
         if (i)
             up.mark({all}, was.data(), picture.data(), 0, 0);
         const size_t limit = std::rand() % 4 ? most : up.least_limit() + (size_t)std::rand() % most;
-        if (!up.plan(picture.data(), limit))
+        if (!up.plan(picture.data(), limit, i % 4 == 1))
             continue;
         limited = limited && up.bytes() <= limit;
         const unsigned bank = up.bank();
@@ -550,6 +552,54 @@ static void test_gpu_fails()
     gpu = whole;
 }
 
+/* always_packed: a map of many faint streets, which the budget had few bytes
+ * for, comes to rest while a marker on it still moves. The rest of it is
+ * coded again all the same. */
+static Bytes faint_streets(int step, int marker)
+{
+    Bytes f((size_t)W * H * 3 / 2, 128);
+    for (uint32_t y = 0; y < H; y++)
+        for (uint32_t x = 0; x < W; x++) {
+            const uint32_t u = x + y / 3 + (uint32_t)step * 5, v = y + x / 5 + (uint32_t)step * 3;
+            f[(size_t)y * W + x] = (uint8_t)(u % 23 < 3 || v % 19 < 3 ? 92 : 48 + (u / 23 + v / 19) % 3 * 8);
+        }
+    for (uint32_t y = 0; marker >= 0 && y < 24; y++)
+        std::memset(&f[(200 + y) * W + 100 + (size_t)(marker % 400) * 2], 40 + marker % 2 * 160, 24);
+    return f;
+}
+static void test_rest_beside_marker()
+{
+    Play p(5000 * 1024, true);
+    crk::UploadPacer hud;   /* a HUD that writes nothing */
+    hud.share_of(&p.pacer);
+    p.pacer.set_share(30);
+    give(p.layer, faint_streets(0, -1), p.now);
+    p.attach(&p.g);
+    auto quality = [&](const Bytes &f) { return psnr(Play::rgb(&p.g), exact_rgb(f, W, H)); };
+    for (int i = 1; i <= 15; i++) {
+        give(p.layer, faint_streets(i, -1), p.now);
+        p.run(33, &p.g);
+    }
+    p.run(3000, &p.g);
+    const double still = quality(faint_streets(15, -1));
+    double at[3] = {0, 0, 0};
+    const size_t before = p.bytes;
+    size_t first = 0;
+    for (int i = 0; i < 90; i++) {
+        const Bytes f = faint_streets(16, i);
+        give(p.layer, f, p.now);
+        p.run(33, &p.g);
+        if (i == 0)
+            first = p.bytes - before;
+        if (i == 0 || i == 29 || i == 89)
+            at[i == 0 ? 0 : i == 29 ? 1 : 2] = quality(f);
+    }
+    char b[200];
+    std::snprintf(b, sizeof b, "always_packed: still %.1f dB; one step on, beside a marker: %.1f (%zu B), %.1f after a second, %.1f after three",
+                  still, at[0], first, at[1], at[2]);
+    ok(b, still > 38 && at[0] > 27 && at[1] > 45 && at[2] > 45);
+}
+
 static void test_sparse()
 {
     Play p(2000 * 1024, true);
@@ -962,6 +1012,7 @@ int main(int argc, char **argv)
         test_held();
         test_moves_again();
         test_leftovers();
+        test_rest_beside_marker();
         test_back_and_forth();
         test_failures();
         test_sparse();
@@ -981,7 +1032,7 @@ int main(int argc, char **argv)
         const char *name;
         void (*test)();
     } on_gpu[] = {{"gpu-motion", test_motion}, {"gpu-pan", test_pan}, {"gpu-held", test_held},
-                  {"gpu-again", test_moves_again}, {"gpu-leftovers", test_leftovers}, {"gpu-forth", test_back_and_forth},
+                  {"gpu-again", test_moves_again}, {"gpu-leftovers", test_leftovers}, {"gpu-rest", test_rest_beside_marker}, {"gpu-forth", test_back_and_forth},
                   {"gpu-failures", test_failures}, {"gpu-fails", test_gpu_fails}, {"gpu-sparse", test_sparse}, {"gpu-noise", test_noise_waits}, {"gpu-levels", test_levels}};
     for (const auto &t : on_gpu) {
         if (part != t.name)

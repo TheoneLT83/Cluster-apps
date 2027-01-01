@@ -55,8 +55,9 @@ public:
     size_t least_limit() const { return tiles() * 8; }
     /* Codes the marked tiles from the atlas, and with bytes to spare ones
      * coded coarser before, in at most limit bytes; false when there is
-     * nothing to write. */
-    bool plan(const uint8_t *atlas, size_t limit);
+     * nothing to write. finish: few are marked, and room is made for the
+     * coarse ones. */
+    bool plan(const uint8_t *atlas, size_t limit, bool finish = false);
     /* The marked tiles coded from the picture on the GPU; false when it could
      * not, and nothing is planned. Some tile must be marked. */
     bool plan(TileGpu *gpu, const GpuPicture &picture, size_t limit);
@@ -99,7 +100,7 @@ private:
     /* The tiles a plan codes (picked_): the marked ones, or all, and kept
      * ones in its way; stale_ then has the headers to write. Returns the most
      * bytes their data may take. */
-    size_t pick(size_t limit, bool any);
+    size_t pick(size_t limit, bool any, bool finish = false);
     /* The next bank's headers, from the shown ones'. */
     std::vector<uint32_t> &next_table();
     /* Texels for a tile's data of n, in the plan's runs one after another. */

@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.11.16
 
-No changes on the head unit: a stopped build ends.
+- A moving map that comes to rest turns sharp while a part of it still moves, such as the car's arrow. It could stay in
+  plain blocks.
+- The first picture after the map stood still is drawn in more detail.
 
 ## 0.11.15
 

@@ -1069,12 +1069,12 @@ static bool pack_now(const crk::UploadPacer &pacer, size_t raw)
     return pacer.share() ? pacer.contended() : pacer.allowance() < (int64_t)raw;
 }
 
-size_t VideoLayer::tile_limit() const
+size_t VideoLayer::tile_limit(int64_t now_ms) const
 {
     const size_t most = crk::tile_data_max(p_.w, p_.h) + tiles_->tiles() * 4;
     const int64_t held = std::max<int64_t>(0, pacer_.allowance());
     /* What came in since the last write, and a quarter of what that left. */
-    const int64_t spare = tiles_ms_ < 0 ? 0 : std::min(held, std::max<int64_t>(0, tiles_left_));
+    const int64_t spare = tiles_ms_ < 0 || rested(now_ms) ? 0 : std::min(held, std::max<int64_t>(0, tiles_left_));
     return (size_t)std::min<int64_t>((int64_t)most, held - spare / 4 * 3);
 }
 
@@ -1083,7 +1083,7 @@ int64_t VideoLayer::tile_wait_ms(int64_t now_ms) const
     if (!front_pending_ || repeated_ || !tiles_ || !blocks_shown_ || tiles_ms_ < 0)
         return 0;
     const int64_t since = std::max<int64_t>(1, now_ms - tiles_ms_);
-    const int64_t limit = (int64_t)tile_limit(), in = std::max<int64_t>(1, pacer_.allowance() - tiles_left_);
+    const int64_t limit = (int64_t)tile_limit(now_ms), in = std::max<int64_t>(1, pacer_.allowance() - tiles_left_);
     /* When limit comes to bytes, at the rate they have come in since. */
     auto until = [&](size_t bytes) {
         const int64_t short_by = (int64_t)bytes - limit;
@@ -1096,7 +1096,8 @@ int64_t VideoLayer::tile_wait_ms(int64_t now_ms) const
 bool VideoLayer::hold_tiles(int64_t now_ms)
 {
     /* The first of a moving picture is all of it. */
-    const size_t need = blocks_shown_ ? tiles_->least_limit() : crk::tile_data_max(p_.w, p_.h) / 4, limit = tile_limit();
+    const bool moving = blocks_shown_ && !rested(now_ms);
+    const size_t need = moving ? tiles_->least_limit() : crk::tile_data_max(p_.w, p_.h) / 4, limit = tile_limit(now_ms);
     if (forced_write_ || limit >= need)
         return false;
     pacer_.save();
@@ -1104,12 +1105,12 @@ bool VideoLayer::hold_tiles(int64_t now_ms)
     return true;
 }
 
-bool VideoLayer::goes_packed(size_t raw) const
+bool VideoLayer::goes_packed(size_t raw, int64_t now_ms) const
 {
     /* While tiles show, an exact write must fit the bytes of one of theirs:
      * one that takes the budget saved up would hold the next ones back. */
     if (tiles_ && blocks_shown_)
-        return raw > tile_limit();
+        return raw > tile_limit(now_ms);
     if (tiles_)
         return raw > crk::tile_data_max(p_.w, p_.h) && pacer_.allowance() < (int64_t)raw;
     return raw > crk::block_bytes(p_.w, p_.h) && pack_now(pacer_, raw);
@@ -1166,7 +1167,7 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
             n = mark_tiles(all, false);
             everywhere = n * 4 >= tiles_->tiles();   /* flat ground does not show that it moves */
             small = tiles_->few_marked();
-            much = n * crk::kVideoTile * crk::kVideoTile * 3 / 2 > tile_limit();
+            much = n * crk::kVideoTile * crk::kVideoTile * 3 / 2 > tile_limit(now_ms);
         } else {
             const UploadPlan m = motion_.plan(block_src_.data(), front_.data(), now_ms, nullptr, nullptr, false);
             n = m.rects.size();
@@ -1221,7 +1222,7 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
     }
     settle_kept();
     if (fresh && !first_ && p_.pan_blocks && !p_.always_packed && !hidden &&
-        (buffer_stale_ || much) && goes_packed(atlas_bytes_)) {
+        (buffer_stale_ || much) && goes_packed(atlas_bytes_, now_ms)) {
         planner_.reset();
         if (!tiles_)
             return stage_blocks(now_ms, fresh);
@@ -1291,7 +1292,7 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
     /* A repeat arriving as quiet tiles settle can count as a sent
      * frame without showing a second picture. */
     staged_.settle_only = p.settled_tiles && p.settled_tiles == p.dirty_tiles;
-    if (fresh && !first_ && p_.pan_blocks && !p_.always_packed && goes_packed(raw)) {
+    if (fresh && !first_ && p_.pan_blocks && !p_.always_packed && goes_packed(raw, now_ms)) {
         planner_.reset();   /* the atlas is not written: no tile of it is left quiet */
         /* Still but for noise that is due to settle: nothing moved. */
         if (!transient)
@@ -1392,9 +1393,13 @@ Stage VideoLayer::stage_tiles(int64_t now_ms, bool fresh)
     }
     const StageTimes::Mark pack_mark = step_start();
     /* A forced write goes whatever the budget holds: as half of the most. */
-    const size_t limit = forced_write_ ? crk::tile_data_max(p_.w, p_.h) / 2 : tile_limit();
-    const bool any = (slot_.pic && tiles_->any_marked() && tiles_->plan(gpu_.get(), *slot_.pic, limit)) ||
-                     tiles_->plan(front(), limit);
+    const size_t limit = forced_write_ ? crk::tile_data_max(p_.w, p_.h) / 2 : tile_limit(now_ms);
+    /* always_packed, a marker alone moves: it leaves the deadline of the
+     * coarse tiles in place, and past that they go with it. */
+    staged_.small_motion = staged_.small_motion || (p_.always_packed && fresh && refine_due_ms_ >= 0 && tiles_->few_marked());
+    const bool finish = p_.always_packed && staged_.small_motion && tiles_->behind() && now_ms >= refine_due_ms_;
+    const bool any = (!finish && slot_.pic && tiles_->any_marked() && tiles_->plan(gpu_.get(), *slot_.pic, limit)) ||
+                     tiles_->plan(front(), limit, finish);
     step_end(Step::Pack, pack_mark);
     /* The tiles are this picture already. They are shown when the atlas, but
      * for noise, is not. */
