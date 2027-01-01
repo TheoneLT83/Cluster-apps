@@ -60,7 +60,7 @@ ssize_t RecvBuffer::fill(int fd, std::deque<int> *fds)
     make_room(want);
     struct iovec iov = {data_.get() + end_, want};
     union {
-        char buf[CMSG_SPACE(4 * sizeof(int))];
+        char buf[CMSG_SPACE(cr::kMaxDescriptors * sizeof(int))];
         struct cmsghdr align;
     } ctl;
     struct msghdr mh;

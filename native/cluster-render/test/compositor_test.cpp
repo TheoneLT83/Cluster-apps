@@ -485,17 +485,17 @@ static void map_stream()
         v->offer(a.data(), r.now);
         r.step(10);
         auto *g = r.g("map");
-        auto first = std::make_shared<uint32_t>(1), second = std::make_shared<uint32_t>(1);
-        v->offer(c.data(), r.now, first);
-        v->offer(b.data(), r.now, second);
+        bool first = true, second = true;
+        v->offer(std::shared_ptr<const uint8_t>(c.data(), [&](const uint8_t *) { first = false; }), r.now, true);
+        v->offer(std::shared_ptr<const uint8_t>(b.data(), [&](const uint8_t *) { second = false; }), r.now, true);
         r.step(10);
-        ok("budget held: only the newest shared frame stays busy", !*first && *second);
+        ok("budget held: only the newest shared frame stays busy", !first && second);
         for (int i = 0; i < 50 && g->flushes < 2; ++i)
             r.step(10);
         VideoView view = video_view(g);
         auto &q = g->shown.quads.at(view.block_quad);
         ok(reject ? "refused dictionary shader uses direct blocks" : "packed map uses the dictionary shader",
-           !*second && q.visible && (reject ? !q.uniforms.count("u_indexed") : q.uniforms.at("u_indexed")[0] == 1));
+           !second && q.visible && (reject ? !q.uniforms.count("u_indexed") : q.uniforms.at("u_indexed")[0] == 1));
         auto before = g->flushed_bytes;
         r.run(250);
         ok("a tight budget restores only part of the hidden atlas and keeps the packed map visible",

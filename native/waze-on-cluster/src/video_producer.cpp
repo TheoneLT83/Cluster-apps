@@ -281,6 +281,12 @@ void VideoProducer::decode_loop()
             const int64_t now = cld::now_ms();
             if (rtp_au_open_ && PacketQueue::now_us() - au_last_us_ >= (int64_t)kAuIdleFlushMs * 1000)
                 flush_rtp_au(now);
+            {
+                std::lock_guard<std::mutex> lock(decode_mutex_);
+                sample_last(now);
+                if (gpu_due_.load())
+                    pass_pictures(now);
+            }
             picture_paced(now);
             if (probe_dirty_.load()) {
                 const int64_t last = probe_published_ms_.load();
@@ -295,10 +301,19 @@ void VideoProducer::decode_loop()
 
 int VideoProducer::decode_wait_ms() const
 {
+    if (gpu_due_.load())
+        return 0;
     const bool need_paced = paced_.load();
     const bool need_probe = probe_dirty_.load();
     const int64_t now = (need_paced || need_probe) ? cld::now_ms() : 0;
     int wait_ms = need_paced ? late_wait_ms(now) : -1;
+    {
+        std::lock_guard<std::mutex> lock(decode_mutex_);
+        if (unseen_) {
+            const int sample = (int)std::max<int64_t>(0, sampled_ms_ + kSampleMs - cld::now_ms());
+            wait_ms = wait_ms < 0 ? sample : std::min(wait_ms, sample);
+        }
+    }
     if (rtp_au_open_) {
         const int64_t rem_us = au_last_us_ + (int64_t)kAuIdleFlushMs * 1000 - PacketQueue::now_us();
         const int au_wait = rem_us <= 0 ? 0 : (int)((rem_us + 999) / 1000);
@@ -316,7 +331,10 @@ int VideoProducer::decode_wait_ms() const
 int VideoProducer::late_wait_ms(int64_t now_ms) const
 {
     std::lock_guard<std::mutex> lock(decode_mutex_);
-    return paced_ ? (int)std::min<int64_t>(pace_.late_in_ms(now_ms), 500) : -1;
+    if (!paced_)
+        return -1;
+    const int64_t missed = missed_ms_ < 0 ? 0 : missed_ms_ + kMissedMs - now_ms;
+    return (int)std::min<int64_t>(std::max(pace_.late_in_ms(now_ms), missed), 500);
 }
 
 void VideoProducer::flush_rtp_au(int64_t now_ms)
@@ -341,11 +359,12 @@ void VideoProducer::picture_paced(int64_t now_ms)
     std::vector<PendingLog> logs;
     {
         std::lock_guard<std::mutex> lock(decode_mutex_);
-        if (!paced_ || pace_.late_in_ms(now_ms) > 0)
+        if (!paced_ || pace_.late_in_ms(now_ms) > 0 || (missed_ms_ >= 0 && now_ms - missed_ms_ < kMissedMs))
             return;
         wake_decode_ = false;
         feed_now_ms_ = now_ms;
         pass_part();
+        pass_pictures(now_ms);
         paced_ = false;
         bool given = false;
         if (pictures_.load()) {
@@ -358,6 +377,10 @@ void VideoProducer::picture_paced(int64_t now_ms)
                 [this, &given](const VideoFrame &f) {
                     given = true;
                     const int64_t done = cld::now_ms();
+                    if (f.missed) {
+                        miss(done);
+                        return;
+                    }
                     pace_.took(done);
                     on_frame(f, true, done);
                 },
@@ -514,6 +537,8 @@ void VideoProducer::on_nal(const uint8_t *data, size_t len, bool end_of_au)
 
 bool VideoProducer::start_decoder(std::string *err)
 {
+    if (cfg_.gpu_pictures)
+        decoder_.allow_pictures();
     if (!decoder_.init(cfg_.drm_device.c_str(), cfg_.tex_width, cfg_.tex_height, cfg_.tex_level_bits, cfg_.gpu_copy, err,
                        cfg_.src_crop)) {
         std::lock_guard<std::mutex> flock(frame_mutex_);
@@ -529,6 +554,7 @@ void VideoProducer::decode(const uint8_t *data, size_t len, bool end_of_au, bool
 {
     std::string derr;
     pass_part();
+    pass_pictures(now_ms);
     catching_up_ = packet_ && packet_->later_frame;
     bool picture = !catching_up_ && pictures_.load();
     if (picture && resumed_.load()) {
@@ -545,6 +571,12 @@ void VideoProducer::decode(const uint8_t *data, size_t len, bool end_of_au, bool
     au_arrival_ms_ = raw_nal && au_last_us_ >= 0 ? au_last_us_ / 1000 : now_ms;
     const bool ok = raw_nal ? decoder_.feed_nal(data, len, sink, &derr, end_of_au, picture)
                             : decoder_.feed(data, len, sink, &derr, end_of_au, picture);
+    if (gpu_wanted_.load()) {   /* one this call made */
+        std::lock_guard<std::mutex> flock(frame_mutex_);
+        set_ = decoder_.pictures();
+        if (failure_.empty())
+            failure_ = decoder_.pictures_error();
+    }
     const bool decoding = decoder_.decoding();
     if (ok && decoding == decoding_)
         return;
@@ -572,18 +604,34 @@ void VideoProducer::on_decoded(const VideoFrame &f)
 {
     frame_decoded_ = true;
     const int64_t now = cld::now_ms();
+    missed_ms_ = -1;
     if (paced_) {   /* a newer frame came: that one stays without a picture */
         paced_ = false;
         paced_total_++;
     }
-    if (f.atlas || f.same) {
+    if (f.atlas || f.same || f.picture) {
         pace_.took(now);
+    } else if (f.missed) {
+        miss(now);
     } else if (pace_skip_) {
         paced_ = true;   /* only the pace's frames get a late picture */
         if (wake_decode_)
             queue_.wake();   /* off decode_thread_: wake it to wait for the slot */
     }
     on_frame(f, false, now);
+}
+
+/* The newest frame found every picture held: it gets one in a while, and the
+ * main loop is woken, whose pass lets go of those the renderer is done with. */
+void VideoProducer::miss(int64_t now_ms)
+{
+    missed_ms_ = now_ms;
+    paced_ = true;
+    const char b = 1;
+    ssize_t w = ready_[1] >= 0 ? write(ready_[1], &b, 1) : 0;
+    (void)w;
+    if (wake_decode_)
+        queue_.wake();
 }
 
 void VideoProducer::set_layout(const LayoutServe &l, int stream)
@@ -657,12 +705,105 @@ void VideoProducer::set_part(const OutputPart &p)
     part_due_ = true;
 }
 
+void VideoProducer::want_pictures(bool on)
+{
+    if (on == pictures_asked_)
+        return;
+    pictures_asked_ = on;
+    gpu_wanted_ = on;
+    gpu_due_ = true;
+    if (!on)
+        use_pictures(nullptr);
+    queue_.wake();
+}
+
+std::shared_ptr<const cr::PictureSet> VideoProducer::pictures() const
+{
+    std::lock_guard<std::mutex> lock(frame_mutex_);
+    return set_;
+}
+
+void VideoProducer::use_pictures(const std::shared_ptr<const cr::PictureSet> &set)
+{
+    if (set == use_asked_)
+        return;
+    use_asked_ = set;
+    {
+        std::lock_guard<std::mutex> lock(frame_mutex_);
+        use_ = set;
+    }
+    gpu_due_ = true;
+    queue_.wake();
+}
+
+/* What the main thread asks of pictures in the GPU's memory, to the decoder,
+ * and the set it has made back. */
+void VideoProducer::pass_pictures(int64_t now_ms)
+{
+    gpu_due_ = false;
+    const bool shows = shown_since_ms_ >= 0 && now_ms - shown_since_ms_ >= kShownMs;
+    decoder_.want_pictures(gpu_wanted_.load() && shows);
+    const std::shared_ptr<const cr::PictureSet> set = decoder_.pictures();
+    std::shared_ptr<const cr::PictureSet> use;
+    {
+        std::lock_guard<std::mutex> lock(frame_mutex_);
+        set_ = set;
+        use = use_;
+        if (failure_.empty())
+            failure_ = decoder_.pictures_error();
+    }
+    const bool on = gpu_wanted_.load() && set && use == set && shows;
+    decoder_.use_pictures(on ? set : nullptr);
+    if (!on && last_on_gpu_) {
+        /* The frame shown may be the last for long: it comes again. */
+        last_on_gpu_ = false;
+        paced_ = true;
+        pace_.reset();
+    }
+}
+
+std::string VideoProducer::failure() const
+{
+    std::lock_guard<std::mutex> lock(frame_mutex_);
+    return failure_;
+}
+
+bool VideoProducer::sample_picture(const cr::Picture &p, int64_t now_ms)
+{
+    sampled_ms_ = now_ms;
+    unseen_.reset();
+    const uint32_t w = (p.set->w + kSampleStep - 1) / kSampleStep, h = (p.set->h + kSampleStep - 1) / kSampleStep;
+    if (!decoder_.picture_luma(p, kSampleStep, &luma_) || luma_.size() != (size_t)w * h) {
+        std::lock_guard<std::mutex> lock(frame_mutex_);
+        failure_ = "a picture in the GPU's memory could not be looked at";
+        return true;
+    }
+    if (!gpu_change_ || gpu_change_w_ != w || gpu_change_h_ != h)
+        gpu_change_.reset(new ChangeSampler(w, h, 1));
+    gpu_change_w_ = w;
+    gpu_change_h_ = h;
+    const bool changed = gpu_change_->changed(luma_.data());
+    if (gpu_change_->blank()) {   /* whole from now on, this one first */
+        shown_since_ms_ = -1;
+        gpu_due_ = true;
+    }
+    return changed;
+}
+
+void VideoProducer::sample_last(int64_t now_ms)
+{
+    if (!unseen_ || now_ms - sampled_ms_ < kSampleMs)
+        return;
+    const std::shared_ptr<const cr::Picture> p = unseen_;
+    sample_picture(*p, now_ms);
+}
+
 void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
 {
     /* a part (hosted_vpp_scale) or a layout's is the frame's picture as much
      * as the whole */
     const bool sized = f.part.set() || f.layout || (f.w == cfg_.tex_width && f.h == cfg_.tex_height);
-    if (!f.atlas && !f.same) {
+    if (!f.atlas && !f.same && !f.picture) {
         std::string line;
         {
             std::lock_guard<std::mutex> lock(frame_mutex_);
@@ -691,8 +832,20 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
     }
     /* the atlas starts with the luma plane; the same picture again has not
      * changed and is as blank as it was */
-    const bool sampled = sized && f.atlas && change->changed(f.atlas->data());
-    const bool changed = sized && f.atlas && (resumed_.exchange(false) || sampled);
+    bool blank = false, sampled = false;
+    unseen_ = sized ? f.picture : nullptr;
+    if (unseen_)
+        sampled = (sampled_ms_ >= 0 && now_ms - sampled_ms_ < kSampleMs) || sample_picture(*f.picture, now_ms);
+    else if (sized && f.atlas)
+        sampled = change->changed(f.atlas->data());
+    const bool changed = sized && (f.atlas || f.picture) && (resumed_.exchange(false) || sampled);
+    last_on_gpu_ = f.picture != nullptr;
+    if (wake_decode_ && f.picture)   /* off decode_thread_, which looks at the last one */
+        queue_.wake();
+    if (!f.picture) {
+        blank = change->blank();
+        shown_since_ms_ = blank || !sized ? -1 : shown_since_ms_ < 0 ? now_ms : shown_since_ms_;
+    }
     std::string health_line;
     {
         std::lock_guard<std::mutex> lock(frame_mutex_);
@@ -701,11 +854,11 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
             health_line = health_.frame(now_ms, f.corrupted, gaps_.after_loss(), gaps_.keyframe_after_loss());
         }
         const uint64_t frame_id = late ? decoded_total_.load() : decoded_total_.fetch_add(1) + 1;
-        if (!f.atlas)
+        if (f.same)
             same_total_++;
         if (sized) {
-            freeze_.frame(now_ms, changed, change->blank());
-            tally_.frame(now_ms, changed, change->blank());
+            freeze_.frame(now_ms, changed, blank);
+            tally_.frame(now_ms, changed, blank);
             if (!late)
                 last_frame_ms_ = now_ms;
             if (!back_dirty_ && !repeat_ && ready_[1] >= 0) {
@@ -713,7 +866,16 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late, int64_t now_ms)
                 ssize_t w = write(ready_[1], &b, 1);
                 (void)w;
             }
-            if (f.atlas) {
+            if (f.picture) {
+                back_picture_ = f.picture;
+                back_w_ = f.w;
+                back_h_ = f.h;
+                back_part_ = f.part;
+                back_hud_ = f.hud;
+                back_dirty_ = true;
+                repeat_ = false;
+            } else if (f.atlas) {
+                back_picture_.reset();
                 /* The decoder's buffer becomes the newest frame and the replaced one
                  * goes back to the decoder. */
                 back_.swap(*f.atlas);
@@ -739,8 +901,12 @@ bool VideoProducer::take(std::vector<uint8_t> *frame, uint64_t *id, bool *same, 
     char drain[8];
     while (ready_[0] >= 0 && read(ready_[0], drain, sizeof drain) > 0) {
     }
+    taken_picture_.reset();
     if (back_dirty_) {
-        frame->swap(back_);
+        if (back_picture_)
+            taken_picture_ = std::move(back_picture_);
+        else
+            frame->swap(back_);
         *same = false;
     } else if (repeat_) {
         *same = true;

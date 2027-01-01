@@ -55,7 +55,7 @@ struct LayerParams {
     bool visible = true, exclusive = false, prewarm = false, contend = false;
     bool preload = false;     /* its target's scene kept fetched, not mapped, while nothing shows it (slots.h) */
     bool guide_hold = true;   /* false: no guide hold for its target while it wants it (slots.h) */
-    bool hide_badge = false;  /* true: the guide hold also with no turn box, so the car's badge is covered (slots.h) */
+    bool hide_badge = false;  /* its target's guide holds held with no turn box too, over the car's badge (slots.h) */
     bool yield = true;        /* false: its target gives way to no stock pop-up while it wants it (slots.h) */
     /* true: its client's host from layers stacks the hosted picture over it, not by it (PROTOCOL.md "Hosting from layers") */
     bool under_host = false;

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+No changes on the head unit: a stopped build ends.
+
+## 0.21.15
+
+robertnisipeanu/idrive-apps' 0.21.9 to 0.21.14 (their numbering), on iDrive 7, with the Cluster renderer update:
+- A moving map takes much less of the head unit's processor: its pictures stay on the graphics chip. While the HUD map
+  is on, or another app reads the map's pictures, it works as before.
+- The map's exact colours are drawn, in finer detail while it moves.
+- The car's badge (such as M440i) no longer covers the turn card at the top of the cluster map: it is hidden while the
+  card shows there.
+- The cluster map no longer goes black when you start a route more than a minute after starting the car, and takes its
+  place at once when BMW's own map is there.
+
 ## 0.21.8
 
 robertnisipeanu/idrive-apps' 0.21.7 and 0.21.8 (their numbering):

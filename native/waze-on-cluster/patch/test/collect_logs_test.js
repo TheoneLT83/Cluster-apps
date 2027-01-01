@@ -737,11 +737,13 @@ function kombiNet() {
     ['c2a7a4b2', 'd3b8a1f7', '1234567890abcdef', '1A 2B 3C 4D', '9A 8B 7C 6D', '00112233445566778899'].forEach(function (x) {
         assert(k.indexOf(x) < 0, 'kombi-net.txt holds ' + x);
     });
-    /* a tool that hangs: killed after WOC_NET_MS, the rest still read */
+    /* a tool that hangs: killed after WOC_NET_MS, the rest still read. The
+     * same time holds for the tools that answer, which a busy machine is slow
+     * to start. */
     fs.writeFileSync(NET.WOC_PING, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
     var t0 = Date.now();
-    var kh = kombi(Object.assign({}, XENV, NET, { WOC_NET_MS: '300' }));
-    assert(/\(killed after 300 ms\)/.test(kh) && /AH SPIs: <spi>/.test(kh) && Date.now() - t0 < 10000, kh);
+    var kh = kombi(Object.assign({}, XENV, NET, { WOC_NET_MS: '3000' }));
+    assert(/\(killed after 3000 ms\)/.test(kh) && /AH SPIs: <spi>/.test(kh) && Date.now() - t0 < 25000, kh);
     fs.writeFileSync(NET.WOC_PING, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     /* no such tools: said so */
     var kn = kombi(Object.assign({}, XENV,

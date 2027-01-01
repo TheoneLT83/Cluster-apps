@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+No changes on the head unit: a stopped build ends.
+
+## 0.11.15
+
+robertnisipeanu/idrive-apps' 0.11.9 to 0.11.14 (their numbering), on iDrive 7:
+- A moving map takes much less of the head unit's processor: the graphics chip prepares it for the cluster, in the
+  fullscreen map with its rounded corners too. Maps on cluster needs its update too.
+- A moving map is smoother and sharper: it is drawn in finer detail while it moves, and updates more often when little
+  upload is to spare. Its colours are drawn as the phone sent them.
+- The map takes its place on the cluster at once when BMW's own map is there, instead of sometimes needing a few tries.
+- The cluster map no longer goes black when you start a route more than a minute after starting the car.
+
 ## 0.11.12
 
 - Less processor time for the fullscreen map with every update packed (`always_packed`): only the parts that changed

@@ -47,6 +47,19 @@ mfxStatus MFXQueryIMPL(mfxSession session, mfxIMPL *impl);
 mfxStatus MFXQueryVersion(mfxSession session, mfxVersion *version);
 
 mfxStatus MFXVideoCORE_SetHandle(mfxSession session, mfxHandleType type, mfxHDL hdl);
+/* mfxFrameAllocator */
+typedef struct {
+    mfxU32      reserved[4];
+    mfxHDL      pthis;
+
+    mfxStatus  (*Alloc)    (mfxHDL pthis, mfxFrameAllocRequest *request, mfxFrameAllocResponse *response);
+    mfxStatus  (*Lock)     (mfxHDL pthis, mfxMemId mid, mfxFrameData *ptr);
+    mfxStatus  (*Unlock)   (mfxHDL pthis, mfxMemId mid, mfxFrameData *ptr);
+    mfxStatus  (*GetHDL)   (mfxHDL pthis, mfxMemId mid, mfxHDL *handle);
+    mfxStatus  (*Free)     (mfxHDL pthis, mfxFrameAllocResponse *response);
+} mfxFrameAllocator;
+
+mfxStatus MFXVideoCORE_SetFrameAllocator(mfxSession session, mfxFrameAllocator *allocator);
 mfxStatus MFXVideoCORE_SyncOperation(mfxSession session, mfxSyncPoint syncp, mfxU32 wait);
 
 mfxStatus MFXVideoDECODE_DecodeHeader(mfxSession session, mfxBitstream *bs, mfxVideoParam *par);

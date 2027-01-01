@@ -35,6 +35,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -55,7 +56,7 @@ struct LayerOptions {
     bool preload = false;            /* keeps the target's scene loaded on the display while not shown */
     bool contend = false;            /* retries a slot the stock HMI takes */
     bool guide_hold = true;          /* false: the stock HMI's guidance box shows while this layer wants the map */
-    bool hide_badge = false;         /* true: the guide hold also with no guidance box, the car's badge covered */
+    bool hide_badge = false;         /* the car's badge at the top of the map hidden while this layer wants it (iDrive 7) */
     bool under_host = false;         /* true: this client's host from layers draws the hosted picture over it */
     bool yield = true;               /* false: the target stays shown over the stock HMI's pop-ups while this layer wants it */
     bool remember = false;            /* remember this iDrive 8 widget while the layer wants its target */
@@ -88,7 +89,7 @@ struct VideoOptions {
     unsigned level_bits = 2, dirty_threshold = 8, settle_ms = 1000;
     bool pan_blocks = true;
     unsigned stall_ms = 6000;
-    /* Every write as packed 4x4 blocks, never the exact atlas (PROTOCOL.md);
+    /* Every write packed, never the exact atlas (PROTOCOL.md);
      * sent only when set, to a service whose hello takes it
      * (Client::takes_always_packed). */
     bool always_packed = false;
@@ -311,6 +312,23 @@ struct AnimationOptions {
     bool step = false;      /* else linear */
 };
 
+/* A few NV12 pictures of one size in the GPU's memory, each a dma-buf of its
+ * own, all laid out alike: w x h as the video layer's frames, both planes
+ * pitch bytes a row, at these bytes of the buffer. */
+struct PictureSet {
+    uint32_t w = 0, h = 0, pitch = 0, y_at = 0, uv_at = 0;
+    std::vector<int> fds;   /* its own */
+    PictureSet() {}
+    ~PictureSet();
+    PictureSet(const PictureSet &) = delete;
+    PictureSet &operator=(const PictureSet &) = delete;
+};
+/* One of them, with a frame in it for as long as anyone holds this. */
+struct Picture {
+    std::shared_ptr<const PictureSet> set;
+    unsigned index = 0;
+};
+
 class Client {
 public:
     explicit Client(const std::string &app, const std::string &socket_path = kDefaultSocket);
@@ -471,8 +489,24 @@ public:
     /* A video frame whose picture is the layer's last frame's again, byte for
      * byte. False while not connected, or when the layer has had no frame. */
     bool repeat(uint32_t ref, uint64_t id);
+    /* Frames that stay in the GPU's memory (PROTOCOL.md "Pictures"). Offers
+     * the service the set for a video layer, once; what came of it so far:
+     * Asked until it answers, then Taken, or Refused (also while not
+     * connected, and by a service that takes none). Until Taken, and for
+     * anything a set does not hold, frame() as ever. */
+    enum class PicturesState { Asked, Taken, Refused };
+    PicturesState pictures(uint32_t ref, const std::shared_ptr<const PictureSet> &set);
+    /* One of a taken set as the layer's next frame; its maker writes it again
+     * only once this client has let go of it, when the service has. False
+     * when its set is not taken. */
+    bool picture(uint32_t ref, const std::shared_ptr<const Picture> &p, uint64_t id);
+    /* The service takes sets of them. */
+    bool takes_pictures() const { return ready_ && takes_pictures_; }
+    /* Lets go of the pictures the service has let go of: done by picture()
+     * and poll(), and for a maker that waits for one at any time. */
+    void sweep();
     /* A copy of the newest frame a video layer was given into *out; false
-     * when it has had none. */
+     * when it has had none, or it was a picture. */
     bool latest(uint32_t ref, std::vector<uint8_t> *out) const;
     /* A frame of the layer waits to be sent. */
     bool frame_waiting(uint32_t ref) const { return frames_.count(ref) != 0; }
@@ -662,6 +696,7 @@ private:
     struct Frame {
         uint64_t id = 0;
         std::vector<uint8_t> px;
+        std::shared_ptr<const Picture> pic;   /* in place of px */
     };
     /* A buffer of n bytes into *v: a spare one, else a new one. */
     void take_spare(std::vector<uint8_t> *v, size_t n);
@@ -715,10 +750,24 @@ private:
         int last_slot = -1;
         enum State { Asked, Ok, Refused } state = Asked;
     };
-    static const unsigned kShmSlots = 2;
+    /* A video layer's pictures on this connection. */
+    struct Pictures {
+        std::shared_ptr<const PictureSet> set;
+        uint32_t *busy = nullptr;   /* kShmHeader bytes both sides map: a word a picture, how often it was sent and not let go of */
+        std::vector<std::shared_ptr<const Picture>> out;   /* those it has */
+        PicturesState state = PicturesState::Asked;
+    };
+    std::map<uint32_t, Pictures> pictures_;
+    std::set<uint32_t> pictures_due_;   /* layers whose set is still to be sent */
+    bool takes_pictures_ = false;
+    bool next_pictures();
+    void drop_pictures(uint32_t ref);
+    void close_fds();
+    /* One the service shows, one that waits, and one to write. */
+    static const unsigned kShmSlots = 3;
     std::map<uint32_t, Shm> shm_;
     std::set<uint32_t> shm_due_;    /* video layers whose buffer is still to be made and sent */
-    int cur_fd_ = -1;               /* a buffer's descriptor, ours until it goes with cur_'s first byte */
+    std::vector<int> cur_fds_;      /* descriptors, ours until they go with cur_'s first byte */
     /* The buffer of shm_due_'s first layer into cur_, with its descriptor;
      * false when none is due (or one cannot be made: frames then go whole). */
     bool next_shm();

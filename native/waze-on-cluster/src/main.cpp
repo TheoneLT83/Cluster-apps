@@ -551,6 +551,7 @@ int serve(Config cfg)
         }
     vc.tex_level_bits = (uint32_t)cfg.num("tex_level_bits");
     vc.gpu_copy = cfg.num("gpu_copy") == 1;
+    vc.gpu_pictures = !id8;   /* iDrive 7's renderer alone takes them */
     vc.stall_ms = (int)cfg.num("stall_ms");
     vc.picture_fps = (unsigned)cfg.num("picture_fps");
     if (vc.picture_fps) {
@@ -599,12 +600,11 @@ int serve(Config cfg)
         log_info("hosted_vpp_scale: a host's part of the map is cropped and scaled by VPP, on the GPU");
     fc.always_packed = cfg.num("always_packed") == 1;
     if (fc.always_packed)
-        log_info("always_packed: every update of the cluster map as packed 4x4 blocks");
-    fc.scaled_level_bits = vc.tex_level_bits;
+        log_info("always_packed: every update of the cluster map packed");
     fc.video.w = vc.tex_width;
     fc.video.h = vc.tex_height;
     fc.video.fps = (unsigned)cfg.num("target_fps");
-    fc.video.level_bits = 0;   /* rounded in the decoder's packing (video_producer.h) */
+    fc.video.level_bits = vc.tex_level_bits;   /* the renderer's: what makes no difference, or is rounded away */
     fc.video.dirty_threshold = (unsigned)cfg.num("dirty_threshold");
     fc.video.settle_ms = (unsigned)cfg.num("dirty_settle_ms");
     fc.video.map_updates = cfg.num("map_updates") == 1;
@@ -696,6 +696,7 @@ int serve(Config cfg)
     bool map_aa = false;   /* the map is Android Auto's, as far as can be told */
     std::vector<pollfd> p;
     p.reserve(8);
+    int exit_code = 0;
     for (;;) {
         if (!guidance_tried) {
             guidance_tried = true;
@@ -760,10 +761,15 @@ int serve(Config cfg)
         uint32_t frame_w = 0, frame_h = 0;
         HudPart hud_part;
         if (producer.take(&frame, &id, &same, &part, &frame_w, &frame_h, &hud_part)) {
-            if (!same && share.wanted())
+            const std::shared_ptr<const cr::Picture> picture = producer.take_picture();
+            if (!same && !picture && share.wanted())
                 share.put(frame, frame_w, frame_h, part, id, now);
             if (same) {
                 feed.repeat(id, now);
+            } else if (picture) {
+                if (!part.set())
+                    feed.set_frame_size(frame_w, frame_h, hud_part);
+                feed.offer_picture(picture, id, part, now);
             } else if (part.set()) {
                 feed.offer_part(&frame, id, part, now);
             } else {
@@ -839,6 +845,20 @@ int serve(Config cfg)
                                                : picture_rate(vc.picture_fps, fps_cap, target_fps, picture_floor));
         if (fc.vpp_scale)
             producer.set_part(feed.part());
+        /* In the GPU's memory as long as nobody needs the pixels here: the
+         * apps that read the map's pictures do (picture_share.h). */
+        producer.want_pictures(!id8 && !share.wanted() && feed.wants_pictures());
+        const std::shared_ptr<const cr::PictureSet> set = producer.pictures();
+        producer.use_pictures(!share.wanted() && feed.pictures(set) ? set : nullptr);
+        /* No way back to system memory from a failure: that would hide it. */
+        const std::string failure = !producer.failure().empty() ? producer.failure()
+                                    : feed.cluster()            ? feed.cluster()->failure()
+                                                                : std::string();
+        if (!failure.empty()) {
+            log_error("the map's pictures in the GPU's memory failed: %s; starting again", failure.c_str());
+            exit_code = 1;
+            break;
+        }
         producer.retry_sources(now);
         const bool stream_changed = live != last_live || st.frozen != last_frozen || st.picture != last_picture ||
                                     st.stream_lost != last_stream_lost;
@@ -951,7 +971,7 @@ int serve(Config cfg)
         }
     }
     log_info("stopped");
-    return 0;
+    return exit_code;
 }
 
 void usage()

@@ -63,7 +63,7 @@ WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/freeze_watch.c
           src/route_box.cpp src/guidance_hook.cpp src/guidance_link.cpp \
           src/keys.cpp src/map_state.cpp src/opt_in.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
-          src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp src/picture_share.cpp \
+          src/decoder_msdk.cpp src/va_pictures.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp src/picture_share.cpp \
           $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
           $(KIT)/block_pack.cpp
 CR_SRC  = $(CR)/client/client.cpp $(CR)/client/protocol.cpp
@@ -183,7 +183,7 @@ node-rollback.%:
 node-%:
 	umask 077 && $(WATCHER_ENV) $(NODE) patch/test/$*_test.js $(record_pass)
 
-CPP_RUNS = $(patsubst $(BUILD)/host/%_test,run-%,$(filter-out $(LINUX_TESTS),$(CPP_TESTS))) run-linux run-kit
+CPP_RUNS = $(patsubst $(BUILD)/host/%_test,run-%,$(filter-out $(LINUX_TESTS),$(CPP_TESTS))) run-linux run-map_feed_gpu run-producer_gpu run-kit
 
 test-cpp: $(CPP_TESTS)
 	$(MAKE) -j$(RUN_JOBS) $(SYNC) $(CPP_RUNS)
@@ -191,15 +191,23 @@ test-cpp: $(CPP_TESTS)
 run-%: $(BUILD)/host/%_test
 	$(BUILD)/host/$*_test
 
+run-map_feed_gpu: $(BUILD)/host/map_feed_test
+	$< gpu
+
+run-producer_gpu: $(BUILD)/host/video_producer_test
+	$(if $(LINUX_TESTS),$< gpu,@echo 'video_producer_test gpu: Linux only (make test-x86)')
+
 run-linux: $(LINUX_TESTS)
 	$(if $(LINUX_TESTS),$(foreach t,$(LINUX_TESTS),$(t) &&) true,@echo 'refused_test, video_producer_test, picture_share_test: Linux only (make test-x86)')
 
 run-kit:
 	$(MAKE) $(KIT_MAKE) woc-kit-runs
 
+# Without --init, make is the container's first process, ignores the signal it ends itself with, and a stopped build
+# runs on forever.
 test-x86:
 	$(DOCKER_IMAGE)
-	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
+	docker run --rm --init --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
 		make -s BUILD=$(BUILD)/x86 CR=/cr CXX=g++ JOBS=$(JOBS) test-x86-in-docker
 
 UNIT_CV_PRELOAD = /usr/local/lib/libunit_cv_monotonic.so
@@ -214,16 +222,16 @@ test-firmware:
 	@test -n "$(ROOTFS)" || { echo "set ROOTFS (a copy of the unit's root file system)"; exit 2; }
 	sh patch/test/firmware/run.sh "$(ROOTFS)"
 
-DEC_SRC = test/decoder_test.cpp test/fake_msdk.cpp src/decoder_msdk.cpp src/nal_reader.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
-VP_SRC = test/video_producer_test.cpp test/fake_msdk.cpp src/video_producer.cpp src/decoder_msdk.cpp src/nal_reader.cpp \
+DEC_SRC = test/decoder_test.cpp test/fake_msdk.cpp test/fake_va_pictures.cpp $(CR_SRC) src/decoder_msdk.cpp src/nal_reader.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
+VP_SRC = test/video_producer_test.cpp test/fake_msdk.cpp test/fake_va_pictures.cpp $(CR_SRC) src/video_producer.cpp src/decoder_msdk.cpp src/nal_reader.cpp \
          src/rtp_h264.cpp src/framing_probe.cpp src/sps_info.cpp src/stream_health.cpp src/freeze_watch.cpp \
          src/h264_source.cpp src/udp_source.cpp src/avb_source.cpp src/layout_state.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
-LSW_SRC = test/layout_sw_test.cpp test/msdk_sw.cpp src/decoder_msdk.cpp src/nal_reader.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
+LSW_SRC = test/layout_sw_test.cpp test/msdk_sw.cpp test/fake_va_pictures.cpp $(CR_SRC) src/decoder_msdk.cpp src/nal_reader.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
 
 test-msdk-sw:
 	@test -n "$(MFXSW)" || { echo "set MFXSW (a folder with the unit's libmfxsw64.so and libva.so.1)"; exit 2; }
 	$(DOCKER_IMAGE)
-	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" \
+	docker run --rm --init --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" \
 		-v "$(realpath $(MFXSW)/libmfxsw64.so):/mfxsw/libmfxsw64.so:ro" -v "$(realpath $(MFXSW)/libva.so.1):/mfxsw/libva.so.1:ro" \
 		-w /w $(IMAGE) sh -c 'make -s BUILD=$(BUILD)/x86 CR=/cr CXX=g++ $(BUILD)/x86/host/layout_sw_test && \
 		LD_LIBRARY_PATH=/mfxsw $(BUILD)/x86/host/layout_sw_test test/data/layout_1920x720.h264'
@@ -276,7 +284,7 @@ $(foreach t,$(CONFIG_TESTS),$(eval $(call host_test,$t,test/$(t)_test.cpp src/$(
 $(eval $(call host_test,decoder,$(DEC_SRC)))
 $(eval $(call host_test,video_producer,$(VP_SRC)))
 $(eval $(call host_test,layout_sw,$(LSW_SRC),-ldl))
-$(eval $(call host_test,map_feed,$(MF_SRC)))
+$(eval $(call host_test,map_feed,$(MF_SRC),-ldl))
 $(eval $(call host_test,rtp_h264,test/rtp_h264_test.cpp src/rtp_h264.cpp src/nal_reader.cpp))
 $(eval $(call host_test,udp_probe,test/udp_probe_test.cpp src/framing_probe.cpp))
 $(eval $(call host_test,stream_health,test/stream_health_test.cpp src/stream_health.cpp $(CR)/src/log.cpp))
@@ -296,7 +304,7 @@ $(BUILD)/host/turn_card_preview: tools/turn_card_preview.cpp $(CARD_SRC) src/tur
 # ---- target binary (in Docker) --------------------------------------------
 target: daemons-target
 	$(DOCKER_IMAGE)
-	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
+	docker run --rm --init --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
 		make -s -j$(JOBS) BUILD=$(BUILD) CR=/cr target-in-docker
 
 target-in-docker: $(T)/waze-on-cluster $(T)/woc-aa-relays $(T)/libwocpatch.so
@@ -307,7 +315,7 @@ target-in-docker: $(T)/waze-on-cluster $(T)/woc-aa-relays $(T)/libwocpatch.so
 RUST_IMAGE := woc-daemon-build:$(shell cksum < daemon/docker/Dockerfile | cut -d' ' -f1)
 daemons-target:
 	docker image inspect $(RUST_IMAGE) >/dev/null 2>&1 || docker build --progress=plain --platform linux/amd64 -t $(RUST_IMAGE) daemon/docker
-	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -w /w/daemon -e CARGO_HOME=/w/$(BUILD)/cargo/home \
+	docker run --rm --init --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -w /w/daemon -e CARGO_HOME=/w/$(BUILD)/cargo/home \
 		-e CARGO_TARGET_DIR=/w/$(BUILD)/cargo/target $(RUST_IMAGE) sh -c 'set -e; \
 		cargo build --release --locked --target x86_64-unknown-linux-musl; \
 		for b in woc-recovery woc-journal; do f=/w/$(BUILD)/cargo/target/x86_64-unknown-linux-musl/release/$$b; \
@@ -333,7 +341,7 @@ $(T)/libwocpatch.so: preload/wocpatch.c
 # The library against a test program, in the unit's toolchain image.
 test-preload:
 	$(DOCKER_IMAGE)
-	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
+	docker run --rm --init --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" -w /w $(IMAGE) \
 		make -s -j$(JOBS) BUILD=$(BUILD)/x86 CR=/cr test-preload-in-docker
 
 PRELOAD_FIXTURES = target libthread.so libthreadfail.so libfstatfail.so ifstream libcinemo.so guide libkfcinemo.so bare/libkfcinemo.so libkfloop.so \

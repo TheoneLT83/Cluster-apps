@@ -36,6 +36,7 @@
  * last slot table, or that none came; the status text carries the counts,
  * the availability and the subscription; slot rows are logged for every
  * slot, used by a target or not, when new or changed. */
+#include <algorithm>
 #include <cstdio>
 #include <deque>
 #include <map>
@@ -343,6 +344,14 @@ static void basics()
                                                              u.m.status(0).state == TargetState::Unavailable);
 }
 
+static bool has(const std::string &s, const std::string &part)
+{
+    if (s.find(part) != std::string::npos)
+        return true;
+    std::printf("     \"%s\"\n     lacks \"%s\"\n", s.c_str(), part.c_str());
+    return false;
+}
+
 /* The lines logged since the last call. */
 static std::vector<std::string> logged()
 {
@@ -352,12 +361,84 @@ static std::vector<std::string> logged()
     return out;
 }
 
-static bool has(const std::string &s, const std::string &part)
+/* The KOMBI's slot rule, as in its firmware: once a cycle it takes the map
+ * requests in the order they came, the first with the slot free showing its
+ * content and any other parking it, and then, with the slot still free, shows
+ * what is parked. The HMI asks for its map again hmi_ms after it is told of
+ * the unmap. True when ours is shown. */
+static bool take_over_won(int unmap_ms, int phase, int hmi_ms)
 {
-    if (s.find(part) != std::string::npos)
-        return true;
-    std::printf("     \"%s\"\n     lacks \"%s\"\n", s.c_str(), part.c_str());
+    Rig r;
+    r.port.set_hmi_client_handle(1);
+    r.map_asked(true);
+    r.table(1, 3);
+    r.port.on_map_status(kMap, 0, dcsm::E_MAP_STATUS_MAPPED_INVISIBLE, r.now);
+    const int cycle = 17;
+    const std::string ours = "map " + hex(kMap);
+    std::vector<bool> queue;   /* requests: true ours */
+    int hmi_at = -1;
+    calls.clear();
+    for (int ms = 0; ms < 400; ms++) {
+        r.m.tick(++r.now);
+        for (const std::string &c : calls)
+            if (c.compare(0, ours.size(), ours) == 0)
+                queue.push_back(true);
+        calls.clear();
+        if (ms == hmi_at)
+            queue.push_back(false);
+        if (ms % cycle != phase)
+            continue;
+        const bool freed = hmi_at >= 0;
+        if (freed) {
+            const bool won = queue.empty() || queue.front();   /* parked: ours */
+            r.port.on_map_status(kMap, 3, won ? dcsm::E_MAP_STATUS_MAPPED_FOREGROUND : dcsm::E_MAP_STATUS_MAPPED_INVISIBLE,
+                                 r.now);
+            return won && r.m.status(0).state == TargetState::Shown;
+        }
+        queue.clear();   /* parked again behind the HMI's */
+        if (ms >= unmap_ms)
+            hmi_at = ms + hmi_ms;
+    }
     return false;
+}
+
+static void take_over_wins()
+{
+    int tried = 0, won = 0;
+    for (const int unmap_ms : {5, 50, 120})
+        for (int phase = 0; phase < 17; phase++)
+            for (const int hmi_ms : {6, 10, 16, 40}) {
+                tried++;
+                won += take_over_won(unmap_ms, phase, hmi_ms);
+            }
+    char b[120];
+    std::snprintf(b, sizeof b, "take-overs won however soon the HMI maps its own again: %d of %d", won, tried);
+    ok(b, won == tried);
+    Rig r;
+    r.port.set_hmi_client_handle(1);
+    r.map_asked(true);
+    r.table(1, 3);
+    r.port.on_map_status(kMap, 0, dcsm::E_MAP_STATUS_MAPPED_INVISIBLE, r.now);
+    r.tick();
+    calls.clear();
+    for (int i = 0; i < 100; i++)
+        r.tick();
+    const size_t asked = (size_t)std::count_if(calls.begin(), calls.end(),
+                                               [](const std::string &c) { return c.compare(0, 4, "map ") == 0; });
+    ok("lost all the same: asked again for 250 ms, then not until the next take-over", asked > 10 && asked < 50);
+    logged();
+    r.reply(dcsm::kReqMapContent, true, dcsm::E_DCSM_OK, "E_DCSM_OK");
+    ok("  an answer that takes one is not logged", logged().empty());
+    r.reply(dcsm::kReqMapContent, true, dcsm::E_DCSM_PRIOTOOLOW, "E_DCSM_PRIOTOOLOW");
+    r.reply(dcsm::kReqMapContent, true, dcsm::E_DCSM_PRIOTOOLOW, "E_DCSM_PRIOTOOLOW");
+    std::vector<std::string> l = logged();
+    ok("  refusals leave ours parked, the reason logged once",
+       r.m.status(0).state == TargetState::Parked && l.size() == 1 && l[0].find("PRIOTOOLOW") != std::string::npos);
+    r.m.want(0, false, false);
+    r.tick();
+    logged();
+    r.reply(dcsm::kReqMapContent, true, dcsm::E_DCSM_OK, "E_DCSM_OK");
+    ok("  one answered after the release is not logged as unmatched", logged().empty());
 }
 
 static void diagnostics()
@@ -1035,6 +1116,7 @@ int main()
     late_reply_after_unmap();
     parked();
     take_over();
+    take_over_wins();
     diagnostics();
     confirmation();
     fresh_fetch_failed();

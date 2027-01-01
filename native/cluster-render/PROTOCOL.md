@@ -16,6 +16,7 @@ u32 length (little-endian: the bytes after it) | u8 type | body
 | `J` (0x4A) | a flat JSON object: string and number values (true/false count as 1/0); in a string, a `\u` escape of a high surrogate and the low one after it are one character, and a surrogate alone makes the message malformed |
 | `F` (0x46) | `u32 ref, u64 frame id, u16 rect count, rect count x {u16 x, y, w, h}, pixels` (little-endian) |
 | `M` (0x4D) | a mesh part's geometry ([below](#mesh-geometry-m)) |
+| `P` (0x50) | `u32 ref, u32 picture` (little-endian): a [picture in the GPU's memory](#pictures) as the video layer's next frame |
 
 A message is at most 5,529,664 bytes (a whole 1920x720 RGBA image). A
 vertex or fragment shader is at most 65,536 bytes (past it, `a shader is
@@ -61,6 +62,7 @@ lacks.
 | `repeat` | `ref` (a video layer): a frame whose atlas is the layer's last frame's, byte for byte, in place of that frame; to a service whose hello has `repeat` 1 |
 | `shm` | `ref` (a video layer), `slots` (1-4), with a descriptor passed on the message (SCM_RIGHTS): the layer's [shared frame buffer](#shared-frames); answered by a `shm` event; to a service whose hello has `shm_frames` 1 |
 | `slot` | `ref`, `slot`: the frame in that slot of the layer's shared buffer is its next frame, as an `F` frame would be |
+| `pictures` | `ref` (a video layer), `count` (1-7), `pitch`, `y_at`, `uv_at`, with `count` + 1 descriptors passed on the message (SCM_RIGHTS): the layer's [pictures in the GPU's memory](#pictures); answered by a `pictures` event; to a service whose hello has `pictures` 1 |
 | `status` | — (answered by a `status` event) |
 
 A client has at most 64 layers and all clients together 96 (past either, a
@@ -85,7 +87,7 @@ each faded on its own; outside fades they look as drawn on their own,
 unless another layer is between two overlapping translucent ones in the
 stack. They are written as
 one video: while any of them moves faster than the upload budget covers,
-all of them go as packed 4x4 blocks. A shared video moved or shown again
+all of them go packed. A shared video moved or shown again
 appears at its new place with the write that puts its pixels there, never
 before.
 A target's videos starting or stopping sharing rewrites its video whole, as
@@ -112,7 +114,7 @@ Layer fields for `layer` and `set` (all optional):
 | `preload` | 0 | 1, visible or not: while any layer on the target has it, the display keeps the target's scene loaded without showing it (`loading`, then `loaded`), so a layer that wants the target later is shown with no load (README.md "Arbitration"). No effect where the display cannot keep a scene loaded unshown (iDrive 8): there the target never reports `loading` or `loaded` |
 | `contend` | 0 | 1 retries the slot after the stock HMI takes it (2, 5, 10, 20, then every 30 s), and on a target that takes over from the stock HMI (`map`), takes it from the stock content; 0 waits until it is free |
 | `guide_hold` | 1 | on a target guide holds follow (`map`, iDrive 7): 0 keeps them released while this layer wants the target, so the stock HMI's turn box shows (README.md "Arbitration") |
-| `hide_badge` | 0 | 1: the guide holds that follow this layer's target (`map`, iDrive 7) are held while it wants the target even with no turn box mapped, so the car's badge (eDrive logo, M emblem) in that slot is covered; 0: held only while the box is mapped (README.md "Arbitration") |
+| `hide_badge` | 0 | on a target guide holds follow (`map`, iDrive 7): 1 hides the car's badge (an M emblem, the eDrive logo), which the cluster draws at the top of the map while the turn box's slot is empty, as long as this layer wants the target. `guide_hold` still decides whether the turn box shows |
 | `yield` | 1 | on a target with yield slots (`hud`; `map`, iDrive 7): 0 keeps the target shown over the stock HMI's pop-ups, and under its assisted driving view, while this layer wants it (README.md "Arbitration") |
 | `remember` | 0 | an iDrive 8 dynamic widget remembers its selection in each layout while any visible layer with this option is ready or prewarmed. Static-focus widgets ignore it. |
 | `others_fps` | 0 | 15-60: bandwidth for this client ([below](#bandwidth-for-a-layer)); 1-14 count as 15; 0: no request. Send it only to a service whose hello has `others_fps` 1 (an older one ignores it) |
@@ -131,12 +133,12 @@ Kind fields:
 |---|---|---|---|
 | video | `vw`, `vh` | 1088, 480 | the frame size; width a multiple of 4, height even, up to 1920x720 |
 | | `fps` | 30 | updates a second at most (0: no clock) |
-| | `level_bits` | 2 | low bits of each level rounded away (0-3) |
+| | `level_bits` | 2 | low bits of each level that make no difference (0-3): levels equal once rounded to multiples of 2^`level_bits` are the same picture. Drawn exact where packed video goes as tiles (README.md "Upload budget"), rounded elsewhere |
 | | `dirty_threshold` | 8 | tiles differing by at most this many levels are not written (0-64) |
 | | `settle_ms` | 1000 | such a tile is written after this long anyway (0: never) |
 | | `map_updates` | 0 | optional map hint for sparse updates, paced refinement and shared-frame coalescing. Older services ignore it. |
-| | `pan_blocks` | 1 | fast motion as packed 4x4 blocks |
-| | `always_packed` | 0 | optional; 1: every write as packed 4x4 blocks, never the exact atlas. Each update is planned as an exact one (`dirty_threshold`, `settle_ms`, the tiles), and only the blocks in its tiles that changed are written, in place; the whole packed buffer goes only with the layer's first write in a scene or after a failed one, and a still picture writes nothing. Needs `pan_blocks` 1 and `vh` a multiple of 4, else it is off. A target's shared video has it only when all of its videos do. Send it only to a service whose hello has `always_packed` 1 (a service without it ignores it and writes the layer exact); a layer without it is written exact |
+| | `pan_blocks` | 1 | fast motion packed: as tiles on iDrive 7, else as 4x4 blocks, which need `vh` a multiple of 4 |
+| | `always_packed` | 0 | optional; 1: every write packed as `pan_blocks` packs, never the exact atlas. Each update is planned as an exact one (`dirty_threshold`, `settle_ms`, the tiles), and only what changed in its tiles is written; the whole picture goes only with the layer's first write in a scene, or as blocks after a failed one, and a still picture writes nothing. Off where `pan_blocks` is. A target's shared video has it only when all of its videos do. Send it only to a service whose hello has `always_packed` 1 (a service without it ignores it and writes the layer exact); a layer without it is written exact |
 | | `stall_ms` | 6000 | no frame for this long: the layer is stalled (not drawn) |
 | | `fresh_ms` | 0 | optional, 0-1000; when the target is written again after it was not (parked, waiting, locked, released), a frame that came before, once the layer has written one, waits up to this long for a newer frame before it is written, so a client that sends its newest picture when its layer is shown again (the `layer` event) is drawn with that first, never with an older one, unless the target waits on this layer meanwhile (tiles of it that a change uncovers, its buffer left half written): then the older frame is written at once, so the target's other layers are never held up. Not for a video drawn through its target's composite. Send it only to a service whose hello has `fresh_ms` 1 (a service without it ignores it) |
 | image | `iw`, `ih` | the rect | the image size, up to 1920x720 |
@@ -193,18 +195,44 @@ the asset's buffer does not hold them whole.
 
 ### Shared frames
 
-A video layer's frames can go through a buffer both sides map, in place of
-the whole atlas on the socket (Linux only). The buffer is a memfd sealed
-against shrinking (`F_SEAL_SHRINK`), of 64 bytes and then `slots` slots of
-one whole atlas each; its first bytes are one 32-bit word a slot, 1 while
-the slot holds a frame the service has not taken. The client sends `shm`
-with the descriptor once a layer is made, and uses the buffer once the
-service's `shm` event has `ok` 1. For a frame it picks a slot whose word is
-0, sets the word to 1, writes the atlas and sends `slot`; the service sets
-the word to 0 once it has copied or superseded the frame. With the map
-hint and at least two slots it can hold the newest slot until upload is due. With no slot free, or before `ok`, a
-frame goes whole as an `F` frame. A `shm` for a layer that has one replaces
+A video layer's frames can go through a buffer both sides map, in place
+of the whole atlas on the socket (Linux only). The buffer is a memfd
+sealed against shrinking (`F_SEAL_SHRINK`), of 64 bytes and then `slots`
+slots of one whole atlas each; its first bytes are one 32-bit word a
+slot, 1 while the slot holds a frame the service has not taken. The
+client sends `shm` with the descriptor once a layer is made, and uses
+the buffer once the service's `shm` event has `ok` 1. For a frame it
+picks a slot whose word is 0, sets the word to 1, writes the atlas and
+sends `slot`; the service sets the word to 0 once it has copied or
+superseded the frame. With the map hint and at least two slots it can
+hold the newest slot until upload is due. With at least three it can
+hold two for as long as it likes: the newest, and the one whose frame
+its picture was made from. With no slot free, or before `ok`, a frame
+goes whole as an `F` frame. A `shm` for a layer that has one replaces
 it; dropping the layer ends it.
+
+### Pictures
+
+A video layer's frames can stay in the head unit's GPU memory, in place of
+atlases (iDrive 7, where packed video is tiles). The service then compares
+and codes them on that GPU, and neither side's CPU touches their pixels. They
+are NV12 pictures of the layer's size (`vw` a multiple of 4), each in a
+dma-buf of its own, all laid out alike: both planes `pitch` bytes a row, luma
+at byte `y_at` and chroma at `uv_at`. The client sends `pictures` once a
+layer is made, with a memfd of 64 bytes sealed against shrinking
+(`F_SEAL_SHRINK`) and then each picture's dma-buf. The memfd holds one 32-bit
+word a picture: how many times it was sent and not let go of, 0 when the
+picture is the client's.
+
+The service answers with a `pictures` event once it can take them, which can
+be seconds later: it starts its GPU code when a client first asks. Until `ok`
+1 frames go as ever. Then, for a frame, the client adds 1 to the word of a
+picture it has written, atomically, and sends `P` with its number; its writing
+must be done by then. The service takes 1 off once it has let go of the
+picture: it holds up to three for as long as it likes, the newest, the one
+before, and the one its tiles were coded from. Both ways can alternate. A `pictures` for a
+layer that has some replaces them; dropping the layer ends them, as does the
+connection's end.
 
 ### Choosing a pixel format
 
@@ -1237,13 +1265,14 @@ Every JSON message has `ev`.
 
 | ev | Fields | When |
 |---|---|---|
-| `hello` | `proto`, `backend` (`id7`, or `id8` on iDrive 8), `targets` (`map:1088x480,panel:1920x720,hud:800x480`, `hud:480x240` once the service has found the F Series HUD: then a client with anything on `hud` is closed and connects again, so lay out from each hello's sizes, README.md "Targets"; on iDrive 8 `map:874x749,hud:353x203,guide:702x213,widget:2240x896,popup:2240x896`, then any a drop-in adds, README.md "iDrive 8"), `repeat` (1: takes `repeat`), `always_packed` (1: takes a video layer's `always_packed`; absent from older services), `host_edge` (1: takes a `host`'s `edge_*`; absent from older services), `preload` (1: knows a layer's `preload`; absent from older services), `others_fps` (1: knows a layer's `others_fps`; absent from older services), `render_state` (1: takes the [render state](#render-state) fields), `samplers` (1: takes the [mipmaps and samplers](#mipmaps-and-samplers) fields), `host_layers` (1: takes `host` with `into`, `unhost` and a layer's `hosted`; absent from older services), `host_hide` (1: takes a host's `hide`, [Hosting from layers](#hosting-from-layers); absent from older services), `host_layout` (1: takes a host's `layout` and carries it in the `host` event, [The host's layout](#the-hosts-layout); absent from older services), `host_card` (1: takes a `host`'s `card_*` and carries them in the `host` event, [The host's turn card](#the-hosts-turn-card); absent from older services), `fresh_ms` (1: takes a video layer's `fresh_ms`; absent from older services), `canvas` (1: takes [canvases](#canvases) and the stencil fields), `curves` (1: takes the eased `interp`s, [above](#animations)), `nodes` (1: takes [pivots and parents](#part-hierarchies)), `draw` (1: takes [draw modes](#draw-modes-and-instances)), `instances` (1: takes instances above 1, [same place](#draw-modes-and-instances)), `cube` (1: takes [cube maps](#cube-maps)), `values` (1: takes [shared values](#shared-values)), `text` (1: takes [fonts and text layers](#text); 0 where the renderer refused their shaders; absent from older services), `shm_frames` (1: takes [shared frames](#shared-frames); absent from older services and off Linux), `scene_anim` (1: takes the [edit lines](#scene-edits) `--play` and `--skip`, the display able to play a file's animation sequences; 0 where it cannot; absent from older services), `over_order` (1: takes a `scene`'s `over_order`; absent from older services), `cutout` (1: takes [cut-outs](#cut-outs); 0 where the display can't cut layers (iDrive 8); absent from older services, which answer `unknown op`) | after the client's hello |
+| `hello` | `proto`, `backend` (`id7`, or `id8` on iDrive 8), `targets` (`map:1088x480,panel:1920x720,hud:800x480`, `hud:480x240` once the service has found the F Series HUD: then a client with anything on `hud` is closed and connects again, so lay out from each hello's sizes, README.md "Targets"; on iDrive 8 `map:874x749,hud:353x203,guide:702x213,widget:2240x896,popup:2240x896`, then any a drop-in adds, README.md "iDrive 8"), `repeat` (1: takes `repeat`), `always_packed` (1: takes a video layer's `always_packed`; absent from older services), `host_edge` (1: takes a `host`'s `edge_*`; absent from older services), `preload` (1: knows a layer's `preload`; absent from older services), `others_fps` (1: knows a layer's `others_fps`; absent from older services), `render_state` (1: takes the [render state](#render-state) fields), `samplers` (1: takes the [mipmaps and samplers](#mipmaps-and-samplers) fields), `host_layers` (1: takes `host` with `into`, `unhost` and a layer's `hosted`; absent from older services), `host_hide` (1: takes a host's `hide`, [Hosting from layers](#hosting-from-layers); absent from older services), `host_layout` (1: takes a host's `layout` and carries it in the `host` event, [The host's layout](#the-hosts-layout); absent from older services), `host_card` (1: takes a `host`'s `card_*` and carries them in the `host` event, [The host's turn card](#the-hosts-turn-card); absent from older services), `fresh_ms` (1: takes a video layer's `fresh_ms`; absent from older services), `canvas` (1: takes [canvases](#canvases) and the stencil fields), `curves` (1: takes the eased `interp`s, [above](#animations)), `nodes` (1: takes [pivots and parents](#part-hierarchies)), `draw` (1: takes [draw modes](#draw-modes-and-instances)), `instances` (1: takes instances above 1, [same place](#draw-modes-and-instances)), `cube` (1: takes [cube maps](#cube-maps)), `values` (1: takes [shared values](#shared-values)), `text` (1: takes [fonts and text layers](#text); 0 where the renderer refused their shaders; absent from older services), `shm_frames` (1: takes [shared frames](#shared-frames); absent from older services and off Linux), `pictures` (1: takes [pictures in the GPU's memory](#pictures); 0 where packed video is not tiles; absent from older services), `scene_anim` (1: takes the [edit lines](#scene-edits) `--play` and `--skip`, the display able to play a file's animation sequences; 0 where it cannot; absent from older services), `over_order` (1: takes a `scene`'s `over_order`; absent from older services), `cutout` (1: takes [cut-outs](#cut-outs); 0 where the display can't cut layers (iDrive 8); absent from older services, which answer `unknown op`) | after the client's hello |
 | `layer` | `ref`, `state`, `reason` | the layer's state changed |
 | `target` | `target`, `state`, `holder`, `reason`, `retry_in_ms`, `rendering`, `guide_disabled`, `disabled` | a target's state changed |
 | `budget` | `cap_kb_per_s`, `max_kb_per_s`, `floor_kb_per_s`, `reason` | the upload cap changed |
 | `quarantine` | `reason` | in place of the hello, to an app the [loss guard](README.md#loss-guard) keeps off the display until the next ignition cycle; nothing the client sends on that connection reaches the display. A client may stop sending until it reconnects |
 | `fps_cap` | `fps` (0: not held any more), `app` (the client whose layer holds it; empty with 0) | another client's `others_fps` holds this client's video layers to `fps` updates a second, at another rate, or no longer ([above](#bandwidth-for-a-layer)) |
 | `shm` | `ref`, `ok` (1: the layer's frames may go through its shared buffer), `reason` (why not, with 0) | the answer to `shm` |
+| `pictures` | `ref`, `ok` (1: the layer's frames may come as its pictures), `reason` (why not, with 0) | the answer to `pictures`; with an `error` event too when the GPU could not take the buffers |
 | `error` | `op`, `ref`, `reason`; `line` for an edit line; `target` for a `host`, and `into` for one with `into` | a message was refused, or an edit line changed nothing |
 | `status` | `text` | after a status request; among its lines, one for each slot the KOMBI's latest reports name: `slot 0x203 status 2: 0x1000400 class 0 map 1, ...` (each row's content, class and map status) |
 | `hosting` | `target`, `into`, `state` (`live` or `waiting`), `reason` (waiting: why), `by` (the client whose host from layers is live in its place; else empty) | to a client with a host from layers, when its state or reason changes ([above](#hosting-from-layers)) |

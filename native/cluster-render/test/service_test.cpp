@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -26,6 +27,8 @@
 #include <string>
 #include <vector>
 
+#include "../kit/block_pack.h"
+#include "../kit/video_tiles.h"
 #include "../kit/yuv_atlas.h"
 #include "../src/log.h"
 #include "../src/service.h"
@@ -33,8 +36,10 @@
 #include "cluster_render/text.h"
 #include "fake_graph.h"
 #include "fake_port.h"
+#include "picture_pool.h"
 #include "test_dir.h"
 #include "test_ok.h"
+#include "tile_pictures.h"
 
 using namespace crs;
 
@@ -81,7 +86,7 @@ struct Rig {
     std::vector<cr::Client *> clients;
     int64_t now = 100000;
 
-    explicit Rig(uint64_t budget_bps = 0)
+    explicit Rig(uint64_t budget_bps = 0, const char *backend = "fake")
     {
         TargetSpec m;
         m.name = "map"; m.slot = 0x100; m.scene_id = 0x010004f0; m.width = 1088; m.height = 480; m.linger_ms = 1500;
@@ -90,7 +95,7 @@ struct Rig {
         p.name = "panel"; p.slot = 0x203; p.scene_id = 0x01000400; p.width = 1920; p.height = 720; p.linger_ms = 3000;
         sc.targets = {m, p};
         sc.socket_path = path;
-        sc.backend = "fake";
+        sc.backend = backend;
         sc.budget.max_bps = budget_bps;
         sc.budget.floor_bps = budget_bps / 3;
         start();
@@ -1595,7 +1600,7 @@ static void repeats()
         const std::string st = r.svc->server().status_text(r.now);
         const std::vector<const Layer *> v = r.svc->compositor().layers();
         ok("shared frames: each frame through the layer's buffer, shown and written",
-           has(st, "6 frames through its shared buffer of 2 slots") && ea.layer[map] == "shown" && v.size() == 1 &&
+           has(st, "6 frames through its shared buffer of 3 slots") && ea.layer[map] == "shown" && v.size() == 1 &&
                static_cast<const VideoLayer *>(v[0])->video().map_updates &&
                v[0]->write_stats().frames >= 1 && a.latest(map, &got) && got == last);
         /* Legacy JSON "slot" notification stays accepted for older clients. */
@@ -5225,10 +5230,172 @@ static void idle_cadence_and_status_file()
     r.svc.reset();
 }
 
-int main()
+#ifdef __linux__
+/* ---- pictures in the GPU's memory (its own run: "pictures") --------------
+ * Files in memory for dma-bufs, which Mesa's software renderer stands in
+ * for the head unit's GPU with. */
+
+/* The video the target shows, as the cluster draws it. */
+static std::vector<uint8_t> drawn(FakeGraph *g, uint32_t w, uint32_t h)
+{
+    std::vector<uint8_t> rgb((size_t)w * h * 3, 0);
+    for (const auto &kv : g->shown.quads) {
+        const FakeQuad &q = kv.second;
+        auto tex = q.textures.find("u_image");
+        if (!q.visible || tex == q.textures.end())
+            continue;
+        const auto &b = g->shown.buffers.at(tex->second);
+        auto bank = q.uniforms.find("u_bank");
+        if (b.f == TexFormat::R8)
+            crk::atlas_to_rgb(b.px.data(), w, h, rgb.data());
+        else if (bank != q.uniforms.end())
+            crk::tiles_to_rgb(b.px.data(), w, h, bank->second[0] > 0.5f, rgb.data());
+    }
+    return rgb;
+}
+
+static void test_pictures()
+{
+    const uint32_t W = 1088, H = 480;
+    std::vector<std::vector<uint8_t>> map;
+    for (int i = 0; i < 4; i++)
+        map.push_back(map_picture(W, H, i));
+    auto right = [&](FakeGraph *g, const std::vector<uint8_t> &a) {
+        std::vector<uint8_t> want((size_t)W * H * 3);
+        crk::atlas_to_rgb(a.data(), W, H, want.data());
+        return g ? psnr(drawn(g, W, H), want) : 0;
+    };
+    cr::LayerOptions lo;
+    lo.target = "map";
+    lo.contend = true;
+    cr::VideoOptions vo;
+    vo.map_updates = true;
+    /* The GPU is asked from real time: some of it for each step. */
+    auto settle = [](Rig &r, cr::Client &c, uint32_t ref, const std::shared_ptr<const cr::PictureSet> &set) {
+        cr::Client::PicturesState s = cr::Client::PicturesState::Asked;
+        for (int i = 0; i < 3000 && !r.svc->failed() && (s = c.pictures(ref, set)) == cr::Client::PicturesState::Asked; i++) {
+            r.pump(5);
+            usleep(3000);
+        }
+        return s;
+    };
+    for (const bool always : {false, true}) {
+        const std::string what = always ? "pictures, always_packed: " : "pictures: ";
+        Rig r(3500 * 1024, "id7");
+        cr::Client a("waze", r.path);
+        Events ea;
+        ea.wire(a);
+        r.clients = {&a};
+        r.pump(50);
+        vo.always_packed = always;
+        const uint32_t ref = a.video(lo, vo);
+        r.pump(50);
+        PicturePool pool(W, H, 7);
+        a.frame(ref, map[0].data(), map[0].size(), 1);
+        r.pump(100);
+        const bool early = a.picture(ref, pool.next(map[1]), 2);
+        const cr::Client::PicturesState s = settle(r, a, ref, pool.set);
+        if (r.svc->failed()) {
+            std::printf("skip: no GPU here\n");
+            return;
+        }
+        ok((what + "none before they are taken, then taken").c_str(), !early && s == cr::Client::PicturesState::Taken);
+        bool went = true, shown = true;
+        size_t least = 9;
+        for (int i = 2; i < 40; i++) {
+            const std::shared_ptr<cr::Picture> p = pool.next(map[(size_t)i % 4]);
+            went = went && p && a.picture(ref, p, (uint64_t)i);
+            r.pump(34);
+            least = std::min(least, pool.free());
+            shown = shown && (i < 6 || right(r.gpu.graph("map"), map[(size_t)i % 4]) > 30);
+        }
+        ok((what + "each frame taken and shown").c_str(), went && shown && ea.layer[ref] == "shown");
+        /* What the service keeps, and the one the client may be sending. */
+        ok((what + "the client has most of them free at all times").c_str(), least >= 3);
+        const TileGpu::Stats before = r.svc->server().gpu()->stats();
+        for (int i = 0; i < 60; i++) {
+            went = went && a.repeat(ref, 100 + (uint64_t)i);
+            r.pump(34);
+        }
+        ok((what + "still: as good as it gets").c_str(), went && right(r.gpu.graph("map"), map[39 % 4]) > 45);
+        ok((what + "and next to nothing for the GPU to do").c_str(),
+           r.svc->server().gpu()->stats().coded - before.coded + r.svc->server().gpu()->stats().read - before.read <= 4);
+        /* An app that changes between the two ways. */
+        for (int i = 0; i < 12; i++) {
+            const std::vector<uint8_t> &f = map[(size_t)(i * 3) % 4];
+            went = went && (i % 3 ? a.picture(ref, pool.next(f), 200 + (uint64_t)i) : a.frame(ref, f.data(), f.size(), 200 + (uint64_t)i));
+            r.pump(100);
+            shown = shown && right(r.gpu.graph("map"), f) > 34;
+        }
+        ok((what + "whole frames in between, each shown").c_str(), went && shown);
+        /* The same one again. */
+        const std::shared_ptr<cr::Picture> twice = pool.next(map[2]);
+        went = a.picture(ref, twice, 300);
+        r.pump(100);
+        went = went && a.picture(ref, twice, 301);
+        r.pump(100);
+        ok((what + "one sent again is held still").c_str(), went && twice.use_count() > 2 && right(r.gpu.graph("map"), map[2]) > 34);
+        /* A new size of layer: the old set is not for it. */
+        cr::VideoOptions small = vo;
+        small.w = 640;
+        small.h = 300;
+        const uint32_t other = a.video(lo, small);
+        r.pump(20);
+        ok((what + "a set of another size refused").c_str(), a.pictures(other, pool.set) == cr::Client::PicturesState::Refused);
+        a.drop(other);
+        ok((what + "nothing failed").c_str(), !r.svc->failed() && ea.errors.empty());
+        a.drop(ref);
+        r.pump(50);
+        ok((what + "the layer dropped: every picture the client's again").c_str(), twice.use_count() == 2 && pool.free() == 6);
+    }
+    {
+        /* A service whose display draws no tiles takes none, and frames go on. */
+        Rig r(3500 * 1024);
+        cr::Client a("waze", r.path);
+        Events ea;
+        ea.wire(a);
+        r.clients = {&a};
+        r.pump(50);
+        const uint32_t ref = a.video(lo, vo);
+        PicturePool pool(W, H, 2);
+        const bool no = a.pictures(ref, pool.set) == cr::Client::PicturesState::Refused && !a.picture(ref, pool.next(map[0]), 1);
+        a.frame(ref, map[0].data(), map[0].size(), 2);
+        r.pump(200);
+        ok("pictures: a service that takes none, its frames as ever", no && ea.layer[ref] == "shown" && ea.errors.empty());
+    }
+    {
+        /* Messages no client sends. */
+        Rig r(3500 * 1024, "id7");
+        Raw raw(r.path);
+        raw.send(R"({"op":"hello","app":"raw","proto":1})");
+        r.pump(20);
+        ok("pictures: the hello says so", has(raw.events(), "\"pictures\":1") || has(raw.events(), "\"pictures\":\"1\""));
+        raw.send(R"({"op":"layer","ref":5,"target":"map","kind":"video","vw":1088,"vh":480})");
+        for (const char *body : {R"("count":0)", R"("count":8)", R"("count":2)", R"("count":"x")"}) {
+            raw.in.clear();
+            raw.send(std::string(R"({"op":"pictures","ref":5,)") + body + "}");
+            r.pump(20);
+            const cr::Json e = raw.event("pictures");
+            ok((std::string("pictures: refused with ") + body).c_str(), e.count("ok") && e.at("ok") == "0");
+        }
+        raw.in.clear();
+        raw.send_message(cr::slot_message(5, 0, cr::kPicture));
+        r.pump(20);
+        ok("pictures: a frame from none is refused", has(raw.events(), "no pictures for this layer"));
+    }
+}
+#endif
+
+int main(int argc, char **argv)
 {
     signal(SIGPIPE, SIG_IGN);
     setvbuf(stdout, nullptr, _IONBF, 0);
+#ifdef __linux__
+    if (argc > 1 && std::string(argv[1]) == "pictures") {
+        test_pictures();
+        return failures ? 1 : 0;
+    }
+#endif
     Rig r;
     cr::Client a("waze", r.path), b("overlay", r.path);
     Events ea, eb;

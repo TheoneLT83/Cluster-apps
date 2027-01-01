@@ -51,7 +51,15 @@ a video pipeline:
    other sink patches can point at.
 3. **Decode.** One decode thread depacketises RTP to H.264 Annex B
    (`src/rtp_h264.*`) and decodes it with the unit's Intel Media SDK / VAAPI
-   on `/dev/dri/renderD128`, through any lost packets.
+   on `/dev/dri/renderD128`, through any lost packets. On iDrive 7 the
+   pictures of a shown map then stay in the GPU's memory
+   (`src/va_pictures.*`): the cluster renderer gets a reference to each
+   (cluster-render's `PROTOCOL.md` "Pictures") and no CPU copies, compares or
+   packs them. They go through the CPU while anything here needs their
+   pixels: the HUD map is on, a tool or app reads "The map's pictures", the
+   stream shows nothing yet, or the renderer does not take them. A failure of
+   the driver or the GPU ends the tool with an error that says what, and
+   systemd starts it again.
 4. **Draw.** Each frame goes to the shared cluster renderer,
    [cluster-render](../cluster-render), as a video layer (`src/map_feed.*`)
    on its `map` target, and on `hud` when the map is shown there.
@@ -177,8 +185,8 @@ another app's scene" below), and over Cluster functions' fullscreen map (a
 host's, with no such place) while its switch asks for it
 (`{"cmd":"turn_card_hosted","on":"1"}`; off at each start): there at its own
 size where the map shows its place, at least 24 px inside the host's rect;
-never on the HUD. The app's **Turn
-card** sets where, kept in `turn_card_state_file`. Where the carplay
+never on the HUD. On iDrive 7, the car's badge at the top of the map is
+hidden while the card is there. The app's **Turn card** sets where, kept in `turn_card_state_file`. Where the carplay
 build allows it, CarPlay asks the phone for the map alone and centres its
 car arrow in a narrow safe area (PATCH.md, Edit 4 "Safe area" and Edit 6).
 
@@ -716,7 +724,7 @@ cluster, for example while an app hosts the map in its own scene. Both are
 | Key | What it does | When it helps | Cost |
 |---|---|---|---|
 | `hosted_vpp_scale` | While an app hosts the map and the HUD map is off, the decoder's VPP crops the host's part of each picture and scales it to the size shown, on the GPU. The CPU then copies and packs only that part and scales nothing. | A hosted map: the CPU neither copies the whole 1088x480 frame nor scales it. | VPP's scaling looks a little different from the CPU's. |
-| `always_packed` | Every update of the cluster's map, in its own slot or hosted, goes as packed 4x4 colour blocks, never the exact picture. Only the blocks that changed are sent, at most 64 rects an update. The whole packed picture goes once when the map's layer starts (a new stream, a new size, a host moving it). A still map sends nothing. The HUD map is not affected. | Little upload to spare: about a third of the exact bytes, or less, for the same change. | A slightly softer picture: thin lines and small text show the 4x4 blocks. |
+| `always_packed` | Every update of the cluster's map, in its own slot or hosted, goes packed (as `pan_blocks` packs it), never the exact picture. Only what changed is sent. The whole picture goes once when the map's layer starts (a new stream, a new size, a host moving it). A still map sends nothing. The HUD map is not affected. | Little upload to spare: about a third of the exact bytes, or less, for the same change. | A slightly softer picture; as 4x4 blocks (iDrive 8), thin lines and small text show them. |
 
 They can be used alone or together; with both, the GPU-made part is packed.
 

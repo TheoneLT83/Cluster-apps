@@ -10,21 +10,29 @@
  *   the buffer holds (the noise filter and settle time, dirty_tiles.h), the
  *   whole atlas when most do, in place with setData;
  * - fast motion whose exact write the byte budget cannot cover at once goes
- *   as 4x4 colour blocks into one of two persistent RGBA8 buffers drawn by a
- *   second quad (block_pack.h). A 1088x480 map with map_updates keeps the
- *   packed picture through a pan, until kRefineMs without a large change.
+ *   packed, drawn by a second quad. A map with map_updates (as blocks, one of
+ *   1088x480) keeps the packed picture through a pan, until kRefineMs
+ *   without a large change.
  *   Other videos can return to the atlas on the next affordable update. With
  *   always_packed the atlas is never written or shown: each update is
  *   planned as an exact one would be (the noise filter, settle time and
- *   tiles), and only the 4x4 blocks in its tiles that pack otherwise than
- *   what the packed buffer holds are packed and written, in place in one
- *   buffer (the whole buffer for a scene's first write, or after a failed
- *   one), so a still map writes nothing;
+ *   tiles), and only what changed in its tiles is packed and written, so a
+ *   still map writes nothing. Packed is 16x16 tiles (tile_upload.h) where
+ *   the display draws their shader: each write takes at most the bytes the
+ *   budget has saved up for it, and waits for enough of them while the
+ *   picture would be poor (tile_wait_ms). Elsewhere it is 4x4 colour blocks
+ *   (block_pack.h) in one of two persistent RGBA8 buffers, or with
+ *   always_packed the blocks that changed in place in one;
  * - updates go on the frame clock's grid (frame_clock.h) and within the
  *   service's one byte budget (upload_pacer.h), shared by every layer;
  * - only the newest frame waits: a frame not yet written is replaced by each
  *   newer one, so the picture skips ahead. Maps also keep the last upload
  *   of each packed bank for comparison (map_upload.h);
+ * - frames may come as pictures on the head unit's GPU (gpu_tiles.h), for
+ *   tiles only: there a frame is compared with the last, one like it taken as
+ *   a repeat, and a moving picture's tiles are coded, the CPU never seeing a
+ *   pixel. Whatever else needs the pixels (an exact write, a small change
+ *   among noise, a composite) has them read back first;
  * - setData and the flush are checked: on a refusal the newest frame stays
  *   pending and the next write is whole.
  *
@@ -66,16 +74,19 @@
 #include "map_upload.h"
 #include "occlusion.h"
 #include "stage_times.h"
+#include "tile_upload.h"
 
 namespace crs {
 
 struct VideoParams {
     uint32_t w = 1088, h = 480;      /* the frame's size; the atlas is w x h*3/2 */
-    uint32_t level_bits = 2;         /* round_levels (yuv_atlas.h); 0: exact */
+    /* A level's low bits that make no difference (yuv_atlas.h round_levels);
+     * 0: all do. Drawn exact with Packing::Tiles, rounded without. */
+    uint32_t level_bits = 2;
     uint32_t dirty_threshold = 8;    /* dirty_tiles.h; 0: every difference */
     int dirty_settle_ms = 1000;      /* 0: never */
     uint32_t fps = 30;               /* updates a second at most; 0: no clock */
-    bool pan_blocks = true;          /* packed fast motion; needs h a multiple of 4 */
+    bool pan_blocks = true;          /* packed fast motion; as blocks it needs h a multiple of 4 */
     int stall_ms = 6000;             /* no frame for this long: not ready */
     /* Every write packed, the first and a still picture's too, never the
      * exact atlas; needs pan_blocks (without, off). */
@@ -136,6 +147,12 @@ std::vector<crk::BlockSpan> seen_blocks(const Rect &rect, const VideoEdge &e, ui
 /* The edge quads' effects: the atlas's colour and the packed blocks'. */
 extern const char *const kEdgeAtlasFragmentShader;
 std::string edge_block_shader(bool indexed);
+std::string edge_tile_shader();
+
+/* What packed video is made of: 4x4 blocks, the same with the map's
+ * dictionary (map_upload.h), or tiles (tile_upload.h); its effects are the
+ * block or tile shader of that kind. */
+enum class Packing { Blocks, MapBlocks, Tiles };
 
 class VideoLayer : public Layer {
 public:
@@ -149,17 +166,23 @@ public:
     static const size_t kPackedRects = 64;
 
     VideoLayer(uint32_t id, int target, uint64_t seq, crk::UploadPacer &pacer, int atlas_effect, int block_effect,
-               const VideoParams &p, int64_t now_ms, bool dictionary = false);
+               const VideoParams &p, int64_t now_ms, Packing packing = Packing::Blocks);
     LayerKind layer_kind() const override { return LayerKind::Video; }
     const char *kind() const override { return "video"; }
     static const char *size_error(uint32_t w, uint32_t h);
     size_t frame_bytes() const { return atlas_bytes_; }
 
-    /* A frame's atlas, frame_bytes() long; its levels are rounded on the
-     * way in. With a shared slot the mapping stays live until the frame
-     * is copied for use or superseded. */
-    void offer(const uint8_t *atlas, int64_t now_ms, std::shared_ptr<uint32_t> slot = {});
-    ~VideoLayer() override { release_slot(); }
+    /* A frame's atlas, frame_bytes() long, copied; without tiles its levels
+     * are rounded on the way in. */
+    void offer(const uint8_t *atlas, int64_t now_ms);
+    /* The same in a client's shared slot, which must not change until the
+     * layer lets go of it: with keep, not before later frames have taken its
+     * place, else once it is copied to be written or superseded. */
+    void offer(std::shared_ptr<const uint8_t> slot, int64_t now_ms, bool keep);
+    /* The same as a picture on the GPU, which the layer holds until later
+     * frames have taken its place: at most three. Only when takes_pictures(). */
+    void offer(std::shared_ptr<const GpuPicture> picture, const std::shared_ptr<TileGpu> &gpu, int64_t now_ms);
+    bool takes_pictures() const { return tiles_ != nullptr; }
     /* A frame that is the last one offered again, byte for byte: staged,
      * counted and kept live as that frame would be, with nothing to copy and
      * no plan to make unless tiles are due to settle. */
@@ -187,7 +210,7 @@ public:
     bool fades() const override { return true; }
 
     const VideoParams &video() const { return p_; }
-    bool dictionary() const { return dictionary_; }
+    Packing packing() const { return packing_; }
     /* Its upload's steps are timed into t (stage_times.h); null: not. */
     void time_steps(StageTimes *t) { times_ = t; }
 
@@ -265,8 +288,12 @@ protected:
     virtual void drop_quads();
     /* Shows the atlas quads, or with blocks the packed ones, where drawn. */
     virtual void show_quads(bool blocks);
-    /* The packed quads sample buf. */
-    virtual bool bank_quads(int buf);
+    /* The packed quads draw bank of the packed buffers. */
+    virtual bool bank_quads(unsigned bank);
+    /* One of them does. */
+    bool draw_bank(Graph *g, int quad, unsigned bank);
+    unsigned shown_bank() const { return tiles_ ? tiles_->bank() : (unsigned)block_bank_; }
+    bool has_block_buffer() const { return block_buf_[0] != 0; }
     virtual void set_opacity();
 
     /* The composite's frame, composed in place: the newest frame, whole
@@ -283,11 +310,38 @@ protected:
     VideoParams p_;
     int atlas_effect_, block_effect_;
     int atlas_buf_ = 0;
-    int block_buf_[2] = {0, 0};
-    int block_bank_ = 0;
     bool blocks_shown_ = false, opaque_ = false;
+    /* The bits of a level that make no difference to what is written. */
+    unsigned loose_bits() const { return tiles_ ? p_.level_bits : 0; }
 
 private:
+    int block_buf_[2] = {0, 0};   /* the tiles' texture in the first */
+    int block_bank_ = 0;
+    Packing packing_;
+    std::unique_ptr<TileUpload> tiles_;   /* Packing::Tiles */
+    /* While the picture shown is tiles: when the last write of them went and
+     * what the budget then held, which with what came in since is the bytes
+     * the next may take. */
+    int64_t tiles_ms_ = -1, tiles_left_ = 0;
+    size_t tile_limit() const;
+    /* Milliseconds until a new picture's tiles go; 0: now. Past the frame
+     * clock a picture waits until the bytes saved up make it a fair one
+     * (TileUpload::kFairPrice), or from kFullWaitMs after the last on one of
+     * kLeastPrice; kMostWaitMs at most. */
+    int64_t tile_wait_ms(int64_t now_ms) const;
+    /* Whether the budget holds too little for any tiles yet: then none are
+     * looked at before tiles_due_ms_, when it should hold enough, unless a
+     * new picture comes. */
+    bool hold_tiles(int64_t now_ms);
+    int64_t tiles_due_ms_ = -1;
+    /* always_packed: some tile may differ from the picture within the noise
+     * filter, with nothing due to settle it. */
+    bool leftover_ = false;
+    bool unfinished() const { return tiles_ && (tiles_->behind() || leftover_); }
+    static const int kFullWaitMs = 1000 / 15 - 1, kMostWaitMs = 125;
+    /* Whether a new picture whose exact write takes raw bytes goes packed. */
+    bool goes_packed(size_t raw) const;
+    bool make_block_buffers(Graph *g);
     enum class Kind { None, Exact, Blocks, Refining };
     /* A write staged into the scene, awaiting the flush's outcome. */
     struct Staged {
@@ -306,8 +360,13 @@ private:
     Stage stage_write(int64_t now_ms, bool paced);
     Stage stage_exact(int64_t now_ms, bool fresh);
     Stage stage_blocks(int64_t now_ms, bool fresh);
-    /* seen_ brought up to date with the rect and the host's shape. */
-    void look();
+    /* shape_seen_ brought up to date with the rect and the host's shape. */
+    void look_shape();
+    /* Marks the tiles of the atlas rects that changed: past the noise filter,
+     * or with all, as where a picture moves or settles, in any way. */
+    size_t mark_tiles(const std::vector<crk::PixelRect> &rects, bool all);
+    /* Writes the tiles marked. */
+    Stage stage_tiles(int64_t now_ms, bool fresh);
     bool ensure_block_resources();
     size_t write_packed(const std::vector<crk::PixelRect> &rects, bool whole, bool fill, bool *written);
     void show_blocks(bool on);
@@ -319,8 +378,9 @@ private:
     void planned_hidden(bool whole);
 
     /* The blocks its host's shape shows now (seen_blocks), and those the bank shown was packed with: the others in it
-     * are black. unpacked_: seen_ has some the bank shown lacks, so the picture is packed again. */
-    std::vector<crk::BlockSpan> seen_, bank_seen_;
+     * are black. unpacked_: shape_seen_ has some the bank shown lacks, so the picture is packed again.
+     * Tiles go whole. */
+    std::vector<crk::BlockSpan> shape_seen_, bank_seen_;
     Rect seen_rect_;
     VideoEdge seen_edge_;
     bool seen_known_ = false, seen_turn_ = false, unpacked_ = false;
@@ -335,10 +395,21 @@ private:
      * the buffer holds, the reference the next frame is diffed against, and
      * outlives the scene so the next one starts from it. */
     std::vector<uint8_t> front_, shown_, rect_scratch_;
-    std::shared_ptr<uint32_t> slot_;
-    const uint8_t *shared_frame_ = nullptr;
-    void release_slot();
+    /* The newest frame while it is in a client's slot or on the GPU, in place
+     * of front_, and whether it may stay there past its write. */
+    struct Frame {
+        std::shared_ptr<const uint8_t> px;       /* with a picture: once read back */
+        std::shared_ptr<const GpuPicture> pic;
+        explicit operator bool() const { return px || pic; }
+        void reset() { *this = Frame(); }
+    };
+    Frame slot_;
+    bool keep_slot_ = false;
+    const uint8_t *pixels(Frame *f);
+    const uint8_t *front() { return slot_ ? pixels(&slot_) : front_.data(); }
+    /* Copies it into front_. */
     void take_slot();
+    void offered(int64_t now_ms);
     bool front_pending_ = false;
     bool packed_front_ = false;   /* the last packed picture still lives in front_ */
     /* repeated_: front_ waits as a repeat of the picture last staged.
@@ -362,14 +433,37 @@ private:
      * target holds its flushes until the next whole write. first_: the
      * scene's first write is still to go. source_: drawn by the composite. */
     bool buffer_stale_ = false, parked_ = false, first_ = false, source_ = false;
-    bool dictionary_;
     MapUpload map_;
-    bool map_banks() const { return p_.map_updates && p_.w == 1088 && p_.h == 480; }
+    bool map_banks() const { return !tiles_ && p_.map_updates && p_.w == 1088 && p_.h == 480; }
+    /* What the packed blocks or the texture's tiles were made from. For tiles
+     * it is the frame in kept_ while that is set: one whose every tile unlike
+     * the picture before was coded (marked_all_: all of them were marked, with
+     * no threshold). */
     std::vector<uint8_t> block_src_, packed_;
+    Frame kept_;
+    bool marked_all_ = false;
+    bool marked_whole_ = false;   /* and those of the whole picture */
+    /* always_packed: kept_ may take shown_'s place, when it is a picture on
+     * the GPU; into shown_ again, for what compares on the CPU. */
+    void settle_kept();
+    std::shared_ptr<TileGpu> gpu_;
+    /* The last picture that was looked at, whether it is the newest frame
+     * still, and whether what it showed went or needed no write: one like it
+     * is then a repeat. */
+    std::shared_ptr<const GpuPicture> seen_;
+    bool newest_seen_ = false, seen_settled_ = false;
+    void look();
+    /* What the last comparison found, and of which pictures. */
+    std::shared_ptr<const GpuPicture> now_, was_;
+    std::vector<uint32_t> any_, past_;
+    bool compared(const std::shared_ptr<const GpuPicture> &now, const std::shared_ptr<const GpuPicture> &was);
+    /* After mark_tiles(): every tile that differs at all goes, as where the
+     * whole picture moves, or when few differ by less than the threshold. */
+    bool all_go() const;
+    std::shared_ptr<std::vector<uint8_t>> read_[3];   /* pictures read back, used again */
     std::vector<uint8_t> block_mask_, block_scratch_;   /* always_packed's blocks to write, packed */
     std::vector<uint8_t> block_differ_;                /* those of them that differ, where others go with them */
     std::vector<crk::PixelRect> packed_out_;
-    std::vector<size_t> packed_open_, packed_next_;
     /* hidden_: the tiles hidden this tick (hiding_: any is). held_: tiles a
      * plan left unwritten under cover that differ from the frame past the
      * threshold (held_n_ of them); held_plan_ the last plan's. */

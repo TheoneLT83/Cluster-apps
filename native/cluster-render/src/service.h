@@ -91,6 +91,9 @@ public:
     static const int64_t kRestMs = 1000;
     /* Steps 2-6 (README.md "The render loop"). */
     void after_poll(const std::vector<pollfd> &fds, size_t first, int64_t now_ms);
+    /* The GPU code failed (gpu_tiles.h): the process is to end with an error,
+     * for a new start and the owner to see. */
+    bool failed() { return server_->gpu() && server_->gpu()->failed(); }
     /* Takes everything off the display and unpublishes the scenes, for a
      * clean exit. */
     void shutdown(int64_t now_ms);

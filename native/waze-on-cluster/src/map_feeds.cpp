@@ -28,9 +28,8 @@ void MapFeeds::follow()
         fc.rect = MapRect();   /* map_rect is the cluster's */
         fc.video.fps = hud_fps_;
         /* pan_blocks as the cluster's: while the cluster's writes wait for
-         * the budget, a moving HUD frame goes as packed blocks, a third of
-         * the bytes, so with both shown neither starves the other; alone,
-         * the HUD goes exact */
+         * the budget, a moving HUD frame goes packed, in fewer bytes, so with
+         * both shown neither starves the other; alone, the HUD goes exact */
         fc.vpp_scale = false;   /* the HUD scales whole frames */
         fc.always_packed = false;   /* cluster map only */
         hud_.reset(new MapFeed(fc));
@@ -314,6 +313,16 @@ void MapFeeds::offer_part(std::vector<uint8_t> *atlas, uint64_t id, const Output
     id_ = id;
     if (cluster_)
         cluster_->offer_part(atlas, id, part, now_ms);
+}
+
+void MapFeeds::offer_picture(const std::shared_ptr<const cr::Picture> &picture, uint64_t id, const OutputPart &part,
+                             int64_t now_ms)
+{
+    id_ = id;
+    if (cluster_)
+        cluster_->offer_picture(picture, id, part, now_ms);
+    if (hud_)
+        hud_->changed(id);
 }
 
 void MapFeeds::repeat(uint64_t id, int64_t now_ms)

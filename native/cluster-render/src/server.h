@@ -23,6 +23,7 @@
 
 #include "cluster_render/protocol.h"
 #include "compositor.h"
+#include "gpu_tiles.h"
 #include "loss_guard.h"
 #include "recv_buffer.h"
 #include "slots.h"
@@ -84,6 +85,9 @@ public:
     /* CLOCK_BOOTTIME in ms (-1: none); host tests set their own. */
     std::function<int64_t()> boot_clock;
 
+    /* The head unit's GPU, since a client first had pictures; else null. */
+    TileGpu *gpu() { return gpu_.get(); }
+
 private:
     struct Client {
         int fd = -1;
@@ -136,6 +140,17 @@ private:
             uint64_t frames = 0;   /* taken from it */
         };
         std::map<uint32_t, Shm> shm;
+        /* By video layer ref: its pictures in the GPU's memory (PROTOCOL.md
+         * "Pictures"), and until the GPU can take them their descriptors. */
+        struct Pictures {
+            GpuLayout at;
+            std::shared_ptr<uint32_t> busy;
+            std::vector<int> fds;
+            std::vector<std::shared_ptr<GpuPicture>> pics;
+            std::vector<std::weak_ptr<const GpuPicture>> held;   /* by a layer: one sent again is held once */
+            uint64_t frames = 0;
+        };
+        std::map<uint32_t, Pictures> pictures;
     };
     /* A shared frame buffer for video layer ref, from the oldest descriptor
      * c passed ("shm"); and its slot k as the layer's next frame ("slot" or S). */
@@ -143,6 +158,16 @@ private:
     void op_slot(Client &c, uint32_t ref, Layer *l, const cr::Json &j, int64_t now_ms);
     void on_slot(Client &c, const char *body, size_t n, int64_t now_ms);
     void handle_slot(Client &c, uint32_t ref, Layer *l, unsigned k, int64_t now_ms);
+
+    /* A video layer's pictures ("pictures"), the answer once the GPU can
+     * take them or cannot; and its picture k as the layer's next frame (P). */
+    void op_pictures(Client &c, uint32_t ref, Layer *l, const cr::Json &j);
+    void on_picture(Client &c, const char *body, size_t n, int64_t now_ms);
+    void answer_pictures(Client &c, uint32_t ref, const std::string &why);
+    static void drop_pictures(Client &c, uint32_t ref);
+    void follow_pictures();
+    std::shared_ptr<TileGpu> gpu_;   /* since a client first had pictures */
+    bool pictures_wait_ = false;     /* some client's for the GPU */
 
     void accept_client(int64_t now_ms);
     void read_client(Client &c, int64_t now_ms);

@@ -45,14 +45,28 @@ Client::Client(const std::string &app, const std::string &socket_path) : app_(ap
 {
 }
 
+PictureSet::~PictureSet()
+{
+    for (int fd : fds)
+        close(fd);
+}
+
 Client::~Client()
 {
     if (fd_ >= 0)
         close(fd_);
     for (auto &kv : shm_)
         shm_close(&kv.second);
-    if (cur_fd_ >= 0)
-        close(cur_fd_);
+    while (!pictures_.empty())
+        drop_pictures(pictures_.begin()->first);
+    close_fds();
+}
+
+void Client::close_fds()
+{
+    for (int fd : cur_fds_)
+        close(fd);
+    cur_fds_.clear();
 }
 
 void Client::connect_now(int64_t now_ms)
@@ -162,7 +176,8 @@ void Client::disconnect(int64_t now_ms)
     if (!cur_px_.empty())
         keep_last(last_frame_ref_, &cur_px_);
     for (auto &f : frames_)
-        keep_last(f.first, &f.second.px);
+        if (!f.second.pic)
+            keep_last(f.first, &f.second.px);
     for (auto &kv : shm_) {
         const Shm &m = kv.second;
         if (m.map && m.last_slot >= 0) {
@@ -179,9 +194,11 @@ void Client::disconnect(int64_t now_ms)
     repeats_ = always_packed_ = preload_ = others_fps_ = render_state_ = samplers_ = host_layers_ = host_hide_ = host_layout_ = host_card_ = fresh_ms_ = canvas_ = curves_ = nodes_ = draw_ = instances_ = cube_ = values_ = shm_frames_ = bin_slot_ = scene_anim_ = over_order_ = text_ = false;
     shm_.clear();
     shm_due_.clear();
-    if (cur_fd_ >= 0)
-        close(cur_fd_);
-    cur_fd_ = -1;
+    while (!pictures_.empty())
+        drop_pictures(pictures_.begin()->first);
+    pictures_due_.clear();
+    takes_pictures_ = false;
+    close_fds();
     if (fps_cap) {
         fps_cap = 0;
         fps_cap_app.clear();
@@ -229,6 +246,7 @@ void Client::poll(int64_t now_ms)
         return;
     }
     read_events();
+    sweep();
     send_now();
     if (fd_ < 0)
         retry_ms_ = now_ms + kBackoff[backoff_ < 3 ? backoff_ : 3];
@@ -287,6 +305,7 @@ void Client::read_events()
             cube_ = j["cube"] == "1";
             values_ = j["values"] == "1";
             shm_frames_ = j["shm_frames"] == "1";
+            takes_pictures_ = j["pictures"] == "1";
             bin_slot_ = j["bin_slot"] == "1";
             if (shm_frames_)
                 for (const auto &kv : layers_)
@@ -312,6 +331,14 @@ void Client::read_events()
             auto m = shm_.find((uint32_t)std::strtoul(j["ref"].c_str(), nullptr, 10));
             if (m != shm_.end())
                 m->second.state = j["ok"] == "1" ? Shm::Ok : Shm::Refused;
+        } else if (ev == "pictures") {
+            const uint32_t ref = (uint32_t)std::strtoul(j["ref"].c_str(), nullptr, 10);
+            auto p = pictures_.find(ref);
+            if (p != pictures_.end() && j["ok"] == "1") {
+                p->second.state = PicturesState::Taken;
+            } else if (p != pictures_.end()) {
+                p->second.state = PicturesState::Refused;
+            }
         } else if (ev == "layer" && on_layer) {
             on_layer((uint32_t)std::strtoul(j["ref"].c_str(), nullptr, 10), j["state"], j["reason"]);
         } else if (ev == "target") {
@@ -405,13 +432,28 @@ void Client::write_out()
                 /* an image layer's changes */
             } else if (ready_ && next_shm()) {
                 /* a video layer's shared buffer */
+            } else if (ready_ && next_pictures()) {
+                /* or its pictures */
             } else if (!frames_.empty()) {
                 /* Round robin over the layers with a frame waiting. */
                 auto it = frames_.upper_bound(last_frame_ref_);
                 if (it == frames_.end())
                     it = frames_.begin();
                 last_frame_ref_ = it->first;
-                if (shm_frame(it->first, it->second.px)) {
+                if (it->second.pic) {
+                    Pictures &p = pictures_[it->first];
+                    const unsigned k = it->second.pic->index;
+                    __atomic_fetch_add(p.busy + k, 1u, __ATOMIC_RELEASE);
+                    p.out[k] = it->second.pic;
+                    cur_ = slot_message(it->first, k, kPicture);
+                    /* what the layer had before is not its last any more */
+                    Layer &l = layers_[it->first];
+                    l.sent = true;
+                    std::vector<uint8_t>().swap(l.last);
+                    auto sm = shm_.find(it->first);
+                    if (sm != shm_.end())
+                        sm->second.last_slot = -1;
+                } else if (shm_frame(it->first, it->second.px)) {
                     /* copied into a slot: sent as soon as its message is; the
                      * slot holds the last frame so l.last stays empty */
                     auto l = layers_.find(it->first);
@@ -444,26 +486,30 @@ void Client::write_out()
             iov[mh.msg_iovlen++].iov_len = cur_px_.size() - px_off;
         }
         union {
-            char buf[CMSG_SPACE(sizeof(int))];
+            char buf[CMSG_SPACE(kMaxDescriptors * sizeof(int))];
             struct cmsghdr align;
         } ctl;
-        const bool with_fd = cur_fd_ >= 0 && cur_off_ == 0;
-        if (with_fd) {
+        const bool with_fds = !cur_fds_.empty() && cur_off_ == 0;
+        if (with_fds) {
+            const size_t bytes = cur_fds_.size() * sizeof(int);
+            std::memset(&ctl, 0, sizeof ctl);
             mh.msg_control = ctl.buf;
-            mh.msg_controllen = sizeof ctl.buf;
+            mh.msg_controllen = CMSG_SPACE(bytes);
             struct cmsghdr *c = CMSG_FIRSTHDR(&mh);
             c->cmsg_level = SOL_SOCKET;
             c->cmsg_type = SCM_RIGHTS;
-            c->cmsg_len = CMSG_LEN(sizeof(int));
-            std::memcpy(CMSG_DATA(c), &cur_fd_, sizeof(int));
+            c->cmsg_len = CMSG_LEN(bytes);
+            std::memcpy(CMSG_DATA(c), cur_fds_.data(), bytes);
         }
         ssize_t w = ::sendmsg(fd_, &mh, kSendFlags);
-        if (w < 0 && with_fd && errno != EAGAIN && errno != EINTR) {
-            /* The descriptor not taken: the message goes without it, the
+        if (w < 0 && with_fds && errno != EAGAIN && errno != EINTR) {
+            /* The descriptors not taken: the message goes without them, the
              * service refuses it, and frames go whole on this connection. */
-            close(cur_fd_);
-            cur_fd_ = -1;
-            shm_frames_ = false;
+            const bool pictures = cur_fds_.size() > 1;
+            close_fds();
+            shm_frames_ = takes_pictures_ = false;
+            if (pictures && on_error)
+                on_error("pictures", 0, "their descriptors could not be sent");
             continue;
         }
         if (w < 0) {
@@ -471,10 +517,8 @@ void Client::write_out()
                 disconnect(0);
             return;
         }
-        if (with_fd && w > 0) {
-            close(cur_fd_);   /* the service has its own now; the mapping stays */
-            cur_fd_ = -1;
-        }
+        if (with_fds && w > 0)
+            close_fds();   /* the service has its own now; the mapping stays */
         cur_off_ += (size_t)w;
     }
 }
@@ -531,6 +575,7 @@ std::vector<std::pair<std::string, std::string>> Client::fields(const char *op, 
         {"prewarm", flag(lo.prewarm)},   {"preload", flag(lo.preload)},
         {"contend", flag(lo.contend)},   {"guide_hold", flag(lo.guide_hold)},
         {"yield", flag(lo.yield)},       {"remember", flag(lo.remember)},
+        {"hide_badge", flag(lo.hide_badge)},
         {"opacity", num(lo.opacity)}};
     if (lo.hide_badge)
         kv.push_back({"hide_badge", "1"});
@@ -1443,6 +1488,8 @@ void Client::drop(uint32_t ref)
     frames_.erase(ref);
     repeats_due_.erase(ref);
     shm_due_.erase(ref);
+    pictures_due_.erase(ref);
+    drop_pictures(ref);
     auto sm = shm_.find(ref);
     if (sm != shm_.end()) {
         shm_close(&sm->second);   /* a "shm" message on its way still goes with its descriptor */
@@ -1536,7 +1583,7 @@ bool Client::next_shm()
         m.map = static_cast<uint8_t *>(p);
         shm_[ref] = m;
         cur_ = encode(kJson, json_object({{"op", json_quote("shm")}, {"ref", num(ref)}, {"slots", num(m.slots)}}));
-        cur_fd_ = fd;
+        cur_fds_.assign(1, fd);
         return true;
 #endif
     }
@@ -1552,7 +1599,7 @@ bool Client::shm_frame(uint32_t ref, const std::vector<uint8_t> &px)
     uint32_t *busy = reinterpret_cast<uint32_t *>(m.map);
     for (unsigned k = 0; k < m.slots; k++) {
         if (__atomic_load_n(busy + k, __ATOMIC_ACQUIRE) != 0)
-            continue;   /* the service has not copied its frame out yet */
+            continue;   /* the service still reads its frame */
         std::memcpy(m.map + kShmHeader + (size_t)k * m.slot_bytes, px.data(), px.size());
         __atomic_store_n(busy + k, 1u, __ATOMIC_RELEASE);
         m.last_slot = (int)k;
@@ -1570,6 +1617,7 @@ bool Client::frame(uint32_t ref, const uint8_t *atlas, size_t n, uint64_t id)
     repeats_due_.erase(ref);
     Frame &f = frames_[ref];
     f.id = id;
+    f.pic.reset();
     if (f.px.size() != n)
         take_spare(&f.px, n);
     std::memcpy(f.px.data(), atlas, n);
@@ -1585,6 +1633,7 @@ bool Client::frame(uint32_t ref, std::vector<uint8_t> *atlas, uint64_t id)
     repeats_due_.erase(ref);
     Frame &f = frames_[ref];
     f.id = id;
+    f.pic.reset();
     f.px.swap(*atlas);
     if (atlas->size() != n)
         take_spare(atlas, n);   /* else it is the unsent frame this one replaces */
@@ -1641,12 +1690,113 @@ bool Client::repeat(uint32_t ref, uint64_t id)
     return true;
 }
 
+void Client::drop_pictures(uint32_t ref)
+{
+    auto p = pictures_.find(ref);
+    if (p == pictures_.end())
+        return;
+    if (p->second.busy)
+        munmap(p->second.busy, kShmHeader);
+    pictures_.erase(p);
+    auto f = frames_.find(ref);
+    if (f != frames_.end() && f->second.pic)
+        frames_.erase(f);
+}
+
+void Client::sweep()
+{
+    for (auto &kv : pictures_)
+        for (size_t k = 0; k < kv.second.out.size(); k++)
+            if (kv.second.out[k] && !__atomic_load_n(kv.second.busy + k, __ATOMIC_ACQUIRE))
+                kv.second.out[k].reset();
+}
+
+Client::PicturesState Client::pictures(uint32_t ref, const std::shared_ptr<const PictureSet> &set)
+{
+    auto l = layers_.find(ref);
+    if (!ready_ || !takes_pictures_ || l == layers_.end() || l->second.kind != "video" || held(ref) ||
+        set->w != l->second.vo.w || set->h != l->second.vo.h || set->fds.empty() || set->fds.size() > kMaxPictures)
+        return PicturesState::Refused;
+    auto p = pictures_.find(ref);
+    if (p != pictures_.end() && p->second.set == set)
+        return p->second.state;
+    drop_pictures(ref);
+    pictures_[ref].set = set;
+    pictures_due_.insert(ref);
+    write_out();
+    p = pictures_.find(ref);
+    return p == pictures_.end() ? PicturesState::Refused : p->second.state;
+}
+
+/* The set of pictures_due_'s first layer into cur_, with its descriptors. */
+bool Client::next_pictures()
+{
+    while (!pictures_due_.empty()) {
+        const uint32_t ref = *pictures_due_.begin();
+        pictures_due_.erase(pictures_due_.begin());
+        auto it = pictures_.find(ref);
+        if (it == pictures_.end())
+            continue;
+        Pictures &p = it->second;
+        p.state = PicturesState::Refused;
+#ifdef __linux__
+        const int fd = memfd_create("cluster-render-pictures", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        void *m = MAP_FAILED;
+        if (fd >= 0 && ftruncate(fd, kShmHeader) == 0 &&
+            fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0)
+            m = mmap(nullptr, kShmHeader, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        std::vector<int> fds(1, fd);
+        for (int own : p.set->fds)
+            fds.push_back(fcntl(own, F_DUPFD_CLOEXEC, 0));
+        cur_fds_ = fds;
+        if (m == MAP_FAILED || std::count(fds.begin(), fds.end(), -1)) {
+            cur_fds_.erase(std::remove(cur_fds_.begin(), cur_fds_.end(), -1), cur_fds_.end());
+            close_fds();
+            if (m != MAP_FAILED)
+                munmap(m, kShmHeader);
+            if (on_error)
+                on_error("pictures", ref, "no descriptors for them");
+            continue;
+        }
+        p.busy = static_cast<uint32_t *>(m);
+        p.out.resize(p.set->fds.size());
+        p.state = PicturesState::Asked;
+        cur_ = encode(kJson, json_object({{"op", json_quote("pictures")},
+                                          {"ref", num(ref)},
+                                          {"count", num((double)p.set->fds.size())},
+                                          {"pitch", std::to_string(p.set->pitch)},
+                                          {"y_at", std::to_string(p.set->y_at)},
+                                          {"uv_at", std::to_string(p.set->uv_at)}}));
+        return true;
+#endif
+    }
+    return false;
+}
+
+bool Client::picture(uint32_t ref, const std::shared_ptr<const Picture> &pic, uint64_t id)
+{
+    auto p = pictures_.find(ref);
+    if (!ready_ || p == pictures_.end() || p->second.state != PicturesState::Taken || p->second.set != pic->set ||
+        pic->index >= p->second.out.size())
+        return false;
+    repeats_due_.erase(ref);
+    Frame &f = frames_[ref];
+    f.id = id;
+    recycle_spare(&f.px);
+    f.pic = pic;
+    sweep();
+    write_out();
+    return true;
+}
+
 bool Client::latest(uint32_t ref, std::vector<uint8_t> *out) const
 {
     auto l = layers_.find(ref);
     if (l == layers_.end() || l->second.kind != "video")
         return false;
     auto f = frames_.find(ref);
+    if (f != frames_.end() && f->second.pic)
+        return false;
     const std::vector<uint8_t> &px = f != frames_.end()                            ? f->second.px
                                      : !cur_px_.empty() && last_frame_ref_ == ref ? cur_px_
                                                                                    : l->second.last;

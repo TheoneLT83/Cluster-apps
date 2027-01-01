@@ -78,6 +78,9 @@ mfxStatus MFXInitEx(mfxInitParam par, mfxSession *session) { return MFXInit(par.
 
 mfxStatus MFXVideoCORE_SetHandle(mfxSession, mfxHandleType, mfxHDL) { return MFX_ERR_NONE; }
 
+/* Taken, and no picture is ever asked for in video memory. */
+mfxStatus MFXVideoCORE_SetFrameAllocator(mfxSession, mfxFrameAllocator *) { return MFX_ERR_NONE; }
+
 FORWARD(MFXClose, (mfxSession s), (s))
 FORWARD(MFXVideoCORE_SyncOperation, (mfxSession s, mfxSyncPoint p, mfxU32 w), (s, p, w))
 FORWARD(MFXVideoDECODE_DecodeHeader, (mfxSession s, mfxBitstream *b, mfxVideoParam *p), (s, b, p))

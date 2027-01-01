@@ -52,6 +52,10 @@ void renderer_events(RamsesConsole *console, SlotManager *slots)
 
 int start(const cld::Config &cfg, char **)
 {
+    /* Mesa keeps the compiled GPU code (gpu_tiles.h) there, some hundred KB;
+     * it checks it against the driver's own build. Set before any thread. */
+    setenv("MESA_GLSL_CACHE_DIR", "/var/opt/cluster-render/state/shaders", 0);
+    setenv("MESA_GLSL_CACHE_MAX_SIZE", "4M", 0);
     /* The log writer started by service_config must inherit the signal mask. */
     sigset_t sigs;
     sigemptyset(&sigs);
@@ -162,13 +166,16 @@ int start(const cld::Config &cfg, char **)
         if (fds[2].revents & POLLIN)
             renderer_events(&console, &service.slots());
         service.after_poll(fds, first, now);
+        if (service.failed())
+            break;
     }
+    const bool failed = service.failed();
     service.shutdown(cld::now_ms());
     usleep(300 * 1000);   /* the unmap and unfetch on their way */
     link.stop();
     framework.disconnect();
     log_info("stopped");
-    return 0;
+    return failed ? 1 : 0;
 }
 
 }  // namespace crs

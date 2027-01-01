@@ -930,7 +930,7 @@ static void layer_hide_during_deselect()
     for (bool hide_layer : {true, false}) {
         seed_selection();
         Rig r(selection_path);
-        r.m.want(1, true, false, true, true, false, false, true);
+        r.m.want(1, true, false, true, true, false, true);
         r.tick();
         ContentArea area;
         area.has_layout = true;
@@ -941,7 +941,7 @@ static void layer_hide_during_deselect()
         r.port.on_release(kWidget, r.now += 1200);
         r.port.dispatch(r.now + 5);
         if (hide_layer)
-            r.m.want(1, true, false, true, true, false, false, false);   /* fade still wants the offer */
+            r.m.want(1, true, false, true, true, false, false);   /* fade still wants the offer */
         r.port.dispatch(r.now + 1999);
         ok(hide_layer ? "layer hidden 5 ms after a deselection release clears layout 4 at once"
                       : "the debounce leaves layout 4 saved before its deadline",

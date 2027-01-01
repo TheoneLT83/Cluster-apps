@@ -151,12 +151,12 @@ std::string frame_head(uint32_t ref, uint64_t id, const std::vector<FrameRect> &
     return m;
 }
 
-std::string slot_message(uint32_t ref, uint32_t slot)
+std::string slot_message(uint32_t ref, uint32_t slot, uint8_t type)
 {
     std::string m;
     m.reserve(13);
     put32(&m, 9);
-    m.push_back((char)kSlot);
+    m.push_back((char)type);
     put32(&m, ref);
     put32(&m, slot);
     return m;

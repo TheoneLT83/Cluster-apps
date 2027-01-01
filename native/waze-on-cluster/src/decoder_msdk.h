@@ -12,8 +12,7 @@
  *     surfaces) and shares with MSDK VPP.
  *   - VPP scales NV12 to NV12 on the GPU, to the requested size, into one
  *     of two reused system-memory surfaces, by turns, and the CPU packs its
- *     planes into one reused atlas with its levels rounded
- *     (pack_nv12_atlas). Nothing is converted to colour on MGU: the
+ *     planes into one reused atlas (pack_nv12_atlas). Nothing is converted to colour on MGU: the
  *     cluster's GPU does that (the map shader).
  *   - VPP renders into video memory, which MSDK copies into the surface.
  *     With gpu_copy the session asks for that copy on the GPU (GPUCopy on:
@@ -85,6 +84,18 @@
  * decoder runs (Intel's reference allows it at any time). Nor is GPU copy:
  * the CM runtime starting on the unit, its copy's result and cost.
  *
+ * Pictures in the GPU's memory (want_pictures; nothing of it runs without,
+ * but a frame allocator given to each session): VPP writes into the video
+ * driver's surfaces (va_pictures.h) in place of system memory, no picture is
+ * copied, compared or packed on the CPU, and a frame comes out with one of
+ * them in place of an atlas, `same` never set. The surfaces are made for the
+ * output's size once wanted; VPP is closed and set up again at the picture
+ * their use begins or ends with (use_pictures), the sequence's decode
+ * untouched, and any change of the output's size ends it. Surfaces that
+ * cannot be made, or that VPP does not take, are a failure (pictures_error):
+ * the process is to end with it. With none free a frame comes without a
+ * picture (VideoFrame::missed), which picture_skipped then makes.
+ *
  * A part (set_part, hosted_vpp_scale; nothing of it runs without): VPP makes
  * only that part of the output, at its size, so the CPU neither scales it
  * nor copies and packs the rest. Asked for at any time, it is taken at the
@@ -137,6 +148,7 @@
 #include <string>
 #include <vector>
 
+#include "cluster_render/client.h"
 #include "frame_clock.h"
 #include "map_rect.h"
 #include "nal_reader.h"
@@ -156,6 +168,10 @@ struct VideoFrame {
      * feed/flush/shutdown. Null for a frame decoded without a picture, and
      * for one the same as the last. */
     std::vector<uint8_t> *atlas;
+    /* In its place, the picture in the GPU's memory (use_pictures). */
+    std::shared_ptr<const cr::Picture> picture;
+    /* Neither, though asked for: no picture in the GPU's memory was free. */
+    bool missed;
     /* Access units the decoder took in after this frame's own before it
      * output this one: 0 when each comes out as it is decoded; -1 unknown
      * (MSDK did not carry the frame's number to it). */
@@ -188,9 +204,10 @@ public:
 
     /* dev: the render node, "/dev/dri/renderD128". out_w/out_h: output size,
      * even, or both 0 for the stream's own size (the crop's, when it applies).
-     * level_bits: low bits of each level rounded away in the atlas
-     * (round_levels, yuv_atlas.h); 0: exact. gpu_copy: VPP's output copied
-     * to system memory on the GPU.
+     * level_bits: a picture is the same as the last when their levels are
+     * once rounded to multiples of 2^level_bits (round_levels, yuv_atlas.h);
+     * its atlas is exact. gpu_copy: VPP's output copied to system memory on
+     * the GPU.
      * crop: the part of a picture of its size that VPP scales to the output
      * (source_crop.h), decided per picture, after waiting for its decode,
      * while its sequence (the size each SPS gives) is of the crop's size or
@@ -230,8 +247,23 @@ public:
     static const int kLayouts = 2;
     void set_layout(const LayoutCrop &l, int stream = 0);
 
+    /* Pictures in the GPU's memory (the header's) wanted or not, from now
+     * on; the set of them for the output's size, null while there is none;
+     * and whether frames come in it, as far as it is still that set. */
+    void want_pictures(bool on);
+    /* Before init(): they may be wanted. Without, no session gets a frame
+     * allocator. */
+    void allow_pictures() { allow_pictures_ = true; }
+    /* Why pictures in the GPU's memory failed; empty: they did not. */
+    std::string pictures_error() const;
+    std::shared_ptr<const cr::PictureSet> pictures() const;
+    void use_pictures(const std::shared_ptr<const cr::PictureSet> &set);
+    /* Every step-th luma sample of every step-th row of a frame's picture. */
+    bool picture_luma(const cr::Picture &p, uint32_t step, std::vector<uint8_t> *out);
+
     /* Gives the newest frame that came out, when it came out without a
-     * picture (feed's picture false), its picture now, through cb as feed()
+     * picture (feed's picture false) or with one in the GPU's memory that is
+     * in use no more, its picture now, through cb as feed()
      * would: while its surface still holds it (the decoder has not taken
      * that surface since), and unless its picture needs another VPP
      * input rect (a restart starts at an access unit). False when there is
@@ -273,6 +305,7 @@ private:
     AuSink au_sink_;
     OutputPart part_;
     LayoutCrop layout_[kLayouts];
+    bool want_pictures_ = false, allow_pictures_ = false;
 };
 
 }  // namespace woc

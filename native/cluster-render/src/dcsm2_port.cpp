@@ -172,6 +172,13 @@ void Dcsm2Port::take_over(const TargetSpec &, uint64_t content)
     remember_reply(dcsm::kReqUnmapContent, wire_->unmap_as(hmi_handle_, content), {content, hmi_handle_});
 }
 
+void Dcsm2Port::insist(const TargetSpec &t)
+{
+    auto it = contents_.find(t.scene_id);
+    if (up_ && it != contents_.end() && it->second.phase == Phase::Parked)
+        remember_reply(dcsm::kReqMapContent, wire_->map(t.scene_id, t.content_class, t.slot), {t.scene_id, 0, true});
+}
+
 void Dcsm2Port::remember_reply(uint16_t method, uint16_t session, const Reply &reply)
 {
     if (!up_ || !session)
@@ -187,7 +194,7 @@ void Dcsm2Port::remember_reply(uint16_t method, uint16_t session, const Reply &r
 void Dcsm2Port::discard_replies(uint64_t scene, uint16_t method)
 {
     for (auto it = replies_.begin(); it != replies_.end();) {
-        if (it->second.scene == scene && (!method || it->first.first == method))
+        if (it->second.scene == scene && !it->second.insisted && (!method || it->first.first == method))
             it = replies_.erase(it);
         else
             ++it;
@@ -243,6 +250,16 @@ void Dcsm2Port::on_reply(uint16_t method, uint16_t session, bool ok, uint32_t st
     const Reply reply = tracked->second;
     replies_.erase(tracked);
     const uint64_t scene = reply.scene;
+    if (reply.insisted) {   /* the first map stands, whatever this one's answer */
+        auto it = contents_.find(scene);
+        const std::string refused = ok && status == dcsm::E_DCSM_OK ? std::string() : why;
+        if (it != contents_.end() && it->second.insist_refused != refused) {
+            it->second.insist_refused = refused;
+            log_info("dcsm: content 0x%llx: its map asked for again during a take-over: %s", (unsigned long long)scene,
+                     why.c_str());
+        }
+        return;
+    }
     if (reply.handle)
         log_info("dcsm: reply to the take-over unmap of 0x%llx as client 0x%llx: %s",
                  (unsigned long long)scene, (unsigned long long)reply.handle, why.c_str());

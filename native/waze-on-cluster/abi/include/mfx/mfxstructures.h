@@ -201,6 +201,14 @@ typedef struct {
     mfxU16  reserved2;
 } mfxFrameAllocRequest;
 
+typedef struct {
+    mfxU32      AllocId;
+    mfxU32      reserved[3];
+    mfxMemId    *mids;      /* the array allocated by application */
+    mfxU16      NumFrameActual;
+    mfxU16      reserved2;
+} mfxFrameAllocResponse;
+
 typedef enum {
     MFX_HANDLE_VA_DISPLAY = 4
 } mfxHandleType;

@@ -22,7 +22,7 @@
  * copy and no scaling, so both layers stay fed. cluster-render writes the
  * HUD's frames from the HUD's share of the upload budget (its README.md
  * "Upload budget"): a frame goes while the share has any allowance left,
- * exact, into debt, or as packed 4x4 blocks while it moves and the
+ * exact, into debt, or packed while it moves and the
  * cluster's writes wait (pan_blocks, as the cluster's), and waits while the
  * share is in debt.
  *
@@ -126,6 +126,12 @@ public:
      * frame); and a frame that is a part, to the cluster's feed only. */
     OutputPart part() const { return cluster_ && !hud_ ? cluster_->part() : OutputPart(); }
     void offer_part(std::vector<uint8_t> *atlas, uint64_t id, const OutputPart &part, int64_t now_ms);
+    /* The frames in the GPU's memory, for the cluster's feed alone: the HUD's
+     * scales them (MapFeed::wants_pictures, pictures, offer_picture). */
+    bool wants_pictures() const { return cluster_ && !hud_ && cluster_->wants_pictures(); }
+    bool pictures(const std::shared_ptr<const cr::PictureSet> &set) { return cluster_ && !hud_ && cluster_->pictures(set); }
+    void offer_picture(const std::shared_ptr<const cr::Picture> &picture, uint64_t id, const OutputPart &part,
+                       int64_t now_ms);
     void set_stream(bool live, bool frozen, Picture picture);
 
     FeedStatus status(const std::string &decode, const std::string &stream = std::string()) const;

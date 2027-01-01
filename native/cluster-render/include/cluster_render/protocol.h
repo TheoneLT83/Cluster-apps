@@ -46,10 +46,16 @@ const size_t kMaxMessage = 1920 * 720 * 4 + 64;
 const size_t kShmHeader = 64;
 const unsigned kShmMaxSlots = 4;
 
+/* A video layer's pictures in the GPU's memory (PROTOCOL.md "Pictures"): at
+ * most this many, and the descriptors a client passes at once with them. */
+const unsigned kMaxPictures = 7;
+const unsigned kMaxDescriptors = kMaxPictures + 1;
+
 const uint8_t kJson = 'J';
 const uint8_t kFrame = 'F';
 const uint8_t kMesh = 'M';
 const uint8_t kSlot = 'S';
+const uint8_t kPicture = 'P';
 
 struct FrameRect {
     uint16_t x, y, w, h;
@@ -82,8 +88,9 @@ struct MeshHeader {
 std::string encode(uint8_t type, const std::string &body);
 /* A frame message's bytes before its pixels (length and type included). */
 std::string frame_head(uint32_t ref, uint64_t id, const std::vector<FrameRect> &rects, size_t pixel_bytes);
-/* A whole S message: u32 ref | u32 slot (little-endian). */
-std::string slot_message(uint32_t ref, uint32_t slot);
+/* A whole S message: u32 ref | u32 slot (little-endian); or a P message, the
+ * same with a picture's number. */
+std::string slot_message(uint32_t ref, uint32_t slot, uint8_t type = kSlot);
 bool parse_slot(const char *body, size_t n, uint32_t *ref, uint32_t *slot);
 
 /* The first whole message in buf[0, len): false when there is none yet;

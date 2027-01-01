@@ -23,6 +23,8 @@
  *   "vpp-sync"          SyncOperation on a VPP task
  *   "vpp-out unaligned" VPP's output surface not page-aligned, or its pitch
  *                       not a multiple of 64, while 16-byte aligned
+ *   "vpp-out picture"   VPP's output a picture in the GPU's memory
+ *                       (fake_va_pictures.cpp)
  *   "vpp-out shifted"   VPP's output planes off 16-byte alignment (the unit's
  *                       library copies into them on the CPU) */
 #ifndef WOC_FAKE_MSDK_H
@@ -64,6 +66,21 @@ extern int refs;
 
 /* The next reset_faults VPP resets return reset_status (0: none fail). */
 extern int reset_status, reset_faults;
+
+/* Pictures in the GPU's memory (fake_va_pictures.cpp): none can be made
+ * (refuse_pictures), the driver gives no look at one (blind), and VPP refuses
+ * to be set up for them (refuse_video_out); how many sets were made, and the
+ * content of one. */
+extern bool refuse_pictures, blind, refuse_video_out;
+extern int picture_sets;
+struct Plane {
+    uint8_t *px;
+    uint32_t w, h, pitch, uv_at;
+};
+int picture_content(const Plane &p);
+/* Every picture but one of content 127 has something in it: the left half
+ * of its upper rows light. */
+extern bool patterned;
 
 /* An access unit of the fake stream: the SPS and PPS when sps is a size
  * ("1088x480"), then an IDR slice (idr) or a P slice whose picture is

@@ -65,6 +65,8 @@ struct Session {
     unsigned surf_w = 0, surf_h = 0;   /* the decoder's surfaces */
     unsigned pic_w = 0, pic_h = 0;     /* the running sequence's pictures */
     int decode_task = 0, vpp_task = 0;
+    mfxFrameAllocator allocator;
+    bool video_out = false;  /* VPP writes to video memory */
     bool gpu_copy = false;   /* the session was made with GPUCopy on */
     std::deque<mfxFrameSurface1 *> held;   /* decoded, not yet out (delay) */
     std::deque<mfxFrameSurface1 *> refs;   /* the newest decoded pictures (refs) */
@@ -250,9 +252,18 @@ mfxStatus MFXVideoVPP_QueryIOSurf(mfxSession, mfxVideoParam *, mfxFrameAllocRequ
     return fault("VPP_QueryIOSurf", g.gpu_copy);
 }
 
+mfxStatus MFXVideoCORE_SetFrameAllocator(mfxSession, mfxFrameAllocator *a)
+{
+    g.allocator = *a;
+    return MFX_ERR_NONE;
+}
+
 mfxStatus MFXVideoVPP_Init(mfxSession, mfxVideoParam *par)
 {
     calls.push_back("vpp-init " + rect(par->vpp.In));
+    g.video_out = (par->IOPattern & MFX_IOPATTERN_OUT_VIDEO_MEMORY) != 0;
+    if (g.video_out && refuse_video_out)
+        return MFX_ERR_UNSUPPORTED;
     return fault("VPP_Init", g.gpu_copy);
 }
 
@@ -272,6 +283,23 @@ mfxStatus MFXVideoVPP_RunFrameVPPAsync(mfxSession, mfxFrameSurface1 *in, mfxFram
                                        mfxSyncPoint *sync)
 {
     calls.push_back("vpp " + rect(in->Info));
+    if (g.video_out != !out->Data.Y)
+        return MFX_ERR_INVALID_VIDEO_PARAM;   /* not the memory it was set up for */
+    if (g.video_out) {
+        calls.push_back("vpp-out picture");
+        mfxHDL handle = nullptr;
+        g.allocator.GetHDL(g.allocator.pthis, out->Data.MemId, &handle);
+        const Plane &p = *static_cast<const Plane *>(handle);
+        for (unsigned r = 0; r < p.h; r++)
+            memset(p.px + (size_t)r * p.pitch, (int)in->Data.FrameOrder, p.w);
+        for (unsigned r = 0; r < p.h / 2; r++)
+            memset(p.px + p.uv_at + (size_t)r * p.pitch, (int)in->Data.FrameOrder, p.w);
+        if (patterned && in->Data.FrameOrder != 127)
+            for (unsigned r = 0; r < p.h / 2; r++)
+                memset(p.px + (size_t)r * p.pitch, 200, p.w / 2);
+        *sync = task(&g.vpp_task);
+        return MFX_ERR_NONE;
+    }
     const bool aligned = !(((uintptr_t)out->Data.Y | (uintptr_t)out->Data.UV | out->Data.Pitch) & 15);
     if (aligned)
         if (const mfxStatus sts = fault("VPP_Run", g.gpu_copy))
@@ -283,6 +311,9 @@ mfxStatus MFXVideoVPP_RunFrameVPPAsync(mfxSession, mfxFrameSurface1 *in, mfxFram
     const mfxFrameInfo &o = out->Info;
     for (unsigned r = 0; r < o.CropH; r++)
         memset(out->Data.Y + (size_t)r * out->Data.Pitch, (int)in->Data.FrameOrder, o.CropW);
+    if (patterned && in->Data.FrameOrder != 127)
+        for (unsigned r = 0; r < o.CropH / 2u; r++)
+            memset(out->Data.Y + (size_t)r * out->Data.Pitch, 200, o.CropW / 2);
     for (unsigned r = 0; r < o.CropH / 2u; r++)
         memset(out->Data.UV + (size_t)r * out->Data.Pitch, (int)in->Data.FrameOrder, o.CropW);
     *sync = task(&g.vpp_task);

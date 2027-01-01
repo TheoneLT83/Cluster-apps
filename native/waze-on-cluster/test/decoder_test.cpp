@@ -5,7 +5,7 @@
  * task, an Android Auto one is waited for and cropped, and a session that
  * goes from one to the other and back sets VPP up for each. Its pictures: a
  * picture equal to the one before comes out as the same, unpacked, and the
- * others packed with their levels rounded; after forget_last, the same
+ * others packed with their exact levels; after forget_last, the same
  * picture once more packed. GPU copy: asked for with
  * MFXInitEx on page-aligned surfaces. A session that cannot be made or set
  * up with it is made again without, the sequence starting over as it began
@@ -167,8 +167,102 @@ const char *const kAndroidAutoCrop = "1280x720:0,0,1280,564";
 
 }  // namespace
 
+/* Frames in the GPU's memory: only once a set is used, for its size, and
+ * back at any time with the sequence going on. */
+static void pictures()
+{
+    calls.clear();
+    fake_msdk::picture_sets = 0;
+    Decoder dec;
+    std::string err;
+    dec.allow_pictures();
+    dec.init("/dev/null", 1088, 480, 0, false, &err);
+    std::vector<VideoFrame> got;
+    std::vector<int> first;
+    auto feed = [&](const char *sps, bool idr, uint8_t content, bool picture = true) {
+        const std::string au = access_unit(sps, idr, content);
+        dec.feed((const uint8_t *)au.data(), au.size(), [&](const VideoFrame &f) {
+            got.push_back(f);
+            first.push_back(f.atlas ? (*f.atlas)[0] : -1);
+        }, &err, true, picture);
+        return got.empty() ? VideoFrame() : got.back();
+    };
+    auto free_all = [&] { got.clear(); };
+    expect(feed(kCarPlay, true, 1).atlas && !dec.pictures(), "pictures: none unless wanted");
+    dec.want_pictures(true);
+    expect(feed(nullptr, false, 2).atlas && dec.pictures() && dec.pictures()->w == 1088, "pictures: a set, its frames not in it yet");
+    dec.use_pictures(dec.pictures());
+    VideoFrame f = feed(nullptr, false, 3);
+    expect(f.picture && !f.atlas && !f.same && f.picture->set == dec.pictures() && f.w == 1088 && f.h == 480 && f.held == 0,
+           "pictures: the next frame in it");
+    std::vector<uint8_t> luma;
+    expect(dec.picture_luma(*f.picture, 32, &luma) && luma.size() == 34 * 15 && luma.back() == 3, "pictures: looked at");
+    expect(feed(nullptr, false, 3).picture != nullptr, "pictures: the same picture again is a frame like any");
+    expect(count("init 1088x480") == 1 && count("session") == 1, "pictures: the sequence's decode left alone");
+    /* All held: a frame without a picture, then again with one. */
+    for (int i = 0; i < 6; i++)
+        feed(nullptr, false, (uint8_t)(10 + i));
+    f = feed(nullptr, false, 20);
+    expect(f.missed && !f.picture && !f.atlas && !f.same && err.empty(), "pictures: with every one held, none");
+    f = VideoFrame();
+    free_all();
+    expect(dec.picture_skipped([&](const VideoFrame &v) { f = v; }, &err) && f.picture && !f.missed,
+           "pictures: one free again, that frame gets it");
+    f = VideoFrame();
+    expect(feed(nullptr, false, 21).picture != nullptr, "pictures: let go of, one again");
+    /* Back to system memory: the newest frame again, whole, without a new one. */
+    free_all();
+    dec.use_pictures(nullptr);
+    first.clear();
+    expect(dec.picture_skipped([&](const VideoFrame &v) { first.push_back(v.atlas ? (*v.atlas)[0] : -1); }, &err) && first.size() == 1 && first[0] == 21,
+           "pictures: used no more, the newest frame comes again whole");
+    expect(feed(nullptr, false, 22).atlas && first.back() == 22, "pictures: and the next as ever");
+    /* Another size: another set, and its frames whole until that is used. */
+    dec.use_pictures(dec.pictures());
+    expect(feed(nullptr, false, 23).picture != nullptr, "pictures: used again");
+    free_all();
+    OutputPart p;
+    p.x = 0; p.y = 0; p.w = 544; p.h = 480; p.dw = 272; p.dh = 240;
+    dec.set_part(p);
+    f = feed(nullptr, false, 24);
+    expect(f.atlas && f.w == 272 && dec.pictures() && dec.pictures()->w == 272, "pictures: a part of the output whole first, and a set for it");
+    dec.use_pictures(dec.pictures());
+    f = feed(nullptr, false, 25);
+    expect(f.picture && f.part == p && f.h == 240, "pictures: then in that");
+    f = VideoFrame();
+    free_all();
+    dec.want_pictures(false);
+    expect(feed(nullptr, false, 26).atlas && !dec.pictures(), "pictures: not wanted: none kept");
+    /* A new sequence starts in system memory and goes on in a set. */
+    dec.want_pictures(true);
+    dec.set_part(OutputPart());
+    feed("1280x720", true, 30);
+    dec.use_pictures(dec.pictures());
+    expect(feed(nullptr, false, 31).picture != nullptr, "pictures: in a new sequence too");
+    free_all();
+    /* What cannot be made or used is a failure, said once, its frames whole. */
+    for (bool *no : {&fake_msdk::refuse_pictures, &fake_msdk::refuse_video_out}) {
+        *no = true;
+        Decoder bad;
+        bad.allow_pictures();
+        bad.init("/dev/null", 1088, 480, 0, false, &err);
+        bad.want_pictures(true);
+        const int sets = fake_msdk::picture_sets;
+        int whole = 0;
+        for (int i = 0; i < 4; i++) {
+            const std::string au = access_unit(i ? nullptr : kCarPlay, !i, (uint8_t)(40 + i));
+            bad.feed((const uint8_t *)au.data(), au.size(), [&](const VideoFrame &v) { whole += v.atlas != nullptr; }, &err, true);
+            bad.use_pictures(bad.pictures());
+        }
+        expect(whole == 4 && !bad.pictures_error().empty() && !bad.pictures() && fake_msdk::picture_sets - sets <= 1,
+               "pictures: a failure is told");
+        *no = false;
+    }
+}
+
 int main()
 {
+    pictures();
     {
         /* Each SPS to the SPS sink, from its header byte to the next start
          * code, once whether its sequence goes on or restarts the decoder. */
@@ -292,8 +386,8 @@ int main()
         r.feed(nullptr, false, 5);
         r.feed(kCarPlay, true, 5);
         r.feed(kAndroidAuto, true, 5);
-        expect(r.frames == std::vector<int>({4, 0, 0, 8, 0, -1, 0, 4, 0, 4}),
-               "the same pictures, the others rounded to 2 bits");
+        expect(r.frames == std::vector<int>({5, 0, 0, 6, 0, -1, 0, 5, 0, 5}),
+               "the same pictures, the others with their exact levels");
         expect(r.whole, "each atlas packed whole");
         expect(count("vpp-sync") == 9, "VPP on every frame with a picture");
         expect(r.dec.pack_us().n == 9, "each compared or packed");
@@ -301,7 +395,7 @@ int main()
         r.dec.forget_last();
         r.feed(nullptr, false, 5);
         r.feed(nullptr, false, 5);
-        expect(r.frames.size() == 12 && r.frames[10] == 4 && r.frames[11] == 0,
+        expect(r.frames.size() == 12 && r.frames[10] == 5 && r.frames[11] == 0,
                "after forget_last the last picture again is packed, then the same");
         /* Pictures differing only within level_bits rounding (4 vs 5, 254 vs 255)
          * come out as same without repacking; crossing a rounding boundary packs. */
@@ -310,8 +404,8 @@ int main()
         r.feed(nullptr, false, 254);
         r.feed(nullptr, false, 255);
         r.feed(nullptr, false, 253);
-        expect(r.frames.size() == 17 && r.frames[12] == 0 && r.frames[13] == 0 && r.frames[14] == 255 &&
-                   r.frames[15] == 0 && r.frames[16] == 252,
+        expect(r.frames.size() == 17 && r.frames[12] == 0 && r.frames[13] == 0 && r.frames[14] == 254 &&
+                   r.frames[15] == 0 && r.frames[16] == 253,
                "rounded-level same_picture absorbs sub-rounding LSB noise");
     }
     {

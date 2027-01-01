@@ -732,6 +732,8 @@ static void parked_then_shown()
                                                      u.m.status(0).reason == "parked behind stock");
 }
 
+static std::string logged();
+
 /* Hidden slot: on the car after a head-unit boot, ours shown in 0x100 first,
  * then the HMI's map fetch failed and the KOMBI unmapped it, which hid the
  * slot (slots.h). Ours goes out and back in once, mapped again only after
@@ -775,11 +777,6 @@ static void hidden_slot()
     u.m.on_other_unmapped(kHmiMap, u.now);
     ok("the HMI's parked map unmapped with no failed fetch: ours left alone",
        calls_are("") && u.state(0) == TargetState::Shown);
-    u.m.on_other_fetch_failed(kHmiMap, u.now);
-    u.now += SlotManager::kHiddenWindowMs + 1;
-    u.m.on_other_unmapped(kHmiMap, u.now);
-    ok("unmapped longer than kHiddenWindowMs after its failed fetch: ours left alone",
-       calls_are("") && u.state(0) == TargetState::Shown);
     u.m.on_other_fetch_failed(kStockMap, u.now);
     u.m.on_other_unmapped(kStockMap, u.now);
     ok("a content our slot does not list: ours left alone", calls_are("") && u.state(0) == TargetState::Shown);
@@ -788,6 +785,59 @@ static void hidden_slot()
     u.m.on_other_unmapped(kHmiMap, u.now);
     ok("fetched after its failed fetch, then unmapped: ours left alone",
        calls_are("") && u.state(0) == TargetState::Shown);
+
+    /* The route set long after the boot: its unmap comes then. */
+    for (const int64_t ms : {(int64_t)142691, (int64_t)3600000}) {
+        const std::string after = std::to_string(ms / 1000) + " s after its fetch failed";
+        Rig l;
+        shown(l);
+        l.rows(kMapSlot, 2, {{kHmiMap, 3}, {kMapScene, 1}});
+        l.m.on_other_fetch_failed(kHmiMap, l.now);
+        l.run(ms - ms % 1000, 1000);
+        l.now += ms % 1000;
+        l.rows(kMapSlot, 2, {{kHmiMap, 0}, {kMapScene, 1}});
+        joined();
+        logged();
+        l.m.on_other_unmapped(kHmiMap, l.now);
+        ok(("unmapped " + after + ": ours unmapped, kept fetched").c_str(),
+           calls_are("unmap map") && l.state(0) == TargetState::Loaded);
+        ok("  the log says how long after", logged().find("INCIDENT target map hidden: the display unmapped 0x1000300 " +
+                                                          std::to_string(ms) + " ms after its fetch failed") !=
+                                                std::string::npos);
+        l.rows(kMapSlot, 2, {{kHmiMap, 0}, {kMapScene, 0}});
+        l.run(20);
+        ok("  and mapped again", calls_are("remap map") && l.state(0) == TargetState::Acquiring);
+        l.rows(kMapSlot, 2, {{kHmiMap, 0}, {kMapScene, 1}});
+        l.m.on_shown(kMapScene, l.now);
+        l.run(ms, 1000);
+        joined();
+        l.m.on_other_unmapped(kHmiMap, l.now);
+        ok("  once for that failure", calls_are("") && l.state(0) == TargetState::Shown);
+        l.m.on_other_fetch_failed(kHmiMap, l.now);
+        l.run(ms, 1000);
+        l.m.on_other_fetched(kHmiMap);
+        l.run(ms, 1000);
+        joined();
+        l.m.on_other_unmapped(kHmiMap, l.now);
+        ok("  fetched in between: ours left alone", calls_are("") && l.state(0) == TargetState::Shown);
+    }
+
+    Rig g;
+    shown(g);
+    g.m.on_other_fetch_failed(kHmiMap, g.now);
+    g.port.up = false;
+    g.m.on_availability(false, g.now);
+    g.run(5000);
+    g.port.up = true;
+    g.m.on_availability(true, g.now);
+    g.run(5000);
+    g.rows(kMapSlot, 2, {{kHmiMap, 3}, {kMapScene, 1}});
+    g.m.on_shown(kMapScene, g.now);
+    g.run(1000);
+    joined();
+    g.m.on_other_unmapped(kHmiMap, g.now);
+    ok("the display service gone and back since its failed fetch: ours left alone",
+       calls_are("") && g.state(0) == TargetState::Shown);
 
     Rig d;
     shown(d);
@@ -816,7 +866,16 @@ static void take_over()
     r.m.tick(r.now);
     ok("contending, parked behind the stock map: it is unmapped as the HMI at once",
        calls_are("take over map 0x1000300; slots?"));
-    ok("the next take-over wakes the loop", r.m.wake_in_ms(r.now) == 1500);
+    ok("asking for ours again wakes the loop", r.m.wake_in_ms(r.now) == SlotManager::kInsistMs);
+    ok("  at once when a pass took longer than that", r.m.wake_in_ms(r.now + SlotManager::kInsistMs + 3) == 1);
+    {
+        Rig w;
+        park(w, true);
+        w.m.tick(w.now);
+        w.run(SlotManager::kInsistForMs, 5);
+        ok("  then the next take-over does", w.m.wake_in_ms(w.now) == 1500 - SlotManager::kInsistForMs);
+        joined();
+    }
     /* The stock map stays on top: the take-overs back off. */
     const int64_t gaps[] = {1500, 1500, 1500, 1500, 10000, 30000, 30000};
     bool spaced = true;
@@ -3270,54 +3329,95 @@ static void guide_auto_slot()
        requested_none(joined()) && x.guide_slot() == kGuideSlot && x.state(GuideRig::kGuide) == TargetState::Idle);
 }
 
-/* hide_badge on the map: held with no box too (the car's badge covered), asked for in the pass the map wants it; the
- * flag cleared, released after the hold's linger. */
-static void guide_badge_covered()
+/* hide_badge on the map: the hold keeps its slot with no box, so the KOMBI
+ * does not draw the car's badge there; guide_hold 0 still lets the box show. */
+static void guide_hides_badge()
 {
-    GuideRig r(false);
-    r.rows(kGuideSlot, 2, {{kBelt, 3}});   /* no box: the slot shows the badge */
-    r.show_map();
-    r.m.want(0, true, true, true, true, false, true);
-    joined();
-    logged();
-    r.pass();
-    ok("hide_badge, no box: asked for, logged", joined().find("request guide") != std::string::npos &&
-        logged().find("target guide: the badge covered: held while the map is shown") != std::string::npos);
-    r.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBelt, 3}});
-    r.m.on_shown(kGuideScene, r.now);
-    r.pass(60000);
-    ok("hide_badge, no box: held a minute", calls_are("") && r.state(GuideRig::kGuide) == TargetState::Shown);
-    r.m.want(0, true, true, true, true, false, false);
-    r.pass();
-    r.pass(5000);
-    ok("hide_badge cleared, no box: released after the hold's linger", joined().find("release guide") != std::string::npos &&
-        r.state(GuideRig::kGuide) == TargetState::Idle);
-}
-
-/* hide_badge with guide_slots = auto and no box seen: the first of its slots the table reports available (0x103
- * where 0x105 is disabled), held there; without hide_badge, no slot. */
-static void guide_badge_auto()
-{
-    for (uint32_t s105 : {0u, 1u}) {
+    const auto badge = [](GuideRig &r, bool hide, bool guide_hold = true) {
+        r.m.want(0, true, true, guide_hold, true, false, false, hide);
+    };
+    const auto shown = [](GuideRig &r, uint64_t slot) {
+        r.rows(slot, 2, {{kGuideScene, 1}});
+        r.m.on_shown(kGuideScene, r.now);
+    };
+    for (uint64_t slot : {kGuideSlot, kOtherGuideSlot}) {
+        const std::string t = slot == kGuideSlot ? "hide_badge, auto, 0x105: " : "hide_badge, auto, 0x103: ";
         GuideRig r(true);
-        SlotInfo m, a, b;
-        m.slot = kMapSlot; m.status = 2; m.content = kStockMap; m.map_status = 1;
-        a.slot = kGuideSlot; a.status = s105;
-        b.slot = kOtherGuideSlot; b.status = 2; b.content = kBelt; b.map_status = 3;
-        r.m.on_slots({m, a, b}, r.now);
+        r.slot(slot == kGuideSlot ? kOtherGuideSlot : kGuideSlot, 0, 0);
+        r.slot(slot, 1, 0);
         r.show_map();
-        r.pass();
-        const uint64_t want = s105 ? kGuideSlot : kOtherGuideSlot;
-        ok(s105 ? "hide_badge off, auto, no box: no slot" : "hide_badge off, auto, no box, 0x105 disabled: no slot",
-           r.guide_slot() == 0);
-        r.m.want(0, true, true, true, true, false, true);
+        r.pass(1000);
+        ok((t + "not set, no box: no slot").c_str(), r.guide_slot() == 0);
         joined();
         logged();
+        badge(r, true);
         r.pass();
-        ok(s105 ? "hide_badge, auto, no box: held in 0x105" : "hide_badge, auto, no box, 0x105 disabled: held in 0x103",
-           r.guide_slot() == want && joined().find("request guide") != std::string::npos &&
-               logged().find("the badge covered: the first of its slots the table reports available") != std::string::npos);
+        ok((t + "no box: held in the enabled slot").c_str(),
+           calls_are("publish guide; request guide") && r.guide_slot() == slot &&
+               logged().find("no box mapped: held to hide the car's badge") != std::string::npos);
+        shown(r, slot);
+        r.pass(60000);
+        ok((t + "held a minute, no traffic").c_str(), calls_are("") && r.state(GuideRig::kGuide) == TargetState::Shown);
+        r.rows(slot, 2, {{kGuideScene, 1}, {kBox, 3}});
+        r.pass(5000);
+        r.rows(slot, 2, {{kGuideScene, 1}});
+        r.pass(5000);
+        ok((t + "a route comes and goes: held throughout").c_str(),
+           calls_are("") && r.state(GuideRig::kGuide) == TargetState::Shown);
+        badge(r, false);
+        r.pass();
+        r.pass();
+        ok((t + "cleared: released").c_str(),
+           calls_are("release guide") && r.state(GuideRig::kGuide) == TargetState::Idle);
     }
+
+    GuideRig d(true);
+    d.slot(kGuideSlot, 0, 0);
+    d.slot(kOtherGuideSlot, 0, 0);
+    d.show_map();
+    badge(d, true);
+    joined();
+    logged();
+    d.pass(10000);
+    ok("hide_badge, neither slot enabled: never asked for, the reason logged once",
+       requested_none(joined()) && d.guide_slot() == 0 &&
+           logged().find("none of its slots enabled: the car's badge stays") != std::string::npos);
+
+    GuideRig b;
+    b.slot(kGuideSlot, 1, 0);
+    b.show_map();
+    badge(b, true, false);
+    b.pass();
+    ok("hide_badge with guide_hold 0, no box: held", joined().find("request guide") != std::string::npos);
+    shown(b, kGuideSlot);
+    b.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBox, 3}});
+    b.pass();
+    b.pass();
+    ok("then the box comes: released, so it shows", calls_are("release guide"));
+    b.rows(kGuideSlot, 2, {{kBox, 1}});
+    b.pass(10000);
+    ok("the box shown: not asked for", calls_are(""));
+    b.rows(kGuideSlot, 1, {{kBox, 0}});
+    b.pass(2000);
+    ok("the box gone: held again", calls_are("request guide"));
+
+    /* A warning hides our scene, naming no content in its place. */
+    GuideRig w;
+    w.slot(kGuideSlot, 1, 0);
+    w.show_map();
+    badge(w, true);
+    w.pass();
+    shown(w, kGuideSlot);
+    logged();
+    for (int k = 0; k < 8; k++) {
+        w.rows(kGuideSlot, 1, {{kGuideScene, 3}});
+        w.m.on_parked(kGuideScene, w.now);
+        w.pass(2000);
+        shown(w, kGuideSlot);
+        w.pass(2000);
+    }
+    ok("hide_badge, 8 warnings within a minute with no box: not given up",
+       w.state(GuideRig::kGuide) == TargetState::Shown && logged().find("given up") == std::string::npos);
 }
 
 /* The hold occupies its slot only while the box is mapped there: no box
@@ -5292,8 +5392,7 @@ int main()
     guide_no_flapping();
     guide_auto_slot();
     guide_box_comes_and_goes();
-    guide_badge_covered();
-    guide_badge_auto();
+    guide_hides_badge();
     hud_drops();
     panel_hud_map_together();
     panel_falls_back_on_refusal();
