@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.6
+
+- No changes on the head unit: the package goes with Cluster renderer 0.11.15.
+
 ## 0.18.5
 
 - M car: the M setup under the speed is a little smaller and stands clear of the speedometer's 60.
