@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "SCHWEDISCH"
+  ],
+  "rhmiTexts": [
+    "sv_SE"
+  ],
+  "words": {
+    "Video in motion": "Video i rörelse",
+    "Other functions in motion": "Andra funktioner i rörelse",
+    "Lets passengers watch videos in motion": "Låter passagerare titta på videor i rörelse",
+    "Lets passengers type and read full messages in motion": "Låter passagerare skriva och läsa hela meddelanden i rörelse",
+    "Restart the head unit to finish setup": "Starta om huvudenheten för att slutföra installationen",
+    "Restart pending": "Väntar på omstart",
+    "Restart now": "Starta om nu",
+    "Restarting": "Startar om",
+    "Starting…": "Startar…",
+    "Not supported on this head unit": "Stöds inte av den här huvudenheten"
+  }
+}

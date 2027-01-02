@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* What a stream's sequence parameter set says about its frame order, for
- * the log and probe.txt: profile and level, picture size,
- * pic_order_cnt_type, and the VUI's bitstream_restriction
- * (max_num_reorder_frames, max_dec_frame_buffering), which bounds how many
- * frames a decoder holds before it outputs one in display order. An SPS
- * without it lets a decoder hold up to its whole DPB.
+/* What a stream's sequence parameter set says: what the decoder needs of it
+ * (h264_slice.h), and its frame order, for the log and probe.txt: profile
+ * and level, picture size, pic_order_cnt_type, and the VUI's
+ * bitstream_restriction (max_num_reorder_frames, max_dec_frame_buffering),
+ * which bounds how many frames a decoder holds before it outputs one in
+ * display order. An SPS without it lets a decoder hold up to its whole DPB.
  *
  * Read from the SPS RBSP (ITU-T H.264 7.3.2.1.1, E.1.1) with every read
  * bounds-checked. */
@@ -19,10 +19,35 @@
 
 namespace woc {
 
+/* The scaling lists an SPS or a PPS carries (7.3.2.1.1.1): six of 4x4, then
+ * the two of 8x8 that 4:2:0 has (luma intra, luma inter), in the order they
+ * are sent in. */
+struct ScalingLists {
+    enum Kind : uint8_t { Fallback, Default, Sent };
+    bool present = false;
+    Kind kind[8] = {};
+    uint8_t list[8][64] = {};
+};
+struct Bits;
+/* n of them (past the eighth only read over); false at the end of the data. */
+bool read_scaling_lists(Bits &b, int n, ScalingLists *out);
+
 struct SpsInfo {
     uint32_t profile_idc = 0, constraint_flags = 0, level_idc = 0;
     uint32_t width = 0, height = 0;   /* the picture after the SPS's cropping */
     uint32_t poc_type = 0;            /* pic_order_cnt_type */
+    /* The rest by the syntax's names. */
+    uint32_t id = 0, chroma_format_idc = 1, bit_depth_luma = 8, bit_depth_chroma = 8;
+    bool transform_bypass = false;
+    ScalingLists scaling;
+    uint32_t log2_max_frame_num = 4, log2_max_poc_lsb = 4;
+    bool delta_pic_order_always_zero = false;
+    int32_t offset_for_non_ref_pic = 0, offset_for_top_to_bottom_field = 0;
+    std::vector<int32_t> offset_for_ref_frame;
+    uint32_t max_num_ref_frames = 0;
+    bool gaps_allowed = false, frame_mbs_only = true, direct_8x8_inference = false;
+    uint32_t width_in_mbs = 0, height_in_mbs = 0;   /* the coded frame */
+    uint32_t crop_x = 0, crop_y = 0;                /* where the picture is in it, in luma samples */
     enum Vui {
         NoVui,           /* vui_parameters_present_flag 0 */
         NoRestriction,   /* VUI without bitstream_restriction */

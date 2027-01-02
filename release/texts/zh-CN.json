@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "控制器门控",
     "description": "让渲染器绘制的应用使用 iDrive 控制器（标签页、页面按钮、设置）；下次启动时加载到 HMI（iDrive 7 和 iDrive 8）"
+  },
+  "video-in-motion": {
+    "title": "行进中视频",
+    "description": "在后台为“行进中视频”应用运行，并随该应用一起安装。"
+  },
+  "robertn_video_in_motion": {
+    "title": "行进中视频",
+    "description": "让乘客在行进中观看视频。第二个选项可让 BMW 锁定的其他功能也保持可用。"
   }
 }

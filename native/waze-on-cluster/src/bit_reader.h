@@ -17,6 +17,7 @@ struct Bits {
     int zeros = 0;      /* zero bytes just read */
     unsigned byte = 0;
     int left = 0;       /* unread bits of `byte` */
+    size_t bytes = 0;   /* read so far, emulation prevention bytes not counted */
 
     Bits(const uint8_t *data, size_t len) : p(data), end(data + len) {}
 
@@ -30,10 +31,24 @@ struct Bits {
             if (p >= end)
                 return -1;
             byte = *p++;
+            bytes++;
             zeros = byte == 0 ? zeros + 1 : 0;
             left = 8;
         }
         return (byte >> --left) & 1;
+    }
+
+    /* Bits read so far, emulation prevention bytes not counted. */
+    size_t pos() const { return bytes * 8 - (size_t)left; }
+
+    /* Whether anything comes before the stop bit that ends the payload
+     * (more_rbsp_data, 7.2); the data's last byte is not 0. */
+    bool more() const
+    {
+        const unsigned stop = left > 0 ? 1u << (left - 1) : 0x80;
+        if (left > 0)
+            return p < end || (byte & ((1u << left) - 1)) != stop;
+        return end - p > 1 || (p < end && *p != stop);
     }
 
     /* n bits, most significant first; false for n over 32. */

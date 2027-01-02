@@ -542,7 +542,7 @@ int serve(Config cfg)
         {"hud_keep_shown", 0, 1},
         {"freeze_ms", 0, 600000},   {"freeze_min_fps", 1, 60},       {"alt_screen_port", 0, 65535},
         {"idle_ms", 1000, 600000},  {"blank_ms", 1000, 600000},
-        {"alt_screen_uid", 0, 4294967294L}, {"gpu_copy", 0, 1},   {"hosted_vpp_scale", 0, 1},
+        {"alt_screen_uid", 0, 4294967294L}, {"hosted_vpp_scale", 0, 1},
         {"always_packed", 0, 1},     {"map_updates", 0, 1}};
     for (const Range &r : ranges)
         if (cfg.num(r.key) < r.lo || cfg.num(r.key) > r.hi) {
@@ -550,8 +550,6 @@ int serve(Config cfg)
             return 1;
         }
     vc.tex_level_bits = (uint32_t)cfg.num("tex_level_bits");
-    vc.gpu_copy = cfg.num("gpu_copy") == 1;
-    vc.gpu_pictures = !id8;   /* iDrive 7's renderer alone takes them */
     vc.stall_ms = (int)cfg.num("stall_ms");
     vc.picture_fps = (unsigned)cfg.num("picture_fps");
     if (vc.picture_fps) {
@@ -597,7 +595,7 @@ int serve(Config cfg)
     fc.hud_black_background = cfg.num("hud_black_background") != 0;
     fc.vpp_scale = cfg.num("hosted_vpp_scale") == 1;
     if (fc.vpp_scale)
-        log_info("hosted_vpp_scale: a host's part of the map is cropped and scaled by VPP, on the GPU");
+        log_info("hosted_vpp_scale: a host's part of the map is cropped and scaled by the decoder, on the GPU");
     fc.always_packed = cfg.num("always_packed") == 1;
     if (fc.always_packed)
         log_info("always_packed: every update of the cluster map packed");
@@ -669,7 +667,8 @@ int serve(Config cfg)
     int64_t last_status_report = -1;
     uint32_t errs_logged = 0;
     int64_t errs_logged_ms = -60000;
-    const AltScreen alt((uint16_t)cfg.num("alt_screen_port"), (uint32_t)cfg.num("alt_screen_uid"));
+    AltScreen alt((uint16_t)cfg.num("alt_screen_port"), (uint32_t)cfg.num("alt_screen_uid"), {"/proc/net/tcp6", "/proc/net/tcp"},
+                  "/proc/net/snmp");
     StreamLiveness liveness(vc.stall_ms);
     NativeSession native;
     HighArea high_area;
@@ -846,7 +845,8 @@ int serve(Config cfg)
         if (fc.vpp_scale)
             producer.set_part(feed.part());
         /* In the GPU's memory as long as nobody needs the pixels here: the
-         * apps that read the map's pictures do (picture_share.h). */
+         * apps that read the map's pictures do (picture_share.h). iDrive
+         * 7's renderer alone takes them. */
         producer.want_pictures(!id8 && !share.wanted() && feed.wants_pictures());
         const std::shared_ptr<const cr::PictureSet> set = producer.pictures();
         producer.use_pictures(!share.wanted() && feed.pictures(set) ? set : nullptr);
@@ -855,7 +855,7 @@ int serve(Config cfg)
                                     : feed.cluster()            ? feed.cluster()->failure()
                                                                 : std::string();
         if (!failure.empty()) {
-            log_error("the map's pictures in the GPU's memory failed: %s; starting again", failure.c_str());
+            log_error("the map's pictures failed: %s; starting again", failure.c_str());
             exit_code = 1;
             break;
         }

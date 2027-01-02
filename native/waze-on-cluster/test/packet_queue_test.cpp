@@ -5,7 +5,8 @@
  * says how many went before it; a consumer that stalls for a while within
  * the queue's headroom loses nothing; large datagrams leave no large buffer
  * behind; each packet says how long it waited and whether a later frame
- * waits behind it; wake ends a pop's wait. With that, a decoder slower than
+ * waits behind it; wake ends a pop's wait; a packet that may go unseen for a
+ * while wakes only a pop that would sleep longer. With that, a decoder slower than
  * the stream that skips the pictures of frames with a later one waiting
  * (video_producer.h) keeps the wait bounded and decodes every frame, and a
  * fast one shows every frame. */
@@ -279,6 +280,32 @@ int main()
         push_n(q, 7, 1, 32, 1);
         q.wake();
         ok("wake: a packet waiting still comes out", q.pop(&p, 0) && p.data.size() == 32);
+    }
+    {
+        /* When a pop that waits timeout_us comes back, with a packet pushed
+         * after 20 ms that may go unseen for unseen_us. */
+        auto back_after = [](int64_t timeout_us, int64_t unseen_us) {
+            PacketQueue q(8, 1 << 20);
+            auto pusher = std::async(std::launch::async, [&q, unseen_us] {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                const uint8_t b[4] = {9, 0, 0, 0};
+                q.push(b, sizeof b, 1, false, unseen_us);
+            });
+            PacketQueue::Packet p;
+            const int64_t t = PacketQueue::now_us();
+            const bool got = q.pop_us(&p, timeout_us) && id(p) == 9;
+            const int64_t back = PacketQueue::now_us() - t;
+            pusher.get();
+            return got ? back : -1;
+        };
+        auto in_time = std::async(std::launch::async, back_after, 300000, 400000);
+        auto later = std::async(std::launch::async, back_after, 2000000, 300000);
+        auto never = std::async(std::launch::async, back_after, -1, 300000);
+        auto at_once = std::async(std::launch::async, back_after, 2000000, 0);
+        ok("a packet a pop will look for in time does not wake it, and comes out then", in_time.get() >= 300000);
+        const int64_t l = later.get(), n = never.get(), o = at_once.get();
+        ok("one it would look for too late wakes it, as any does a pop without an end",
+           l >= 20000 && l < 1000000 && n >= 20000 && n < 1000000 && o >= 20000 && o < 1000000);
     }
     if (failures) {
         std::printf("%d check(s) failed\n", failures);

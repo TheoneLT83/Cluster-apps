@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "컨트롤러 게이트",
     "description": "렌더러가 그리는 앱이 iDrive 컨트롤러(탭, 페이지 버튼, 설정)를 쓰게 합니다. 다음 시동 때 HMI에 로드됩니다(iDrive 7 및 iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "이동 중 비디오",
+    "description": "이동 중 비디오 앱을 위해 백그라운드에서 실행되며 앱과 함께 설치됩니다."
+  },
+  "robertn_video_in_motion": {
+    "title": "이동 중 비디오",
+    "description": "이동 중 동승자가 비디오를 볼 수 있습니다. 두 번째 옵션으로 BMW가 잠그는 다른 기능도 계속 사용할 수 있습니다."
   }
 }

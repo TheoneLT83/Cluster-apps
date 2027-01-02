@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "RUMAENISCH"
+  ],
+  "rhmiTexts": [
+    "ro_RO"
+  ],
+  "words": {
+    "Video in motion": "Video în mers",
+    "Other functions in motion": "Alte funcții în mers",
+    "Lets passengers watch videos in motion": "Permite pasagerilor să vadă videoclipuri în mers",
+    "Lets passengers type and read full messages in motion": "Permite pasagerilor să scrie și să citească mesaje complete în mers",
+    "Restart the head unit to finish setup": "Reporniți unitatea principală pentru a finaliza configurarea",
+    "Restart pending": "Repornire în așteptare",
+    "Restart now": "Repornire acum",
+    "Restarting": "Se repornește",
+    "Starting…": "Se pornește…",
+    "Not supported on this head unit": "Neacceptat pe această unitate"
+  }
+}

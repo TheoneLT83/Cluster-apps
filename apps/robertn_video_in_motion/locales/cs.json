@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "TSCHECHISCH"
+  ],
+  "rhmiTexts": [
+    "cs_CZ"
+  ],
+  "words": {
+    "Video in motion": "Video za pohybu",
+    "Other functions in motion": "Ostatní funkce za pohybu",
+    "Lets passengers watch videos in motion": "Umožní spolujezdcům sledovat videa za pohybu",
+    "Lets passengers type and read full messages in motion": "Umožní spolujezdcům psát a číst celé zprávy za pohybu",
+    "Restart the head unit to finish setup": "Pro dokončení nastavení restartujte hlavní jednotku",
+    "Restart pending": "Čeká na restart",
+    "Restart now": "Restartovat nyní",
+    "Restarting": "Restartování",
+    "Starting…": "Spouštění…",
+    "Not supported on this head unit": "Tato jednotka není podporována"
+  }
+}

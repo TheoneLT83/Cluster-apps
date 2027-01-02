@@ -3,8 +3,8 @@
 /* Which decoded frames get a picture, at most picture_fps a second.
  *
  * Every frame is decoded, since the next ones refer to it, but a picture
- * (VPP, its copy to system memory, the packing and the hand-off,
- * decoder_msdk.h) is what costs the head unit's CPU, and a moving map
+ * (scaling, its copy for the CPU, the packing and the hand-off,
+ * decoder.h) is what costs the head unit's CPU, and a moving map
  * changes nearly every picture. The cluster takes at most target_fps
  * updates a second (map_feed.h), so with a phone sending 30 frames a second
  * and target_fps 15, half the pictures are made for nothing.
@@ -13,9 +13,11 @@
  * from the first picture (crk::FrameClock). A frame gets a picture when its
  * slot has come, or comes within a quarter of an interval (kLeadDiv), so a
  * frame a few ms early on the grid is not skipped for it. A picture takes
- * the slot; slots that passed with no frame are skipped, not made up. So a
- * phone faster than picture_fps gives picture_fps pictures a second, and a
- * slower one gives one for every frame.
+ * the slot; of the slots that passed with no frame the last two (kBehind) are
+ * still to be had, so a frame decoded late does not cost the next one its
+ * picture, and the others are skipped. So a phone faster than picture_fps
+ * gives picture_fps pictures a second (a 64th more at most, FrameClock), and
+ * one at picture_fps or slower gives one for every frame.
  *
  * A frame skipped here may be the last one for a while (a still map sends a
  * frame only when it changes), so the producer gives it its picture after
@@ -53,8 +55,9 @@ const unsigned kUnseenFps = 1;
 class PicturePace {
 public:
     static const int64_t kLeadDiv = 4;
+    static const uint32_t kBehind = 2;
 
-    explicit PicturePace(unsigned fps) : fps_(fps) { clock_.configure(fps); }
+    explicit PicturePace(unsigned fps) : fps_(fps) { clock_.configure(fps, kBehind); }
 
     /* Another rate from the next picture on, which comes whatever the time
      * and starts the grid again. */
@@ -63,7 +66,7 @@ public:
         if (fps == fps_)
             return;
         fps_ = fps;
-        clock_.configure(fps);
+        clock_.configure(fps, kBehind);
         started_ = false;
     }
     unsigned fps() const { return fps_; }

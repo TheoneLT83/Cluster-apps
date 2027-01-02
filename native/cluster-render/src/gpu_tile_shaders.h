@@ -36,7 +36,7 @@ layout(std430, binding = 0) buffer B0 { Quarter q[]; };
 layout(std430, binding = 1) buffer B1 { int bytes[16]; int used; int pick; int pad[2]; int count[12]; };
 layout(std430, binding = 2) buffer B2 { uint o[]; };
 layout(std430, binding = 3) buffer B3 { uvec2 list[]; };
-layout(std430, binding = 4) buffer B4 { uint marks[]; };   /* a bit a tile: coded; when comparing: differs, then differs past the threshold */
+layout(std430, binding = 4) buffer B4 { uint marks[]; };   /* a bit a tile: coded; then, of a comparison: differs, and differs past the threshold */
 bool marked(int t) { return (marks[t >> 5] >> uint(t & 31) & 1u) != 0u; }
 const vec3 W = vec3(3.0, 3.258, 2.475);
 const vec4 C0 = vec4(4.0, 8.0, 16.0, 24.0), C1 = vec4(32.0, 48.0, 44.0, 60.0);
@@ -104,8 +104,10 @@ void main()
         DIFF(c_of, u_c, u_was_c, ac + ivec2(2, y)) DIFF(c_of, u_c, u_was_c, ac + ivec2(3, y))
     }
     int i = t.y * u_tiles.x + t.x, words = (u_tiles.x * u_tiles.y + 31) >> 5;
-    if (most > 0.5) atomicOr(marks[i >> 5], 1u << uint(i & 31));
-    if (most > u_threshold + 0.5) atomicOr(marks[words + (i >> 5)], 1u << uint(i & 31));
+    uint bit = 1u << uint(i & 31);
+    i >>= 5;
+    if (most > 0.5) { atomicOr(marks[i], bit); atomicOr(marks[words + i], bit); }
+    if (most > u_threshold + 0.5) atomicOr(marks[2 * words + i], bit);
 }
 )";
 

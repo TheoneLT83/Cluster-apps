@@ -122,13 +122,17 @@ static void test_coder(uint32_t w, uint32_t h)
     std::vector<uint32_t> all((tiles + 31) / 32, 0);
     for (uint32_t t = 0; t < tiles; t++)
         all[t / 32] |= 1u << t % 32;
+    const size_t most = crk::tile_data_max(w, h);
+    auto job = [&](const std::vector<uint32_t> &marks, size_t limit, float price) {
+        return TileGpu::Job{marks, TileGpu::data_limit(w, h, limit), price, 650, 850};
+    };
     for (size_t limit : {(size_t)w * h / 30, (size_t)w * h / 12, crk::tile_data_max(w, h)}) {
         float price = 0;
         bool fits = true;
         double worst = 99, used = 0;
         for (int i = 0; i < 4; i++) {
             TileGpu::Coded c;
-            fits = fits && gpu.code(*pics[(size_t)i], all, limit, price, 650, 850, &c) && c.bytes <= limit &&
+            fits = fits && gpu.code(*pics[(size_t)i], job(all, limit, price), &c) && c.bytes <= limit &&
                    c.least <= c.fair && c.price >= crk::kBestTilePrice;
             if (!fits)
                 break;
@@ -146,9 +150,9 @@ static void test_coder(uint32_t w, uint32_t h)
     for (uint32_t t = 0; t < tiles; t += 7)
         few[t / 32] |= 1u << t % 32;
     TileGpu::Coded c;
-    bool good = gpu.code(*pics[0], all, crk::tile_data_max(w, h), 0, 650, 850, &c);
+    bool good = gpu.code(*pics[0], job(all, most, 0), &c);
     const Bytes whole = good ? drawn(c.headers, c.data, c.bytes, w, h) : Bytes();
-    good = good && gpu.code(*pics[0], few, crk::tile_data_max(w, h), 0, 650, 850, &c);
+    good = good && gpu.code(*pics[0], job(few, most, 0), &c);
     std::vector<uint32_t> taken;
     size_t sum = 0;
     for (uint32_t t = 0; t < tiles && good; t += 7)

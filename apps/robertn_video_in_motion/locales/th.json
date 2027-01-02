@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "THAI"
+  ],
+  "rhmiTexts": [
+    "th_TH"
+  ],
+  "words": {
+    "Video in motion": "วิดีโอขณะเคลื่อนที่",
+    "Other functions in motion": "ฟังก์ชันอื่นขณะเคลื่อนที่",
+    "Lets passengers watch videos in motion": "ให้ผู้โดยสารดูวิดีโอขณะเคลื่อนที่",
+    "Lets passengers type and read full messages in motion": "ให้ผู้โดยสารพิมพ์และอ่านข้อความฉบับเต็มขณะเคลื่อนที่",
+    "Restart the head unit to finish setup": "รีสตาร์ทเฮดยูนิตเพื่อตั้งค่าให้เสร็จ",
+    "Restart pending": "รอรีสตาร์ท",
+    "Restart now": "รีสตาร์ทเลย",
+    "Restarting": "กำลังรีสตาร์ท",
+    "Starting…": "กำลังเริ่ม…",
+    "Not supported on this head unit": "ไม่รองรับเฮดยูนิตนี้"
+  }
+}

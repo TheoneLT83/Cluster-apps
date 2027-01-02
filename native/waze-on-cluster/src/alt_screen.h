@@ -19,6 +19,11 @@
 
 namespace woc {
 
+/* The numbers in /proc/net/snmp that change whenever a TCP connection is made
+ * or ends: ActiveOpens, PassiveOpens, AttemptFails, EstabResets and CurrEstab;
+ * "" when they cannot be read. */
+std::string tcp_changes(const std::string &path);
+
 /* Whether table (the text of /proc/net/tcp or tcp6) has an established
  * connection on local port port owned by uid. */
 bool alt_screen_in(const std::string &table, uint16_t port, uint32_t uid);
@@ -28,10 +33,24 @@ public:
     enum State { Unknown, Absent, Connected };   /* Unknown: no table could be read */
 
     AltScreen(uint16_t port, uint32_t uid,
-              std::vector<std::string> tables = {"/proc/net/tcp6", "/proc/net/tcp"});
-    State read() const;
+              std::vector<std::string> tables = {"/proc/net/tcp6", "/proc/net/tcp"}, std::string counters = "");
+    /* For each read of a table the kernel goes through its whole hash of
+     * connections. counters (/proc/net/snmp; "": none) says whether any was
+     * made or ended since the last read: if not, that one's answer stands,
+     * for kStands reads at most: one ended as another was made can leave them
+     * as they were. */
+    static const int kStands = 10;
+    State read();
 
 private:
+    State look();
+    std::string counters_, seen_;
+    State last_ = Unknown;
+    /* The last read's answer may change with no counter: no table could be
+     * read, or a connection on the port is another's, as one is (uid 0)
+     * until carplay has accepted it. */
+    bool again_ = false;
+    int stood_ = 0;   /* reads since the last look */
     uint16_t port_;
     uint32_t uid_;
     std::vector<std::string> tables_;

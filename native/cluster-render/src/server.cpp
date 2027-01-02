@@ -2837,9 +2837,9 @@ std::string Server::format_status(int64_t now_ms, bool live) const
             auto p = c.pictures.find(kv.first);
             if (p != c.pictures.end()) {
                 const TileGpu::Stats &g = gpu_->stats();
-                std::snprintf(line, sizeof line, "  %llu frames as pictures on the GPU: %llu compared, %llu coded, %llu read back\n",
+                std::snprintf(line, sizeof line, "  %llu frames as pictures on the GPU: %llu compared, %llu coded (%llu with their comparison), %llu read back\n",
                               (unsigned long long)p->second.frames, (unsigned long long)g.compared,
-                              (unsigned long long)g.coded, (unsigned long long)g.read);
+                              (unsigned long long)g.coded, (unsigned long long)g.ahead, (unsigned long long)g.read);
                 s += line;
             }
         }

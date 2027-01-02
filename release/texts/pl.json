@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Bramka kontrolera",
     "description": "Daje aplikacjom rysowanym przez renderer kontroler iDrive (karty, przyciski stron, ustawienia); ładuje się do HMI przy następnym uruchomieniu (iDrive 7 i iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Wideo w ruchu",
+    "description": "Działa w tle dla aplikacji Wideo w ruchu i jest instalowane razem z nią."
+  },
+  "robertn_video_in_motion": {
+    "title": "Wideo w ruchu",
+    "description": "Pozwala pasażerom oglądać filmy w ruchu. Druga opcja pozostawia dostępne także inne funkcje blokowane przez BMW."
   }
 }

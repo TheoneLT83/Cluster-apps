@@ -61,6 +61,10 @@ public:
     /* The marked tiles coded from the picture on the GPU; false when it could
      * not, and nothing is planned. Some tile must be marked. */
     bool plan(TileGpu *gpu, const GpuPicture &picture, size_t limit);
+    /* What that plan will ask of the GPU when the next picture differs from
+     * the last in most of its tiles and all of those go, for the GPU to do
+     * with their comparison; false while the last one's was not such. */
+    bool foresee(size_t limit, TileGpu::Job *job);
     bool any_marked() const;
     size_t marked() const { return (size_t)std::count(changed_.begin(), changed_.end(), 1); }
     /* Those mark_near() would mark besides. */
@@ -68,7 +72,8 @@ public:
     size_t bytes() const { return bytes_; }
     /* The tiles the plan codes. */
     const std::vector<uint32_t> &coded() const { return coded_; }
-    /* Hands the plan to the texture; the bytes it took. *all: all of it. */
+    /* Hands the plan to the texture, before gpu codes anything else; the
+     * bytes it took. *all: all of it. */
     size_t write(Graph *g, int buffer, bool *all);
     /* The bank to draw once the plan is written, and the one drawn now. */
     unsigned next_bank() const { return 1 - bank_; }
@@ -97,10 +102,17 @@ private:
     /* Free texels for need of them, from cursor_ on when they are free there;
      * returns the data bytes that surely fit. */
     size_t free_runs(uint32_t need);
+    /* What foresee() found runs_ for, for pick() to take (0: nothing), where
+     * the ring then goes on, and the bytes that fit. */
+    uint32_t runs_need_ = 0, runs_cursor_ = 0;
+    size_t runs_fit_ = 0;
     /* The tiles a plan codes (picked_): the marked ones, or all, and kept
      * ones in its way; stale_ then has the headers to write. Returns the most
      * bytes their data may take. */
     size_t pick(size_t limit, bool any, bool finish = false);
+    /* The header's tile keeps data in the way texels of the ring from from on. */
+    bool in_way(uint32_t header, uint32_t from, uint32_t way) const;
+    bool moves_whole_ = false;         /* the last plan on the GPU was what foresee() takes the next for */
     /* The next bank's headers, from the shown ones'. */
     std::vector<uint32_t> &next_table();
     /* Texels for a tile's data of n, in the plan's runs one after another. */
@@ -121,9 +133,11 @@ private:
     std::vector<Run> runs_;            /* the plan's data, one after another in data_ */
     size_t run_ = 0;                   /* the one place() fills, and how far */
     uint32_t run_used_ = 0;
-    std::vector<uint32_t> picked_, marks_;
+    std::vector<uint32_t> picked_;
+    TileGpu::Job job_;
     float gpu_price_ = 0;              /* the last picture's on the GPU; 0: none like the next */
     std::vector<uint8_t> data_, scratch_;
+    const uint8_t *px_ = nullptr;      /* the plan's data: data_, or where the GPU coder put them */
     std::vector<crk::PixelRect> headers_, copied_;
     std::vector<uint32_t> coded_;
     size_t bytes_ = 0, fair_bytes_ = 0, least_bytes_ = 0;

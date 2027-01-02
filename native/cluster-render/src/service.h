@@ -148,6 +148,7 @@ private:
     bool write_beside(const char *name, const std::string &text);
     static const int64_t kProbeMs = 100;
     LinkProbe probe_;
+    size_t probe_table_ = 0;           /* the one of cfg_.tcp_tables its connection was in */
     int64_t probe_ms_ = -1;
     LinkTrace::Second probe_second_;   /* this second's reads, its connection fields only */
     int64_t retrans_segs_ = -1;        /* RetransSegs at the last second; -1: not read */

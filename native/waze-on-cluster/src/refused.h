@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
 /* The service on a head unit that refuses it (cluster-render's
- * head_unit.h): no AVB join, no UDP or FIFO source, no VA-API or MSDK, no
+ * head_unit.h): no AVB join, no UDP or FIFO source, no video driver, no
  * cluster renderer connection. It stays up until stopped, holding only its
  * control socket, so neither the socket nor Restart= starts it again, and
  * gives each owner one status, which status.json holds too: state

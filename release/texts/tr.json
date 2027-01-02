@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Kumanda geçidi",
     "description": "Bir oluşturucunun çizdiği uygulamalara iDrive kumandasını verir (sekmeler, sayfa düğmeleri, ayarlar); bir sonraki çalıştırmada HMI'ya yüklenir (iDrive 7 ve iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Hareket halinde video",
+    "description": "Hareket halinde video uygulaması için arka planda çalışır ve onunla birlikte yüklenir."
+  },
+  "robertn_video_in_motion": {
+    "title": "Hareket halinde video",
+    "description": "Yolcuların hareket halinde video izlemesini sağlar. İkinci seçenek, BMW’nin kilitlediği diğer işlevleri de kullanılabilir tutar."
   }
 }

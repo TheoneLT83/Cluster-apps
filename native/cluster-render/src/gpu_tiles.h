@@ -77,20 +77,32 @@ public:
 
     /* The dma-buf fd (the caller's still) as a picture; null with *why. */
     std::shared_ptr<GpuPicture> import(int fd, const GpuLayout &at, std::string *why);
-    /* The picture's buffer has another picture. Only a display of no device
-     * (the host's tests) needs to be told: it takes a file in memory for a
-     * dma-buf, and a copy of it each time. */
+    /* The picture's buffer has another picture. A display of no device (the
+     * host's tests) takes a file in memory for a dma-buf: a copy of it each
+     * time. */
     void changed(GpuPicture *p);
     /* A copy of a 4:2:0 atlas (yuv_atlas.h). */
     std::shared_ptr<GpuPicture> upload(const uint8_t *atlas, uint32_t w, uint32_t h);
     /* The picture as an atlas; false when it failed. */
     bool read(const GpuPicture &p, uint8_t *atlas);
 
+    /* What code() is asked for, but for its picture. */
+    struct Job {
+        std::vector<uint32_t> marks;
+        size_t limit = 0;   /* data_limit()'s */
+        float price = 0, fair_price = 0, least_price = 0;
+    };
+    /* limit as the coder keeps to it for a picture of w x h: whole texels, and
+     * no more than it can fill. */
+    static size_t data_limit(uint32_t w, uint32_t h, size_t limit);
     /* The tiles, a bit each from a word's lowest on, in which now differs
      * from was in some level rounded by level_bits (any), and by more than
-     * threshold (past). */
+     * threshold (past). With next, a price in it, now is coded in the same
+     * turn of the GPU, next's marks with the tiles that differ at all: a
+     * code() of those, whose limit comes to the same price, then has it
+     * without another turn. */
     bool compare(const GpuPicture &now, const GpuPicture &was, unsigned level_bits, uint32_t threshold,
-                 std::vector<uint32_t> *any, std::vector<uint32_t> *past);
+                 std::vector<uint32_t> *any, std::vector<uint32_t> *past, const Job *next = nullptr);
 
     struct Coded {
         const uint32_t *headers = nullptr;   /* by tile, as the coded ones' are; their data counted from texel 0 */
@@ -102,12 +114,12 @@ public:
     /* Codes the marked tiles (bits as compare()'s) in at most limit bytes of
      * data. price: the last picture's, 0 for none like it. What *out points
      * at is good until the next call. */
-    bool code(const GpuPicture &p, const std::vector<uint32_t> &marks, size_t limit, float price, float fair_price,
-              float least_price, Coded *out);
+    bool code(const GpuPicture &p, const Job &job, Coded *out);
 
-    /* Pictures compared, coded, and read back, since the start. */
+    /* Pictures compared, coded (ahead: with their comparison, and wanted so),
+     * and read back, since the start. */
     struct Stats {
-        uint64_t compared = 0, coded = 0, read = 0;
+        uint64_t compared = 0, coded = 0, ahead = 0, read = 0;
     };
     const Stats &stats() const { return stats_; }
 
@@ -127,6 +139,28 @@ private:
     void reserve(unsigned k, size_t bytes, unsigned usage);
     bool get(unsigned k, size_t bytes, void *out);
     void use(unsigned program, const GpuPicture &p, const GpuPicture *was);
+    /* bytes[] and what follows it in the shaders. */
+    static const int kSteps = 12;
+    struct Counts {
+        int32_t bytes[16];
+        int32_t used, pick, pad[2];
+        int32_t count[12];
+    };
+    /* Which of the prices tried a limit comes to; the last: none of them. */
+    static int pick_for(const Counts &c, size_t limit);
+    /* The prices tried: round middle, a step of octaves apart; and the least
+     * the picture was measured for. */
+    struct Prices {
+        float middle, step, least;
+    };
+    void reserve_coder(const GpuPicture &p, const Job &job);
+    void clear_counts();
+    void pass(unsigned program, const GpuPicture &p, const Job &job, const Prices &at, uint32_t x, uint32_t y);
+    void measure(const GpuPicture &p, const Job &job, float least);
+    void count(const GpuPicture &p, const Job &job, const Prices &at);
+    void code_at(const GpuPicture &p, const Job &job, const Prices &at);
+    static bool far_from(const Counts &c, const Prices &at, size_t limit);
+    bool take(const GpuPicture &p, const Job &job, const Prices &at, Coded *out, bool *far);
 
     std::shared_ptr<GlApi> gl_;
     /* By whether the picture's sides are multiples of 16 (0) or not. */
@@ -140,6 +174,12 @@ private:
     unsigned buffer_[6] = {0, 0, 0, 0, 0, 0};
     size_t size_[6] = {0, 0, 0, 0, 0, 0};
     std::vector<uint32_t> out_, sent_;
+    /* What was coded with the last comparison; no picture: nothing. */
+    const GpuPicture *ahead_ = nullptr;
+    Job ahead_job_;
+    Prices ahead_at_ = {0, 0, 0};
+    Coded ahead_coded_;
+    Counts counts_;   /* the last take()'s */
     std::vector<uint8_t> nv12_;
 };
 

@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Passerelle du contrôleur",
     "description": "Donne aux apps dessinées par un moteur de rendu le contrôleur iDrive (onglets, boutons de page, réglages) ; se charge dans la HMI au prochain démarrage (iDrive 7 et iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Vidéo en mouvement",
+    "description": "Fonctionne en arrière-plan pour l’app Vidéo en mouvement et s’installe avec elle."
+  },
+  "robertn_video_in_motion": {
+    "title": "Vidéo en mouvement",
+    "description": "Permet aux passagers de regarder des vidéos en mouvement. Une seconde option garde aussi disponibles d’autres fonctions verrouillées par BMW."
   }
 }

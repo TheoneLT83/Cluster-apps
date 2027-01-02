@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "DEUTSCH"
+  ],
+  "rhmiTexts": [
+    "de_DE"
+  ],
+  "words": {
+    "Video in motion": "Video in Bewegung",
+    "Other functions in motion": "Andere Funktionen in Bewegung",
+    "Lets passengers watch videos in motion": "Lässt Mitfahrer in Bewegung Videos ansehen",
+    "Lets passengers type and read full messages in motion": "Lässt Mitfahrer in Bewegung tippen und ganze Nachrichten lesen",
+    "Restart the head unit to finish setup": "Headunit neu starten, um die Einrichtung abzuschließen",
+    "Restart pending": "Neustart ausstehend",
+    "Restart now": "Jetzt neu starten",
+    "Restarting": "Wird neu gestartet",
+    "Starting…": "Wird gestartet…",
+    "Not supported on this head unit": "Von dieser Headunit nicht unterstützt"
+  }
+}

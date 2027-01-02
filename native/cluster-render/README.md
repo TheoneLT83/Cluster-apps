@@ -259,8 +259,9 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   back (put back after a lock, asked for in full, or shown again by the
   cluster). On a removal, and when the display service goes away while a
   target is shown, the 30 s before it second by second: KB written, budget
-  holds, offer-to-flush time and the deepest TCP send queue on the head
-  unit with its peer; once a minute, a summary of the same. With them, on
+  holds, offer-to-flush time and the TCP send queue of the connection the
+  writes go over with its peer (the deepest on the head unit while that is
+  not known); once a minute, a summary of the same. With them, on
   iDrive 7:
   - The TCP connection the writes go over (the one whose send queue held
     the most in a second of writes), read from `/proc/net/tcp` every
@@ -301,16 +302,21 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
 - **On the head unit's GPU.** A client can leave a video's frames in the
   GPU's memory ([PROTOCOL.md](PROTOCOL.md#pictures)). The service then finds
   the changed tiles and codes them there (`src/gpu_tiles.*`), in a GL context
-  of low priority, so the head unit's own screens go first. The CPU only
+  of low priority, so the head unit's own screens go first. While the whole
+  picture moves both go in one turn of the GPU, the coding made for what the
+  comparison is expected to find, and done again when it finds otherwise. The CPU only
   submits the work, places the tiles and writes them. Pictures that did not
-  change are found with one comparison and cost nothing more. Frames are read
+  change are found with one comparison and cost nothing more, and with the map
+  at rest so are those that differ from the exact picture shown by less than
+  `dirty_threshold`. Frames are read
   back only for what the CPU does: the exact picture of a map at rest, a small
   change among noise, several videos composed into one. The GPU code is loaded
   and compiled on a thread of its own when a client first asks for it, and
   kept in `state/shaders` for the next start. If it cannot be loaded or a step
   of it fails, the service logs why and ends with an error, and systemd starts
   it again: nothing falls back to the CPU unseen. The status has a
-  line with the pictures taken, compared, coded and read back.
+  line with the pictures taken, compared, coded (and how many of those with
+  their comparison) and read back.
 - **Levels.** With tiles a video is drawn with the levels it came with, and
   `level_bits` only says which differences are noise: levels equal once
   rounded by it are the same. Without tiles the levels drawn are rounded.
@@ -328,7 +334,10 @@ within one budget (`src/governor.h`, `kit/upload_pacer.h`):
   moving, the exact picture can return when the upload budget covers it.
   Once motion stops, a whole exact refresh can span several flushes while
   the packed picture stays visible. At 30 fps the map leaves at least 16 ms
-  between ordinary writes even when a deadline was missed.
+  between ordinary writes even when a deadline was missed. A picture held up
+  on its way from the phone leaves the next ones their turns
+  (`kit/frame_clock.h`): every one is shown, as long as they come about `fps`
+  a second and 16 ms can lie between them.
 - **Always packed.** A video layer sent with `always_packed` 1 (optional,
   PROTOCOL.md; only to a service whose hello has `always_packed` 1) writes
   every update packed, never the exact atlas. Updates are planned as exact
@@ -401,7 +410,7 @@ pack: n=12 ... pool_mean=4100 pool_p95=5200 pool_max=6020
 | Step | What it times |
 |---|---|
 | `take` | copying a frame into the layer, without video tiles rounding its levels on the way (one pass): out of the client's message or shared slot when it arrives. With `map_updates` and two or more slots the slot is held and copied when the layer stages it; one the tiles are coded from is copied only on attach, on becoming a composite's source, or after a whole exact write |
-| `tiles` | comparing the frame with what the buffer holds, 64x64 tile by tile, and planning the write (whole, rects, quiet tiles); also the packed picture's comparison and held tiles' check |
+| `tiles` | comparing the frame with what the buffer holds, 64x64 tile by tile, and planning the write (whole, rects, quiet tiles); also the packed picture's comparison and held tiles' check. While the whole picture moves, the GPU codes its tiles in the same turn: compare `tiles` and `pack` together |
 | `trim` | narrowing a map's planned rects to the bytes that differ (`map_updates`) |
 | `pack` | finding and coding the tiles that changed, on the loop thread (on the GPU: submitting that and waiting for it); or packing 4x4 blocks: the picture's on the loop thread and two helpers, or with `always_packed` finding the blocks that changed and packing those; `pool_…` is the CPU time of every packing thread together |
 | `map` | the map's block dictionary and its diff with the bank written before (`map_updates`) |

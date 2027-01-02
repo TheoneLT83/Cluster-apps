@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "SPANISCH__US"
+  ],
+  "rhmiTexts": [
+    "es_MX"
+  ],
+  "words": {
+    "Video in motion": "Video en movimiento",
+    "Other functions in motion": "Otras funciones en movimiento",
+    "Lets passengers watch videos in motion": "Permite a los pasajeros ver videos en movimiento",
+    "Lets passengers type and read full messages in motion": "Permite a los pasajeros usar el teclado y leer mensajes completos en movimiento",
+    "Restart the head unit to finish setup": "Reinicia la unidad principal para terminar",
+    "Restart pending": "Reinicio pendiente",
+    "Restart now": "Reiniciar ahora",
+    "Restarting": "Reiniciando",
+    "Starting…": "Iniciando…",
+    "Not supported on this head unit": "No compatible con esta unidad principal"
+  }
+}

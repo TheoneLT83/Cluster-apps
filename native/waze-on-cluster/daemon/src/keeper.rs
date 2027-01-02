@@ -43,7 +43,8 @@
 //! to, pid, percent of one CPU and resident memory), and how long the sample
 //! took.
 //!
-//! Every SAMPLE_MS it appends the sampler's lines (sampler.rs: the cluster
+//! Every SAMPLE_MS, or ENUM_MS while no phone is connected and nothing
+//! streams, it appends the sampler's lines (sampler.rs: the cluster
 //! stream, the car's Wi-Fi, CarPlay's and Android Auto's connections, the
 //! map, and the threads of the audio and the tools' processes) to
 //! DIR/samples.log, rotated as journal.log is into SAMPLE_FILES files of
@@ -1252,12 +1253,16 @@ fn load_tick(k: &mut K, lp: &mut Lp<K>) {
 }
 
 fn sample_tick(k: &mut K, lp: &mut Lp<K>) {
-    let lines = k.samples.tick(mono_ms(), wall_ms());
+    let (now, ms) = (mono_ms(), k.cfg.sample_ms);
+    if k.samples.quiet(now) && !k.samples.stirs() {
+        lp.after(ms, sample_tick);
+        return;
+    }
+    let lines = k.samples.tick(now, wall_ms());
     let bytes: Vec<Vec<u8>> = lines.into_iter().map(|l| format!("{}\n", l).into_bytes()).collect();
     if let Err(e) = k.sample_ring.append(&bytes) {
         k.warn(&e);
     }
-    let ms = k.cfg.sample_ms;
     lp.after(ms, sample_tick);
 }
 

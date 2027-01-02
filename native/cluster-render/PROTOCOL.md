@@ -132,7 +132,7 @@ Kind fields:
 | Kind | Field | Default | |
 |---|---|---|---|
 | video | `vw`, `vh` | 1088, 480 | the frame size; width a multiple of 4, height even, up to 1920x720 |
-| | `fps` | 30 | updates a second at most (0: no clock) |
+| | `fps` | 30 | updates a second at most (0: no clock; with `map_updates` up to a 64th more) |
 | | `level_bits` | 2 | low bits of each level that make no difference (0-3): levels equal once rounded to multiples of 2^`level_bits` are the same picture. Drawn exact where packed video goes as tiles (README.md "Upload budget"), rounded elsewhere |
 | | `dirty_threshold` | 8 | tiles differing by at most this many levels are not written (0-64) |
 | | `settle_ms` | 1000 | such a tile is written after this long anyway (0: never) |

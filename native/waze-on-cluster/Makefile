@@ -3,7 +3,8 @@
 # waze-on-cluster. See README.md.
 #
 #   make test                 host build + NAL, RTP, the SPS fields, the decoder
-#                             against a fake MSDK, receive queue and catch-up, stream health,
+#                             against a fake video driver, its
+#                             references against ffmpeg's, receive queue and catch-up, stream health,
 #                             keyframe wait, the turn-box setting, the turn card and the
 #                             navigation's route box and arrival time it shows, the cluster's navigation
 #                             view that keeps the box empty, the map's saved settings,
@@ -26,8 +27,8 @@
 #                             woc-journal (Rust, static: daemon/),
 #                             built in Docker (Ubuntu 18.04 amd64: gcc 7.5,
 #                             glibc 2.27, the unit's libstdc++ ABI), linked
-#                             against stubs of the unit's libmfxhw64, libva,
-#                             libva-drm, the IAS AVB bridge and libvsomeip3,
+#                             against stubs of the unit's libva, libva-drm,
+#                             the IAS AVB bridge and libvsomeip3,
 #                             every import checked; waze-on-cluster loads
 #                             libvsomeip3 at run time and is checked not to
 #                             need it
@@ -49,13 +50,14 @@ IMAGE   := cluster-render-build:$(shell cksum < $(CR)/docker/Dockerfile | cut -d
 DOCKER_IMAGE = docker image inspect $(IMAGE) >/dev/null 2>&1 || \
 	docker build --progress=plain --platform linux/amd64 -t $(IMAGE) $(CR)/docker
 CXXFLAGS = -std=c++14 -O2 -g -Wall -Wextra -Werror
-CPPFLAGS = -I. -Isrc -I$(KIT) -I$(CR)/include -Iabi/include -I$(CR)/src
+CPPFLAGS = -I. -Isrc -I$(KIT) -I$(CR)/include -I$(CR)/src
 
 T = $(BUILD)/target
 
 # component.json's version, compiled into the binary for its log file.
 VERSION := $(shell sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' component.json)
 
+DECODER = src/decoder.cpp src/va_video.cpp src/va_pictures.cpp src/gem_memory.cpp src/h264_slice.cpp src/h264_refs.cpp src/nal_reader.cpp
 # The capture, decode and map feed (own files), the kit's atlas, packing and
 # geometry, and the shared renderer's client.
 WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/freeze_watch.cpp src/alt_screen.cpp src/map_feed.cpp src/map_feeds.cpp src/atlas_scale.cpp src/control.cpp src/h264_source.cpp \
@@ -63,13 +65,13 @@ WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/freeze_watch.c
           src/route_box.cpp src/guidance_hook.cpp src/guidance_link.cpp \
           src/keys.cpp src/map_state.cpp src/opt_in.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
-          src/decoder_msdk.cpp src/va_pictures.cpp src/nal_reader.cpp src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp src/picture_share.cpp \
+          $(DECODER) src/stream_health.cpp src/keyframe_ask.cpp src/layout_state.cpp src/picture_share.cpp \
           $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
           $(KIT)/block_pack.cpp
 CR_SRC  = $(CR)/client/client.cpp $(CR)/client/protocol.cpp
 SRC     = $(WOC_SRC) $(CR_SRC) $(CR)/src/config.cpp $(CR)/src/log.cpp $(CR)/src/head_unit.cpp
 
-.PHONY: all test test-bin test-cpp test-node test-x86 test-msdk-sw test-x86-in-docker test-firmware target target-in-docker daemons-target test-daemon test-preload test-preload-in-docker clean
+.PHONY: all test test-bin test-cpp test-node test-x86 test-x86-in-docker test-firmware target target-in-docker daemons-target test-daemon test-preload test-preload-in-docker clean
 
 CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/host/udp_probe_test \
 		$(BUILD)/host/map_feed_test $(BUILD)/host/keyframe_wait_test $(BUILD)/host/freeze_watch_test \
@@ -79,7 +81,7 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/map_rect_test $(BUILD)/host/guide_setting_test $(BUILD)/host/turn_card_test $(BUILD)/host/route_box_test $(BUILD)/host/guidance_hook_test \
 		$(BUILD)/host/cluster_nav_view_test \
 		$(BUILD)/host/arrival_test \
-		$(BUILD)/host/decoder_test \
+		$(BUILD)/host/decoder_test $(BUILD)/host/h264_refs_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/opt_in_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
 		$(BUILD)/host/picture_pace_test $(BUILD)/host/aa_relays_test $(BUILD)/host/keys_test
 # The control socket and the shared pictures (accept4) and the producer (pipe2) are Linux's: built and run on Linux only
@@ -222,19 +224,10 @@ test-firmware:
 	@test -n "$(ROOTFS)" || { echo "set ROOTFS (a copy of the unit's root file system)"; exit 2; }
 	sh patch/test/firmware/run.sh "$(ROOTFS)"
 
-DEC_SRC = test/decoder_test.cpp test/fake_msdk.cpp test/fake_va_pictures.cpp $(CR_SRC) src/decoder_msdk.cpp src/nal_reader.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
-VP_SRC = test/video_producer_test.cpp test/fake_msdk.cpp test/fake_va_pictures.cpp $(CR_SRC) src/video_producer.cpp src/decoder_msdk.cpp src/nal_reader.cpp \
-         src/rtp_h264.cpp src/framing_probe.cpp src/sps_info.cpp src/stream_health.cpp src/freeze_watch.cpp \
-         src/h264_source.cpp src/udp_source.cpp src/avb_source.cpp src/layout_state.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
-LSW_SRC = test/layout_sw_test.cpp test/msdk_sw.cpp test/fake_va_pictures.cpp $(CR_SRC) src/decoder_msdk.cpp src/nal_reader.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
-
-test-msdk-sw:
-	@test -n "$(MFXSW)" || { echo "set MFXSW (a folder with the unit's libmfxsw64.so and libva.so.1)"; exit 2; }
-	$(DOCKER_IMAGE)
-	docker run --rm --init --platform linux/amd64 --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/w" -v "$(abspath $(CR)):/cr" \
-		-v "$(realpath $(MFXSW)/libmfxsw64.so):/mfxsw/libmfxsw64.so:ro" -v "$(realpath $(MFXSW)/libva.so.1):/mfxsw/libva.so.1:ro" \
-		-w /w $(IMAGE) sh -c 'make -s BUILD=$(BUILD)/x86 CR=/cr CXX=g++ $(BUILD)/x86/host/layout_sw_test && \
-		LD_LIBRARY_PATH=/mfxsw $(BUILD)/x86/host/layout_sw_test test/data/layout_1920x720.h264'
+# The decoder on the host: the real one over a fake video driver.
+FAKE_DEC = test/fake_va.cpp $(filter-out src/gem_memory.cpp,$(DECODER)) src/sps_info.cpp $(CR_SRC) $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
+VP_SRC = test/video_producer_test.cpp $(FAKE_DEC) src/video_producer.cpp src/rtp_h264.cpp src/framing_probe.cpp src/stream_health.cpp \
+         src/freeze_watch.cpp src/h264_source.cpp src/udp_source.cpp src/avb_source.cpp src/layout_state.cpp
 
 # The map feed against the shared renderer's service on fake display
 # backends, over its socket, with the freeze watch driving it: every service
@@ -244,7 +237,7 @@ CR_CORE = $(filter-out $(addprefix $(CR)/src/,main.cpp settings.cpp graph_ramses
           $(wildcard $(CR)/src/*.cpp)) $(wildcard $(KIT)/*.cpp)
 # Each of its sources compiles once, with its header dependencies.
 OBJ      = $(BUILD)/host/obj
-HOST_FLAGS = $(filter-out -g,$(CXXFLAGS)) -Isrc -Iabi/include -I$(KIT) -I$(CR)/include -I$(CR) -I$(CR)/src -isystem $(CR)/dcsm/third_party/vsomeip/interface
+HOST_FLAGS = $(filter-out -g,$(CXXFLAGS)) -Isrc -I$(KIT) -I$(CR)/include -I$(CR) -I$(CR)/src -isystem $(CR)/dcsm/third_party/vsomeip/interface
 MF_SRC   = test/map_feed_test.cpp src/map_feed.cpp src/map_feeds.cpp src/turn_card.cpp src/card_font.cpp src/card_font_data.cpp src/card_pack.cpp src/atlas_scale.cpp src/freeze_watch.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) \
            $(CR)/src/log.cpp
 
@@ -281,9 +274,9 @@ ONE_SOURCE = layout_state nal_reader sps_info freeze_watch alt_screen keyframe_a
 $(foreach t,$(ONE_SOURCE),$(eval $(call host_test,$t,test/$(t)_test.cpp src/$(t).cpp)))
 CONFIG_TESTS = map_state opt_in keys
 $(foreach t,$(CONFIG_TESTS),$(eval $(call host_test,$t,test/$(t)_test.cpp src/$(t).cpp $(CR)/src/config.cpp $(CR)/src/log.cpp)))
-$(eval $(call host_test,decoder,$(DEC_SRC)))
+$(eval $(call host_test,decoder,test/decoder_test.cpp $(FAKE_DEC)))
+$(eval $(call host_test,h264_refs,test/h264_refs_test.cpp $(FAKE_DEC)))
 $(eval $(call host_test,video_producer,$(VP_SRC)))
-$(eval $(call host_test,layout_sw,$(LSW_SRC),-ldl))
 $(eval $(call host_test,map_feed,$(MF_SRC),-ldl))
 $(eval $(call host_test,rtp_h264,test/rtp_h264_test.cpp src/rtp_h264.cpp src/nal_reader.cpp))
 $(eval $(call host_test,udp_probe,test/udp_probe_test.cpp src/framing_probe.cpp))
@@ -448,11 +441,10 @@ $(BUILD)/preload/libwocpatch.so: preload/wocpatch.c
 
 # Link-only stubs exporting the unit libraries' symbols. Each carries the real
 # SONAME, so the binary records the right DT_NEEDED.
-$(T)/stub/libmfxhw64.so: abi/libmfx.symbols
 $(T)/stub/libva.so.1: abi/libva.symbols
 $(T)/stub/libva-drm.so.1: abi/libva-drm.symbols
 $(T)/stub/libias-media_transport-avb_ufipc_bridge.so.1: abi/libias_avb.symbols
-STUBS = $(T)/stub/libmfxhw64.so $(T)/stub/libva.so.1 $(T)/stub/libva-drm.so.1 \
+STUBS = $(T)/stub/libva.so.1 $(T)/stub/libva-drm.so.1 \
         $(T)/stub/libias-media_transport-avb_ufipc_bridge.so.1
 
 $(STUBS):
@@ -486,8 +478,8 @@ $(T)/waze-on-cluster: $(call objs,$(SRC),$(T)/obj) $(STUBS)
 	strip $@
 	$(PYTHON) $(CR)/dcsm/tools/abi.py check $@ $(CR)/dcsm/abi/libvsomeip3.so.3.symbols   # loader, glibc/libstdc++ limits
 	@! readelf -dW $@ | grep -i 'NEEDED.*vsomeip' || { echo "FAIL  $@ needs libvsomeip3: it would not start without it" >&2; exit 1; }
-	$(PYTHON) tools/woc_abi.py check-imports $@ --prefix MFX va ias_ -- \
-		abi/libmfx.symbols abi/libva.symbols abi/libva-drm.symbols abi/libias_avb.symbols
+	$(PYTHON) tools/woc_abi.py check-imports $@ --prefix va ias_ -- \
+		abi/libva.symbols abi/libva-drm.symbols abi/libias_avb.symbols
 
 # A stub of the unit's libvsomeip3, from the shared renderer's DCSM client
 # (its ABI list and stub tool): for the navigation's route box

@@ -101,6 +101,9 @@ public:
     UploadPlan plan(const uint8_t *shown, const uint8_t *cur, int64_t now_ms, const uint8_t *hidden = nullptr,
                     uint8_t *held = nullptr, bool want_delta = true);
     size_t tiles() const { return (size_t)cols_ * rows_; }
+    /* A comparison made elsewhere, no tile past the threshold: quiet (tiles(),
+     * row by row) is nonzero where one may differ within it. */
+    void saw(const std::vector<uint8_t> &quiet, int64_t now_ms);
     /* The texture was written whole: no tile is quiet. */
     void reset();
     /* When the earliest quiet tile is due to be written, as of the last plan;
@@ -111,6 +114,7 @@ public:
     bool quiet() const { return quiet_ > 0; }
 
 private:
+    void settle_due();
     uint32_t w_, h_, bpp_, tile_w_, tile_h_, cols_, rows_, threshold_;
     unsigned level_bits_ = 0;
     int64_t settle_ms_;

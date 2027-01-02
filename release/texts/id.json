@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Gerbang kontroler",
     "description": "Memberi aplikasi yang digambar renderer kontroler iDrive (tab, tombol halaman, pengaturan); dimuat ke HMI pada start berikutnya (iDrive 7 dan iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video saat bergerak",
+    "description": "Berjalan di latar belakang untuk aplikasi Video saat bergerak dan dipasang bersamanya."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video saat bergerak",
+    "description": "Memungkinkan penumpang menonton video saat bergerak. Opsi kedua juga menjaga fungsi lain yang dikunci BMW tetap tersedia."
   }
 }

@@ -50,7 +50,7 @@ On a refused head unit:
 - With a backup of ours, the boot steps restore a restorable patch before
   carplay or aapd starts, whatever the crash count ("Boot recovery").
 - cluster-render and waze-on-cluster's capture start idle: no Dcsm2,
-  vsomeip, RAMSES, AVB join, UDP or FIFO source, VA-API or MSDK. They stay
+  vsomeip, RAMSES, AVB join, UDP or FIFO source, video driver. They stay
   up holding only their sockets, answer with not supported, and stop
   cleanly; `Restart=on-failure` does not start them again.
 

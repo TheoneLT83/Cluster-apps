@@ -38,6 +38,18 @@ instrument cluster and the head-up display, and live values beside it, installed
 | ![The HUD tab](docs/screens/display-hud.png) | ![The Cluster tab](docs/screens/display-cluster.png) |
 | What shows on the HUD, and the reading between the turn signals; on the right the cluster and the HUD as they are now | The map, BMW's logo, the green light, the info bar and its items |
 
+## Video in motion
+
+Lets passengers watch videos in motion, on iDrive 7. No coding and no button
+sequence. A second option does the same for the other functions BMW locks in
+motion.
+
+![Video in motion](apps/robertn_video_in_motion/docs/page.png)
+
+**Install:** in the Store, install **Video in motion**, then restart the head
+unit: the Store and the app both offer it. Details:
+[Video in motion](apps/robertn_video_in_motion/README.md).
+
 ![The info bar](docs/screens/info-bar.png)
 
 *The info bar: Battery kW usage with its bar, charge, oil and coolant (cold: blue).* Screens rendered with demo data.
@@ -90,6 +102,8 @@ make -C native/waze-on-cluster test test-x86 target
 node apps/robertn_waze_cluster/tools/test_control.js
 node apps/robertn_waze_cluster/tools/test_hud.js native/cluster-render/build/host/host_service
 node apps/robertn_waze_cluster/tools/test_i18n.js
+make -C native/video-in-motion test target
+node apps/robertn_video_in_motion/tools/test_page.js
 node release/test/release_test.js
 node release/release.js check                         # reproducible artifacts
 ```
@@ -105,5 +119,5 @@ Cluster-apps is TheoneLT83's fork of [robertnisipeanu/idrive-apps](https://githu
 GPL-3.0-or-later ([`LICENSE`](LICENSE)), unless a file's SPDX header says otherwise. What apps compile in or copy
 from cluster-render, its `include/`, `client/`, `kit/`, `js/cluster_render_client.js` and `PROTOCOL.md`, is MPL-2.0
 ([`LICENSES/MPL-2.0.txt`](LICENSES/MPL-2.0.txt)). Third-party files keep their own licenses: the RAMSES and vsomeip
-interfaces in cluster-render (MPL-2.0), the Intel Media SDK headers in waze-on-cluster (MIT), Project Nayuki's QR
-code generator in robertn_waze_cluster (MIT).
+interfaces in cluster-render (MPL-2.0), the turn card's Roboto glyphs in waze-on-cluster (Apache-2.0), Project
+Nayuki's QR code generator in robertn_waze_cluster (MIT).

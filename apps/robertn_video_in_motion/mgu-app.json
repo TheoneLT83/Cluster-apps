@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "robertn_video_in_motion",
+  "version": "0.1.0",
+  "tree": "package",
+  "modules": [
+    "src/robertn_video_in_motion.js",
+    "src/i18n.js",
+    "src/locales.js",
+    "src/control.js"
+  ],
+  "sdk": [
+    "oap-sdk/src/core/OnlineApp.js",
+    "oap-sdk/src/logging/logging",
+    "oap-sdk/src/someip/someipBuilders"
+  ],
+  "fastStart": true
+}

@@ -17,6 +17,7 @@
 #include "../src/ceiling_memory.h"
 #include "../src/governor.h"
 #include "../src/link_probe.h"
+#include "test_dir.h"
 #include "../src/link_trace.h"
 
 #include <vector>
@@ -479,6 +480,18 @@ static void probe()
     std::vector<TcpRow> gone;
     parse_tcp_rows(head + ssh, &gone);
     ok("the connection gone: none until another carries the writes", !p.take(gone, &out) && p.peer().empty());
+
+    TestDir dir;
+    const std::string path = dir.path() + "/tcp";
+    std::string many = head;
+    for (int i = 0; i < 40; i++)
+        many += ssh;
+    std::ofstream(path) << many + kombi + lo + listen;
+    ok("one connection's row, found past many others as in the whole table",
+       find_tcp_row(path, rows[0].key, &out) && out.key == rows[0].key && out.queue == 300 * 1024 && out.timer == 1 &&
+           out.timeouts == 2 && out.cwnd == 10 && out.peer == rows[0].peer);
+    ok("one not listed, or a table not there: none",
+       !find_tcp_row(path, "1:2>3:4#5", &out) && !find_tcp_row(dir.path() + "/none", rows[0].key, &out));
 
     LinkProbe little;
     std::vector<TcpRow> only_ssh;

@@ -74,6 +74,9 @@ public:
      * and no FU-A fragment is in progress. */
     bool has_open_vcl_au() const { return au_open_ && au_vcl_ && !in_fu_; }
 
+    /* More packets of the access unit in progress may come. */
+    bool unfinished() const { return au_open_ || in_fu_; }
+
     /* Closes an open VCL access unit after a packet-idle gap. */
     void flush_au(const Sink &sink);
 

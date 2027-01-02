@@ -17,22 +17,6 @@ bool flags(Bits &b, int n)
     return b.u(n, &v);
 }
 
-/* scaling_list() (7.3.2.1.1.1): only its length in the bitstream matters. */
-bool scaling_list(Bits &b, int size)
-{
-    int32_t last = 8, next = 8;
-    for (int j = 0; j < size; j++) {
-        if (next != 0) {
-            int32_t delta;
-            if (!b.se(&delta) || delta < -128 || delta > 127)
-                return false;
-            next = (last + delta + 256) % 256;
-        }
-        last = next == 0 ? last : next;
-    }
-    return true;
-}
-
 /* hrd_parameters() (E.1.2). */
 bool hrd(Bits &b)
 {
@@ -115,6 +99,37 @@ const char *profile_name(uint32_t p, uint32_t constraint_flags)
 
 }  // namespace
 
+bool read_scaling_lists(Bits &b, int n, ScalingLists *out)
+{
+    out->present = true;
+    for (int i = 0; i < n; i++) {
+        uint32_t sent;
+        if (!b.u(1, &sent))
+            return false;
+        if (!sent)
+            continue;
+        uint8_t skipped[64];
+        uint8_t *list = i < 8 ? out->list[i] : skipped;
+        ScalingLists::Kind kind = ScalingLists::Sent;
+        int32_t last = 8, next = 8;
+        for (int j = 0; j < (i < 6 ? 16 : 64); j++) {
+            if (next != 0) {
+                int32_t delta;
+                if (!b.se(&delta) || delta < -128 || delta > 127)
+                    return false;
+                next = (last + delta + 256) % 256;
+                if (j == 0 && next == 0)
+                    kind = ScalingLists::Default;
+            }
+            last = next == 0 ? last : next;
+            list[j] = (uint8_t)last;
+        }
+        if (i < 8)
+            out->kind[i] = kind;
+    }
+    return true;
+}
+
 bool parse_sps(const uint8_t *nal, size_t len, SpsInfo *out)
 {
     *out = SpsInfo();
@@ -123,51 +138,58 @@ bool parse_sps(const uint8_t *nal, size_t len, SpsInfo *out)
     Bits b(nal + 1, len - 1);
     SpsInfo s;
     uint32_t v;
-    if (!b.u(8, &s.profile_idc) || !b.u(8, &s.constraint_flags) || !b.u(8, &s.level_idc) || !b.ue(&v) || v > 31)
+    if (!b.u(8, &s.profile_idc) || !b.u(8, &s.constraint_flags) || !b.u(8, &s.level_idc) || !b.ue(&s.id) || s.id > 31)
         return false;
-    uint32_t chroma_format_idc = 1, separate_planes = 0;
+    uint32_t &chroma_format_idc = s.chroma_format_idc, separate_planes = 0;
     if (high_profile(s.profile_idc)) {
         if (!b.ue(&chroma_format_idc) || chroma_format_idc > 3)
             return false;
         if (chroma_format_idc == 3 && !b.u(1, &separate_planes))
             return false;
-        uint32_t scaling;
-        /* bit_depth_luma_minus8, bit_depth_chroma_minus8,
-         * qpprime_y_zero_transform_bypass_flag, seq_scaling_matrix_present_flag */
-        if (!b.ue(&v) || !b.ue(&v) || !flags(b, 1) || !b.u(1, &scaling))
+        uint32_t luma, chroma, bypass, scaling;
+        if (!b.ue(&luma) || luma > 6 || !b.ue(&chroma) || chroma > 6 || !b.u(1, &bypass) || !b.u(1, &scaling))
             return false;
-        if (scaling) {
-            for (int i = 0; i < (chroma_format_idc != 3 ? 8 : 12); i++) {
-                uint32_t present;
-                if (!b.u(1, &present) || (present && !scaling_list(b, i < 6 ? 16 : 64)))
-                    return false;
-            }
-        }
+        s.bit_depth_luma = 8 + luma;
+        s.bit_depth_chroma = 8 + chroma;
+        s.transform_bypass = bypass;
+        if (scaling && !read_scaling_lists(b, chroma_format_idc != 3 ? 8 : 12, &s.scaling))
+            return false;
     }
-    if (!b.ue(&v) || v > 12 || !b.ue(&s.poc_type) || s.poc_type > 2)   /* log2_max_frame_num_minus4 */
+    if (!b.ue(&v) || v > 12 || !b.ue(&s.poc_type) || s.poc_type > 2)
         return false;
+    s.log2_max_frame_num = v + 4;
     if (s.poc_type == 0) {
-        if (!b.ue(&v) || v > 12)   /* log2_max_pic_order_cnt_lsb_minus4 */
+        if (!b.ue(&v) || v > 12)
             return false;
+        s.log2_max_poc_lsb = v + 4;
     } else if (s.poc_type == 1) {
-        int32_t offset;
         uint32_t cycle;
-        if (!flags(b, 1) || !b.se(&offset) || !b.se(&offset) || !b.ue(&cycle) || cycle > 255)
+        if (!b.u(1, &v) || !b.se(&s.offset_for_non_ref_pic) || !b.se(&s.offset_for_top_to_bottom_field) || !b.ue(&cycle) ||
+            cycle > 255)
             return false;
-        for (uint32_t i = 0; i < cycle; i++)
+        s.delta_pic_order_always_zero = v;
+        for (uint32_t i = 0; i < cycle; i++) {
+            int32_t offset;
             if (!b.se(&offset))
                 return false;
+            s.offset_for_ref_frame.push_back(offset);
+        }
     }
-    uint32_t mbs_w, map_h, frame_mbs_only;
-    /* max_num_ref_frames, gaps_in_frame_num_value_allowed_flag */
-    if (!b.ue(&v) || !flags(b, 1) || !b.ue(&mbs_w) || !b.ue(&map_h) || !b.u(1, &frame_mbs_only))
+    uint32_t gaps, mbs_w, map_h, frame_mbs_only;
+    if (!b.ue(&s.max_num_ref_frames) || s.max_num_ref_frames > 16 || !b.u(1, &gaps) || !b.ue(&mbs_w) || !b.ue(&map_h) ||
+        !b.u(1, &frame_mbs_only))
         return false;
     if (mbs_w > 1023 || map_h > 1023)
         return false;
-    /* mb_adaptive_frame_field_flag, direct_8x8_inference_flag */
-    uint32_t cropping;
-    if ((!frame_mbs_only && !flags(b, 1)) || !flags(b, 1) || !b.u(1, &cropping))
+    s.gaps_allowed = gaps;
+    s.frame_mbs_only = frame_mbs_only;
+    s.width_in_mbs = mbs_w + 1;
+    s.height_in_mbs = (map_h + 1) * (2 - frame_mbs_only);
+    uint32_t direct, cropping;
+    /* mb_adaptive_frame_field_flag */
+    if ((!frame_mbs_only && !flags(b, 1)) || !b.u(1, &direct) || !b.u(1, &cropping))
         return false;
+    s.direct_8x8_inference = direct;
     uint64_t w = (uint64_t)(mbs_w + 1) * 16, h = (uint64_t)(map_h + 1) * 16 * (2 - frame_mbs_only);
     if (cropping) {
         uint32_t left, right, top, bottom;
@@ -181,6 +203,8 @@ bool parse_sps(const uint8_t *nal, size_t len, SpsInfo *out)
             return false;
         w -= cut_x;
         h -= cut_y;
+        s.crop_x = (uint32_t)(unit_x * left);
+        s.crop_y = (uint32_t)(unit_y * top);
     }
     s.width = (uint32_t)w;
     s.height = (uint32_t)h;

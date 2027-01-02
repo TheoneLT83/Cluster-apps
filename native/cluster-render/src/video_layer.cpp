@@ -167,7 +167,7 @@ VideoLayer::VideoLayer(uint32_t id, int target, uint64_t seq, crk::UploadPacer &
     planner_.round(loose_bits());
     if (p_.always_packed && !tiles_)
         packed_.resize(crk::block_bytes(p_.w, p_.h));
-    clock_.configure(p_.fps);
+    clock_.configure(p_.fps, behind());
     clock_.reset(now_ms);
 }
 
@@ -175,7 +175,7 @@ void VideoLayer::cap_fps(uint32_t cap, int64_t now_ms)
 {
     const uint32_t fps = cap && (p_.fps == 0 || p_.fps > cap) ? cap : p_.fps;
     if (fps != clock_.fps())
-        clock_.retime(fps, now_ms);
+        clock_.retime(fps, now_ms, fps == p_.fps ? behind() : 0);
 }
 
 const char *VideoLayer::size_error(uint32_t w, uint32_t h)
@@ -249,13 +249,18 @@ const uint8_t *VideoLayer::pixels(Frame *f)
     return f->px.get();
 }
 
-bool VideoLayer::compared(const std::shared_ptr<const GpuPicture> &now, const std::shared_ptr<const GpuPicture> &was)
+bool VideoLayer::compared(const std::shared_ptr<const GpuPicture> &now, const std::shared_ptr<const GpuPicture> &was,
+                          int64_t now_ms)
 {
     if (!now || !was)
         return false;
     if (now != now_ || was != was_) {
         now_.reset();
-        if (!gpu_->compare(*now, *was, loose_bits(), p_.dirty_threshold, &any_, &past_))
+        /* While the picture moves as a whole it is all coded next, which the
+         * GPU can do in the same turn. */
+        TileGpu::Job next;
+        const bool moves = blocks_shown_ && was == kept_.pic && tiles_->foresee(tile_limit(now_ms), &next);
+        if (!gpu_->compare(*now, *was, loose_bits(), p_.dirty_threshold, &any_, &past_, moves ? &next : nullptr))
             return false;
         now_ = now;
         was_ = was;
@@ -264,12 +269,12 @@ bool VideoLayer::compared(const std::shared_ptr<const GpuPicture> &now, const st
 }
 
 /* A new picture on the GPU, compared with the last one looked at. */
-void VideoLayer::look()
+void VideoLayer::look(int64_t now_ms)
 {
     if (!slot_.pic || newest_seen_)
         return;
     const StageTimes::Mark m = step_start();
-    if (seen_settled_ && compared(slot_.pic, seen_) &&
+    if (seen_settled_ && compared(slot_.pic, seen_, now_ms) &&
         std::all_of(any_.begin(), any_.end(), [](uint32_t bits) { return !bits; }))
         repeated_ = true;
     seen_ = slot_.pic;
@@ -279,6 +284,53 @@ void VideoLayer::look()
         was_.reset();
     }
     step_end(Step::Tiles, m);
+}
+
+bool VideoLayer::rests(int64_t now_ms)
+{
+    if (rested_ < 2 || !slot_.pic || p_.always_packed || blocks_shown_ || buffer_stale_ || refined_rows_ ||
+        !opaque_ || hiding_ || held_n_ || shown_.size() != atlas_bytes_)
+        return false;
+    const StageTimes::Mark m = step_start();
+    if (!shown_pic_)
+        shown_pic_ = gpu_->upload(shown_.data(), p_.w, p_.h);
+    bool rest = shown_pic_ && compared(slot_.pic, shown_pic_, now_ms);
+    now_.reset();
+    was_.reset();
+    seen_ = slot_.pic;
+    newest_seen_ = true;
+    for (uint32_t bits : past_)
+        rest = rest && !bits;
+    if (rest) {
+        /* The planner's tiles are of the atlas: luma, and both chromas. */
+        const uint32_t T = crk::kTileSize, cols = (p_.w + T - 1) / T, across = crk::tiles_across(p_.w);
+        quiet_tiles_.assign(planner_.tiles(), 0);
+        auto mark = [&](uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+            for (uint32_t ty = y / T; ty <= (std::min(y + h, atlas_h_) - 1) / T; ty++)
+                for (uint32_t tx = x / T; tx <= (std::min(x + w, p_.w) - 1) / T; tx++)
+                    quiet_tiles_[(size_t)ty * cols + tx] = 1;
+        };
+        bool any = false;
+        for (uint32_t t = 0; t < crk::tiles_across(p_.w) * crk::tiles_down(p_.h); t++) {
+            if (!(any_[t / 32] >> t % 32 & 1))
+                continue;
+            any = true;
+            const uint32_t V = crk::kVideoTile, x = t % across * V, y = t / across * V;
+            mark(x, y, V, V);
+            mark(x / 2, p_.h + y / 2, V / 2, V / 2);
+            mark(p_.w / 2 + x / 2, p_.h + y / 2, V / 2, V / 2);
+        }
+        planner_.saw(quiet_tiles_, now_ms);
+        const int64_t due = planner_.settle_due_ms();
+        rest = due < 0 || now_ms < due;
+        if (rest) {
+            (any ? quiet_ : same_)++;
+            shown_ms_ = front_ms_;   /* the buffer is the picture to within the threshold */
+            front_pending_ = false;
+        }
+    }
+    step_end(Step::Tiles, m);
+    return rest;
 }
 
 void VideoLayer::settle_kept()
@@ -343,6 +395,8 @@ void VideoLayer::repeat(int64_t now_ms)
 
 void VideoLayer::to_source()
 {
+    shown_pic_.reset();
+    rested_ = 0;
     take_slot();
     source_ = true;
     /* The newest frame into front_, as attach() finds it. */
@@ -364,6 +418,8 @@ void VideoLayer::direct()
 
 uint8_t *VideoLayer::taken()
 {
+    shown_pic_.reset();
+    rested_ = 0;
     if (shown_.size() != atlas_bytes_)
         shown_.assign(atlas_bytes_, 0);
     return shown_.data();
@@ -484,6 +540,8 @@ bool VideoLayer::ready(int64_t now_ms) const
 
 bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
 {
+    shown_pic_.reset();
+    rested_ = 0;
     take_slot();
     g_ = g;
     /* The scene starts from the newest frame: one not yet written, the
@@ -677,6 +735,8 @@ void VideoLayer::drop_objects()
 
 void VideoLayer::detach(bool drop)
 {
+    shown_pic_.reset();
+    rested_ = 0;
     if (drop)
         drop_objects();
     /* A frame the packed quad showed never reached the atlas: the next scene
@@ -904,6 +964,10 @@ Stage VideoLayer::stage(int64_t now_ms)
     /* always_packed: tiles coded coarsely in motion are coded again. */
     const bool finish = p_.always_packed && unfinished() && !front_pending_ && refine_due_ms_ >= 0 &&
                         now_ms >= refine_due_ms_;
+    /* They wait for more than a marker's tiles take: what comes in is not a
+     * HUD's, which after a rest holds the whole burst. */
+    if (p_.always_packed && tiles_ && tiles_->behind())
+        pacer_.save();
     /* Held tiles no longer hidden go now, whatever the frame clock. */
     const bool uncover = uncovering();
     const bool due = clock_.due(now_ms) && now_ms >= spacing_due_ms_;
@@ -937,8 +1001,11 @@ Stage VideoLayer::stage_write(int64_t now_ms, bool paced)
 {
     if (!keep_slot_)
         take_slot();
-    if (front_pending_ && !repeated_)
-        look();
+    if (front_pending_ && !repeated_) {
+        if (rests(now_ms))
+            return Stage::Idle;
+        look(now_ms);
+    }
     forced_write_ = !paced;
     if (forced_write_) {
         /* Held tiles the newest frame no longer differs from past the
@@ -954,7 +1021,7 @@ Stage VideoLayer::stage_write(int64_t now_ms, bool paced)
         if (p_.pan_blocks && !first_ && !p_.always_packed) {
             if (!tiles_)
                 return stage_blocks(now_ms, front_pending_);
-            mark_tiles({PixelRect{0, 0, p_.w, atlas_h_}}, true);
+            mark_tiles({PixelRect{0, 0, p_.w, atlas_h_}}, true, now_ms);
             return stage_tiles(now_ms, front_pending_);
         }
     }
@@ -1154,7 +1221,7 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
     /* The tiles that go with a picture going packed. */
     auto mark_moved = [&] {
         if (!transient) {
-            mark_tiles(all, everywhere);
+            mark_tiles(all, everywhere, now_ms);
         } else if (everywhere || all_go()) {
             tiles_->mark_near();
             marked_all_ = true;
@@ -1164,7 +1231,7 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
         const StageTimes::Mark tm = step_start();
         size_t n = 0;
         if (tiles_) {
-            n = mark_tiles(all, false);
+            n = mark_tiles(all, false, now_ms);
             everywhere = n * 4 >= tiles_->tiles();   /* flat ground does not show that it moves */
             small = tiles_->few_marked();
             much = n * crk::kVideoTile * crk::kVideoTile * 3 / 2 > tile_limit(now_ms);
@@ -1195,8 +1262,8 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
         refined_rows_ = 0;
     /* always_packed, both pictures on the GPU: no need of their pixels while
      * every tile that differs may go. */
-    if (fresh && p_.always_packed && !buffer_stale_ && compared(slot_.pic, kept_.pic)) {
-        const size_t n = mark_tiles(all, false);
+    if (fresh && p_.always_packed && !buffer_stale_ && compared(slot_.pic, kept_.pic, now_ms)) {
+        const size_t n = mark_tiles(all, false, now_ms);
         if (!n && !tiles_->near_marked()) {
             same_++;
         } else if (!n) {
@@ -1253,12 +1320,12 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
             const bool exact = rest || p.whole || p.settled_tiles;
             /* A picture on the GPU: all of it where it may, so that the next
              * ones are compared there. */
-            if (slot_.pic && fresh && (buffer_stale_ || mark_tiles(all, false)) && (buffer_stale_ || all_go())) {
+            if (slot_.pic && fresh && (buffer_stale_ || mark_tiles(all, false, now_ms)) && (buffer_stale_ || all_go())) {
                 tiles_->mark_near();
                 marked_all_ = marked_whole_ = true;
                 leftover_ = false;
             } else {
-                mark_tiles(rest ? all : p.rects, exact);
+                mark_tiles(rest ? all : p.rects, exact, now_ms);
                 leftover_ = !rest && (leftover_ || (!exact && !p.rects.empty()));
             }
             s = stage_tiles(now_ms, fresh);
@@ -1276,6 +1343,7 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
         return s;
     }
     if (p.rects.empty() && opaque_ && !refine && !buffer_stale_) {
+        rested_ += fresh;
         planned_hidden(false);
         if (uncover)
             uncovers_++;
@@ -1370,7 +1438,7 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
     return Stage::Wrote;
 }
 
-size_t VideoLayer::mark_tiles(const std::vector<PixelRect> &rects, bool all)
+size_t VideoLayer::mark_tiles(const std::vector<PixelRect> &rects, bool all, int64_t now_ms)
 {
     marked_all_ = all;
     marked_whole_ = rects.size() == 1 && rects[0].w == p_.w && rects[0].h == atlas_h_;
@@ -1378,7 +1446,7 @@ size_t VideoLayer::mark_tiles(const std::vector<PixelRect> &rects, bool all)
     const std::vector<uint8_t> &own = p_.always_packed ? shown_ : block_src_;
     if (!kept_ && own.size() != atlas_bytes_)
         return tiles_->tiles();
-    if (marked_whole_ && compared(slot_.pic, kept_.pic))
+    if (marked_whole_ && compared(slot_.pic, kept_.pic, now_ms))
         return tiles_->mark(any_, all ? any_ : past_);
     return tiles_->mark(rects, kept_ ? pixels(&kept_) : own.data(), front(), loose_bits(), all ? 0 : p_.dirty_threshold);
 }
@@ -1509,6 +1577,9 @@ void VideoLayer::committed(bool ok, int64_t now_ms)
     }
     if (s.kind == Kind::None)
         return;
+    shown_pic_.reset();
+    if (!s.settle_only)
+        rested_ = 0;
     /* A failed update is retried with the newest frame: packed blocks at the
      * next deadline, an exact write as soon as the budget allows. */
     clock_.sent(now_ms);

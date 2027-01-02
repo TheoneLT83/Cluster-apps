@@ -25,8 +25,9 @@ void TileUpload::reset()
 {
     filled_[0] = filled_[1] = false;
     bank_ = 0;
-    cursor_ = 0;
+    cursor_ = runs_need_ = 0;
     gpu_price_ = 0;
+    moves_whole_ = false;
     mark_all();
 }
 
@@ -109,8 +110,10 @@ bool TileUpload::few_marked() const
 {
     const uint32_t pw = (across_ + 3) / 4, ph = (down_ + 3) / 4;
     std::vector<uint8_t> part(pw * ph, 0);
-    for (uint32_t t = 0; t < tiles(); t++)
-        part[t / across_ / 4 * pw + t % across_ / 4] |= changed_[t];
+    const uint8_t *changed = changed_.data();
+    for (uint32_t y = 0; y < down_; y++)
+        for (uint32_t x = 0; x < across_; x++)
+            part[y / 4 * pw + x / 4] |= *changed++;
     return (size_t)std::count(part.begin(), part.end(), 1) * 12 <= part.size();
 }
 
@@ -150,6 +153,7 @@ size_t TileUpload::cover_headers()
 
 size_t TileUpload::free_runs(uint32_t need)
 {
+    runs_need_ = 0;
     const uint32_t texels = pool_texels_;
     if (cursor_ + need > texels)
         cursor_ = 0;
@@ -187,6 +191,12 @@ size_t TileUpload::free_runs(uint32_t need)
     return fit;
 }
 
+bool TileUpload::in_way(uint32_t header, uint32_t from, uint32_t way) const
+{
+    const uint32_t at = crk::tile_data_at(header);
+    return crk::tile_data_bytes(header) && (at < from ? at + pool_texels_ : at) - from < way;
+}
+
 size_t TileUpload::pick(size_t limit, bool any, bool finish)
 {
     const std::vector<uint32_t> &shown = table_[bank_], &next = table_[next_bank()];
@@ -194,19 +204,22 @@ size_t TileUpload::pick(size_t limit, bool any, bool finish)
     /* The most this write's data can take. */
     size_t need = whole || !any || finish ? tiles() : marked();
     need = std::min(std::min(limit, crk::tile_data_max(w_, h_)), need * kMostTileTexels * 4) / 4;
-    const size_t free = free_runs((uint32_t)need);
+    const bool found = need && need == runs_need_;
+    if (found)
+        cursor_ = runs_cursor_;
+    const size_t free = found ? runs_fit_ : free_runs((uint32_t)need);
+    runs_need_ = 0;
     run_ = run_used_ = 0;
     /* Kept tiles in the way of this one and the next. */
-    const uint32_t from = pool_ + cursor_, way = (uint32_t)(2 * need), size = pool_texels_;
+    const uint32_t from = pool_ + cursor_, way = (uint32_t)(2 * need);
     size_t kept = 0;
     picked_.clear();
     stale_.resize(tiles());
     for (size_t t = 0; t < tiles(); t++) {
         bool c = whole || changed_[t];
         if (!c) {
-            const uint32_t n = crk::tile_data_bytes(shown[t]);
-            c = any && !finish && n && (crk::tile_data_at(shown[t]) + size - from) % size < way;
-            kept += c ? 0 : n;
+            c = any && !finish && in_way(shown[t], from, way);
+            kept += c ? 0 : crk::tile_data_bytes(shown[t]);
         }
         if (c)
             picked_.push_back((uint32_t)t);
@@ -288,6 +301,7 @@ bool TileUpload::plan(const uint8_t *atlas, size_t limit, bool finish)
         return false;
     std::vector<uint32_t> &next = next_table();
     data_.resize(data);
+    px_ = data_.data();
     size_t out = 0;
     for (size_t i = 0; i < coder_.count(); i++) {
         const uint32_t t = coder_.tile(i), n = coder_.bytes(i);
@@ -305,25 +319,29 @@ bool TileUpload::plan(TileGpu *gpu, const GpuPicture &picture, size_t limit)
     coded_.clear();
     bytes_ = 0;
     const size_t room = pick(limit, true);
-    marks_.assign((tiles() + 31) / 32, 0);
+    job_ = TileGpu::Job{std::vector<uint32_t>((tiles() + 31) / 32, 0), 0, gpu_price_, kFairPrice, kLeastPrice};
     for (uint32_t t : picked_)
-        marks_[t / 32] |= 1u << t % 32;
+        job_.marks[t / 32] |= 1u << t % 32;
     const size_t head = cover_headers();
+    job_.limit = TileGpu::data_limit(w_, h_, std::min(limit - head, room));
+    moves_whole_ = head >= tiles() * 3 && marked() * kMostTileTexels * 4 >= std::min(limit, crk::tile_data_max(w_, h_));
     TileGpu::Coded c;
-    if (!gpu->code(picture, marks_, std::min(limit - head, room), gpu_price_, kFairPrice, kLeastPrice, &c))
+    if (!gpu->code(picture, job_, &c))
         return false;
     gpu_price_ = c.price;
     fair_bytes_ = head + c.fair;
     least_bytes_ = head + c.least;
     std::vector<uint32_t> &next = next_table();
-    data_.resize(c.bytes);
     size_t out = 0;
     /* In one run the data stay as the GPU put them, end to end. */
     const bool whole = c.bytes <= (size_t)runs_[0].n * 4;
     if (whole) {
-        std::memcpy(data_.data(), c.data, c.bytes);
+        px_ = c.data;
         out = c.bytes;
         place((uint32_t)(c.bytes / 4));
+    } else {
+        data_.resize(c.bytes);
+        px_ = data_.data();
     }
     const uint32_t moved = runs_[0].at << 13;
     for (uint32_t t : picked_) {
@@ -342,6 +360,25 @@ bool TileUpload::plan(TileGpu *gpu, const GpuPicture &picture, size_t limit)
     return true;
 }
 
+bool TileUpload::foresee(size_t limit, TileGpu::Job *job)
+{
+    if (!moves_whole_ || gpu_price_ <= 0 || limit < least_limit())
+        return false;
+    /* As pick() goes about it, with every header to write. */
+    const uint32_t need = (uint32_t)(std::min(limit, crk::tile_data_max(w_, h_)) / 4), cursor = cursor_;
+    const size_t room = runs_fit_ = free_runs(need);
+    const uint32_t from = pool_ + cursor_;
+    runs_need_ = need;
+    runs_cursor_ = cursor_;
+    cursor_ = cursor;
+    *job = TileGpu::Job{std::vector<uint32_t>((tiles() + 31) / 32, 0), 0, gpu_price_, kFairPrice, kLeastPrice};
+    for (size_t t = 0; t < tiles(); t++)
+        if (changed_[t] || in_way(table_[bank_][t], from, 2 * need))
+            job->marks[t / 32] |= 1u << t % 32;
+    job->limit = TileGpu::data_limit(w_, h_, std::min(limit - tiles() * 4, room));
+    return true;
+}
+
 size_t TileUpload::write(Graph *g, int buffer, bool *all)
 {
     size_t taken = 0;
@@ -351,7 +388,7 @@ size_t TileUpload::write(Graph *g, int buffer, bool *all)
         return *all;
     };
     *all = true;
-    const uint8_t *px = data_.data();
+    const uint8_t *px = px_;
     /* A run is the end of a row, whole rows and the start of one. */
     for (const Run &r : runs_)
         for (uint32_t at = r.at, left = r.n; left;) {

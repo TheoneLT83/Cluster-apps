@@ -21,7 +21,7 @@ After=ufipc_daemon.service avbstreamhandler.service
 
 [Service]
 # hmi_5000 is in the video group, so this process can open
-# /dev/dri/renderD128 for MSDK/VAAPI decode (VERIFIED: /etc/group).
+# /dev/dri/renderD128 for the video driver (VERIFIED: /etc/group).
 User=hmi_5000
 Group=hmi_5000
 # The AVB bridge uses the UFIPC shared-memory channel, whose files are

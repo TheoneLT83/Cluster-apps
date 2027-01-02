@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "HEBRAEISCH_IVRIT"
+  ],
+  "rhmiTexts": [
+    "he_IL"
+  ],
+  "words": {
+    "Video in motion": "וידאו בתנועה",
+    "Other functions in motion": "פונקציות אחרות בתנועה",
+    "Lets passengers watch videos in motion": "מאפשר לנוסעים לצפות בסרטונים בתנועה",
+    "Lets passengers type and read full messages in motion": "מאפשר לנוסעים להקליד ולקרוא הודעות מלאות בתנועה",
+    "Restart the head unit to finish setup": "הפעל מחדש את המערכת כדי לסיים את ההגדרה",
+    "Restart pending": "ממתין להפעלה מחדש",
+    "Restart now": "הפעלה מחדש עכשיו",
+    "Restarting": "מופעל מחדש",
+    "Starting…": "בהפעלה…",
+    "Not supported on this head unit": "לא נתמך במערכת זו"
+  }
+}

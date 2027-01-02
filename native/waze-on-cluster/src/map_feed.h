@@ -54,17 +54,17 @@
  * feed's own target.
  *
  * With hosted_vpp_scale (FeedConfig::vpp_scale), the part and its size go
- * to the decoder instead (part()), whose VPP makes them on the GPU: such a
+ * to the decoder instead (part()), which makes them on the GPU: such a
  * frame goes as it is (offer_part), after any the worker has, and one of a
  * part the layer no longer shows (the host moved or went) is dropped. Only
- * a whole frame (before VPP has the part, or when it cannot make it) goes
- * through the worker. A layer made for another part, or for none, starts
+ * a whole frame (before the decoder has the part, or when it cannot make
+ * it) goes through the worker. A layer made for another part, or for none, starts
  * from the next frame, not a part of the old one.
  *
  * Pictures in the GPU's memory (pictures, offer_picture; cluster-render
  * PROTOCOL.md "Pictures"): a layer that shows the frames as they come, or
- * the part VPP makes, takes them so once the renderer has the decoder's set
- * for it. The newest is held for a layer made again, as an atlas would be,
+ * the part the decoder makes, takes them so once the renderer has the
+ * decoder's set for it. The newest is held for a layer made again, as an atlas would be,
  * and goes to it once it has the set too.
  *
  * Unseen: while the renderer reports the visible layer waiting with its
@@ -152,7 +152,7 @@ struct FeedConfig {
     bool hud_round_corners = true;
     /* the HUD map's dark background made black (see-through on a HUD) */
     bool hud_black_background = true;
-    /* hosted_vpp_scale: hosted, the host's part is made by the decoder's VPP
+    /* hosted_vpp_scale: hosted, the host's part is made by the decoder
      * (MapFeed::part) rather than scaled by the worker */
     bool vpp_scale = false;
     /* always_packed: every update of the layer packed, the changed

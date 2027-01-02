@@ -49,8 +49,45 @@ int main()
     ok("read: found in the second table", AltScreen(6031, 13002, {a, b}).read() == AltScreen::Connected);
     ok("read: absent from a readable table", AltScreen(6031, 13002, {a}).read() == AltScreen::Absent);
     ok("read: no table readable is unknown", AltScreen(6031, 13002, {a + "-none"}).read() == AltScreen::Unknown);
-    unlink(a.c_str());
     unlink(b.c_str());
+
+    const std::string c = a + "-snmp";
+    auto counters = [&](int passive, int established) {
+        std::ofstream(c) << "Ip: Forwarding\nIp: 1\nTcp: RtoAlgorithm RtoMin RtoMax MaxConn ActiveOpens PassiveOpens AttemptFails "
+                            "EstabResets CurrEstab InSegs\nTcp: 1 200 120000 -1 7 " << passive << " 0 0 " << established << " 99\n";
+    };
+    auto table_is = [&](const std::string &rows) { std::ofstream(a) << kHeader6 + rows; };
+    counters(3, 5);
+    ok("counters: those of connections made and ended", tcp_changes(c) == "7 3 0 0 5 " && tcp_changes(c + "-none").empty());
+    table_is("");
+    AltScreen alt(6031, 13002, {a}, c);
+    ok("with counters: absent", alt.read() == AltScreen::Absent);
+    table_is(row6("178F", "01", 13002));
+    ok("  the answer stands while none changes", alt.read() == AltScreen::Absent);
+    table_is(row6("178F", "01", 0));
+    counters(4, 6);
+    ok("  made, not accepted yet: absent", alt.read() == AltScreen::Absent);
+    table_is(row6("178F", "01", 13002));
+    ok("  accepted, no counter changed: connected", alt.read() == AltScreen::Connected);
+    table_is("");
+    int stands = 0;
+    while (stands < 100 && alt.read() == AltScreen::Connected)
+        stands++;
+    ok("  ended with no counter changed: seen within ten reads", stands == AltScreen::kStands - 1);
+    table_is(row6("178F", "01", 13002));
+    counters(5, 6);
+    ok("  made again: connected", alt.read() == AltScreen::Connected);
+    table_is("");
+    counters(5, 5);
+    ok("  ended: absent", alt.read() == AltScreen::Absent);
+    unlink(a.c_str());
+    counters(4, 4);
+    ok("  the table gone: unknown", alt.read() == AltScreen::Unknown);
+    table_is(row6("178F", "01", 13002));
+    ok("  and back, no counter changed: connected", alt.read() == AltScreen::Connected);
+    unlink(c.c_str());
+    ok("  no counters: the table each time", alt.read() == AltScreen::Connected && (table_is(""), alt.read() == AltScreen::Absent));
+    unlink(a.c_str());
 
     StreamLiveness l(6000);
     ok("no connection yet: frames within stall_ms", l.live(AltScreen::Absent, 1000, 6000) &&

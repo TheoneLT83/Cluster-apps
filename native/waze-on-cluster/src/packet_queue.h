@@ -17,7 +17,11 @@
  * Each packet is stamped when it arrives, and a pop says how long it waited.
  * The pusher marks the first packet of each frame; a pop also says whether a
  * later frame's first packet was still waiting, so the decode side knows a
- * whole newer frame is queued behind the one it is finishing. Thread-safe. */
+ * whole newer frame is queued behind the one it is finishing.
+ *
+ * A picture is some thirty packets, most of which finish nothing: the pusher
+ * says how long a packet may go unseen, and one that a waiting pop will look
+ * for in time by itself does not wake it. Thread-safe. */
 #ifndef WOC_PACKET_QUEUE_H
 #define WOC_PACKET_QUEUE_H
 
@@ -58,9 +62,11 @@ public:
                    std::chrono::steady_clock::now().time_since_epoch()).count();
     }
 
-    void push(const uint8_t *data, size_t len, int source, bool frame_start = false)
+    /* unseen_us: how long it may wait for a pop that is to wake by itself. */
+    void push(const uint8_t *data, size_t len, int source, bool frame_start = false, int64_t unseen_us = 0)
     {
         const int64_t now = now_us();
+        bool notify;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             while (count_ > 0 && (count_ == slots_.size() || bytes_ + len > max_bytes_))
@@ -86,8 +92,10 @@ public:
             starts_ += frame_start;
             if (count_ > high_)
                 high_ = count_;
+            notify = asleep_until_us_ > now + unseen_us;
         }
-        cv_.notify_one();
+        if (notify)
+            cv_.notify_one();
     }
 
     /* Non-blocking pop of the oldest packet; false when empty or closed. */
@@ -103,14 +111,17 @@ public:
     /* The oldest packet into *out (its buffer goes back to the freelist),
      * waiting up to timeout_ms (negative: until a push, wake() or close());
      * false when there is none or the queue is closed. */
-    bool pop(Packet *out, int timeout_ms)
+    bool pop(Packet *out, int timeout_ms) { return pop_us(out, timeout_ms < 0 ? -1 : (int64_t)timeout_ms * 1000); }
+    bool pop_us(Packet *out, int64_t timeout_us)
     {
         std::unique_lock<std::mutex> lock(mutex_);
         auto ready = [this] { return count_ > 0 || closed_ || woken_; };
-        if (timeout_ms < 0)
+        asleep_until_us_ = timeout_us < 0 ? INT64_MAX : now_us() + timeout_us;
+        if (timeout_us < 0)
             cv_.wait(lock, ready);
         else
-            cv_.wait_for_ms(lock, timeout_ms, ready);
+            cv_.wait_for_us(lock, timeout_us, ready);
+        asleep_until_us_ = 0;
         woken_ = false;
         if (closed_ || count_ == 0)
             return false;
@@ -253,13 +264,13 @@ private:
         }
 
         template <typename Pred>
-        void wait_for_ms(std::unique_lock<std::mutex> &lock, int timeout_ms, Pred pred)
+        void wait_for_us(std::unique_lock<std::mutex> &lock, int64_t timeout_us, Pred pred)
         {
-            if (pred() || timeout_ms <= 0)
+            if (pred() || timeout_us <= 0)
                 return;
             pthread_mutex_t *m = lock.mutex()->native_handle();
 #ifdef __APPLE__
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(timeout_us);
             while (!pred()) {
                 const auto rem = std::chrono::duration_cast<std::chrono::nanoseconds>(
                     deadline - std::chrono::steady_clock::now()).count();
@@ -274,8 +285,8 @@ private:
 #else
             struct timespec ts;
             clock_gettime(CLOCK_MONOTONIC, &ts);
-            ts.tv_sec += timeout_ms / 1000;
-            ts.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+            ts.tv_sec += timeout_us / 1000000;
+            ts.tv_nsec += (long)(timeout_us % 1000000) * 1000L;
             if (ts.tv_nsec >= 1000000000L) {
                 ts.tv_sec += 1;
                 ts.tv_nsec -= 1000000000L;
@@ -302,6 +313,7 @@ private:
     uint64_t overflows_ = 0;
     bool closed_ = false;
     bool woken_ = false;
+    int64_t asleep_until_us_ = 0;   /* when the pop waiting wakes by itself; 0: none waits */
 };
 
 }  // namespace woc

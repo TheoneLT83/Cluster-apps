@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Cổng bộ điều khiển",
     "description": "Cho các ứng dụng do trình kết xuất vẽ dùng bộ điều khiển iDrive (thẻ, nút trang, cài đặt); nạp vào HMI ở lần khởi động tiếp theo (iDrive 7 và iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video khi di chuyển",
+    "description": "Chạy nền cho ứng dụng Video khi di chuyển và được cài đặt cùng ứng dụng."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video khi di chuyển",
+    "description": "Cho phép hành khách xem video khi di chuyển. Tùy chọn thứ hai giữ cho các chức năng khác mà BMW khóa vẫn dùng được."
   }
 }

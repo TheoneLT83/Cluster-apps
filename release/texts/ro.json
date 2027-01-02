@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Poarta controlerului",
     "description": "Dă aplicațiilor desenate de un renderer controlerul iDrive (file, butoane de pagină, setări); se încarcă în HMI la următoarea pornire (iDrive 7 și iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video în mers",
+    "description": "Rulează în fundal pentru aplicația Video în mers și se instalează odată cu ea."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video în mers",
+    "description": "Permite pasagerilor să vadă videoclipuri în mers. O a doua opțiune păstrează disponibile și alte funcții blocate de BMW."
   }
 }

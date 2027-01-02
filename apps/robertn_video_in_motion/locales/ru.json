@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "RUSSISCH"
+  ],
+  "rhmiTexts": [
+    "ru_RU"
+  ],
+  "words": {
+    "Video in motion": "Видео в движении",
+    "Other functions in motion": "Другие функции в движении",
+    "Lets passengers watch videos in motion": "Позволяет пассажирам смотреть видео в движении",
+    "Lets passengers type and read full messages in motion": "Позволяет пассажирам печатать и читать сообщения целиком в движении",
+    "Restart the head unit to finish setup": "Перезапустите головное устройство для завершения настройки",
+    "Restart pending": "Нужен перезапуск",
+    "Restart now": "Перезапустить",
+    "Restarting": "Перезапуск",
+    "Starting…": "Запуск…",
+    "Not supported on this head unit": "Не поддерживается этим устройством"
+  }
+}

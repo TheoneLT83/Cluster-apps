@@ -1,0 +1,22 @@
+{
+  "hmiLanguages": [
+    "NIEDERLAENDISCH",
+    "FLAEMISCH"
+  ],
+  "rhmiTexts": [
+    "nl_NL",
+    "nl_BE"
+  ],
+  "words": {
+    "Video in motion": "Video in beweging",
+    "Other functions in motion": "Andere functies in beweging",
+    "Lets passengers watch videos in motion": "Laat passagiers in beweging video’s kijken",
+    "Lets passengers type and read full messages in motion": "Laat passagiers in beweging typen en volledige berichten lezen",
+    "Restart the head unit to finish setup": "Herstart de headunit om de installatie te voltooien",
+    "Restart pending": "Wacht op herstart",
+    "Restart now": "Nu herstarten",
+    "Restarting": "Herstarten",
+    "Starting…": "Starten…",
+    "Not supported on this head unit": "Niet ondersteund door deze headunit"
+  }
+}

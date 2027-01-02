@@ -283,12 +283,28 @@ UploadPlan UploadPlanner::plan(const uint8_t *shown, const uint8_t *cur, int64_t
     for (const PixelRect &r : p.rects)
         p.bytes += (size_t)r.w * r.h * bpp_;
     quiet_ = p.quiet_tiles;
+    settle_due();
+    return p;
+}
+
+void UploadPlanner::settle_due()
+{
     settle_due_ms_ = -1;
     if (settle_ms_ > 0)
         for (int64_t since : quiet_since_)
             if (since >= 0 && (settle_due_ms_ < 0 || since + settle_ms_ < settle_due_ms_))
                 settle_due_ms_ = since + settle_ms_;
-    return p;
+}
+
+void UploadPlanner::saw(const std::vector<uint8_t> &quiet, int64_t now_ms)
+{
+    quiet_ = 0;
+    for (size_t i = 0; i < quiet_since_.size(); i++) {
+        int64_t &since = quiet_since_[i];
+        since = !quiet[i] ? -1 : since < 0 ? now_ms : since;
+        quiet_ += quiet[i] != 0;
+    }
+    settle_due();
 }
 
 UploadPlan plan_upload(const uint8_t *prev, const uint8_t *cur, uint32_t w, uint32_t h, uint32_t bpp,

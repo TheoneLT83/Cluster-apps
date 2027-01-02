@@ -43,6 +43,8 @@ void LinkProbe::read(const std::vector<TcpRow> &rows, int64_t now_ms, LinkTrace:
         return;
     }
     const int64_t kb = (int64_t)(r.queue / 1024);
+    s->queue_kb = kb;
+    s->peer = r.peer;
     s->low_kb = s->low_kb < 0 || kb < s->low_kb ? kb : s->low_kb;
     if (kb <= LinkTrace::kDrainedKb)
         undrained_since_ms_ = -1;

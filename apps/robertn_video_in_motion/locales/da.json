@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "DAENISCH"
+  ],
+  "rhmiTexts": [
+    "da_DK"
+  ],
+  "words": {
+    "Video in motion": "Video i bevægelse",
+    "Other functions in motion": "Andre funktioner i bevægelse",
+    "Lets passengers watch videos in motion": "Lader passagerer se videoer i bevægelse",
+    "Lets passengers type and read full messages in motion": "Lader passagerer skrive og læse hele beskeder i bevægelse",
+    "Restart the head unit to finish setup": "Genstart hovedenheden for at fuldføre opsætningen",
+    "Restart pending": "Afventer genstart",
+    "Restart now": "Genstart nu",
+    "Restarting": "Genstarter",
+    "Starting…": "Starter…",
+    "Not supported on this head unit": "Understøttes ikke af denne hovedenhed"
+  }
+}

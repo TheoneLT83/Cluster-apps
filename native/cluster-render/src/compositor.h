@@ -524,6 +524,9 @@ public:
 
     void arrange(int64_t now_ms);
     void render(int64_t now_ms);
+    /* How long the loop may sleep for what is due after its last turn
+     * (render()); what came due while that turn went on wakes it at once.
+     * -1: nothing is. */
     int64_t wake_in_ms(int64_t now_ms) const;
 
     LayerState state(uint32_t id, std::string *reason) const;
@@ -1096,6 +1099,7 @@ private:
      * turn. */
     void withdraw(Entry &e, CanvasEntry *in);
     int64_t now_ms_ = 0;
+    int64_t turn_ms_ = -1;   /* the last render() */
     std::vector<FpsRequest> fps_requests_;
     bool capped_ = false;   /* a video's clock may be held: cap_videos() has work */
     std::vector<Layer *> staged_scratch_;

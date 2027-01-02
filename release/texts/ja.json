@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "コントローラーゲート",
     "description": "レンダラーが描くアプリに iDrive コントローラー（タブ、ページボタン、設定）を渡します。次回起動時に HMI に読み込まれます（iDrive 7 と iDrive 8）"
+  },
+  "video-in-motion": {
+    "title": "移動中のビデオ",
+    "description": "「移動中のビデオ」アプリのためにバックグラウンドで動作し、アプリと一緒にインストールされます。"
+  },
+  "robertn_video_in_motion": {
+    "title": "移動中のビデオ",
+    "description": "移動中に同乗者がビデオを視聴できます。2つ目のオプションで、BMWがロックするその他の機能も利用可能なままにできます。"
   }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-//! The sampler of the journal keeper (keeper.rs): once a second, one line of
-//! what changed in that second, for lining CarPlay's and Android Auto's audio
+//! The sampler of the journal keeper (keeper.rs): a line of what
+//! changed since the last, for lining CarPlay's and Android Auto's audio
 //! glitches up with the cluster stream, the Wi-Fi and the CPU. The keeper
 //! appends its lines to samples.log in RAM (keeper.rs SAMPLE_FILES); they go
 //! nowhere else. Every value is read from procfs, sysfs or a file the tools
@@ -35,7 +35,9 @@
 //! patchd's CarPlay Wi-Fi band and frequency, the map's state (status.json),
 //! and every source that cannot be read, with the reason, and when it can
 //! again. Processes are looked for, and threads' scheduling read, every
-//! ENUM_MS; the rest every second.
+//! ENUM_MS; the rest every second while CarPlay or Android Auto is connected
+//! or the cluster stream runs. Otherwise there is nothing to line up, and a
+//! line covers ENUM_MS (its dt), or less when the stream starts (stirs).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -395,6 +397,8 @@ pub struct Sampler {
     events: Vec<String>,
     /// schedstat files open
     open: usize,
+    /// the last line had packets or an upload
+    streamed: bool,
 }
 
 fn read(p: &str) -> Result<String, String> {
@@ -434,7 +438,22 @@ impl Sampler {
             errors: BTreeMap::new(),
             events: Vec::new(),
             open: 0,
+            streamed: false,
         }
+    }
+
+    /// Nobody is connected and nothing streams: no need of a line before the
+    /// next look for processes and connections.
+    pub fn quiet(&self, now_mono: f64) -> bool {
+        now_mono < self.next_enum && !self.streamed && SESSIONS.iter().all(|s| !self.sessions.get(s).is_some_and(|t| t.ends_with("sockets)")))
+    }
+
+    /// The render or cluster-render wrote its counts since the last line.
+    pub fn stirs(&self) -> bool {
+        let new = |p: String, was: &Option<Stamp>| {
+            fs::metadata(p).ok().map(|m| Stamp(m.ino(), m.size(), m.mtime(), m.mtime_nsec())).is_some_and(|s| was.as_ref() != Some(&s))
+        };
+        new(join(&self.r.render, "probe.txt"), &self.render_stamp) || new(join(&self.r.cluster_render, "counters.txt"), &self.cr_stamp)
     }
 
     /// A source's read: its failure said once until it changes, its
@@ -512,7 +531,7 @@ impl Sampler {
         self.session();
     }
 
-    /// A process's threads: schedstat each second, stat (name and
+    /// A process's threads: schedstat with each sample, stat (name and
     /// scheduling) for a new thread and when sched is set. Returns the
     /// process's (CPU µs, wait µs) and its threads' that moved; Some(None)
     /// when its threads cannot be read (the reason said once), None when it
@@ -675,6 +694,7 @@ impl Sampler {
             self.enumerate();
         }
         let mut parts: Vec<String> = Vec::new();
+        self.streamed = false;
 
         /* the cluster stream: the render's counters */
         let probe = join(&self.r.render, "probe.txt");
@@ -695,6 +715,7 @@ impl Sampler {
                 let cur = self.render.as_ref().unwrap();
                 let d = |k: &str| delta(*cur.get(k).unwrap_or(&0), *prev.get(k).unwrap_or(&0));
                 let g = |k: &str| *cur.get(k).unwrap_or(&0);
+                let packets = d("rtp.packets");
                 if cur.contains_key("rtp.packets") {
                     parts.push(format!(
                         "rtp={}/{}/{} max={} wait={} lost={} bad={} drop={}",
@@ -712,6 +733,7 @@ impl Sampler {
                     parts.push(format!("pic={}/{}", d("pictures.cluster"), d("pictures.hud")));
                 }
                 parts.push(format!("over={}", over));
+                self.streamed = packets > 0;
             }
         }
         /* cluster-render's upload */
@@ -728,7 +750,9 @@ impl Sampler {
                 if let Some(prev) = self.cr.replace(kv) {
                     let cur = self.cr.as_ref().unwrap();
                     let d = |k: &str| delta(*cur.get(k).unwrap_or(&0), *prev.get(k).unwrap_or(&0));
+                    let frames = d("upload.frames");
                     parts.push(format!("up={}/{} holds={} over={}", d("upload.bytes"), d("upload.frames"), d("upload.holds"), over));
+                    self.streamed |= frames > 0;
                 }
             }
         }
@@ -1008,6 +1032,31 @@ mod tests {
         assert_eq!(sample(6, "60000000 5000000 3"), (10000, 1000, vec![("42".into(), 10000, 1000)]));
         assert_eq!(sample(7, ""), idle);
         assert_eq!(sample(8, ""), (10000, 0, vec![]));
+    }
+
+    #[test]
+    fn quiet_without_a_phone() {
+        let t = Tree::new("quiet");
+        t.put("proc/2725/stat", &stat_line("2725", "carplay", (10, 5), 0, 500, (0, 0)));
+        t.put("proc/2725/status", "Name:\tcarplay\nUid:\t13002\t13002\t13002\t13002\n");
+        t.put("proc/net/route", "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\np2p-wfd0-0\t002BA8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\n");
+        for f in ["tcp", "tcp6", "udp", "udp6"] {
+            t.put(&format!("proc/net/{}", f), "h\n");
+        }
+        let probe = |packets: u64, ms| t.put_at("render/probe.txt", &format!("rtp: packets={} nals=1 aus=1 lost=0 dropped=0 bad=0\n", packets), ms);
+        probe(100, 1000);
+        let mut s = Sampler::new(t.roots());
+        s.tick(0.0, 0.0);
+        assert!(s.quiet(9999.0) && !s.quiet(10000.0) && !s.stirs());
+        probe(130, 2000);
+        assert!(s.stirs());
+        s.tick(1000.0, 1000.0);
+        assert!(!s.quiet(2000.0) && !s.stirs(), "packets came");
+        s.tick(2000.0, 2000.0);
+        assert!(s.quiet(3000.0), "none since");
+        t.put("proc/net/tcp", "h\n 0: 012BA8C0:1B58 022BA8C0:C350 01 00000000:00000000 00:00000000 00000000 13002 0 1 1\n");
+        s.tick(12000.0, 12000.0);
+        assert!(!s.quiet(13000.0), "a phone is connected");
     }
 
     #[test]

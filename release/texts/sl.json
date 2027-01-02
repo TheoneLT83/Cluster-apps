@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Vrata krmilnika",
     "description": "Aplikacijam, ki jih riše upodabljalnik, da krmilnik iDrive (zavihki, gumbi strani, nastavitve); naloži se v HMI ob naslednjem zagonu (iDrive 7 in iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video med premikanjem",
+    "description": "Deluje v ozadju za aplikacijo Video med premikanjem in se namesti skupaj z njo."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video med premikanjem",
+    "description": "Sopotnikom omogoča gledanje videov med premikanjem. Druga možnost ohrani na voljo tudi druge funkcije, ki jih BMW zaklene."
   }
 }

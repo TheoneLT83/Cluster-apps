@@ -31,13 +31,6 @@ const char *const kDevice = "/dev/dri/renderD128";
 /* The passes' buffers, by their bindings in the shaders; kPixels is read()'s
  * in kOut's place. */
 enum { kQuarters, kCounts, kOut, kLists, kMarks, kPixels, kBuffers };
-/* bytes[] and what follows it in the shaders. */
-const int kSteps = 12;
-struct Counts {
-    int32_t bytes[16];
-    int32_t used, pick, pad[2];
-    int32_t count[12];
-};
 /* Prices tried round the last picture's: an eighth of an octave apart, or to
  * find one from nothing an octave, then a fifth. */
 const float kNear = 0.125f, kSeek = 1, kSeekNear = 0.2f, kSeekFrom = 256;
@@ -379,6 +372,8 @@ void TileGpu::storage(GpuPicture *p)
 
 void TileGpu::changed(GpuPicture *p)
 {
+    if (ahead_ == p)
+        ahead_ = nullptr;
     if (!p->file_ || !current())
         return;
     GlApi &g = *gl_;
@@ -413,7 +408,7 @@ std::shared_ptr<GpuPicture> TileGpu::upload(const uint8_t *atlas, uint32_t w, ui
     return p;
 }
 
-/* Reading any of a buffer, the kernel flushes all of it from the CPU's cache:
+/* Reading any of a buffer, the driver flushes all of it from the CPU's cache:
  * one much larger than its need is made again. */
 void TileGpu::reserve(unsigned k, size_t bytes, unsigned usage)
 {
@@ -488,118 +483,191 @@ bool TileGpu::read(const GpuPicture &p, uint8_t *atlas)
     return true;
 }
 
-bool TileGpu::compare(const GpuPicture &now, const GpuPicture &was, unsigned level_bits, uint32_t threshold,
-                  std::vector<uint32_t> *any, std::vector<uint32_t> *past)
+size_t TileGpu::data_limit(uint32_t w, uint32_t h, size_t limit)
 {
+    return std::min(limit, crk::tile_data_max(w, h)) / 4 * 4;
+}
+
+/* The price a picture is measured for, when the last one's was price. */
+static float least_of(float price) { return std::max(crk::kBestTilePrice, std::min(price / 2, kMostLeast)); }
+static float price_at(float middle, float step, int k)
+{
+    return std::max(crk::kBestTilePrice, middle * exp2f((float)(k - 5) * step));
+}
+
+bool TileGpu::compare(const GpuPicture &now, const GpuPicture &was, unsigned level_bits, uint32_t threshold,
+                      std::vector<uint32_t> *any, std::vector<uint32_t> *past, const Job *next)
+{
+    ahead_ = nullptr;
     if (!current())
         return false;
     GlApi &g = *gl_;
     const size_t words = mark_words(now.w_, now.h_);
-    sent_.assign(2 * words, 0);
+    sent_.assign(3 * words, 0);
+    if (next) {
+        ahead_job_ = *next;
+        std::copy(next->marks.begin(), next->marks.end(), sent_.begin());
+        reserve_coder(now, *next);
+    }
     reserve(kMarks, sent_.size() * 4, kDynamicDraw);
     g.BufferSubData(kStorage, 0, (long)sent_.size() * 4, sent_.data());
     use(programs_[padded(now.w_, now.h_)].compare, now, &was);
     g.Uniform2f(8, (float)(1u << level_bits), level_bits ? (float)(1u << (level_bits - 1)) : 0.f);
     g.Uniform1f(9, (float)threshold);
     g.DispatchCompute((crk::tiles_across(now.w_) + 7) / 8, (crk::tiles_down(now.h_) + 1) / 2, 1);
-    g.MemoryBarrier(kBufferBarrier);
+    g.MemoryBarrier(kStorageBarrier | kBufferBarrier);
+    const Prices at{next ? next->price : 0, kNear, next ? least_of(next->price) : 0};
+    if (next) {
+        measure(now, *next, at.least);
+        code_at(now, *next, at);
+    }
     if (!wait() || !get(kMarks, sent_.size() * 4, sent_.data()))
         return false;
-    any->assign(sent_.begin(), sent_.begin() + (long)words);
-    past->assign(sent_.begin() + (long)words, sent_.end());
+    any->assign(sent_.begin() + (long)words, sent_.begin() + 2 * (long)words);
+    past->assign(sent_.begin() + 2 * (long)words, sent_.end());
     stats_.compared++;
+    if (next) {
+        bool far = false;
+        if (!take(now, *next, at, &ahead_coded_, &far))
+            return false;
+        ahead_job_.marks.assign(sent_.begin(), sent_.begin() + (long)words);
+        ahead_at_ = at;
+        ahead_ = far ? nullptr : &now;
+    }
     return true;
 }
 
-bool TileGpu::code(const GpuPicture &p, const std::vector<uint32_t> &marks, size_t limit, float price, float fair_price,
-               float least_price, Coded *out)
+/* The coder's buffers, and its counts from nothing. */
+void TileGpu::reserve_coder(const GpuPicture &p, const Job &job)
 {
-    if (!current())
-        return false;
+    const size_t tiles = (size_t)crk::tiles_across(p.w_) * crk::tiles_down(p.h_);
+    reserve(kQuarters, tiles * 4 * 48, kDynamicCopy);
+    reserve(kLists, tiles * 4 * 8 * 8, kDynamicCopy);
+    reserve(kOut, tiles * 4 + job.limit, kDynamicRead);
+    clear_counts();
+}
+
+void TileGpu::clear_counts()
+{
+    const Counts c{};
+    reserve(kCounts, sizeof c, kDynamicRead);
+    gl_->BufferSubData(kStorage, 0, sizeof c, &c);
+}
+
+void TileGpu::pass(unsigned program, const GpuPicture &p, const Job &job, const Prices &at, uint32_t x, uint32_t y)
+{
     GlApi &g = *gl_;
+    use(program, p, nullptr);
+    g.Uniform1f(1, at.middle);
+    g.Uniform1f(3, at.step);
+    g.Uniform1f(6, at.least);
+    g.Uniform1i(2, (int)job.limit);
+    g.Uniform2f(8, job.fair_price, job.least_price);
+    g.DispatchCompute(x, y, 1);
+    g.MemoryBarrier(kStorageBarrier | kBufferBarrier);
+}
+
+void TileGpu::measure(const GpuPicture &p, const Job &job, float least)
+{
+    pass(programs_[padded(p.w_, p.h_)].measure, p, job, Prices{0, 0, least}, (crk::tiles_across(p.w_) * 2 + 7) / 8,
+         crk::tiles_down(p.h_));
+}
+
+void TileGpu::count(const GpuPicture &p, const Job &job, const Prices &at)
+{
+    pass(programs_[padded(p.w_, p.h_)].count, p, job, at, (crk::tiles_across(p.w_) + 7) / 8,
+         (crk::tiles_down(p.h_) + 1) / 2);
+}
+
+/* The measured tiles coded at the price of those at offers that fits. */
+void TileGpu::code_at(const GpuPicture &p, const Job &job, const Prices &at)
+{
     const Programs &run = programs_[padded(p.w_, p.h_)];
-    const uint32_t tw = crk::tiles_across(p.w_), th = crk::tiles_down(p.h_), tiles = tw * th;
-    limit = std::min(limit, crk::tile_data_max(p.w_, p.h_)) / 4 * 4;
-    reserve(kQuarters, (size_t)tiles * 4 * 48, kDynamicCopy);
-    reserve(kLists, (size_t)tiles * 4 * 8 * 8, kDynamicCopy);
-    reserve(kOut, tiles * 4 + limit, kDynamicRead);
-    reserve(kMarks, 2 * marks.size() * 4, kDynamicDraw);
-    g.BufferSubData(kStorage, 0, (long)marks.size() * 4, marks.data());
-    Counts c;
-    auto pass = [&](U program, U x, U y) {
-        use(program, p, nullptr);
-        g.Uniform1i(2, (int)limit);
-        g.Uniform2f(8, fair_price, least_price);
-        g.DispatchCompute(x, y, 1);
-        g.MemoryBarrier(kStorageBarrier | kBufferBarrier);
-    };
-    auto clear = [&] {
-        std::memset(&c, 0, sizeof c);
-        reserve(kCounts, sizeof c, kDynamicRead);
-        g.BufferSubData(kStorage, 0, sizeof c, &c);
-    };
-    auto prices = [&](U program, float middle, float step, float least) {
-        g.UseProgram(program);
-        g.Uniform1f(1, middle);
-        g.Uniform1f(3, step);
-        g.Uniform1f(6, least);
-    };
-    auto at = [&](float middle, float step, int k) { return std::max(crk::kBestTilePrice, middle * exp2f((float)(k - 5) * step)); };
-    auto least_of = [](float price) { return std::max(crk::kBestTilePrice, std::min(price / 2, kMostLeast)); };
-    bool seek = price <= 0;
-    for (;;) {
-        float step = kNear, least = least_of(price);
-        if (seek) {
-            /* Measured for any price, then the octave it is in. */
-            prices(run.measure, 0, 0, crk::kBestTilePrice);
-            pass(run.measure, (tw * 2 + 7) / 8, th);
-            clear();
-            prices(run.count, kSeekFrom, kSeek, crk::kBestTilePrice);
-            pass(run.count, (tw + 7) / 8, (th + 1) / 2);
-            if (!wait() || !get(kCounts, sizeof c, &c))
-                return false;
-            int k = kSteps - 1;
-            while (k > 0 && c.bytes[k - 1] <= (int64_t)limit)
-                k--;
-            price = at(kSeekFrom, kSeek, k);
-            step = kSeekNear;
-            least = crk::kBestTilePrice;
-        } else {
-            prices(run.measure, 0, 0, least);
-            pass(run.measure, (tw * 2 + 7) / 8, th);
-        }
-        clear();
-        prices(run.count, price, step, least);
-        pass(run.count, (tw + 7) / 8, (th + 1) / 2);
-        prices(run.choose, price, step, least);
-        pass(run.choose, (tw + 7) / 8, (th + 1) / 2);
-        pass(run.code, (tiles * 4 + 15) / 16, 1);
-        if (!wait() || !get(kCounts, sizeof c, &c))
-            return false;
-        /* The price is far from the last one: looked for anew. */
-        if (!seek && ((c.pick == kSteps - 1 && c.bytes[0]) ||
-                      (c.pick == 0 && price > crk::kBestTilePrice && (size_t)c.used * 8 < limit))) {
-            seek = true;
-            continue;
-        }
-        price = at(price, step, c.pick);
-        break;
-    }
-    if (c.used < 0 || (size_t)c.used * 4 > limit)
+    const uint32_t tw = crk::tiles_across(p.w_), th = crk::tiles_down(p.h_);
+    count(p, job, at);
+    pass(run.choose, p, job, at, (tw + 7) / 8, (th + 1) / 2);
+    pass(run.code, p, job, at, (tw * th * 4 + 15) / 16, 1);
+}
+
+int TileGpu::pick_for(const Counts &c, size_t limit)
+{
+    int k = kSteps - 1;
+    while (k > 0 && c.bytes[k - 1] <= (int64_t)limit)
+        k--;
+    return k;
+}
+
+/* The price is far from the last one, and not among those tried round it. */
+bool TileGpu::far_from(const Counts &c, const Prices &at, size_t limit)
+{
+    return at.step == kNear && ((c.pick == kSteps - 1 && c.bytes[0]) ||
+                                (c.pick == 0 && at.middle > crk::kBestTilePrice && (size_t)c.used * 8 < limit));
+}
+
+/* What code_at() made, once it was waited for; nothing when *far. */
+bool TileGpu::take(const GpuPicture &p, const Job &job, const Prices &at, Coded *out, bool *far)
+{
+    Counts &c = counts_;
+    if (!get(kCounts, sizeof c, &c))
+        return false;
+    *far = far_from(c, at, job.limit);
+    if (*far)
+        return true;
+    if (c.used < 0 || (size_t)c.used * 4 > job.limit)
         return fail("it coded more than it was asked to");
+    const size_t tiles = (size_t)crk::tiles_across(p.w_) * crk::tiles_down(p.h_);
     out_.resize(tiles + (size_t)c.used);
     if (!get(kOut, out_.size() * 4, out_.data()))
         return false;
-    if (g.GetError())
+    if (gl_->GetError())
         return fail("GL reported an error");
     out->headers = out_.data();
     out->data = reinterpret_cast<const uint8_t *>(out_.data() + tiles);
     out->bytes = (size_t)c.used * 4;
-    out->price = price;
+    out->price = price_at(at.middle, at.step, c.pick);
     out->fair = (size_t)c.bytes[kSteps];
     out->least = (size_t)c.bytes[kSteps + 1];
     stats_.coded++;
     return true;
+}
+
+bool TileGpu::code(const GpuPicture &p, const Job &job, Coded *out)
+{
+    const bool had = ahead_ == &p && ahead_job_.price == job.price && ahead_job_.fair_price == job.fair_price &&
+                     ahead_job_.least_price == job.least_price && ahead_job_.marks == job.marks &&
+                     pick_for(counts_, job.limit) == counts_.pick && !far_from(counts_, ahead_at_, job.limit);
+    ahead_ = nullptr;
+    if (had) {
+        *out = ahead_coded_;
+        stats_.ahead++;
+        return true;
+    }
+    if (!current())
+        return false;
+    reserve_coder(p, job);
+    reserve(kMarks, 3 * job.marks.size() * 4, kDynamicDraw);
+    gl_->BufferSubData(kStorage, 0, (long)job.marks.size() * 4, job.marks.data());
+    bool far = job.price <= 0;
+    if (!far) {
+        const Prices at{job.price, kNear, least_of(job.price)};
+        measure(p, job, at.least);
+        code_at(p, job, at);
+        if (!wait() || !take(p, job, at, out, &far))
+            return false;
+        if (!far)
+            return true;
+        clear_counts();
+    }
+    /* Measured for any price, then the octave it is in. */
+    Counts c;
+    measure(p, job, crk::kBestTilePrice);
+    count(p, job, Prices{kSeekFrom, kSeek, crk::kBestTilePrice});
+    if (!wait() || !get(kCounts, sizeof c, &c))
+        return false;
+    const Prices at{price_at(kSeekFrom, kSeek, pick_for(c, job.limit)), kSeekNear, crk::kBestTilePrice};
+    clear_counts();
+    code_at(p, job, at);
+    return wait() && take(p, job, at, out, &far);
 }
 
 }  // namespace crs

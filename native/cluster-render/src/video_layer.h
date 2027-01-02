@@ -368,7 +368,7 @@ private:
     void look_shape();
     /* Marks the tiles of the atlas rects that changed: past the noise filter,
      * or with all, as where a picture moves or settles, in any way. */
-    size_t mark_tiles(const std::vector<crk::PixelRect> &rects, bool all);
+    size_t mark_tiles(const std::vector<crk::PixelRect> &rects, bool all, int64_t now_ms);
     /* Writes the tiles marked. */
     Stage stage_tiles(int64_t now_ms, bool fresh);
     bool ensure_block_resources();
@@ -393,6 +393,11 @@ private:
     uint32_t atlas_h_;
     crk::UploadPlanner planner_;   /* each update against shown_, and its quiet tiles */
     crk::UploadPlanner motion_;    /* new frames against the packed one */
+    /* With map_updates, a picture held up on its way here leaves the next
+     * ones their turns: a phone sends about as many a second as may go, and
+     * spacing_due_ms_ keeps them apart. Not while another client holds the
+     * rate (cap_fps), which is then the most. */
+    uint32_t behind() const { return p_.map_updates ? 2 : 0; }
     crk::FrameClock clock_;
 
     /* The newest frame, not yet written while front_pending_; shown_ is what
@@ -456,11 +461,20 @@ private:
      * is then a repeat. */
     std::shared_ptr<const GpuPicture> seen_;
     bool newest_seen_ = false, seen_settled_ = false;
-    void look();
+    void look(int64_t now_ms);
+    /* The exact picture shown, as the GPU compares with it, made once two
+     * pictures in a row (rested_) needed no write; and whether the newest is
+     * that one but for less than the threshold, with nothing due to settle:
+     * then its pixels are not needed. */
+    std::shared_ptr<const GpuPicture> shown_pic_;
+    unsigned rested_ = 0;
+    std::vector<uint8_t> quiet_tiles_;
+    bool rests(int64_t now_ms);
     /* What the last comparison found, and of which pictures. */
     std::shared_ptr<const GpuPicture> now_, was_;
     std::vector<uint32_t> any_, past_;
-    bool compared(const std::shared_ptr<const GpuPicture> &now, const std::shared_ptr<const GpuPicture> &was);
+    bool compared(const std::shared_ptr<const GpuPicture> &now, const std::shared_ptr<const GpuPicture> &was,
+                  int64_t now_ms);
     /* After mark_tiles(): every tile that differs at all goes, as where the
      * whole picture moves, or when few differ by less than the threshold. */
     bool all_go() const;

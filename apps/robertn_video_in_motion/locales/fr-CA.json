@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "FRANZOESISCH__CA"
+  ],
+  "rhmiTexts": [
+    "fr_CA"
+  ],
+  "words": {
+    "Video in motion": "Vidéo en mouvement",
+    "Other functions in motion": "Autres fonctions en mouvement",
+    "Lets passengers watch videos in motion": "Permet aux passagers de regarder des vidéos en mouvement",
+    "Lets passengers type and read full messages in motion": "Permet aux passagers d’utiliser le clavier et de lire les messages complets en mouvement",
+    "Restart the head unit to finish setup": "Redémarrez le système pour terminer l'installation",
+    "Restart pending": "Redémarrage requis",
+    "Restart now": "Redémarrer maintenant",
+    "Restarting": "Redémarrage",
+    "Starting…": "Démarrage…",
+    "Not supported on this head unit": "Non pris en charge par ce système"
+  }
+}

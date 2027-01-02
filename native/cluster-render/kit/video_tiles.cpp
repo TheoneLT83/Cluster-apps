@@ -765,23 +765,13 @@ template <class Ops> void code_quarter(Quarter *q, uint32_t kind, uint8_t *out)
 
 }  // namespace
 
-/* Bytes of two quarters' data by their six bits of a header, without and with
- * kExactBit: looked up for thousands of tiles a picture. */
-static const struct PairBytes {
-    uint8_t n[2][64];
-    PairBytes()
-    {
-        for (uint32_t exact = 0; exact < 2; exact++)
-            for (uint32_t k = 0; k < 64; k++)
-                n[exact][k] = (uint8_t)(4 * (texels(kind_of(k | exact * kExactBit, 0)) + texels(kind_of(k | exact * kExactBit, 1))));
-    }
-} pair_bytes;
-
-uint32_t tile_data_bytes(uint32_t header)
+TilePairBytes::TilePairBytes()
 {
-    const uint8_t *n = pair_bytes.n[header >> 12 & 1];
-    return header >> 24 ? n[header & 63] + n[header >> 6 & 63] : 0;
+    for (uint32_t exact = 0; exact < 2; exact++)
+        for (uint32_t k = 0; k < 64; k++)
+            n[exact][k] = (uint8_t)(4 * (texels(kind_of(k | exact * kExactBit, 0)) + texels(kind_of(k | exact * kExactBit, 1))));
 }
+const TilePairBytes kTilePairBytes;
 
 TileCoder::TileCoder(uint32_t w, uint32_t h, bool simd)
     : w_(w), h_(h), simd_(simd), tiles_((size_t)tiles_across(w) * tiles_down(h)), early_(tiles_.size() * kMostTileTexels * 4),

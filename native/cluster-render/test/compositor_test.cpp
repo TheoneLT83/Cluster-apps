@@ -2666,6 +2666,120 @@ static void kept_through_lock()
                                                                p.port.requests == 1 && p.port.remaps == 1);
 }
 
+/* A deadline that passes while the loop finishes its turn wakes it at once, a
+ * video's and an image's. One that had passed before the turn and was not
+ * served, as on a target another layer holds, asks for nothing. */
+static void due_in_a_turn()
+{
+    std::string err;
+    const std::vector<uint8_t> dot(8 * 8 * 4, 1), dot2(8 * 8 * 4, 2);
+    for (const bool image : {false, true}) {
+        Rig r;
+        const LayerParams lp = params(Klass::Content, image ? R(0, 0, 8, 8) : R(0, 0, W, H));
+        const uint32_t id = image ? r.comp->add_image(1, r.map, lp, 8, 8, 30, Sampling::Nearest, r.now, &err)
+                                  : r.comp->add_video(1, r.map, lp, VideoParams(), r.now, &err);
+        auto give = [&](int i) {
+            if (image)
+                static_cast<ImageLayer *>(r.comp->layer(1, id))->update({}, (i % 2 ? dot2 : dot).data(), dot.size(), &err);
+            else
+                static_cast<VideoLayer *>(r.comp->layer(1, id))->offer(frame(3 * i).data(), r.now);
+        };
+        give(0);
+        r.step(10);
+        r.slots.on_shown(0x010004f0, r.now);
+        r.run(1000);
+        give(1);
+        r.step();   /* written; the next may go within 34 ms */
+        give(2);
+        r.step(1);
+        const int64_t in = r.comp->wake_in_ms(r.now);
+        ok(image ? "an image's next write due within its turn of the loop: woken at once"
+                 : "a video's next write due within its turn of the loop: woken at once",
+           in > 1 && in <= 34 && r.comp->wake_in_ms(r.now + 1) == in - 1 && r.comp->wake_in_ms(r.now + in) == 1 &&
+               r.comp->wake_in_ms(r.now + in + 5) == 1);
+    }
+
+    Rig r;
+    VideoParams small;
+    small.w = 320;
+    small.h = 240;
+    const std::vector<uint8_t> a((size_t)320 * 360, 90), b((size_t)320 * 360, 160);
+    const uint32_t big = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), VideoParams(), r.now, &err);
+    LayerParams over = params(Klass::Content, R(0, 0, 320, 240));
+    over.z = 1;
+    const uint32_t id = r.comp->add_video(2, r.map, over, small, r.now, &err);
+    VideoLayer *big_l = static_cast<VideoLayer *>(r.comp->layer(1, big)), *l = static_cast<VideoLayer *>(r.comp->layer(2, id));
+    big_l->offer(frame(0).data(), r.now);
+    l->offer(a.data(), r.now);
+    r.step(10);
+    r.slots.on_shown(0x010004f0, r.now);
+    r.run(500);
+    FakeGraph *g = r.g("map");
+    l->offer(b.data(), r.now);
+    r.step(1);
+    l->offer(a.data(), r.now);   /* waits for its clock, when */
+    g->written = 0;
+    g->write_budget = 1000;      /* the large video's writes are refused part way: it holds the target */
+    big_l->offer(frame(9).data(), r.now);
+    r.step(1);
+    int turns = 0, held = 0;
+    const int64_t end = r.now + 400;
+    while (r.now < end) {
+        r.step();
+        turns++;
+        held += big_l->holds_flush();
+        const int64_t in = r.comp->wake_in_ms(r.now);
+        r.now += in > 0 ? std::min<int64_t>(in, 33) : 33;
+    }
+    char text[120];
+    std::snprintf(text, sizeof text, "a video waiting on a held target: %d turns of the loop in 400 ms, %d of them held", turns, held);
+    ok(text, held > 5 && turns < 40);
+}
+
+/* others_fps with a phone's map (map_updates), whose clock makes up for
+ * pictures held up: none of that while it is held to a rate. */
+static void others_fps_map()
+{
+    Rig r;
+    std::string err;
+    VideoParams vp;
+    vp.map_updates = true;
+    const uint32_t id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+    VideoLayer *l = static_cast<VideoLayer *>(r.comp->layer(1, id));
+    int i = 0;
+    auto shown = [&](int ms, int from_ms) {   /* pictures 10 ms apart, after from_ms without any */
+        r.run(from_ms, 1);
+        const uint64_t before = l->write_stats().frames;
+        for (int t = 0; t < ms; t++) {
+            if (t % 10 == 0)
+                l->offer(frame(++i).data(), r.now);
+            r.step(1);
+        }
+        return (int)(l->write_stats().frames - before);
+    };
+    l->offer(frame(0).data(), r.now);
+    r.step(10);
+    r.slots.on_shown(0x010004f0, r.now);
+    r.run(500);
+    const int own = shown(2000, 0);
+    LayerParams ask = params(Klass::Overlay, R(400, 0, 8, 8));
+    ask.others_fps = 15;
+    const uint32_t img = r.comp->add_image(3, r.panel, ask, 8, 8, 30, Sampling::Nearest, r.now, &err);
+    std::vector<uint8_t> px(8 * 8 * 4, 1);
+    static_cast<ImageLayer *>(r.comp->layer(3, img))->update({}, px.data(), px.size(), &err);
+    r.step(10);
+    r.slots.on_shown(0x01000400, r.now);
+    r.run(200);
+    const int held = shown(8000, 0), after = shown(200, 500);
+    r.comp->remove_owner(3);
+    r.run(100);
+    const int back = shown(2000, 0);
+    char text[160];
+    std::snprintf(text, sizeof text, "others_fps with map_updates: %d in 2 s; held to 15, %d in 8 s and %d in 200 ms after a gap; then %d in 2 s",
+                  own, held, after, back);
+    ok(text, l->clock_fps() == 30 && own >= 60 && own <= 64 && held >= 119 && held <= 121 && after <= 4 && back >= 60 && back <= 64);
+}
+
 /* others_fps (Compositor::fps_cap): a shown image asking 20 holds the other
  * clients' videos, and the composite of three of them, to 20 updates a
  * second, its own client's video not; with a source of its own client in
@@ -4387,6 +4501,8 @@ int main()
     fades();
     kept_through_lock();
     others_fps();
+    others_fps_map();
+    due_in_a_turn();
     render_state();
     mipmapped_assets();
     canvases();

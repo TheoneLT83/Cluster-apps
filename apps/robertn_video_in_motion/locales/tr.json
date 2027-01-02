@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "TUERKISCH"
+  ],
+  "rhmiTexts": [
+    "tr_TR"
+  ],
+  "words": {
+    "Video in motion": "Hareket halinde video",
+    "Other functions in motion": "Hareket halinde diğer işlevler",
+    "Lets passengers watch videos in motion": "Yolcuların hareket halinde video izlemesini sağlar",
+    "Lets passengers type and read full messages in motion": "Yolcuların hareket halinde yazı yazmasını ve mesajların tamamını okumasını sağlar",
+    "Restart the head unit to finish setup": "Kurulumu tamamlamak için ana üniteyi yeniden başlatın",
+    "Restart pending": "Yeniden başlatma bekliyor",
+    "Restart now": "Şimdi yeniden başlat",
+    "Restarting": "Yeniden başlatılıyor",
+    "Starting…": "Başlatılıyor…",
+    "Not supported on this head unit": "Bu ana ünitede desteklenmiyor"
+  }
+}

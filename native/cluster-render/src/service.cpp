@@ -265,8 +265,19 @@ void Service::probe(int64_t now_ms)
 {
     probe_ms_ = now_ms;
     std::vector<TcpRow> rows;
-    for (const std::string &path : cfg_.tcp_tables)
-        parse_tcp_rows(read_table(path), &rows);
+    const size_t tables = cfg_.tcp_tables.size();
+    /* The writes' connection alone once it is known, its table first. */
+    for (size_t i = 0; i < tables && !probe_.key().empty() && rows.empty(); i++) {
+        const size_t k = (probe_table_ + i) % tables;
+        TcpRow r;
+        if (find_tcp_row(cfg_.tcp_tables[k], probe_.key(), &r)) {
+            rows.push_back(r);
+            probe_table_ = k;
+        }
+    }
+    if (rows.empty())
+        for (const std::string &path : cfg_.tcp_tables)
+            parse_tcp_rows(read_table(path), &rows);
     probe_.read(rows, now_ms, &probe_second_);
 }
 
@@ -285,8 +296,10 @@ void Service::sample(int64_t now_ms)
     const uint64_t frames = w.frames - written_.frames;
     if (frames)
         s.flush_ms = (int64_t)((w.age_ms - written_.age_ms) / frames);
+    s.queue_kb = probe_second_.queue_kb;
+    s.peer = probe_second_.peer;
     /* Read only while writes go. */
-    if (s.kb)
+    if (s.kb && s.queue_kb < 0)
         for (const std::string &path : cfg_.tcp_tables) {
             std::string peer;
             const int64_t q = deepest_send_queue(read_table(path), &peer);

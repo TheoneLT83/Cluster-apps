@@ -1,0 +1,22 @@
+{
+  "hmiLanguages": [
+    "CHINESISCH_SIMPLE",
+    "KANTONESISCH_SIMPLE"
+  ],
+  "rhmiTexts": [
+    "zh_CN",
+    "zh_yue_Hans_CN"
+  ],
+  "words": {
+    "Video in motion": "行进中视频",
+    "Other functions in motion": "行进中其他功能",
+    "Lets passengers watch videos in motion": "让乘客在行进中观看视频",
+    "Lets passengers type and read full messages in motion": "让乘客在行进中输入文字并阅读完整消息",
+    "Restart the head unit to finish setup": "请重启主机以完成设置",
+    "Restart pending": "等待重启",
+    "Restart now": "立即重启",
+    "Restarting": "重启中",
+    "Starting…": "启动中…",
+    "Not supported on this head unit": "本主机不支持"
+  }
+}

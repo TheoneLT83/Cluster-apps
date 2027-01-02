@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Ohjaimen portti",
     "description": "Antaa renderöijän piirtämille sovelluksille iDrive-ohjaimen (välilehdet, sivupainikkeet, asetukset); latautuu HMI:hin seuraavassa käynnistyksessä (iDrive 7 ja iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video liikkeessä",
+    "description": "Toimii taustalla Video liikkeessä -sovellukselle ja asennetaan sen mukana."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video liikkeessä",
+    "description": "Matkustajat voivat katsoa videoita liikkeessä. Toinen valinta pitää käytettävissä myös muut BMW:n lukitsemat toiminnot."
   }
 }

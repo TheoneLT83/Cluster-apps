@@ -50,10 +50,10 @@ a video pipeline:
    extra receiver. It also listens on a local UDP port and a FIFO, which
    other sink patches can point at.
 3. **Decode.** One decode thread depacketises RTP to H.264 Annex B
-   (`src/rtp_h264.*`) and decodes it with the unit's Intel Media SDK / VAAPI
-   on `/dev/dri/renderD128`, through any lost packets. On iDrive 7 the
-   pictures of a shown map then stay in the GPU's memory
-   (`src/va_pictures.*`): the cluster renderer gets a reference to each
+   (`src/rtp_h264.*`) and decodes it on the unit's video engine, through its
+   video driver (`src/decoder.*`, libva on `/dev/dri/renderD128`), through any
+   lost packets. On iDrive 7 the pictures of a shown map then stay in the
+   GPU's memory (`src/va_pictures.*`): the cluster renderer gets a reference to each
    (cluster-render's `PROTOCOL.md` "Pictures") and no CPU copies, compares or
    packs them. They go through the CPU while anything here needs their
    pixels: the HUD map is on, a tool or app reads "The map's pictures", the
@@ -723,7 +723,7 @@ cluster, for example while an app hosts the map in its own scene. Both are
 
 | Key | What it does | When it helps | Cost |
 |---|---|---|---|
-| `hosted_vpp_scale` | While an app hosts the map and the HUD map is off, the decoder's VPP crops the host's part of each picture and scales it to the size shown, on the GPU. The CPU then copies and packs only that part and scales nothing. | A hosted map: the CPU neither copies the whole 1088x480 frame nor scales it. | VPP's scaling looks a little different from the CPU's. |
+| `hosted_vpp_scale` | While an app hosts the map and the HUD map is off, the decoder crops the host's part of each picture and scales it to the size shown, on the GPU. The CPU then copies and packs only that part and scales nothing. | A hosted map: the CPU neither copies the whole 1088x480 frame nor scales it. | The GPU's scaling looks a little different from the CPU's. |
 | `always_packed` | Every update of the cluster's map, in its own slot or hosted, goes packed (as `pan_blocks` packs it), never the exact picture. Only what changed is sent. The whole picture goes once when the map's layer starts (a new stream, a new size, a host moving it). A still map sends nothing. The HUD map is not affected. | Little upload to spare: about a third of the exact bytes, or less, for the same change. | A slightly softer picture; as 4x4 blocks (iDrive 8), thin lines and small text show them. |
 
 They can be used alone or together; with both, the GPU-made part is packed.
@@ -763,8 +763,8 @@ patchd moves any it finds in `waze-on-cluster.local.conf` to
 
 If one cannot be used, the log says why once, and the map goes as with 0:
 - `decoder: VPP cannot make ...`: the part is an odd size, outside the
-  frame, more than 8 times smaller than its rect, or VPP failed. That
-  stream's pictures are scaled on the CPU.
+  frame, less than 16x16 of the phone's picture, or more than 8 times
+  smaller than its rect. That stream's pictures are scaled on the CPU.
 - `render: always_packed: the map's WxH not packed, ...`: the size is not
   a multiple of 4, or cluster-render does not take it.
 
@@ -779,7 +779,7 @@ If one cannot be used, the log says why once, and the map goes as with 0:
 lines into `features.conf`, never over a value the owner set. Remove the
 lines when the app is removed.
 
-Not yet measured on a car: the unit's VPP with a part, the packed picture
+Not yet measured on a car: a part made on the GPU, the packed picture
 and the CPU and GPU cost. `waze-on-cluster.conf` has the details for each
 key.
 
@@ -793,7 +793,7 @@ default) and prints its path. Read `0-summary.txt` first: the car's software,
 whether it has a HUD, the map now, the problems found, each log's last warnings and the versions
 installed. The archive holds both tools' logs, the apps' own logs
 (`app-<id>.log`), the Store's (`store-updater.log`), the kept
-journal, the samples of each second (`samples.log`), patchd's CarPlay and
+journal, the journal keeper's samples (`samples.log`), patchd's CarPlay and
 DLT lines and the DLT capture's own log (`patchd-logs.json`), every
 process with its CPU over 3 s, memory, app or service and command line
 (`processes.txt`), the status files, the patchers' state and the head unit's restart records.
@@ -834,10 +834,12 @@ sources are left out.
   last 10 minutes not written yet, lines that repeat with other numbers
   kept only 3 times. It keeps 16 files, 2 MiB at most, and removes the
   oldest of a shutdown before the oldest of a failure.
-- The journal keeper samples once a second, in RAM only
+- The journal keeper samples once a second, every 10 s while no phone is
+  connected and nothing streams (a phone that connects without a map can
+  wait that long for its first line), in RAM only
   (`/run/waze-on-cluster-journal/samples.log` and its rotations: 6 files
   of 512 KiB, 3 MiB: the last hour or so), never
-  on the eMMC. Each line has the second's counts: the cluster stream's RTP
+  on the eMMC. Each line has the counts since the last (`dt=` ms): the cluster stream's RTP
   bytes, packets and frames, its largest frame, the oldest packet's wait
   in the render's queue and its lost, unparseable and dropped packets
   (`rtp=bytes/packets/frames max= wait= lost= bad= drop=`) and the
@@ -926,7 +928,6 @@ make test-preload                 # libwocpatch.so against a test program, with 
 make test-x86                     # the C++ tests with the unit's toolchain in Docker (SSE2 paths)
 make target                       # build/target/waze-on-cluster and woc-aa-relays in Docker, imports checked
 make test-firmware ROOTFS=<dir>   # DLT capture against the unit's own dlt-daemon in Docker
-make test-msdk-sw MFXSW=<dir>     # the decoder's layouts against the unit's software Media SDK in Docker
 ```
 
 Use `make test-fast` between edits. Make builds the host binaries before
@@ -999,16 +1000,10 @@ installed. Pass `RUSTC_WRAPPER=sccache` to opt in to a persistent cache
 server for host Cargo builds. The head-unit release builds are independent
 of these caches.
 
-`test-msdk-sw` takes `MFXSW`, a folder with the unit's `libmfxsw64.so` and
-the `libva.so.1` it needs (links to them do), and decodes
-`test/data/layout_1920x720.h264` (ffmpeg's `testsrc2`, one SPS and one
-keyframe) with layouts switched in place; each 1:1 layout's pictures must
-equal that part of the whole picture byte for byte.
-
 `CR` names cluster-render's tree, `../cluster-render` by default; it also
 gives the log, the config, the unit's ABI tools and the build image. The
 target builds in Ubuntu 18.04 (gcc 7.5, glibc 2.27) against link-only stubs
-of the unit's libmfx, libva, libva-drm and IAS AVB bridge
+of the unit's libva, libva-drm and IAS AVB bridge
 (`abi/*.symbols`).
 
 The repository carries no BMW binary. The patch tests take copies of the
@@ -1024,6 +1019,4 @@ extracted root file system of the unit.
 GPL-3.0-or-later (`LICENSE`); `js/cluster_map_layouts.js`,
 `js/cluster_map_pictures.js`, `include/waze_on_cluster/` and
 `examples/cluster-layouts-demo/` are MPL-2.0 (`LICENSES/MPL-2.0.txt`), so
-apps may copy them. `abi/include/mfx/` is a subset of the Intel
-Media SDK headers under the MIT license (`abi/include/mfx/LICENSE`).
-Third-party files keep their own licenses.
+apps may copy them. Third-party files keep their own licenses.

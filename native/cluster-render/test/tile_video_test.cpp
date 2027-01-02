@@ -523,32 +523,41 @@ protected:
 static void test_gpu_fails()
 {
     const std::shared_ptr<TileGpu> whole = gpu;
-    for (const bool always : {false, true}) {
-        bool stays = true, told = true;
-        for (int at = 0; at < 4; at++) {
-            const auto g = std::make_shared<Failing>();
-            std::string why;
-            while (g->state(W, H, &why) == TileGpu::State::Starting)
-                usleep(2000);
-            gpu = g;
-            Play p(3500 * 1024, always);
-            give(p.layer, map_picture(W, H, 0), p.now);
-            p.attach(&p.g);
-            for (int i = 1; i < 12; i++) {
-                give(p.layer, map_picture(W, H, i % 5), p.now);
+    for (const bool always : {false, true})
+        /* After that many pictures: the first tiles of a movement, whose price
+         * is looked for, and a movement under way, compared and coded in one
+         * turn. */
+        for (const int moved : {1, 12}) {
+            bool stays = true;
+            int turns = 0;
+            for (int at = 0; at < 5; at++) {
+                const auto g = std::make_shared<Failing>();
+                std::string why;
+                while (g->state(W, H, &why) == TileGpu::State::Starting)
+                    usleep(2000);
+                gpu = g;
+                Play p(3500 * 1024, always);
+                give(p.layer, map_picture(W, H, 0), p.now);
+                p.attach(&p.g);
                 p.run(34, &p.g);
+                for (int i = 1; i < moved; i++) {
+                    give(p.layer, map_picture(W, H, i % 5), p.now);
+                    p.run(34, &p.g);
+                }
+                const Bytes before = Play::rgb(&p.g);
+                g->left = at;
+                give(p.layer, map_picture(W, H, 7), p.now);
+                p.run(34, &p.g);
+                turns += g->failed();
+                p.g.flush(1);
+                stays = stays && (!g->failed() || Play::rgb(&p.g) == before);
+                p.layer.detach(false);
             }
-            const Bytes before = Play::rgb(&p.g);
-            g->left = at;
-            give(p.layer, map_picture(W, H, 7), p.now);
-            p.run(34, &p.g);
-            told = told && g->failed() == (at < 2);
-            p.g.flush(1);
-            stays = stays && (!g->failed() || Play::rgb(&p.g) == before);
-            p.layer.detach(false);
+            char b[160];
+            std::snprintf(b, sizeof b, "%s%s: the GPU fails in any of its %d turns: the picture before stays",
+                          always ? "always_packed, " : "", moved == 1 ? "a movement starts" : "a map moves", turns);
+            ok(b, stays && (moved == 1 ? turns > 1 : turns == 1));
         }
-        ok(always ? "always_packed: the GPU fails in a write: the picture before it stays" : "the GPU fails in a write: the picture before it stays", stays && told);
-    }
     gpu = whole;
 }
 
@@ -679,6 +688,64 @@ static void test_levels()
         p.run(33, &p.g);
     }
     ok("noise within the rounding writes nothing, for 2 s", p.bytes == at);
+}
+
+/* A map standing still, the exact picture shown: noise below the threshold
+ * needs none of its pixels, a small difference that stays settles, and a
+ * change shows at the next turn. */
+static void test_rest()
+{
+    Play p(5500 * 1024);
+    const Bytes map = map_picture(W, H, 1);
+    give(p.layer, map, p.now);
+    p.attach(&p.g);
+    p.run(300, &p.g);
+    auto noisy = [&](int k) {
+        Bytes b = map;
+        for (size_t i = k % 2; k % 3 && i < (size_t)W * 200; i += 5)
+            b[i] = (uint8_t)(b[i] + (b[i] < 128 ? 5 : -5));
+        return b;
+    };
+    const auto read = [] { return gpu ? gpu->stats().read : 0; };
+    const uint64_t r0 = read();
+    const size_t at = p.bytes;
+    for (int k = 0; k < 90; k++) {
+        give(p.layer, noisy(k), p.now);
+        p.run(33, &p.g);
+    }
+    std::printf("     %llu of 90 pictures read back\n", (unsigned long long)(read() - r0));
+    ok("noise that comes and goes writes nothing", p.bytes == at && !Play::tiles(&p.g));
+    ok("  and its pictures are not read back", read() - r0 <= 4);
+    for (int k = 0; k < 45; k++) {
+        give(p.layer, noisy(1), p.now);
+        p.run(33, &p.g);
+    }
+    ok("  a small difference that stays is written in time", p.bytes > at && Play::rgb(&p.g) == exact_rgb(noisy(1), W, H));
+    for (int k = 0; k < 10; k++) {
+        give(p.layer, noisy(1), p.now);
+        p.run(33, &p.g);
+    }
+    Bytes tint = noisy(1);
+    tint.back() = (uint8_t)(tint.back() + (tint.back() < 128 ? 6 : -6));
+    const size_t before = p.bytes;
+    give(p.layer, tint, p.now);
+    p.run(33, &p.g);
+    const bool waits = p.bytes == before;
+    for (int k = 0; k < 45; k++) {
+        give(p.layer, tint, p.now);
+        p.run(33, &p.g);
+    }
+    ok("  one in the last sample of the colours too", waits && Play::rgb(&p.g) == exact_rgb(tint, W, H));
+    for (int k = 0; k < 10; k++) {
+        give(p.layer, tint, p.now);
+        p.run(33, &p.g);
+    }
+    Bytes moved = tint;
+    for (uint32_t y = 100; y < 124; y++)
+        std::fill_n(&moved[(size_t)y * W + 500], 24, (uint8_t)250);
+    give(p.layer, moved, p.now);
+    p.run(33, &p.g);
+    ok("  and a change goes with its picture", Play::rgb(&p.g) == exact_rgb(moved, W, H));
 }
 
 /* A client's shared buffer: a slot is free once the layer has let go of it,
@@ -831,7 +898,7 @@ struct Rig {
     SlotManager slots{&port, nullptr};
     std::unique_ptr<Compositor> comp;
     int64_t now = 50000;
-    Rig(bool tiles, const char *reject, uint32_t videos = 2)
+    Rig(bool tiles, const char *reject, uint32_t videos = 2, uint64_t budget = 3000 * 1024)
     {
         TargetSpec s;
         s.name = "panel";
@@ -841,8 +908,8 @@ struct Rig {
         s.height = 720;
         slots.add(s);
         GovernorConfig gc;
-        gc.max_bps = 3000 * 1024;
-        gc.floor_bps = 2000 * 1024;
+        gc.max_bps = budget;
+        gc.floor_bps = budget * 2 / 3;
         CompositorLimits lim;
         lim.videos = videos;
         gpu.reject = reject;
@@ -853,13 +920,17 @@ struct Rig {
         if (!comp->init(&err))
             ok(err.c_str(), false);
     }
+    void turn()
+    {
+        comp->arrange(now);
+        slots.tick(now);
+        comp->render(now);
+    }
     void run(int ms)
     {
         while (ms-- > 0) {
             now++;
-            comp->arrange(now);
-            slots.tick(now);
-            comp->render(now);
+            turn();
         }
     }
     uint32_t video(uint32_t w, uint32_t h, int32_t x, int32_t y)
@@ -881,6 +952,70 @@ struct Rig {
         static_cast<VideoLayer *>(comp->layer(1, id))->offer(atlas.data(), now);
     }
 };
+
+/* A phone's map at 30 a second through a layer of 30, as the service's loop
+ * turns: on a new picture or when the compositor asked to be woken, each turn
+ * taking 1 to 3 ms. The pictures come some ms before the clock's
+ * deadlines or after them, one in held_up another 20 to 45 ms late, by a clock
+ * off by ppm. Every one is shown, soon, within the budget. */
+static void test_every_picture(const char *name, int held_up, int ppm)
+{
+    const uint32_t w = 320, h = 160;
+    const int64_t rate = 530 * 1024;   /* as a 1088x480 map at 3500 KB/s: over three fair pictures a turn */
+    const int pictures = 900;
+    std::vector<Bytes> frames;
+    for (int i = 0; i < 5; i++)
+        frames.push_back(map_picture(w, h, i));
+    uint32_t seed = 7;
+    auto random = [&seed](int n) {
+        seed = seed * 1103515245u + 12345u;
+        return (int)((seed >> 16) % (unsigned)n);
+    };
+    std::vector<int64_t> at;
+    for (int64_t k = 0; k < pictures; k++) {
+        int64_t t = 94 + k * 100000 * (1000000 - ppm) / 1000000 / 3000 + random(9);
+        if (held_up && random(held_up) == 0)
+            t += 20 + random(26);
+        at.push_back(at.empty() ? t : std::max(t, at.back() + 4));
+    }
+
+    Rig r(true, "", 2, (uint64_t)rate);
+    const int64_t start = r.now;
+    const uint32_t id = r.video(w, h, 0, 0);
+    const VideoLayer &l = *static_cast<VideoLayer *>(r.comp->layer(1, id));
+    r.offer(id, frames[0]);
+    r.run(1);
+    r.slots.on_shown(0x01000400, r.now);
+    for (int64_t &t : at)
+        t += r.now;
+    size_t next = 0;
+    int shown = 0;
+    int64_t wake = r.now, waited = 0, waited_last = 0;
+    while (r.now < at.back() + 30) {
+        const bool came = next < at.size() && at[next] <= r.now;
+        for (; next < at.size() && at[next] <= r.now; next++)
+            r.offer(id, frames[(next + 1) % frames.size()]);
+        int turn = 1;
+        if (came || r.now >= wake) {
+            const uint64_t before = l.write_stats().frames;
+            r.turn();
+            if (next && l.write_stats().frames != before) {
+                shown++;
+                waited += r.now - at[next - 1];
+                waited_last += next > at.size() * 9 / 10 ? r.now - at[next - 1] : 0;
+            }
+            turn += random(3);
+            const int64_t in = r.comp->wake_in_ms(r.now + turn);
+            wake = r.now + turn + (in > 0 ? std::min<int64_t>(in, 33) : 33);
+        }
+        r.now += turn;
+    }
+    char b[200];
+    std::snprintf(b, sizeof b, "%s: %d of %d pictures shown, %.1f ms after they came, %.1f at the end", name, shown,
+                  pictures, (double)waited / shown, (double)waited_last / (pictures / 10.0));
+    ok(b, shown == pictures && waited < 3 * shown && waited_last < 3 * pictures / 10 &&
+              (int64_t)r.gpu.live["panel"]->flushed_bytes <= rate * (r.now - start) / 1000 + rate / 4 + (int64_t)w * h * 3 / 2);
+}
 
 static void test_compositor()
 {
@@ -994,7 +1129,8 @@ static void test_compositor()
     ok("two videos in one canvas: tiles, each its own part", parts == 2);
 }
 
-/* store, motion, pictures, slots or compositor: that part alone; none: all. */
+/* store, motion, clock, pictures, slots or compositor: that part alone; none:
+ * all. */
 int main(int argc, char **argv)
 {
     const std::string part = argc > 1 ? argv[1] : "";
@@ -1008,6 +1144,13 @@ int main(int argc, char **argv)
         test_motion();
         test_pan();
     }
+    if (runs("clock")) {
+        test_every_picture("a phone at 30 a second", 0, 0);
+        test_every_picture("its clock a little fast", 0, 300);
+        test_every_picture("a picture held up now and then", 25, 0);
+        test_every_picture("both", 25, 300);
+        test_every_picture("held up, its clock a little slow", 25, -300);
+    }
     if (runs("pictures")) {
         test_held();
         test_moves_again();
@@ -1018,6 +1161,7 @@ int main(int argc, char **argv)
         test_sparse();
         test_noise_waits();
         test_levels();
+        test_rest();
     }
     if (runs("slots")) {
         test_slots(3, false);
@@ -1032,8 +1176,8 @@ int main(int argc, char **argv)
         const char *name;
         void (*test)();
     } on_gpu[] = {{"gpu-motion", test_motion}, {"gpu-pan", test_pan}, {"gpu-held", test_held},
-                  {"gpu-again", test_moves_again}, {"gpu-leftovers", test_leftovers}, {"gpu-rest", test_rest_beside_marker}, {"gpu-forth", test_back_and_forth},
-                  {"gpu-failures", test_failures}, {"gpu-fails", test_gpu_fails}, {"gpu-sparse", test_sparse}, {"gpu-noise", test_noise_waits}, {"gpu-levels", test_levels}};
+                  {"gpu-again", test_moves_again}, {"gpu-leftovers", test_leftovers}, {"gpu-marker", test_rest_beside_marker}, {"gpu-forth", test_back_and_forth},
+                  {"gpu-failures", test_failures}, {"gpu-fails", test_gpu_fails}, {"gpu-sparse", test_sparse}, {"gpu-noise", test_noise_waits}, {"gpu-levels", test_levels}, {"gpu-rest", test_rest}};
     for (const auto &t : on_gpu) {
         if (part != t.name)
             continue;

@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Vezérlőkapu",
     "description": "A renderelő által rajzolt alkalmazásoknak adja az iDrive vezérlőt (fülek, oldalgombok, beállítások); a következő indításkor töltődik be a HMI-be (iDrive 7 és iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Videó menet közben",
+    "description": "A háttérben fut a Videó menet közben alkalmazáshoz, és azzal együtt települ."
+  },
+  "robertn_video_in_motion": {
+    "title": "Videó menet közben",
+    "description": "Az utasok menet közben is nézhetnek videókat. Egy második beállítás a BMW által zárolt egyéb funkciókat is elérhetővé teszi."
   }
 }

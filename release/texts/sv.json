@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Kontrollerport",
     "description": "Ger appar som ritas av en renderare iDrive-kontrollen (flikar, sidknappar, inställningar); läses in i HMI vid nästa start (iDrive 7 och iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video i rörelse",
+    "description": "Körs i bakgrunden för appen Video i rörelse och installeras med den."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video i rörelse",
+    "description": "Låter passagerare titta på videor i rörelse. Ett andra val håller även andra funktioner som BMW låser tillgängliga."
   }
 }

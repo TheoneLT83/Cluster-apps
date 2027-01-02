@@ -4,6 +4,9 @@
 
 #include "link_probe.h"   /* parse_tcp_rows */
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -146,6 +149,28 @@ int64_t retrans_segs(const std::string &snmp)
     return -1;
 }
 
+/* A line of the table; false for one that is no established connection, or
+ * of the loopback. */
+static bool parse_tcp_row(const char *cur, const char *lend, TcpRow *r)
+{
+    /* sl local remote st tx:rx tr:when retrnsmt uid timeout inode refcnt ptr rto ato qack cwnd */
+    const char *tok[16];
+    size_t len[16];
+    int n = 0;
+    while (n < 16 && next_tok(cur, lend, &tok[n], &len[n]))
+        n++;
+    if (n < 10 || len[3] != 2 || tok[3][0] != '0' || tok[3][1] != '1' || loopback(tok[2], len[2]))
+        return false;
+    r->peer = peer_text(tok[2], len[2]);
+    r->key = std::string(tok[1], len[1]) + ">" + std::string(tok[2], len[2]) + "#" + std::string(tok[9], len[9]);
+    const char *colon = static_cast<const char *>(std::memchr(tok[4], ':', len[4]));
+    r->queue = parse_hex(tok[4], colon ? (size_t)(colon - tok[4]) : len[4]);
+    r->timer = (unsigned)parse_hex(tok[5], 2);
+    r->timeouts = (unsigned)parse_hex(tok[6], len[6]);
+    r->cwnd = n == 16 ? std::atoi(std::string(tok[15], len[15]).c_str()) : -1;
+    return true;
+}
+
 void parse_tcp_rows(const std::string &table, std::vector<TcpRow> *out)
 {
     const char *p = table.data(), *const end = p + table.size();
@@ -155,28 +180,37 @@ void parse_tcp_rows(const std::string &table, std::vector<TcpRow> *out)
     p = nl + 1;   /* past the header */
     while (p < end) {
         nl = static_cast<const char *>(std::memchr(p, '\n', (size_t)(end - p)));
-        const char *lend = nl ? nl : end;
-        const char *cur = p;
-        p = nl ? nl + 1 : end;
-        /* sl local remote st tx:rx tr:when retrnsmt uid timeout inode refcnt ptr rto ato qack cwnd */
-        const char *tok[16];
-        size_t len[16];
-        int n = 0;
-        while (n < 16 && next_tok(cur, lend, &tok[n], &len[n]))
-            n++;
-        if (n < 10 || len[3] != 2 || tok[3][0] != '0' || tok[3][1] != '1' || loopback(tok[2], len[2]))
-            continue;
         TcpRow r;
-        r.peer = peer_text(tok[2], len[2]);
-        r.key = std::string(tok[1], len[1]) + ">" + std::string(tok[2], len[2]) + "#" + std::string(tok[9], len[9]);
-        const char *colon = static_cast<const char *>(std::memchr(tok[4], ':', len[4]));
-        r.queue = parse_hex(tok[4], colon ? (size_t)(colon - tok[4]) : len[4]);
-        r.timer = (unsigned)parse_hex(tok[5], 2);
-        r.timeouts = (unsigned)parse_hex(tok[6], len[6]);
-        if (n == 16)
-            r.cwnd = std::atoi(std::string(tok[15], len[15]).c_str());
-        out->push_back(r);
+        if (parse_tcp_row(p, nl ? nl : end, &r))
+            out->push_back(r);
+        p = nl ? nl + 1 : end;
     }
+}
+
+bool find_tcp_row(const std::string &path, const std::string &key, TcpRow *out)
+{
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    /* The kernel looks for rows until a read is filled: reads of a few rows. */
+    char buf[1024];
+    size_t held = 0;
+    bool found = false;
+    for (ssize_t n; !found && (n = read(fd, buf + held, sizeof buf - held)) > 0;) {
+        const char *p = buf, *const end = buf + held + n;
+        while (const char *nl = static_cast<const char *>(std::memchr(p, '\n', (size_t)(end - p)))) {
+            found = parse_tcp_row(p, nl, out) && out->key == key;
+            if (found)
+                break;
+            p = nl + 1;
+        }
+        held = (size_t)(end - p);
+        if (held == sizeof buf)   /* no table's line */
+            break;
+        std::memmove(buf, p, held);
+    }
+    close(fd);
+    return found;
 }
 
 std::string link_slow(const LinkTrace::Second &s)

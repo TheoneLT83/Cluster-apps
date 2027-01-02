@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Brána ovládača",
     "description": "Dáva aplikáciám kresleným rendererom ovládač iDrive (karty, tlačidlá stránok, nastavenia); načíta sa do HMI pri ďalšom štarte (iDrive 7 a iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video počas pohybu",
+    "description": "Beží na pozadí pre aplikáciu Video počas pohybu a inštaluje sa s ňou."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video počas pohybu",
+    "description": "Umožní spolujazdcom sledovať videá počas pohybu. Druhá voľba ponechá dostupné aj ostatné funkcie, ktoré BMW blokuje."
   }
 }

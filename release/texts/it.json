@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Gate del controller",
     "description": "Dà alle app disegnate da un renderer il controller iDrive (schede, pulsanti di pagina, impostazioni); si carica nella HMI al prossimo avvio (iDrive 7 e iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video in movimento",
+    "description": "Funziona in background per l’app Video in movimento e si installa con essa."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video in movimento",
+    "description": "Permette ai passeggeri di guardare video in movimento. Una seconda opzione mantiene disponibili anche altre funzioni bloccate da BMW."
   }
 }

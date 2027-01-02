@@ -1,0 +1,1 @@
+{ "build": "node tools/build.js", "requires": { "video-in-motion": "0.1.0" }, "uninstallable": true, "mguHmi": ["ID7"] }

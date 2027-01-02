@@ -98,9 +98,9 @@ all: test
 # others in parts take one's name.
 OCC_PART_IDS = 0 1 2 3 4 5 6 7
 IDLE_PARTS = alone clients session
-TILE_PARTS = store motion pictures slots compositor
+TILE_PARTS = store motion clock pictures slots compositor
 GPU_PARTS = coder padded
-GPU_LAYER_PARTS = motion pan held again leftovers rest forth failures fails sparse noise levels
+GPU_LAYER_PARTS = motion pan held again leftovers marker forth failures fails sparse noise levels rest
 KIT_RUNS = $(patsubst $(H)/%_test,run-%,$(KIT_TESTS))
 CPP_RUNS = $(patsubst $(H)/%_test,run-%,$(filter-out $(H)/occlusion_test $(H)/idle_memory_test $(H)/tile_video_test $(H)/text_gl_check $(H)/tile_gl_check $(H)/gpu_tiles_check,$(CPP_TESTS))) \
 	$(addprefix run-occlusion.,$(OCC_PART_IDS)) $(addprefix run-idle_memory.,$(IDLE_PARTS)) $(addprefix run-tile_video.,$(TILE_PARTS)) run-text_gl_check run-tile_gl_check $(addprefix run-gpu_tiles.,$(GPU_PARTS)) $(addprefix run-tile_video.gpu-,$(GPU_LAYER_PARTS)) run-service_pictures

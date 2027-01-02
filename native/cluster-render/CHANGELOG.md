@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.17
+
+robertnisipeanu/idrive-apps' 0.11.15 to 0.11.17 (their numbering):
+- A moving map takes less of the head unit's processor, and so does one that stands still (not yet the fullscreen map).
+- A moving map keeps up with the phone's 30 pictures a second: one that comes a little early or late is shown too.
+  Update Waze on cluster too.
+
+The fullscreen map turns sharp within about a quarter of a second of coming to rest, also beside a head-up display that
+has little to draw.
+
 ## 0.11.16
 
 - A moving map that comes to rest turns sharp while a part of it still moves, such as the car's arrow. It could stay in

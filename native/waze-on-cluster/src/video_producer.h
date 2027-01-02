@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Robert Nisipeanu
 /* VideoProducer: the CarPlay cluster stream from capture to decoded frames.
  * It owns the AVB, UDP and FIFO sources, the RTP depacketiser (rtp_h264.h)
- * and the MSDK/VAAPI decoder (decoder_msdk.h), and keeps the newest decoded
+ * and the hardware decoder (decoder.h), and keeps the newest decoded
  * frame as a 4:2:0 atlas (yuv_atlas.h), for the map
  * feed (map_feed.h) to hand to the shared cluster renderer. Only the newest
  * frame waits: each decoded frame replaces one not yet taken. A frame whose
@@ -31,7 +31,7 @@
  * each RTP timestamp's first packet; while a later frame's first packet is
  * still queued behind the packet being depacketised, a whole newer frame is
  * waiting, so the frames that packet completes are decoded without a
- * picture: no VPP, packing (with the level rounding), change sampling or
+ * picture: no scaling, packing (with the level rounding), change sampling or
  * hand-off.
  * The newest frame, with nothing complete behind it, gets the full output.
  * A decode slower than the stream thus skips pictures instead of falling
@@ -46,12 +46,12 @@
  * frame is counted once, a late picture's when it was decoded.
  *
  * Parts (hosted_vpp_scale, set_part). The frames are the part of the frame
- * a host shows, at its size, as the decoder's VPP makes them, for as long
+ * a host shows, at its size, as the decoder makes them, for as long
  * as it can; take() says which. A part's pictures count for the freeze
  * watch and the minute's tally as the whole frame's do, sampled at their
  * size. Without set_part nothing of it runs.
  *
- * Pictures in the GPU's memory (want_pictures, use_pictures; decoder_msdk.h).
+ * Pictures in the GPU's memory (want_pictures, use_pictures; decoder.h).
  * While whoever takes the frames wants them so, a set is made for the
  * frames' size (pictures()), and once the taker has it the frames come in it
  * (take_picture), no pixel of them on the CPU. Only a stream that shows a
@@ -94,7 +94,7 @@
 
 #include "avb_source.h"
 #include "backlog.h"
-#include "decoder_msdk.h"
+#include "decoder.h"
 #include "freeze_watch.h"
 #include "frame_clock.h"
 #include "frame_timing.h"
@@ -119,7 +119,7 @@ struct VideoConfig {
     std::string carplay_group;      /* group that may write the FIFO (carplay's) */
     uint16_t udp_port = 0;          /* local UDP sink port (udp:// mode); 0 disables */
     std::string avb_stream;         /* media-bus stream to join (avb mode); empty disables */
-    std::string drm_device;         /* MSDK VAAPI device, e.g. /dev/dri/renderD128 */
+    std::string drm_device;         /* the GPU's render node, e.g. /dev/dri/renderD128 */
     uint32_t tex_width = 1088;      /* decode target: the map area's size, which the patch */
     uint32_t tex_height = 480;      /* advertises to the phone */
     SourceCrop src_crop;            /* the part of a picture of its size that is the map */
@@ -127,8 +127,6 @@ struct VideoConfig {
      * away, round_levels in yuv_atlas.h, before two are compared). 0: all
      * do. */
     uint32_t tex_level_bits = 2;
-    bool gpu_pictures = false;      /* frames may stay in the GPU's memory (want_pictures) */
-    bool gpu_copy = true;           /* VPP's output copied to system memory on the GPU (decoder_msdk.h) */
     /* A frame decoded within this long is live, while the alternate
      * screen's connection cannot tell (alt_screen.h). */
     int stall_ms = 6000;
@@ -182,8 +180,8 @@ public:
      * the first). */
     std::string layout_switch() const;
     /* hosted_vpp_scale: the frames from the next picture on are this part
-     * of the frame, at its size, made by VPP (Decoder::set_part), as far as
-     * VPP can; unset: the whole frame. Main thread. */
+     * of the frame, at its size (Decoder::set_part), as far as the decoder
+     * can; unset: the whole frame. Main thread. */
     void set_part(const OutputPart &p);
     struct StreamState {
         bool frozen = false;
@@ -196,7 +194,7 @@ public:
     /* Whether anyone takes the frames (the map on the cluster or the HUD).
      * Without, every frame is still decoded, since the phone sends its
      * keyframes only when its stream starts and the next ones refer to it,
-     * but none gets a picture: no VPP, readback, rounding or hand-off. The
+     * but none gets a picture: no scaling, copy, rounding or hand-off. The
      * first picture after it is wanted again comes whole, even when it is
      * the last one again, and counts as a change. */
     void set_pictures(bool on);
@@ -298,8 +296,9 @@ private:
      * on_frame. Under decode_mutex_. */
     void on_decoded(const VideoFrame &f);
     /* How long the decode thread waits for a packet: the earlier of late
-     * picture pacing and RTP AU idle flush (-1: none). */
-    int decode_wait_ms() const;
+     * picture pacing and RTP AU idle flush (-1: none). Also while the access
+     * unit's packets are still coming: they do not wake it (receive). */
+    int64_t decode_wait_us() const;
     int late_wait_ms(int64_t now_ms) const;
     /* Flushes an open RTP VCL access unit after kAuIdleFlushMs of packet idle. */
     void flush_rtp_au(int64_t now_ms);
@@ -324,7 +323,7 @@ private:
     };
     struct ProbeSnapshot {
         RtpH264::Stats rtp;
-        crk::Spread pack_us, vpp_us;
+        crk::Spread pack_us, wait_us;
         bool decoder_up = false;
         bool decoding = false;
         bool display_order = false;
@@ -353,6 +352,7 @@ private:
     bool listening_ = true;          /* set_listening */
     bool decoding_ = false;          /* the decoder held a sequence after the last feed */
     bool rtp_au_open_ = false;       /* decode thread: rtp_.has_open_vcl_au() */
+    int64_t rtp_last_us_ = -1;       /* decode thread: the unfinished access unit's last packet's arrival; -1: none */
     const PacketQueue::Packet *packet_ = nullptr;   /* the datagram being depacketised */
     const char *feed_source_ = "fifo";   /* the source of the bytes being fed */
     bool wake_decode_ = false;       /* current decode_mutex_ holder is off decode_thread_ */

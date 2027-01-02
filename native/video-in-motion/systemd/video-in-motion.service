@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Robert Nisipeanu
+[Unit]
+Description=video-in-motion: the HMI's speed locks as the owner chose
+RequiresMountsFor=/var/opt
+# One run per HMI: started once it is up, stopped with it.
+BindsTo=hmi.service
+After=hmi.service
+
+[Service]
+ExecStart=/var/opt/video-in-motion/current/video-in-motion
+# The search for the speed-lock service yields to everything else at start.
+Nice=10
+Slice=standard.slice
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=hmi.service

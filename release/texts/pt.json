@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Portal do comando",
     "description": "Dá às apps desenhadas por um renderizador o comando iDrive (separadores, botões de página, definições); carrega na HMI no próximo arranque (iDrive 7 e iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Vídeo em movimento",
+    "description": "Funciona em segundo plano para a app Vídeo em movimento e é instalado com ela."
+  },
+  "robertn_video_in_motion": {
+    "title": "Vídeo em movimento",
+    "description": "Permite aos passageiros ver vídeos em movimento. Uma segunda opção mantém disponíveis outras funções que a BMW bloqueia."
   }
 }

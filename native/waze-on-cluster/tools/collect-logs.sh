@@ -10,7 +10,7 @@
 # default) and prints its path: both tools' log files (with their .1), the
 # journal lines the journal service keeps (in RAM: journal.log and its
 # rotations; on /var/opt: the journal-*.log written around failures and at
-# shutdowns), its samples of each second (samples.log and its rotations,
+# shutdowns), the keeper's samples (samples.log and its rotations,
 # in RAM), CarPlay's boot recovery state with its log of how each start
 # was counted, and the shutdown marks of carplay and aapd,
 # the renderer's and the capture's status files, this boot's journal of the

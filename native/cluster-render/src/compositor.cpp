@@ -2632,7 +2632,7 @@ void Compositor::fade(int ti, Target &t, int64_t now_ms)
 
 void Compositor::render(int64_t now_ms)
 {
-    now_ms_ = now_ms;
+    now_ms_ = turn_ms_ = now_ms;
     /* The HUD's share of the budget, while a target that writes from it is
      * asked for and has a layer: up to kSharePct of each refill, what it does
      * not spend going back at once. */
@@ -3482,6 +3482,9 @@ void Compositor::settle(int ti, Target &t, bool ok)
 
 int64_t Compositor::wake_in_ms(int64_t now_ms) const
 {
+    /* Everything is asked as of the last turn: what had come due by then had
+     * its chance, and waits for something else. */
+    const int64_t turn = turn_ms_ < 0 ? now_ms : turn_ms_;
     int64_t best = -1;
     auto at = [&](int64_t w) {
         if (w > 0 && (best < 0 || w < best))
@@ -3495,39 +3498,39 @@ int64_t Compositor::wake_in_ms(int64_t now_ms) const
     }
     for (const auto &kv : layers_)
         if (slots_->flushing(kv.second.layer->target()))
-            at(kv.second.layer->wake_in_ms(now_ms));
+            at(kv.second.layer->wake_in_ms(turn));
     if (!canvases_.empty())
         for (const auto &ck : canvases_)
             for (const auto &kv : ck.second.layers)
                 if (slots_->flushing(kv.second.layer->target()))
-                    at(kv.second.layer->wake_in_ms(now_ms));
+                    at(kv.second.layer->wake_in_ms(turn));
     for (size_t ti = 0; ti < targets_.size(); ti++) {
         const Target &t = targets_[ti];
         if (t.composite && slots_->flushing((int)ti))
-            at(t.composite->wake_in_ms(now_ms));
+            at(t.composite->wake_in_ms(turn));
         if (t.held_back && slots_->flushing((int)ti)) {
-            const int64_t w = pacer_for((int)ti).wait_ms(now_ms);
+            const int64_t w = pacer_for((int)ti).wait_ms(turn);
             at(w > 0 ? w : 1);
         }
         if (t.remake_ms >= 0)
-            at(std::max<int64_t>(1, t.remake_ms - now_ms));
+            at(std::max<int64_t>(1, t.remake_ms - turn));
         if (t.hold_ms >= 0)
-            at(std::max<int64_t>(1, t.hold_ms - now_ms));
+            at(std::max<int64_t>(1, t.hold_ms - turn));
         const TargetState st = slots_->status((int)ti).state;
         const bool on_screen = st == TargetState::Shown || st == TargetState::Lingering || slots_->kept((int)ti);
         const bool fading_in = fade_ms_ > 0 && on_screen && t.arr.wanted && t.fade < 1.0f;
         if (t.graph && (t.fading_out || fading_in || (t.fade > 0.0f && t.fade < 1.0f) || t.fade != t.applied))
-            at(std::max<int64_t>(1, t.applied_ms + kFadeStepMs - now_ms));
+            at(std::max<int64_t>(1, t.applied_ms + kFadeStepMs - turn));
         /* due edits of a scene render() stages (flushing), and the
          * sequences it plays */
         auto s = t.file ? scenes_.find(t.file_of) : scenes_.end();
         if (s != scenes_.end() && s->second.serial == t.file_serial && slots_->flushing((int)ti) &&
             (s->second.edits.due() || t.file->ticking())) {
-            const int64_t wait = t.file_flush_ms + file_tick_ms_ - now_ms;
+            const int64_t wait = t.file_flush_ms + file_tick_ms_ - turn;
             at(wait > 0 ? wait : std::max<int64_t>(1, file_tick_ms_));
         }
     }
-    return best;
+    return best < 0 ? -1 : std::max<int64_t>(1, turn + best - now_ms);
 }
 
 LayerState Compositor::state(uint32_t id, std::string *reason) const

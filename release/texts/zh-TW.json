@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "控制器閘道",
     "description": "讓渲染器繪製的 App 使用 iDrive 控制器（分頁、頁面按鈕、設定）；下次啟動時載入 HMI（iDrive 7 與 iDrive 8）"
+  },
+  "video-in-motion": {
+    "title": "行進中影片",
+    "description": "在背景為「行進中影片」App 執行，並隨該 App 一起安裝。"
+  },
+  "robertn_video_in_motion": {
+    "title": "行進中影片",
+    "description": "讓乘客在行進中觀看影片。第二個選項可讓 BMW 鎖定的其他功能也保持可用。"
   }
 }

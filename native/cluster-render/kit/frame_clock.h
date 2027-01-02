@@ -37,21 +37,32 @@ struct Spread {
  * deadlines that passed while nothing went are skipped, not made up as a
  * catch-up burst. A send landing just before a grid point can be followed by
  * the next within a few ms; the cluster squashes that pair, costing a frame's
- * bytes, not lag. fps 0: no pacing. */
+ * bytes, not lag. fps 0: no pacing.
+ *
+ * For a stream whose every frame is to go, at a rate about fps, its frames
+ * late now and then: with behind, a frame may take one of the last so many
+ * deadlines that passed, so that one held up costs the next ones nothing, and
+ * the grid is a 64th finer than fps: frames timed by a clock a little faster
+ * than this one would otherwise come to wait for it, ever longer. */
 class FrameClock {
 public:
-    void configure(uint32_t fps) { fps_ = fps; }
+    void configure(uint32_t fps, uint32_t behind = 0)
+    {
+        fps_ = fps;
+        behind_ = behind;
+    }
     uint32_t fps() const { return fps_; }
 
     /* Another rate from now_ms on: the deadline due next stays where it
      * is (now_ms for a clock that had none) and the grid goes on from it at
      * the new rate, so a change never lets a frame go early or holds one
      * back. */
-    void retime(uint32_t fps, int64_t now_ms)
+    void retime(uint32_t fps, int64_t now_ms, uint32_t behind = 0)
     {
         start_ms_ = fps_ ? deadline(n_) : now_ms;
         n_ = 0;
         fps_ = fps;
+        behind_ = behind;
     }
 
     /* Starts the grid at now_ms; the first frame may go at once. */
@@ -71,20 +82,23 @@ public:
 
     /* A frame went at now_ms: the next deadline is the first on the grid
      * after it, so a late send still targets the grid and deadlines that
-     * passed meanwhile are skipped, not made up. */
+     * passed meanwhile are skipped, not made up, but for the last behind. */
     void sent(int64_t now_ms)
     {
         if (fps_ == 0)
             return;
         do
             n_++;
-        while (deadline(n_) <= now_ms);
+        while (deadline(n_ + behind_) <= now_ms);
     }
 
 private:
-    int64_t deadline(uint64_t n) const { return start_ms_ + (int64_t)(n * 1000 / fps_); }
+    int64_t deadline(uint64_t n) const
+    {
+        return start_ms_ + (int64_t)(behind_ ? n * 1000 * 63 / (64 * (uint64_t)fps_) : n * 1000 / fps_);
+    }
 
-    uint32_t fps_ = 0;
+    uint32_t fps_ = 0, behind_ = 0;
     int64_t start_ms_ = 0;
     uint64_t n_ = 0;
 };

@@ -26,5 +26,13 @@
   "mgu-inputgate": {
     "title": "Controllerpoort",
     "description": "Geeft apps die een renderer tekent de iDrive-controller (tabbladen, paginaknoppen, instellingen); wordt bij de volgende start in de HMI geladen (iDrive 7 en iDrive 8)"
+  },
+  "video-in-motion": {
+    "title": "Video in beweging",
+    "description": "Draait op de achtergrond voor de app Video in beweging en wordt ermee geïnstalleerd."
+  },
+  "robertn_video_in_motion": {
+    "title": "Video in beweging",
+    "description": "Laat passagiers in beweging video’s kijken. Een tweede optie houdt ook andere functies beschikbaar die BMW vergrendelt."
   }
 }

@@ -101,7 +101,7 @@ inline bool hosted_at(const MapRect &crop, const MapRect &place, int cx, int cy,
     return true;
 }
 
-/* hosted_vpp_scale: the part of a decoded frame that the decoder's VPP makes
+/* hosted_vpp_scale: the part of a decoded frame that the decoder makes
  * instead of the whole frame, at dw x dh: a host's part of the map
  * (host_crop), at the size MapFeed would scale it to on the CPU. Unset (dw
  * 0): the whole frame, as without the setting. */

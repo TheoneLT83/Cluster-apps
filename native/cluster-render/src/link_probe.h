@@ -38,6 +38,10 @@ struct TcpRow {
 /* The established, non-loopback rows of a /proc/net/tcp or tcp6 table
  * added to out. */
 void parse_tcp_rows(const std::string &table, std::vector<TcpRow> *out);
+/* The row of key in the table at path, read no further than it: the kernel
+ * goes through all of its hash table for a whole one, over a millisecond of
+ * the head unit's CPU. */
+bool find_tcp_row(const std::string &path, const std::string &key, TcpRow *out);
 
 class LinkProbe {
 public:
@@ -51,11 +55,14 @@ public:
      * known or it is not listed. */
     bool take(const std::vector<TcpRow> &rows, TcpRow *out);
     /* A read at now_ms: the writes' connection among rows added to s's
-     * connection fields (low_kb, undrained_ms, timeouts, probe_ms, cwnd). */
+     * connection fields (queue_kb, peer, low_kb, undrained_ms, timeouts,
+     * probe_ms, cwnd). */
     void read(const std::vector<TcpRow> &rows, int64_t now_ms, LinkTrace::Second *s);
     /* A second ended in which the writes sent written bytes. */
     void second(uint64_t written);
-    /* The writes' connection's peer, "" while none is known. */
+    /* The writes' connection (TcpRow::key) and its peer, "" while none is
+     * known. */
+    const std::string &key() const { return locked_; }
     const std::string &peer() const { return peer_; }
 
 private:

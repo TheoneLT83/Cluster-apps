@@ -1,0 +1,20 @@
+{
+  "hmiLanguages": [
+    "UNGARISCH"
+  ],
+  "rhmiTexts": [
+    "hu_HU"
+  ],
+  "words": {
+    "Video in motion": "Videó menet közben",
+    "Other functions in motion": "Egyéb funkciók menet közben",
+    "Lets passengers watch videos in motion": "Az utasok menet közben is nézhetnek videókat",
+    "Lets passengers type and read full messages in motion": "Az utasok menet közben is írhatnak és teljes üzeneteket olvashatnak",
+    "Restart the head unit to finish setup": "A beállítás befejezéséhez indítsa újra a fejegységet",
+    "Restart pending": "Újraindításra vár",
+    "Restart now": "Újraindítás most",
+    "Restarting": "Újraindítás…",
+    "Starting…": "Indítás…",
+    "Not supported on this head unit": "Ez a fejegység nem támogatott"
+  }
+}

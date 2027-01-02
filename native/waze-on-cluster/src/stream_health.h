@@ -13,7 +13,7 @@
  * which asks the phone for one, keyframe_ask.h); or lost, while the stream arrives with nothing decoded for
  * kLostMs (the keyframe wait, keyframe_wait.h: a decoder that never started,
  * or one that conceals nothing), and while the decoder has given up its
- * sequence (decoder_msdk.h) until it starts a new one. A sequence jump
+ * sequence (decoder.h) until it starts a new one. A sequence jump
  * followed by an SPS is a new stream, not a loss.
  *
  * Only a lost stream has a status reason, short operator text; the map

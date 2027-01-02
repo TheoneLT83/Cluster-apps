@@ -3,8 +3,8 @@
 /* Host test for the map's submission clock (frame_clock.h): that its
  * deadlines fall on an exact fractional grid, that a late send still targets
  * the grid, that deadlines passing with nothing to send are skipped rather
- * than made up, the wait it reports until the next, and a change of rate
- * keeping the deadline due next. */
+ * than made up, the wait it reports until the next, a change of rate
+ * keeping the deadline due next, and slots made up where asked for. */
 #include <algorithm>
 #include <cstdio>
 
@@ -117,9 +117,40 @@ static void test_clock_retime()
     ok("retime: to no clock, always due", off.due(520) && off.ms_until_due(520) == 0);
 }
 
+/* behind: of the deadlines that passed the last ones are made up, and the grid
+ * is a 64th finer. */
+static void test_clock_behind()
+{
+    FrameClock c;
+    c.configure(20, 2);   /* 49.2 ms */
+    c.reset(1000);
+    c.sent(1000);
+    ok("behind: a frame on time, the next an interval on", !c.due(1048) && c.due(1049));
+    /* The frame of 1049 held up to 1095: the next, on time, goes at once. */
+    c.sent(1095);
+    ok("behind: one held up costs the next nothing", c.due(1098));
+    c.sent(3000);
+    int soon = 0;
+    for (int64_t t = 3001; t < 3017; t++)   /* the next on the grid is at 3017 */
+        if (c.due(t)) {
+            c.sent(t);
+            soon++;
+        }
+    ok("behind: after a long while two made up and no more", soon == 2);
+    c.reset(0);
+    int n = 0;
+    for (int64_t t = 0; t < 64000; t++)
+        if (c.due(t)) {
+            c.sent(t);
+            n++;
+        }
+    ok("behind: a 64th more a second at most", n >= 20 * 64 && n <= 20 * 64 * 64 / 63 + 1);
+}
+
 int main()
 {
     test_clock_rate();
+    test_clock_behind();
     test_clock_absolute_and_skip();
     test_clock_off();
     test_clock_retime();
