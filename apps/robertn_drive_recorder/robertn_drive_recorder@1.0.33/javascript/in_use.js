@@ -5,6 +5,7 @@
  * standby, nobody in it), true with anybody in it, and on a car that does not send it.
  *
  *   const inUse = watchInUse(signals, log);   inUse() -> true | false
+ *   watchRestart(signals, log, fn)            fn(true | false): see below
  */
 const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
 // statusConditionVehicle, names or wire numbers: 1-3 = parked or standby, nobody in the car
@@ -24,4 +25,25 @@ function watchInUse(signals, log) {
     return () => used;
 }
 
-module.exports = { watchInUse };
+/**
+ * watchRestart(signals, log, fn): fn(true) once the head unit is about to restart (its power mode RESET_MODE_USER_OFF, well
+ * before its services go), fn(false) when it is on after all. Any other mode (off, asleep) says nothing.
+ */
+const LIFECYCLE = 'de.bmw.infotainment.lifecycle.lifecycle.Lifecycle';
+const RESET = { RESET_MODE_USER_OFF: 15 };
+const ON = { ICONIC_EXPERIENCE_MODE: 60, FOND_LOCK: 80, WELCOME_SCREEN: 90, GOODBYE_SCREEN: 92, FULL_ON_USER_ON: 99, ENTERTAINMENT_MODE_USER_ON: 100 };
+const isOne = (modes, v) => Object.keys(modes).some((k) => v === k || v === modes[k]);
+
+function watchRestart(signals, log, fn) {
+    let last = false;
+    signals.watch(LIFECYCLE, 'Front', {
+        powerStateDetailed: (v) => {
+            const now = isOne(RESET, v) ? true : isOne(ON, v) ? false : last;
+            if (now === last) return;
+            last = now;
+            fn(now);
+        },
+    }, log).catch((e) => log.warn('power mode: ' + (e && e.message || e)));
+}
+
+module.exports = { watchInUse, watchRestart };

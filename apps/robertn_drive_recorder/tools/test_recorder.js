@@ -26,12 +26,13 @@ async function run(ms) {
 }
 const S = (a, m, p) => ({ application: a, mode: m, perspective: p });
 const DR = S('DR_ACTIVE', 'MODE_MOSAIK', 7), OFF = S('OFF', 'FIXED_CAMERA', 0), EMPTY = S('SIGNAL_UNFILLED', 'SIGNAL_UNFILLED', 255);
-const car = { state: OFF, up: true, cookies: 0, asks: [], detached: [], takes: true };
+const car = { state: OFF, up: true, cookies: 0, asks: [], detached: [], direct: [], takes: true };
 const val = (f) => ({ getValue: () => (car.up ? Promise.resolve(f()) : Promise.reject(new Error('Service unavailable'))) });
 const icam = { currentState: val(() => car.state), clientAttach: () => Promise.resolve({ cookie: ++car.cookies }),
     clientDetach: (a) => { car.detached.push(a.cookie); return Promise.resolve(); },
     changeState: (a) => { car.asks.push(a.cookie); if (car.takes && a.cookie === car.cookies) car.state = DR; return Promise.resolve(); } };
-const xv = { CurrentState: val(() => car.state), DegradationDriveRecorder: val(() => 0), changePerspective: () => Promise.resolve() };
+const xv = { CurrentState: val(() => car.state), DegradationDriveRecorder: val(() => 0), changePerspective: (a) => {
+    const s = a.xView3DState; car.direct.push(`${s.application}/${s.mode}`); if (s.application === 'OFF') car.state = OFF; return Promise.resolve(); } };
 let tried = 0;
 const builders = { buildAndInitTypedProxy: (name) => {
     if (/ICAM2Proxy/.test(name)) return Promise.resolve(icam);
@@ -74,11 +75,39 @@ const builders = { buildAndInitTypedProxy: (name) => {
     car.up = true; car.state = EMPTY; await run(600000);
     assert.strictEqual(car.asks.length, 4, 'one ask a sleep');
     assert.strictEqual(rec.status().camMsg, 'Waiting for the car\'s cameras');
+    // the head unit restarts: the cameras given back; a unit still in DR mode is asked itself, and nothing asks for them again
+    car.takes = true; car.state = OFF;
+    await run(60000);
+    assert.ok(rec.status().camOk, 'recording before the restart');
+    let asks = car.asks.length, given = car.detached.length;
+    car.direct = [];
+    rec.setRestart(true);
+    await run(3000);
+    assert.strictEqual(car.detached.length, given + 1, 'restart: the cookie given back');
+    assert.deepStrictEqual(car.direct, ['OFF/FIXED_CAMERA'], 'restart: the unit itself asked once, the OFF state it showed before');
+    await rec.setView(7);
+    await run(60000);
+    assert.strictEqual(car.asks.length, asks, 'restart: not asked again');
+    assert.strictEqual(car.state, OFF);
+    // called off: recording again
+    rec.setRestart(false);
+    await run(20000);
+    assert.strictEqual(car.asks.length, asks + 1, 'on again: asked');
+    assert.ok(rec.status().camOk, 'on again: recording');
+    // a parking view at the restart is the car's own: left alone
+    car.state = S('TOPREARVIEW', 'AUTOMATIC_CAMERA', 0); car.direct = [];
+    rec.setRestart(true);
+    await run(20000);
+    assert.deepStrictEqual(car.direct, [], 'restart: the car\'s own view left');
+    car.state = OFF;
+    rec.setRestart(false);
+    await run(20000);
+    asks = car.asks.length;
     // released: nothing asked any more
     await rec.release();
     car.takes = true; car.state = OFF;
     await run(120000);
-    assert.strictEqual(car.asks.length, 4, 'released: not asked');
+    assert.strictEqual(car.asks.length, asks, 'released: not asked');
     // a service this car never offers: looked for ever less often
     assert.ok(tried < 12, 'svsData tried ' + tried + ' times in ' + Math.round((now - 1e12) / 60000) + ' min');
     Date.now = realNow;

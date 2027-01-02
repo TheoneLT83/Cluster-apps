@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.33
+
+- The cameras are given back as soon as the head unit is told to restart, so its start does not show the recorder's raw
+  camera picture on the whole screen. Recording goes on once the app has started again.
+
 ## 1.0.32
 
 - With the car locked and left, the cameras' state is no longer read every 2 seconds, so the car can sleep. While the

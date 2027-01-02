@@ -381,6 +381,7 @@ function create(o) {
     function setView(want) {
         const view = pick(want);
         if (probing) { log(`camera: view ${want} not asked, the views are being checked`); return Promise.resolve(); }
+        if (restarting) { log(`camera: view ${want} not asked, the head unit restarts`); return Promise.resolve(); }
         // 2.5.4: a car that took XView3D at an earlier start, or whose views check applied none: XView3D asked instead
         if (settings.camPath === 'xv' || (view === null && Array.isArray(settings.views) && !settings.views.length)) {
             return xvStart(settings.camPath === 'xv' ? 'this car took it at an earlier start' : 'the views check applied none', 'alone');
@@ -495,8 +496,8 @@ function create(o) {
     let autoTimer = null, autoTries = 0;
     const viaXv = () => settings.camPath === 'xv' || (Array.isArray(settings.views) && !settings.views.length && settings.viewsChecked === CANDIDATES);
     function autoCam() {
-        clearTimeout(autoTimer);
-        if (settings.autoCam === false || camView !== null || probing) return Promise.resolve();
+        clearTimeout(autoTimer); autoTimer = null;
+        if (restarting || settings.autoCam === false || camView !== null || probing) return Promise.resolve();
         autoTries += 1;
         if (autoTries > 1) { if (autoTries === 2 || autoTries % 20 === 0) log(`camera: DR mode at start not requested yet (${camMsg}), asked again every ${CAM_RETRY_MS / 1000} s`); }
         else if (viaXv()) log('camera: DR mode at start via XView3D');
@@ -709,6 +710,40 @@ function create(o) {
         return Promise.all([detach(), xvStop()]).then(changed);
     }
 
+    // The head unit restarts (main.js watchRestart). The camera unit keeps running meanwhile: left in DR mode it sends the
+    // mosaic all through the start, and BMW's early camera picture shows it on the whole screen until the HMI is up. So the
+    // cameras are given back, and the unit asked itself (XView3D) while it still shows DR mode; the restart called off:
+    // asked for again.
+    let restarting = false, resume = false;
+    const RESTART_READS = 8, RESTART_READ_MS = 1000;
+    function offCheck(n) {
+        if (!restarting || n >= RESTART_READS || !px.xv) return;
+        setTimeout(() => {
+            if (!restarting) return;
+            get('xv', 'CurrentState', 'xvState').then(() => {
+                const s = st.xvState;
+                log(`camera: the head unit restarts, the ECU shows ${camState(s)}`);
+                if (!isDr(s)) return isObj(s) && !notReady(s);
+                return xvSend('OFF', (xvPrev || {}).mode || 'BIRDSEYE_VIEW', (xvPrev || {}).perspective)
+                    .catch((e) => log('camera: XView3D OFF failed:', errText(e))).then(() => false);
+            }).then((done) => { if (!done) offCheck(n + 1); });
+        }, RESTART_READ_MS);
+    }
+    function setRestart(on) {
+        if (on === restarting) return Promise.resolve();
+        if (on) {
+            resume = camView !== null || probing || autoTimer !== null;
+            restarting = true;
+            clearTimeout(autoTimer); autoTimer = null;
+            log('camera: the head unit restarts, the cameras are given back');
+            return camRelease().then(() => offCheck(0));
+        }
+        restarting = false;
+        log('camera: the head unit is on again');
+        if (!resume) return Promise.resolve();
+        return settings.autoCam === false ? setView(settings.view) : autoCam();
+    }
+
     // ---- status (Diagnostics + the Record page) -------------------------------------------------------------------
     // 2.4.0: no provisioning / coding gate - the receiver daemon taps the camera stream itself. The verdict reports the
     // receiver and, for information only, the provisioning state the car reports (no longer the limiting factor).
@@ -769,7 +804,7 @@ function create(o) {
     api.detect = () => detect(camView !== null);        // Diagnostics: the camera as it was afterwards
     api.probe = (views) => probe(views, 8000).then((seen) => (seen ? setView(settings.view) : null));
     api.setLength = (i) => { settings.length = LENGTHS[i] ? i : 1; return restartBuffer(); };   // restartBuffer saves it
-    api.restart = restartBuffer; api.release = camRelease;
+    api.restart = restartBuffer; api.release = camRelease; api.setRestart = setRestart;
     return api;
 }
 

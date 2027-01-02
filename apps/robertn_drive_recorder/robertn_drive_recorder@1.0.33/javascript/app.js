@@ -25,7 +25,7 @@ const recorder = require('./recorder');
 const { Player } = require('./player');
 const meta = require('./meta');
 const { quick } = require('./quick');
-const { watchInUse } = require('./in_use');
+const { watchInUse, watchRestart } = require('./in_use');
 
 const W = 1600, H = 520;
 const GO = K.GREEN, REC = '#e1001a';
@@ -73,6 +73,7 @@ async function background(bg) {
     const view = { shown: () => false };        // the app's page on the screen (start)
     bg.signals.holdPolls(() => !view.shown());
     const inUse = watchInUse(bg.signals, log);
+    watchRestart(bg.signals, log, (on) => rec.setRestart(on));
     player.on('up', () => { rec.tool = { up: true, full: player.full }; });
     player.on('down', () => { rec.tool = { up: false, full: false }; });
     player.on('clips', () => { rec.tool = { up: true, full: player.full }; });
