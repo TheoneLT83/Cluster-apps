@@ -68,6 +68,7 @@ function appTitle(stagedDir) {
  * "unprefixedAppIds" that predate the rule and "historicalNotes", path
  * prefixes whose files keep the versions they name. */
 const APP_ID_PREFIX = 'robertn_';
+const APP_TREE = 'package';
 const REPO_RULES = fs.existsSync(path.join(__dirname, 'repo.json')) ? readJson(path.join(__dirname, 'repo.json')) : {};
 const UNPREFIXED_APP_IDS = REPO_RULES.unprefixedAppIds || [];
 
@@ -123,12 +124,17 @@ function components(root = REPO) {
             return;
         }
         const staged = fs.readdirSync(dir).filter((n) => n.startsWith(`${id}@`) && isDir(path.join(dir, n)));
-        if (staged.length !== 1) {
-            throw new Error(`apps/${id}: expected one staged tree ${id}@<version>/, found ${staged.length}`);
+        // or package/, whose package.json has the version; the build names it
+        // <id>@<version> (stageTree)
+        if (!staged.length && isDir(path.join(dir, APP_TREE))) {
+            staged.push(APP_TREE);
         }
-        const version = staged[0].slice(id.length + 1);
+        if (staged.length !== 1) {
+            throw new Error(`apps/${id}: expected one staged tree ${id}@<version>/ or ${APP_TREE}/, found ${staged.length}`);
+        }
         const stagedDir = path.join(dir, staged[0]);
         const pkg = readJson(path.join(stagedDir, 'package.json'));
+        const version = staged[0] === APP_TREE ? pkg.version : staged[0].slice(id.length + 1);
         if (!SEMVER.test(version) || pkg.name !== id || pkg.version !== version) {
             throw new Error(`apps/${id}: ${staged[0]} holds package.json ${pkg.name}@${pkg.version}`);
         }
@@ -159,7 +165,8 @@ function components(root = REPO) {
             uninstallable: uninstallableOf(release, `apps/${id}/release.json`),
             mguHmi: hmiOf(release, `apps/${id}/release.json`),
             icon: iconOf(release, root, `apps/${id}`),
-            shipped: [`apps/${id}/${id}@${version}`].concat(manifest ?
+            tree: staged[0],
+            shipped: [`apps/${id}/${staged[0]}`].concat(manifest ?
                 [`apps/${id}/mgu-app.json`].concat(manifest.modules.map((m) => `apps/${id}/${m}`)) : []),
             artifact: `apps/${id}/${id}@${version}${manifest ? '.src' : ''}.tgz`,
             changelog: changelogOf(root, `apps/${id}/${staged[0]}`)
@@ -291,7 +298,21 @@ function copyLocalInputs(c, exportDir) {
     });
 }
 
+/* A package/ tree in the build's export under the name the package carries. */
+function stageTree(c, exportDir) {
+    const staged = `${c.id}@${c.version}`;
+    if (c.tree !== APP_TREE) {
+        return;
+    }
+    fs.renameSync(path.join(exportDir, c.dir, c.tree), path.join(exportDir, c.dir, staged));
+    const file = path.join(exportDir, c.dir, 'mgu-app.json');
+    if (fs.existsSync(file)) {
+        fs.writeFileSync(file, JSON.stringify(Object.assign(readJson(file), { tree: staged }), null, 2) + '\n');
+    }
+}
+
 function buildOne(c, exportDir) {
+    stageTree(c, exportDir);
     // A private TMPDIR: app harnesses keep scratch files there by uid, which
     // concurrent builds and harness runs would otherwise share. Short, as
     // harnesses put Unix sockets in it (104 bytes on macOS).
