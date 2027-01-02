@@ -48,27 +48,36 @@ const builders = { buildAndInitTypedProxy: (name) => {
     await run(20000);
     assert.ok(rec.status().camOk, 'shown at start');
     assert.deepStrictEqual(car.asks, [1]);
+    // a restart after a plain start (only ICAM2Proxy has asked): given back, the unit still in DR mode asked itself
+    rec.setRestart(true);
+    await run(20000);
+    assert.deepStrictEqual(car.detached, [1]);
+    assert.deepStrictEqual(car.direct, ['OFF/BIRDSEYE_VIEW'], 'restart after a plain start: the unit itself asked once');
+    rec.setRestart(false);
+    await run(20000);
+    assert.ok(rec.status().camOk, 'on again after a plain start');
+    car.asks = [2]; car.detached = []; car.direct = [];
     // the car's own parking view: waited out, nothing asked
     car.state = S('TOPREARVIEW', 'AUTOMATIC_CAMERA', 0);
     await run(60000);
-    assert.deepStrictEqual(car.asks, [1], 'parking view: not asked');
+    assert.deepStrictEqual(car.asks, [2], 'parking view: not asked');
     car.state = DR;
     await run(20000);
     assert.ok(rec.status().camOk);
     // the car sleeps (the service gone), wakes with the camera unit off: a new cookie, asked again
     car.up = false; car.state = EMPTY;
     await run(90000);
-    assert.deepStrictEqual(car.asks, [1], 'asleep: not asked');
+    assert.deepStrictEqual(car.asks, [2], 'asleep: not asked');
     car.up = true; car.state = OFF;
     await run(40000);
-    assert.deepStrictEqual(car.detached, [1], 'the old cookie given back');
-    assert.deepStrictEqual(car.asks, [1, 2], 'asked again with a new cookie');
+    assert.deepStrictEqual(car.detached, [2], 'the old cookie given back');
+    assert.deepStrictEqual(car.asks, [2, 3], 'asked again with a new cookie');
     assert.ok(rec.status().camOk, 'recording again');
     // wakes with a unit that answers nothing until a client attaches: attached once
     car.up = false; await run(40000);
     car.up = true; car.state = EMPTY;
     await run(80000);
-    assert.deepStrictEqual(car.asks, [1, 2, 3], 'attached once when it stays empty');
+    assert.deepStrictEqual(car.asks, [2, 3, 4], 'attached once when it stays empty');
     assert.ok(rec.status().camOk);
     // left standing, the unit empty and taking nothing: one ask, not one after another
     car.takes = false; car.up = false; await run(40000);

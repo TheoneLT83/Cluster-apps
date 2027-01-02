@@ -738,7 +738,7 @@ function create(o) {
             log('camera: the head unit restarts, the cameras are given back');
             return camRelease().then(() => offCheck(0));
         }
-        restarting = false;
+        restarting = false; autoTries = 0;
         log('camera: the head unit is on again');
         if (!resume) return Promise.resolve();
         return settings.autoCam === false ? setView(settings.view) : autoCam();
